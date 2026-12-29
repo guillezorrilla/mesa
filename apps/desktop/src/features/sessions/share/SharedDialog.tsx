@@ -18,6 +18,7 @@ import {
 import type { Company } from '@/features/organization/company';
 import { useCopied } from '@/lib/bridge/useCopied';
 import { useNow } from '@/lib/time/useNow';
+import { CrewPreview } from './CrewPreview';
 import { StopSharingDialog } from './StopSharingDialog';
 import { day, notInBrowser, readers, until } from './shareWords';
 import { useMadeShare } from './useMadeShare';
@@ -36,7 +37,7 @@ export function SharedDialog(props: {
   const mesaOnly = notInBrowser(share);
   const { copied, copy } = useCopied();
   const [stopping, setStopping] = useState(false);
-  const { link, since, doing, failure, act } = useMadeShare(props);
+  const { link, since, preview, doing, failure, act } = useMadeShare(props);
   return (
     <Dialog open onOpenChange={(open) => !open && !doing && props.onClose()}>
       <DialogContent
@@ -80,6 +81,16 @@ export function SharedDialog(props: {
                     : 'No new turns since you shared'}
                 </p>
                 <Muted size="xs">The link shows the session as it was then.</Muted>
+                {preview?.crew && (
+                  <>
+                    <p className="mt-2 text-sm">
+                      Update includes {counted(preview.crew.length, 'crew session')} with
+                      conversations, steps, reports{share.diff ? ' and diffs' : ''}.
+                    </p>
+                    <CrewPreview crew={preview.crew} />
+                  </>
+                )}
+                {preview?.withoutDiff && <Muted size="xs">{preview.withoutDiff}</Muted>}
               </div>
               <Button
                 variant="outline"
@@ -138,6 +149,7 @@ function Contains({ share }: { share: ShareRow }) {
   if (share.turns === null || share.files === null) return formatBytes(share.bytes);
   return (
     <>
+      {share.crewCount ? `${counted(share.crewCount, 'crew session')}, ` : ''}
       {counted(share.turns, 'turn')}, {counted(share.files, 'file')}
       {share.files > 0 && (
         <>

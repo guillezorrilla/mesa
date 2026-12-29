@@ -33,38 +33,35 @@ pub(super) struct Made {
     pub warning: Option<String>,
     /// How many turns the session has, with those `--last` leaves out.
     pub all_turns: usize,
+    pub max_turns: usize,
 }
 
-/// The bundle of session `id`; `Err` when refused, printed.
-pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCode> {
-    let refuse = |failure: Failure| failure.answer(call.json);
-    let usage = |message: String| Err(refuse(Failure::usage(message)));
-    let config = crate::profile::config::loaded(call)?;
-    let sessions = crate::profile::context::path_of(call, "sessions");
-    let record =
-        crate::sessions::record::store::record(Path::new(&sessions), id).map_err(refuse)?;
+/// One conversation. The caller applies the same choices and redaction to the whole Crew.
+pub(super) fn make(
+    call: &Call,
+    session: &Value,
+    parts: &Parts,
+    clean: &Cleaner,
+    child: bool,
+) -> Result<Made, ExitCode> {
+    let usage = |message: String| Err(Failure::usage(message).answer(call.json));
+    let record = session.as_object().expect("a checked session");
+    let id = crate::shared::formats::js_json::str_of(session, "id");
     let text = |k: &str| record.get(k).and_then(Value::as_str);
-    if crate::sessions::record::privacy::private(Path::new(&sessions), &record) {
-        return usage(format!(
-            "session {id} received private task decisions and cannot be shared"
-        ));
-    }
     if text("kind") == Some("run") {
         return usage(format!(
             "session {id} is a skill's run, not a conversation: it cannot be shared"
         ));
     }
     let chat =
-        crate::sessions::native::chat::chat_of(call, &record, id, usize::MAX, TRANSCRIPT_MAX)?;
-    if let Some(why) = chat.unavailable {
-        return usage(format!("session {id} cannot be shared: {why}"));
-    }
-    let clean = Cleaner::new(
-        crate::profile::context::home(),
-        crate::profile::config::secrets(&config),
-    );
-    if !chat.messages.iter().any(|m| m["from"] != "steps") {
-        return usage(format!("session {id} has nothing said in it to share"));
+        crate::sessions::native::chat::chat_of(call, record, id, usize::MAX, TRANSCRIPT_MAX)?;
+    if !child {
+        if let Some(why) = chat.unavailable {
+            return usage(format!("session {id} cannot be shared: {why}"));
+        }
+        if !chat.messages.iter().any(|m| m["from"] != "steps") {
+            return usage(format!("session {id} has nothing said in it to share"));
+        }
     }
     // Only what leaves is redacted, and counted: a long session's last turns are quick to measure.
     let from = parts
@@ -72,11 +69,11 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         .map_or(0, |last| last_turns(&chat.messages, last));
     let messages: Vec<Value> = chat.messages[from..]
         .iter()
-        .filter_map(|m| message(m, &clean))
+        .filter_map(|m| message(m, clean))
         .collect();
     let project =
         crate::sessions::record::store::project_label(text("project").unwrap_or_default());
-    let title = crate::sessions::record::store::title(&Value::Object(record.clone()), project);
+    let title = crate::sessions::record::store::title(session, project);
     let model = text("model").or_else(|| record.get("context")?["model"].as_str());
     let mut warning = None;
     let mut diff = Value::Null;
@@ -91,7 +88,7 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         };
         match crate::phone::answer::changes::quiet(read, "the session's diff") {
             Ok((data, patch)) if patch.len() <= UNPACKED_MAX => {
-                diff = changes(&data, &patch, &clean)
+                diff = changes(&data, &patch, clean)
             }
             Ok(_) => {
                 return usage(format!(
@@ -101,14 +98,15 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
             Err(why) => warning = Some(format!("shared without its diff: {why}")),
         }
     }
+    let all_turns = turns(&chat.messages);
     let turns = turns(&messages);
     let bundle = json!({
         "version": VERSION,
         "title": clean.cut(&title),
         "project": clean.text(project),
-        "repository": repository(call, text("project"), &clean),
+        "repository": repository(call, text("project"), clean),
         "agent": text("agent"),
-        "model": model,
+        "model": model.map(|name|clean.text(name)),
         "startedAt": text("startedAt"),
         "endedAt": text("endedAt"),
         "turns": turns,
@@ -120,7 +118,8 @@ pub(super) fn make(call: &Call, id: &str, parts: &Parts) -> Result<Made, ExitCod
         bundle,
         replaced: clean.replaced(),
         warning,
-        all_turns: self::turns(&chat.messages),
+        all_turns,
+        max_turns: all_turns,
     })
 }
 
@@ -172,7 +171,11 @@ fn starts_turn(message: &Value) -> bool {
 
 /// How many turns `messages` holds: what the person said, each with all that follows it.
 pub(in crate::sessions::share) fn turns(messages: &[Value]) -> usize {
-    messages.iter().filter(|m| starts_turn(m)).count().max(1)
+    messages
+        .iter()
+        .filter(|m| starts_turn(m))
+        .count()
+        .max(usize::from(!messages.is_empty()))
 }
 
 /// Where the newest `last` turns start.

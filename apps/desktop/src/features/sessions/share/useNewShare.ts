@@ -30,8 +30,8 @@ export function useNewShare(
   const [withDiff, setWithDiff] = useState<SharePreview>();
   if (preview && choice.diff && preview !== withDiff) setWithDiff(preview);
   const known = preview ?? withDiff;
-  const tooLarge = (error?.details as { allTurns?: number } | undefined)?.allTurns;
-  const turns = known?.allTurns ?? tooLarge;
+  const tooLarge = error?.details as { allTurns?: number; maxTurns?: number } | undefined;
+  const turns = known?.maxTurns ?? known?.allTurns ?? tooLarge?.maxTurns ?? tooLarge?.allTurns;
   // A project can keep its shares to the person's own bucket, whatever was picked.
   const own = preview?.own ?? (choice.store ?? store.data?.store) === 'own';
   const hasOwn = Boolean(store.data?.bucket && store.data.key);
@@ -44,7 +44,7 @@ export function useNewShare(
   const share = async () => {
     setSharing(true);
     setRefused(undefined);
-    const made = await call('share.create', choice);
+    const made = await call('share.create', { ...choice, expect: preview?.expect });
     if (made.ok) await onShared();
     else setRefused(made.error);
     setSharing(false);

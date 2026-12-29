@@ -14,7 +14,8 @@ use super::manage::{HOLDS, forget, known, link_of};
 use super::place::Place;
 use super::seal::Key;
 use super::seal::bundle::Parts;
-use super::seal::sealing::{Sealed, parts, receipt, sealed, switched_on, tell};
+use super::seal::scope::{Scope, scope};
+use super::seal::sealing::{Sealed, parts, receipt, sealed, tell};
 use super::{company, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -47,7 +48,7 @@ fn agreed(
     place: &Place,
     days: u64,
 ) -> Result<bool, Failure> {
-    if call.values.given("yes") {
+    if call.values.given("yes") && (sealed.expected.is_empty() || call.values.given("expect")) {
         return Ok(true);
     }
     let store = place.name();
@@ -69,7 +70,13 @@ fn agreed(
         details["ownServer"] = json!(place.is_own_server());
         details["days"] = json!(days);
         details["reason"] = json!("not_agreed");
-        let message = format!("{leaves}\nNothing was sent: pass --yes to send it");
+        let confirm = if sealed.expected.is_empty() {
+            String::new()
+        } else {
+            details["expect"] = json!(sealed.expected);
+            format!(" --expect={}", sealed.expected)
+        };
+        let message = format!("{leaves}\nNothing was sent: pass --yes{confirm} to send it");
         return Err(Failure::usage(message).with(details));
     }
     eprintln!("{leaves}");
@@ -133,12 +140,12 @@ fn said(
     recorded(call.json, data, &text, record_or_warn(call, action))
 }
 
-pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitCode> {
+pub(super) fn share(call: &Call, scope: &Scope) -> Result<ExitCode, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     let id = call.arg("session");
     let days = expires(call).map_err(refuse)?.unwrap_or(DAYS);
     let audience = Audience::chosen(call.values.value("audience")).map_err(refuse)?;
-    let place = Place::chosen(call, pinned).map_err(refuse)?;
+    let place = Place::chosen(call, scope.pinned.as_deref()).map_err(refuse)?;
     let days = place.lasts(days).map_err(refuse)?;
     let parts = parts(call).map_err(refuse)?;
     // Before anything is sent, so a Keychain that does not answer leaves no share nobody can remove.
@@ -150,7 +157,7 @@ pub(super) fn share(call: &Call, pinned: Option<&str>) -> Result<ExitCode, ExitC
     };
     already(&kept::read(call).map_err(refuse)?).map_err(refuse)?;
     let key = Key::new().map_err(refuse)?;
-    let sealed = sealed(call, id, (&key, &audience), &parts, Some(&place))?;
+    let sealed = sealed(call, scope, (&key, &audience), &parts, Some(&place))?;
     if !agreed(call, id, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }
@@ -204,11 +211,11 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     person_only("mesa share update").map_err(refuse)?;
     let session = call.arg("session");
-    let pinned = switched_on(call, session).map_err(refuse)?;
     let given = parts(call).map_err(refuse)?;
     let days = expires(call).map_err(refuse)?;
     let (id, was) = known(call, session).map_err(refuse)?;
     let session = str_of(&was, "session");
+    let scope = scope(call, session).map_err(refuse)?;
     company::may_keep(&was).map_err(|failure| {
         let message = format!(
             "{}: mesa share remove {id}, then make a new one",
@@ -222,7 +229,7 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
         let message = format!("{message}: mesa share remove {id}, then share it again");
         Err(refuse(Failure::usage(message)))
     };
-    if let Some(project) = pinned.filter(|_| !place.is_own()) {
+    if let Some(project) = scope.pinned.as_ref().filter(|_| !place.is_own()) {
         return again(&format!(
             "project {project} shares to your own store alone, and this share is in Mesa's"
         ));
@@ -245,7 +252,7 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
         ))
     };
     let link = link_of(&id, &was).ok_or_else(|| refuse(unread()))?;
-    let sealed = sealed(call, session, (&link.key, &audience), &parts, Some(&place))?;
+    let sealed = sealed(call, &scope, (&link.key, &audience), &parts, Some(&place))?;
     if !agreed(call, session, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }

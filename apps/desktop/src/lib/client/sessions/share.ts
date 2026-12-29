@@ -14,6 +14,7 @@ import { command, commandWith, commandWithStdin, type Recorded } from '../spec';
 
 /** What a person picks before a session is shared. */
 export type ShareChoice = {
+  expect?: string;
   session: string;
   /** The newest turns alone; all of them without it. */
   last?: number;
@@ -38,7 +39,8 @@ export type BucketChoice = {
 };
 type Shared = Recorded<{ id: string; url: string; expiresAt: string }>;
 
-const choice = ({ session, last, diff, store, audience, days }: ShareChoice) => [
+const choice = ({ session, last, diff, store, audience, days, expect }: ShareChoice) => [
+  ...(expect ? [`--expect=${expect}`] : []),
   ...(last ? [`--last=${last}`] : []),
   ...(diff ? [] : ['--no-diff']),
   ...(store ? [`--store=${store}`] : []),
@@ -70,13 +72,16 @@ export const shareCommands = {
     '--',
     session,
   ]),
-  'share.update': commandWith<{ session: string }, Shared>(({ session }) => [
-    'share',
-    'update',
-    '--yes',
-    '--',
-    session,
-  ]),
+  'share.update': commandWith<{ session: string; expect?: string }, Shared>(
+    ({ session, expect }) => [
+      'share',
+      'update',
+      '--yes',
+      ...(expect ? [`--expect=${expect}`] : []),
+      '--',
+      session,
+    ],
+  ),
   /** The shared conversation a session here goes on from. */
   'share.show': commandWith<{ session: string }, SharedConversation>(({ session }) => [
     'share',

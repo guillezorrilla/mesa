@@ -433,3 +433,79 @@ fn a_company_s_own_store_takes_a_larger_share_when_it_says_so() {
     let read = live.json(&["share", "read", url, "--json"], &store.env());
     assert!(read["data"].to_string().contains(turns[99][..80].trim()));
 }
+
+#[test]
+fn sharing_a_coordinator_includes_only_its_current_crew() {
+    let live = Live::new();
+    conversation(&live);
+    let native = "0e5b1f6e-0000-4000-8000-000000000001";
+    live.write(
+        &format!(".claude/projects/-lantern/{native}.jsonl"),
+        &format!(
+            "{}\n",
+            json!({"type":"user","timestamp":"2026-01-01T10:00:00.000Z",
+            "message":{"role":"user","content":format!("Check the wick {}", KEYS[0])}})
+        ),
+    );
+    for (id, parent) in [
+        ("wicktest", ID),
+        ("subcheck", "wicktest"),
+        ("outsider", "another1"),
+    ] {
+        live.session(
+            id,
+            json!({"parent":parent,"name":id,"agentSessionId":native}),
+        );
+    }
+    live.session("skillrun", json!({"parent":ID,"kind":"run"}));
+    live.session(
+        "terminal",
+        json!({"parent":ID,"kind":"terminal","agent":"terminal"}),
+    );
+    let report = json!({"id":"r1","parent":"wicktest","child":"subcheck","childName":"Wick",
+        "kind":"done","message":format!("Checked {}",KEYS[1]),"at":"2026-01-01T10:02:00.000Z",
+        "details":"/private/details.txt"});
+    live.write(
+        ".mesa/default/reports.json",
+        &json!({"explicit":{"subcheck":report}}).to_string(),
+    );
+    let made = sealed(&live, "crew.share", &[]);
+    assert_eq!(made["turns"], 5);
+    assert_eq!(made["crewCount"], 2);
+    let bundle = read(&live, "crew.share", &made["key"]);
+    no_key_in("the crew", &bundle.to_string());
+    let crew = bundle["crew"].as_array().unwrap();
+    assert_eq!(crew.len(), 2);
+    assert_eq!(crew[0]["title"], "wicktest");
+    assert_eq!(crew[0]["parent"], 0);
+    assert_eq!(crew[1]["title"], "subcheck");
+    assert_eq!(crew[1]["parent"], 1);
+    assert_eq!(crew[1]["messages"][0]["text"], "Check the wick ***");
+    assert_eq!(crew[1]["diff"]["patch"], bundle["diff"]["patch"]);
+    assert_eq!(
+        crew[1]["report"],
+        json!({"kind":"done","message":"Checked ***"})
+    );
+    let (_, markdown, _) = live.run(
+        &["share", "read", "crew.share", "--key", "-"],
+        made["key"].as_str().unwrap(),
+        &[],
+    );
+    assert!(markdown.contains("Crew member 2, reporting to crew member 1"));
+    assert!(markdown.contains("Report (done): Checked ***"));
+    let preview = live.said(&["share", ID, "--json"], "", &[]);
+    assert_eq!(preview["error"]["details"]["expect"], "wicktest,subcheck");
+    let small = sealed(&live, "small.share", &["--no-diff", "--last", "1"]);
+    assert_eq!(small["turns"], 3);
+    let limited = read(&live, "small.share", &small["key"]);
+    assert!(limited["crew"][0]["diff"].is_null());
+    let stale = refused(&live, &["share", ID, "--yes", "--expect=wicktest"], 2);
+    assert!(stale.contains("crew changed"), "{stale}");
+    live.session(
+        "subcheck",
+        json!({"parent":"wicktest","pinContext":"private"}),
+    );
+    let why = refused(&live, &["share", ID, "--out", "private.share"], 2);
+    assert!(why.contains("private task decisions"), "{why}");
+    assert!(!live.cwd.join("private.share").exists());
+}

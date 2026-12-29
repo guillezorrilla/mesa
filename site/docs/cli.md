@@ -4249,16 +4249,17 @@ Example: `mesa library leave`
 
 ## share
 
-### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--audience <string>] [--yes]`
+### `mesa share <session> [--out <string>] [--no-diff] [--last <string>] [--expires <string>] [--store <string>] [--audience <string>] [--expect <string>] [--yes]`
 
-Share a redacted copy of a session by link, sealed so only the link opens it, or into a file
+Share a redacted copy of a session and its crew by sealed link or file
 
 - `--out <string>`: Seal it into this new file instead, and print its key
-- `--no-diff`: Leave the session's diff out
-- `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+- `--no-diff`: Leave all session diffs out
+- `--last <string>`: Only this many newest turns from each session
 - `--expires <string>`: Days until the link opens nothing, 1 to 30, or to 7 in your own bucket (default 7)
 - `--store <string>`: mesa for Mesa's store, or own for your bucket (default: the profile's choice)
 - `--audience <string>`: company for the people of your company alone, or link for anyone with the link (default: company where this Mac has a company key)
+- `--expect <string>`: With --yes, confirm the crew IDs shown in the preview, separated by commas
 - `--yes`: Send it without asking
 
 Example: `mesa share a1b2c3d4 --no-diff`
@@ -4362,13 +4363,14 @@ Send new shares to Mesa's store or to your own bucket
 
 Example: `mesa share store use own`
 
-### `mesa share update <session> [--no-diff] [--last <string>] [--expires <string>] [--yes]`
+### `mesa share update <session> [--no-diff] [--last <string>] [--expires <string>] [--expect <string>] [--yes]`
 
-Send a shared session as it is now, under the same link
+Update a shared session and its crew under the same link
 
-- `--no-diff`: Leave the session's diff out; what was left out of the share stays out
-- `--last <string>`: Only the newest turns, this many: what you said, each with all that followed
+- `--no-diff`: Leave all session diffs out; what was left out of the share stays out
+- `--last <string>`: Only this many newest turns from each session
 - `--expires <string>`: Days from now until the link opens nothing, 1 to 30 (default: as it was shared); not for a share in your own bucket, whose link ends when it was made to
+- `--expect <string>`: With --yes, confirm the crew IDs shown in the preview, separated by commas
 - `--yes`: Send it without asking
 
 Example: `mesa share update a1b2c3d4`

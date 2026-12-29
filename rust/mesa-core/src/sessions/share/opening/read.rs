@@ -19,7 +19,7 @@ pub(in crate::sessions::share) fn read(call: &Call) -> Result<ExitCode, ExitCode
         }
         let text = |k: &str| said[k].as_str().unwrap_or("unknown").to_owned();
         let files = bundle::files(&bundle);
-        let line = format!(
+        let mut line = format!(
             "{}\n{}, {}: {} turns, {files} files\n{}",
             text("title"),
             text("project"),
@@ -33,6 +33,9 @@ pub(in crate::sessions::share) fn read(call: &Call) -> Result<ExitCode, ExitCode
                 None => "This Mac does not have its project".to_owned(),
             }
         );
+        if let Some(n) = said["crewCount"].as_u64() {
+            line.push_str(&format!("\nCrew: {n} more sessions, for context only"));
+        }
         return Ok(say_data(call.json, &said, &line));
     }
     let text = super::markdown::of(&bundle);

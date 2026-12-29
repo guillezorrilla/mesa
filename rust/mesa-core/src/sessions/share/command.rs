@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use super::seal::sealing::switched_on;
+use super::seal::scope::scope;
 use super::{file, manage, opening, publish};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -27,9 +27,9 @@ fn share(call: &Call) -> Result<ExitCode, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
     crate::profile::context::person_only("mesa share").map_err(refuse)?;
     let id = call.arg("session");
-    let pinned = switched_on(call, id).map_err(refuse)?;
+    let scope = scope(call, id).map_err(refuse)?;
     match call.values.value("out") {
-        Some(out) => file::write(call, id, out),
-        None => publish::share(call, pinned.as_deref()),
+        Some(out) => file::write(call, id, out, &scope),
+        None => publish::share(call, &scope),
     }
 }

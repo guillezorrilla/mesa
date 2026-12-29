@@ -331,3 +331,30 @@ test('another session chosen while it is open is the one that is shared', async 
     other.id,
   ]);
 });
+
+test('Share names the crew and confirms exactly the sessions previewed', async () => {
+  const { byTestId, sent } = await dialog({
+    preview: () =>
+      preview({
+        crew: [
+          { title: 'Wick', project: 'cove', repository: null, parent: 0, turns: 2 },
+          {
+            title: 'Flame',
+            project: 'lamp',
+            repository: 'example.org/team/lamp',
+            parent: 1,
+            turns: 1,
+          },
+        ],
+        expect: 'wicktest,subcheck',
+        maxTurns: 3,
+      }),
+  });
+  const leaves = byTestId('share-leaves')[0]?.textContent;
+  expect(leaves).toContain('Crew, 2 sessions');
+  expect(leaves).toContain('Flame (example.org/team/lamp), 1 turn, reports to #1');
+  expect(leaves).toContain('6 turns total');
+  expect(sent()).toEqual([]);
+  await click(byTestId('share-submit')[0]);
+  expect(sent()[0]).toContain('--expect=wicktest,subcheck');
+});

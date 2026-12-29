@@ -3,6 +3,7 @@
 /** What a share holds; a share made before Mesa counted something has none of it. */
 type Holds = {
   bytes: number;
+  crewCount?: number | null;
   turns: number | null;
   /** Every turn the session had, with those the person left out. */
   allTurns: number | null;
@@ -17,6 +18,17 @@ export type ShareAudience = 'link' | 'company';
 /** What would leave this Mac, asked before a person says yes (the refusal's `details`). */
 export type SharePreview = Holds & {
   reason: 'not_agreed';
+  /** Confirm these crew IDs when sending this preview. */
+  expect?: string;
+  crew?: {
+    title: string;
+    project: string;
+    repository: string | null;
+    turns: number;
+    parent: number;
+  }[];
+  /** The largest conversation, for the per-session limit. */
+  maxTurns?: number;
   title: string;
   /** Its repository's address, which goes with it; none when its project has no remote. */
   repository: string | null;

@@ -19,23 +19,36 @@ use crate::sessions::share::seal;
 /// A bundle made and sealed, with what the person is told of it.
 pub(in crate::sessions::share) struct Sealed {
     made: Made,
+    pub expected: String,
     pub bytes: Vec<u8>,
     /// Who can open it: `link` or `company`.
     audience: &'static str,
 }
 
 impl Sealed {
-    fn turns(&self) -> &Value {
-        &self.made.bundle["turns"]
+    fn crew(&self) -> &[Value] {
+        self.made.bundle["crew"]
+            .as_array()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn sessions(&self) -> impl Iterator<Item = &Value> {
+        std::iter::once(&self.made.bundle).chain(self.crew())
+    }
+
+    fn turns(&self) -> u64 {
+        self.sessions()
+            .map(|s| s["turns"].as_u64().unwrap_or_default())
+            .sum()
     }
 
     fn files(&self) -> usize {
-        bundle::files(&self.made.bundle)
+        self.sessions().map(bundle::files).sum()
     }
 
     /// `3 turns, 2 files, 1234 bytes`
     pub(in crate::sessions::share) fn counts(&self) -> String {
-        let turns = self.turns().as_u64().unwrap_or_default();
+        let turns = self.turns();
         let (files, bytes) = (self.files(), self.bytes.len());
         format!(
             "{}, {}, {bytes} bytes sealed",
@@ -57,18 +70,47 @@ impl Sealed {
         });
         let warning = self.made.warning.as_ref();
         let warning = warning.map_or(String::new(), |w| format!("\nwarning: {w}"));
-        format!("{keys}{named}{warning}")
+        let mut notes = format!("{keys}{named}{warning}");
+        for child in self.crew() {
+            let name = |k: &str| {
+                child[k]
+                    .as_str()
+                    .and_then(|t| crate::shared::text::untrusted::short(t, 200))
+                    .unwrap_or_default()
+            };
+            let title = name("title");
+            let project = name("project");
+            let repository = name("repository");
+            let turns = child["turns"].as_u64().unwrap_or_default();
+            let talk = if turns == 0 {
+                "no transcript".to_owned()
+            } else {
+                counted(turns as usize, "turn")
+            };
+            notes.push_str(&format!("\nCrew: {title} ({project}), {talk} {repository}"));
+        }
+        notes
     }
 
     /// The same for `--json`.
     pub(in crate::sessions::share) fn data(&self) -> Value {
-        let (added, removed) = bundle::lines(&self.made.bundle);
+        let (added, removed) = self
+            .sessions()
+            .map(bundle::lines)
+            .fold((0, 0), |(a, r), (next, cut)| (a + next, r + cut));
         let mut data = json!({"title": self.made.bundle["title"],
             "repository": self.made.bundle["repository"], "bytes": self.bytes.len(),
             "turns": self.turns(), "allTurns": self.made.all_turns,
-            "steps": bundle::steps(&self.made.bundle), "files": self.files(),
+            "steps": self.sessions().map(bundle::steps).sum::<usize>(), "files": self.files(),
             "added": added, "removed": removed, "replaced": self.made.replaced,
             "audience": self.audience});
+        if !self.crew().is_empty() {
+            data["crewCount"] = json!(self.crew().len());
+            data["maxTurns"] = json!(self.made.max_turns);
+            data["crew"] = self.crew().iter().map(|s|json!({
+                "title":s["title"],"project":s["project"],"repository":s["repository"],"turns":s["turns"],"parent":s["parent"]
+            })).collect();
+        }
         if let Some(warning) = &self.made.warning {
             data["withoutDiff"] = json!(warning);
         }
@@ -89,61 +131,17 @@ pub(in crate::sessions::share) fn parts(call: &Call) -> Result<Parts, Failure> {
     })
 }
 
-/// Refuses to share a session when the profile or one of its projects says not to; else the project
-/// that shares to the person's own store alone, if one does.
-pub(in crate::sessions::share) fn switched_on(
-    call: &Call,
-    id: &str,
-) -> Result<Option<String>, Failure> {
-    crate::profile::managed::rules::on("sharing.enabled")?;
-    let config = crate::profile::config::opened(call)?;
-    if config["sharing"]["enabled"] == false {
-        let message =
-            "sharing is off in this profile: mesa config set sharing.enabled true turns it on";
-        return Err(Failure::usage(message));
-    }
-    let sessions = crate::profile::context::path_of(call, "sessions");
-    let record = crate::sessions::record::store::record(Path::new(&sessions), id)?;
-    let registry = crate::profile::context::path_of(call, "registry");
-    let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
-    let additional = record.get("additional").and_then(Value::as_array);
-    let additional = additional.into_iter().flatten().map(|a| &a["project"]);
-    let mut pinned = None;
-    for name in record.get("project").into_iter().chain(additional) {
-        let Some(entry) = registry.iter().find(|e| e["name"] == *name) else {
-            continue;
-        };
-        let file = Path::new(entry["path"].as_str().unwrap_or_default()).join("mesa.yaml");
-        if !file.exists() {
-            continue;
-        }
-        // One that does not read may say no.
-        let sharing = &crate::projects::registry::load(&file, true)?["sharing"];
-        let name = name.as_str().unwrap_or_default();
-        if sharing["store"] == "own" {
-            pinned = Some(name.to_owned());
-        }
-        if *sharing == false {
-            let message = format!(
-                "project {name} keeps its sessions unshared: its mesa.yaml says sharing: false"
-            );
-            return Err(Failure::usage(message));
-        }
-    }
-    Ok(pinned)
-}
-
 /// Session `id` without what `parts` leaves out, sealed with `key` for its `audience` and `place`, or
 /// for a file.
 pub(in crate::sessions::share) fn sealed(
     call: &Call,
-    id: &str,
+    scope: &super::scope::Scope,
     (key, audience): (&Key, &Audience),
     parts: &Parts,
     place: Option<&Place>,
 ) -> Result<Sealed, ExitCode> {
     let refuse = |failure: Failure| failure.answer(call.json);
-    let made = bundle::make(call, id, parts)?;
+    let made = super::crew::make(call, scope, parts)?;
     let plain = made.bundle.to_string();
     let bytes = audience.seal(key, plain.as_bytes()).map_err(refuse)?;
     // The store is asked only about a share that Mesa's own would not take.
@@ -159,12 +157,13 @@ pub(in crate::sessions::share) fn sealed(
             seal::UNPACKED_MAX,
         );
         let details = json!({"reason": "too_large", "bytes": bytes.len(), "maxBytes": most,
-            "allTurns": made.all_turns});
+            "allTurns": made.all_turns, "maxTurns": made.max_turns});
         return Err(refuse(Failure::usage(message).with(details)));
     }
     let audience = audience.name();
     Ok(Sealed {
         made,
+        expected: scope.expected.clone(),
         bytes,
         audience,
     })
@@ -189,7 +188,7 @@ pub(in crate::sessions::share) fn tell(
 ) {
     let mut data = json!({"store": if own { "own" } else { "mesa" },
         "audience": audience::name_of(share)});
-    for key in ["turns", "files", "bytes", "expiresAt"] {
+    for key in ["turns", "files", "bytes", "expiresAt", "crewCount"] {
         if !share[key].is_null() {
             data[key] = share[key].clone();
         }
@@ -219,8 +218,8 @@ pub(in crate::sessions::share) fn receipt(
         summary,
         project: project(call, id),
         session: Some(id.to_owned()),
-        inputs: json!({"diff": !sealed.made.bundle["diff"].is_null(), "older": sealed.made.bundle["older"]}),
-        outputs: json!({"to": to, "turns": sealed.turns(), "files": sealed.files(),
+        inputs: json!({"diff": sealed.sessions().any(|s| !s["diff"].is_null()), "older": sealed.sessions().any(|s|s["older"] == true)}),
+        outputs: json!({"to": to, "crewCount": sealed.crew().len(), "turns": sealed.turns(), "files": sealed.files(),
             "bytes": sealed.bytes.len(), "replaced": sealed.made.replaced,
             "audience": sealed.audience}),
         ..Action::default()

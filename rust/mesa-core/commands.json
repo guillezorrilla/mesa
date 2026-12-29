@@ -7900,7 +7900,7 @@
     },
     {
       "name": "share",
-      "summary": "Share a redacted copy of a session by link, sealed so only the link opens it, or into a file",
+      "summary": "Share a redacted copy of a session and its crew by sealed link or file",
       "args": [
         "session"
       ],
@@ -7911,11 +7911,11 @@
         },
         "no-diff": {
           "type": "boolean",
-          "description": "Leave the session's diff out"
+          "description": "Leave all session diffs out"
         },
         "last": {
           "type": "string",
-          "description": "Only the newest turns, this many: what you said, each with all that followed"
+          "description": "Only this many newest turns from each session"
         },
         "expires": {
           "type": "string",
@@ -7928,6 +7928,10 @@
         "audience": {
           "type": "string",
           "description": "company for the people of your company alone, or link for anyone with the link (default: company where this Mac has a company key)"
+        },
+        "expect": {
+          "type": "string",
+          "description": "With --yes, confirm the crew IDs shown in the preview, separated by commas"
         },
         "yes": {
           "type": "boolean",
@@ -8137,22 +8141,26 @@
     },
     {
       "name": "share update",
-      "summary": "Send a shared session as it is now, under the same link",
+      "summary": "Update a shared session and its crew under the same link",
       "args": [
         "session"
       ],
       "flags": {
         "no-diff": {
           "type": "boolean",
-          "description": "Leave the session's diff out; what was left out of the share stays out"
+          "description": "Leave all session diffs out; what was left out of the share stays out"
         },
         "last": {
           "type": "string",
-          "description": "Only the newest turns, this many: what you said, each with all that followed"
+          "description": "Only this many newest turns from each session"
         },
         "expires": {
           "type": "string",
           "description": "Days from now until the link opens nothing, 1 to 30 (default: as it was shared); not for a share in your own bucket, whose link ends when it was made to"
+        },
+        "expect": {
+          "type": "string",
+          "description": "With --yes, confirm the crew IDs shown in the preview, separated by commas"
         },
         "yes": {
           "type": "boolean",
