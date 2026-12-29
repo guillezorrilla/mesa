@@ -55,7 +55,10 @@ export function StateMenu(props: {
               disabled={mark.label === label}
               onSelect={() => props.onMove(state)}
             >
-              <mark.icon aria-hidden className={mark.ink} /> {mark.label}
+              <mark.icon aria-hidden className={mark.ink} />{' '}
+              {state === 'pending' && props.item.itemKind === 'finding'
+                ? 'Return to Findings'
+                : mark.label}
             </DropdownMenuItem>
           ),
         )}

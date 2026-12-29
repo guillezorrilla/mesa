@@ -141,9 +141,9 @@ fn ready(
     let selected =
         |t: &Value| t["coordinator"] == coordinator && graph.is_none_or(|g| t["graph"] == g);
     let tasks = super::verification::for_ready(call, with_gates(&tasks, &gates), selected);
-    Ok(tasks
+    let selected = tasks.into_iter().filter(selected).collect();
+    Ok(crate::bots::items::findings::ready(call, selected)?
         .into_iter()
-        .filter(|t| t["state"] == "ready" && selected(t))
         .filter_map(|t| t["id"].as_str().map(str::to_owned))
         .collect())
 }

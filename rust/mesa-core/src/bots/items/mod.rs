@@ -2,7 +2,7 @@
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
-mod findings;
+pub(crate) mod findings;
 pub mod home_activity;
 pub mod view;
 
@@ -176,6 +176,7 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
     let mut item = json!({"id": id, "graph": graph, "deps": [], "state": "pending",
         "createdAt": crate::shared::state::now_iso(), "title": title, "doneMeans": done});
     if let Some(step) = call.values.value("next") {
+        item["itemKind"] = json!("finding");
         findings::next(&mut item, step)?;
     }
     item["spec"] = spec(&item);

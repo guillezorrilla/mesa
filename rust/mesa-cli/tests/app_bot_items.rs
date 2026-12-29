@@ -442,6 +442,14 @@ fn findings_and_plans_can_share_a_bot_without_starting_work() {
     let listed = items(&live);
     assert_eq!(numbers(&listed, "findings"), [1]);
     assert_eq!(numbers(&listed, "planned"), [2]);
+    assert_eq!(
+        mesa(
+            &live,
+            &["bots", "items", "set", "2", "next", "Check tides"],
+            &[]
+        )["group"],
+        "planned"
+    );
     let set = |key, value| mesa(&live, &["bots", "items", "set", "1", key, value], &[]);
     assert_eq!(
         set("next", "Check the gauge")["nextStep"],
@@ -475,8 +483,14 @@ fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
         "findings"
     );
     // The same delivery as it looked in an earlier Mesa, in Home.
-    let at = &run["result"]["at"];
+    let at = "2026-01-01T10:01:00.000Z";
     let mut past = run.clone();
+    past["trigger"] = json!({"kind": "manual", "at": at, "value":"manual"});
+    past["rule"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("project");
+    past["endedAt"] = json!("2026-01-01T10:01:01.000Z");
     past["result"] = json!({"session":"home0001","at":at,"home":"started"});
     live.write(
         LEDGER,
@@ -486,7 +500,39 @@ fn a_monitor_delivery_identifies_older_findings_until_the_next_message() {
     live.session("home0001", json!({"bot":"scout","events":[sent]}));
     let old = add(&live, "Older check", &[], &inside("home0001"));
     assert_eq!(old["group"], "findings", "{old} {run}");
-    live.session("home0001", json!({"bot":"scout","events":[]}));
+    let delayed = json!({"type":"send","at":"2026-01-01T10:02:00.000Z","chars":776});
+    live.session("home0001", json!({"bot":"scout","events":[delayed]}));
+    assert_eq!(items(&live)["findings"].as_array().unwrap().len(), 2);
+    let ready = mesa(&live, &["tasks", "--ready"], &[]);
+    assert_eq!(ready["tasks"], json!([]));
+    let next = json!({"type":"send","at":"2026-01-01T10:03:00.000Z","chars":776});
+    live.session("home0001", json!({"bot":"scout","events":[delayed, next]}));
     let work = add(&live, "Independent work", &[], &inside("home0001"));
     assert_eq!(work["group"], "planned");
+}
+
+#[test]
+fn bulk_workers_skip_findings_until_promoted() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    let env = inside(&home);
+    let finding = add(
+        &live,
+        "Observe water level",
+        &["--next", "Read the gauge"],
+        &env,
+    );
+    let plan = add(&live, "Prepare the chart", &[], &env);
+    let ready = || mesa(&live, &["tasks", "--ready"], &env)["tasks"].clone();
+    assert_eq!(ready()[0]["id"], plan["id"]);
+    let bulk = mesa(&live, &["worker", "lantern-cove", "--ready"], &env);
+    assert_eq!(bulk["started"].as_array().unwrap().len(), 1, "{bulk}");
+    assert_eq!(bulk["started"][0]["task"], plan["id"]);
+    assert_eq!(ready(), json!([]));
+    mesa(
+        &live,
+        &["bots", "items", "set", "1", "kind", "planned"],
+        &[],
+    );
+    assert_eq!(ready()[0]["id"], finding["id"]);
 }

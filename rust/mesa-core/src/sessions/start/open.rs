@@ -664,7 +664,14 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     }
     let defaults = permission_modes::session_defaults(&ctx.config["agents"], permission);
     if let Some(g) = goal.as_mut().filter(|_| brief && bot.is_some()) {
-        g.push_str(&format!("\n\n{}", crate::bots::asks::mark::told()));
+        if o.review
+            .as_ref()
+            .is_some_and(|review| review["mode"] == "drafts")
+        {
+            g.push_str("\n\nLeave private review drafts unsigned, including inline comments, replies and the summary. Never publish.");
+        } else {
+            g.push_str(&format!("\n\n{}", crate::bots::asks::mark::told()));
+        }
     }
     let sandboxed = shared || (brief && bot.is_some());
     if let Some(g) = goal.as_mut().filter(|_| sandboxed && agent == "codex") {

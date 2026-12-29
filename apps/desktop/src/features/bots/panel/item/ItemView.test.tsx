@@ -31,7 +31,8 @@ const item: BotItemDetail = {
   gates: [gate],
   activity: [
     { at: at(2), kind: 'added', by: 'aaaaaaaa', to: 'pending' },
-    { at: at(3), kind: 'state', from: 'pending', to: 'running' },
+    { at: at(2), kind: 'state', from: 'pending', to: 'ready' },
+    { at: at(3), kind: 'state', from: 'ready', to: 'running' },
     { at: at(4), kind: 'started', by: 'aaaaaaaa', worker: 'bbbbbbbb', workerName: 'Fix the clock' },
     {
       at: at(9),
@@ -110,7 +111,10 @@ test('a finding shows advice separately from done and can become a plan without 
       'bots items set': () => envelope({ ...finding, group: 'planned' }),
     },
   );
-  await click(button('Unusual water', group('Findings') ?? document));
+  await click(
+    group('Findings')?.querySelector<HTMLElement>('[data-testid="item-row"]') ?? undefined,
+  );
+  expect(panel()?.querySelector('h2')?.textContent).toContain(finding.title);
   expect(named('Suggested next step')?.textContent).toContain(finding.nextStep);
   expect(button('Copy suggestion')).toBeDefined();
   expect(asked('bots ask')).toHaveLength(0);
@@ -130,7 +134,10 @@ test('an earlier finding asks for advice only on request and keeps untrusted tex
       'bots ask': () => envelope({}),
     },
   );
-  await click(button('Untrusted title', group('Findings') ?? document));
+  await click(
+    group('Findings')?.querySelector<HTMLElement>('[data-testid="item-row"]') ?? undefined,
+  );
+  expect(panel()?.querySelector('h2')?.textContent).toContain(finding.title);
   expect(asked('bots ask')).toHaveLength(0);
   await click(button('Ask for a suggestion'));
   const prompt = asked('bots ask')[0]?.at(-1);
