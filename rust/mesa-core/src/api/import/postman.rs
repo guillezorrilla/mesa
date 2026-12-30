@@ -27,16 +27,23 @@ pub(super) fn identity(value: &Value) -> Option<String> {
 pub(super) fn collection(doc: &Value, preview: &mut Import) -> Result<Collection, String> {
     let mut description = text(&doc["info"]["description"]).to_owned();
     let mut requests = vec![];
+    let mut traversal = Traversal::default();
     items(
         doc,
-        &mut String::new(),
+        "collection",
         &mut requests,
         &mut description,
         preview,
-        &mut Budget::default(),
+        &mut traversal,
         (None, &Events::default()),
     )?;
     let warnings = &mut preview.warnings;
+    if traversal.extension_paths > 0 {
+        warn(
+            warnings,
+            "Custom Postman fields will be skipped. Keep the original file if you need them.",
+        );
+    }
     let variables = pairs(&doc["variable"], warnings, &mut preview.unsupported);
     Ok(Collection {
         origin: None,
@@ -189,18 +196,46 @@ fn omitted(
     Ok(())
 }
 
+#[derive(Default)]
+struct Traversal {
+    folder: String,
+    budget: Budget,
+    extension_paths: usize,
+}
+
+impl Traversal {
+    fn extensions(&mut self, node: &Value, path: &str, unsupported: &mut Unsupported) {
+        let Some(fields) = node.as_object() else {
+            return;
+        };
+        let count = fields.keys().filter(|key| key.starts_with("x-")).count();
+        if count == 0 {
+            return;
+        }
+        // Only structural indexes are safe to report. Bound the number of generated paths.
+        let label = if self.extension_paths < 32 {
+            self.extension_paths += 1;
+            format!("custom fields at {path}")
+        } else {
+            "custom fields at other paths".into()
+        };
+        *unsupported.entry(label).or_default() += count;
+    }
+}
+
 fn items(
     node: &Value,
-    folder: &mut String,
+    path: &str,
     requests: &mut Vec<Request>,
     description: &mut String,
     preview: &mut Import,
-    budget: &mut Budget,
+    traversal: &mut Traversal,
     (inherited, inherited_events): (Option<&str>, &Events),
 ) -> Result<(), String> {
+    traversal.extensions(node, path, &mut preview.unsupported);
     omitted(
         node,
-        if folder.is_empty() {
+        if traversal.folder.is_empty() {
             "collection"
         } else {
             "folder"
@@ -210,35 +245,42 @@ fn items(
     )?;
     let inherited = auth(node).or(inherited);
     let events = inherited_events.inherit(node);
-    for item in node["item"].as_array().into_iter().flatten() {
+    for (index, item) in node["item"].as_array().into_iter().flatten().enumerate() {
+        let item_path = format!("{path}/item/{index}");
         let name = item["name"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("Untitled");
         if item["item"].is_array() {
-            let start = folder.len();
+            let start = traversal.folder.len();
             if start != 0 {
-                folder.push('/');
+                traversal.folder.push('/');
             }
-            folder.push_str(name);
+            traversal.folder.push_str(name);
             if item.get("variable").is_some() {
                 omit(&mut preview.unsupported, "Folder variable lists");
                 warn(&mut preview.warnings, "Skipped folder variables.");
             }
             items(
                 item,
-                folder,
+                &item_path,
                 requests,
                 description,
                 preview,
-                budget,
+                traversal,
                 (inherited, &events),
             )?;
-            folder.truncate(start);
+            traversal.folder.truncate(start);
             continue;
         }
+        traversal.extensions(item, &item_path, &mut preview.unsupported);
         omitted(item, "request", preview, description)?;
         let request = &item["request"];
+        traversal.extensions(
+            request,
+            &format!("{item_path}/request"),
+            &mut preview.unsupported,
+        );
         omitted(request, "request", preview, description)?;
         let warnings = &mut preview.warnings;
         let unsupported = &mut preview.unsupported;
@@ -288,8 +330,10 @@ fn items(
                 );
             }
         }
-        budget.request(
-            folder.len() + events.checks.len() * 32 + if events.hooks.empty() { 0 } else { 512 },
+        traversal.budget.request(
+            traversal.folder.len()
+                + events.checks.len() * 32
+                + if events.hooks.empty() { 0 } else { 512 },
         )?;
         let body = body(&request["body"], warnings, unsupported);
         let mut headers = pairs(&request["header"], warnings, unsupported);
@@ -333,7 +377,7 @@ fn items(
             id: id()?,
             postman_id: identity(&item["id"]),
             name: name.replace(raw, &url),
-            folder: folder.clone(),
+            folder: traversal.folder.clone(),
             method,
             url,
             headers,

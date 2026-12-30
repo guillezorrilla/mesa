@@ -453,6 +453,47 @@ esac"#);
 }
 
 #[test]
+fn api_migration_roundtrip_extensions() {
+    let live = Live::new();
+    let preview = |doc: serde_json::Value| {
+        let result = live.said(&["api", "import", "--json"], &doc.to_string(), &[]);
+        assert!(!result.to_string().contains("canary"));
+        result["data"].clone()
+    };
+    let plain = json!({"name":"Read","request":{"url":"https://example.invalid/shop"}});
+    let clean = preview(json!({"info":{},"item":[plain]}));
+    assert!(clean.get("unsupported").is_none());
+    assert_eq!(clean["warnings"], json!([]));
+
+    let nested = preview(json!({
+        "info":{}, "x-canary":true,
+        "item":[plain, {"name":"Shop","x-canary":null,"item":[{
+            "name":"Read","x-canary":{"note":"canary"},
+            "request":{"url":"https://example.invalid/shop","x-canary":"canary","x-other":"canary"}
+        }]}]
+    }));
+    assert_eq!(
+        nested["unsupported"],
+        json!({
+            "custom fields at collection":1,
+            "custom fields at collection/item/1":1,
+            "custom fields at collection/item/1/item/0":1,
+            "custom fields at collection/item/1/item/0/request":2
+        })
+    );
+    assert_eq!(nested["warnings"].as_array().unwrap().len(), 1);
+    let request = &nested["collections"][0]["requests"][1];
+    assert_eq!(request["folder"], "Shop");
+    assert_eq!(request["url"], "https://example.invalid/shop");
+
+    let items = vec![json!({"x-canary":1,"x-other":2,"request":"https://example.invalid"}); 35];
+    let large = preview(json!({"info":{},"item":items}));
+    let counts = large["unsupported"].as_object().unwrap();
+    assert_eq!(counts.len(), 33);
+    assert_eq!(counts["custom fields at other paths"], 6);
+}
+
+#[test]
 fn api_migration_roundtrip() {
     let live = Live::new();
     live.local_network();
