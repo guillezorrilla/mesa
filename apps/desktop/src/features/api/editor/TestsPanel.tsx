@@ -1,13 +1,12 @@
-import type { ApiCheck, ApiOutcome, ApiResponse, ApiSuggestion } from '@mesa/core/browser';
+import type { ApiCheck, ApiOutcome, ApiResponse } from '@mesa/core/browser';
 import { ListChecks, Play, Plus, Sparkles } from 'lucide-react';
-import { useState, useTransition } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
-import { useCall } from '@/lib/calls/useCommand';
 import { CheckRow } from './checks/CheckRow';
 import { checkOf, keyOf, maxChecks, problemOf } from './checks/check';
 import { SuggestDialog } from './checks/SuggestDialog';
+import { type Contract, useChecks } from './checks/useChecks';
 
 type Props = {
   checks: ApiCheck[];
@@ -15,49 +14,16 @@ type Props = {
   ask?: () => void;
   response?: ApiResponse;
   stale?: boolean;
+  contract?: Contract;
   /** The checks that the response's outcomes answer, in their order. */
   checked?: ApiCheck[];
   onRechecked?: (response: ApiResponse, checked: ApiCheck[], outcomes: ApiOutcome[]) => void;
 };
 
-function useChecks({ checks, response, onRechecked }: Props) {
-  const call = useCall();
-  const [reply, setReply] = useState<{
-    response: ApiResponse;
-    checks: string;
-    suggestions?: ApiSuggestion[];
-    error?: string;
-  }>();
-  const signature = JSON.stringify(checks);
-  const current =
-    reply && reply.response === response && reply.checks === signature ? reply : undefined;
-  const [pending, start] = useTransition();
-  const ask = (then: 'run' | 'suggest') => {
-    if (!response) return;
-    start(async () => {
-      const result = await call('api.check', { checks, response });
-      if (!result.ok) return setReply({ response, checks: signature, error: result.error.message });
-      if (then === 'run') {
-        setReply(undefined);
-        onRechecked?.(response, checks, result.data.outcomes);
-      } else {
-        const seen = new Set(checks.map(keyOf));
-        const suggestions = result.data.suggestions.filter(({ check }) => {
-          const key = keyOf(check);
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
-        setReply({ response, checks: signature, suggestions });
-      }
-    });
-  };
-  return { ...current, pending, ask, close: () => setReply(undefined) };
-}
-
 export function TestsPanel(props: Props) {
   const { checks, change, response, checked = [] } = props;
-  const { error, pending, ask, suggestions, close } = useChecks(props);
+  const { error, running, suggesting, run, suggest, suggestions, note, close } = useChecks(props);
+  const pending = running || suggesting;
   const invalid = checks.some(problemOf);
   // Consume each result once, even when a new row duplicates an executed check.
   const remaining = checked.map((check, i) => ({
@@ -84,9 +50,9 @@ export function TestsPanel(props: Props) {
           size="sm"
           variant="outline"
           disabled={!response || props.stale || pending || invalid || room <= 0}
-          onClick={() => ask('suggest')}
+          onClick={suggest}
         >
-          <ListChecks aria-hidden />
+          {suggesting ? <Spinner /> : <ListChecks aria-hidden />}
           Suggest tests
         </Button>
         <Button
@@ -94,9 +60,9 @@ export function TestsPanel(props: Props) {
           size="sm"
           variant="outline"
           disabled={!props.onRechecked || !response || pending || invalid || !checks.length}
-          onClick={() => ask('run')}
+          onClick={run}
         >
-          {pending ? <Spinner /> : <Play aria-hidden />}
+          {running ? <Spinner /> : <Play aria-hidden />}
           Run on response
         </Button>
         <Button
@@ -145,7 +111,8 @@ export function TestsPanel(props: Props) {
         <SuggestDialog
           suggestions={suggestions}
           status={response.status}
-          room={room}
+          note={note}
+          checks={checks}
           add={(picked) => change([...checks, ...picked])}
           close={close}
         />

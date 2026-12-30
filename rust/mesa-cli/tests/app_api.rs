@@ -479,6 +479,24 @@ fn api_migration_roundtrip() {
             false
         );
     }
+    let index = call(
+        "import",
+        r#"{"workspace":{"name":"canary","collections":[{"id":"port","name":"canary"}],"environments":[{"access":false}],"monitors":[{"url":"https://canary.invalid"}]}}"#,
+    );
+    let empty = call("import", r#"{"collections":[]}"#);
+    assert_eq!(empty["data"]["sourceKind"], "Workspace");
+    let refs = &index["data"]["references"];
+    assert_eq!(refs[0]["status"], "Missing");
+    assert_eq!(refs[1]["status"], "Requires access");
+    assert_eq!(refs[2]["status"], "Unsupported");
+    let wrapped = call(
+        "import",
+        r#"{"collection":{"info":{"_postman_id":"port"},"variable":[{"key":"login","value":"canary"}],"item":[{"request":"https://example.invalid?token={{login}}"}]}}"#,
+    );
+    let port = &wrapped["data"]["collections"][0];
+    assert!(port["postmanId"].is_string());
+    assert_eq!(refs[0]["postmanId"], port["postmanId"]);
+    assert_eq!(port["variables"][0]["enabled"], false);
     let split = call(
         "import",
         r#"{
@@ -516,7 +534,8 @@ fn api_migration_roundtrip() {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let collection = r#"{
         "info":{"name":"Harbor","_postman_id":"harbor"},
-        "event":[{"listen":"test","disabled":true,"script":{"exec":["canary"]}}],
+        "event":[{"listen":"test","disabled":true,"script":{"exec":["canary"]}},
+                 {"listen":"test","disabled":true,"script":{"exec":["canary"]}}],
         "auth":{"type":"bearer","value":"canary"},
         "item":[{"id":"buoy","request":"https://example.invalid","response":[{"body":"canary"}]}]
     }"#;
@@ -536,6 +555,18 @@ fn api_migration_roundtrip() {
             "routes.json",
             r#"{"info":{"name":"API"},"item":[{"request":{"method":"GET","url":"https://example.invalid","header":[{"key":"Authorization","value":"Basic {{login}}"}]}}]}"#,
         ),
+        (
+            "West/index.json",
+            r#"{"collections":{"harbor":"canary"},"monitors":[{"id":"canary"}],"environments":["shared"],"globals":["shared"]}"#,
+        ),
+        (
+            "env.json",
+            r#"{"id":"shared","_postman_variable_scope":"environment","values":[]}"#,
+        ),
+        (
+            "globals.json",
+            r#"{"id":"shared","_postman_variable_scope":"globals","values":[]}"#,
+        ),
     ] {
         zip.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();
@@ -550,7 +581,29 @@ fn api_migration_roundtrip() {
     }
     let inventory = call("archive", &format!("base64:{encoded}"));
     let entries = inventory["data"].as_array().expect("ZIP inventory");
-    assert_eq!(entries.len(), 6);
+    assert_eq!(entries.len(), 9);
+    let listed = &entries[6]["data"]["references"];
+    assert_eq!(listed[0]["file"], 1);
+    assert_eq!(listed[1]["file"], 8);
+    assert_eq!(listed[2]["file"], 9);
+    assert_eq!(listed[3]["status"], "Unsupported");
+    let shared = &entries[7]["data"]["environments"][0]["postmanId"];
+    let listing = json!({"sourceKind":"Workspace","references":[
+        {"kind":"Environment","status":"Missing","postmanId":shared},
+        {"kind":"Globals","status":"Missing","postmanId":shared}
+    ]});
+    let env_source = json!({"sourceKind":entries[7]["data"]["sourceKind"],"postmanId":shared});
+    let globals_source = json!({"sourceKind":entries[8]["data"]["sourceKind"],"postmanId":shared});
+    let loose = |sources| call("plan", &json!({"sources":sources}).to_string())["data"][0].clone();
+    let partial = loose(json!([listing, env_source]));
+    assert_eq!(partial[0]["file"], 2);
+    assert_eq!(partial[1]["status"], "Missing");
+    let complete = loose(json!([listing, env_source, globals_source]));
+    assert_eq!(complete[0]["file"], 2);
+    assert_eq!(complete[1]["file"], 3);
+    let ambiguous = loose(json!([listing, env_source, env_source, globals_source]));
+    assert_eq!(ambiguous[0]["status"], "Multiple files");
+    assert_eq!(ambiguous[1]["file"], 4);
     assert!(!inventory.to_string().contains("private-canary"));
     assert_eq!(
         entries[4]["data"]["environments"][0]["variables"][0]["enabled"],
@@ -560,12 +613,23 @@ fn api_migration_roundtrip() {
     assert_eq!(entries[1]["file"], "East/collection.json");
     assert!(entries[2]["error"].is_string() && entries[3]["error"].is_string());
     let original = &entries[0]["data"];
+    assert_eq!(
+        original["resources"],
+        json!([
+            {"kind":"Disabled script marker","scope":"collection","status":"Preserved inertly"},
+            {"kind":"Disabled script marker","scope":"collection","status":"Preserved inertly"},
+            {"kind":"Authorization","scope":"collection","status":"Requires access"},
+            {"kind":"Saved example","scope":"request","status":"Unsupported"}
+        ])
+    );
     let mut draft = original["collections"][0].clone();
-    assert!(
+    assert_eq!(
         draft["description"]
             .as_str()
             .unwrap()
-            .contains("collection, test, disabled")
+            .matches("collection, test, disabled")
+            .count(),
+        2
     );
     let header = &draft["requests"][0]["headers"][0];
     assert_eq!(header["value"], "Bearer {{token}}");
@@ -591,7 +655,7 @@ fn api_migration_roundtrip() {
     assert_eq!(call("list", "")["data"]["revision"], 0);
     assert_eq!(
         original["unsupported"],
-        json!({"Disabled scripts":1,"Authentication settings":1,"Saved examples":1})
+        json!({"Disabled scripts":2,"Authentication settings":1,"Saved examples":1})
     );
     let env = call(
         "import",
@@ -739,9 +803,17 @@ fn api_backend_sync() {
     assert_eq!(next["changed"], 1);
     assert_eq!(next["collection"]["id"], first["collection"]["id"]);
     let request = &next["collection"]["requests"][1];
-    assert_eq!(request["url"], "http://localhost:4242/ships");
+    assert_eq!(request["url"], "{{baseUrl}}/ships");
+    assert_eq!(
+        next["collection"]["variables"][0]["value"],
+        "http://localhost:4242"
+    );
     assert_eq!(request["headers"][0]["value"], "Bearer {{token}}");
     assert_eq!(request["body"], r#"{"size":1}"#);
+    assert_eq!(
+        request["description"],
+        "The JSON body is inferred from its schema. The credential is a placeholder."
+    );
     assert_eq!(request["checks"][0]["value"], 201);
     assert_eq!(
         next["owners"][request["id"].as_str().unwrap()],
@@ -784,7 +856,11 @@ paths:
     assert_ne!(other_collection["id"], next["collection"]["id"]);
     assert_eq!(
         other_collection["requests"][0]["url"],
-        "http://localhost:4343/ships/{{id}}"
+        "{{baseUrl}}/ships/{{id}}"
+    );
+    assert_eq!(
+        other_draft["data"]["server"],
+        json!({"url":"http://localhost:4343","running":false})
     );
     assert!(
         other_collection["requests"][0]["description"]
@@ -820,6 +896,11 @@ paths:
     assert_eq!(patch["headers"][0]["value"], "Bearer {{token}}");
     assert_eq!(patch["checks"][0]["value"], 200);
     assert_eq!(patch["body"], "{}");
+    assert_eq!(
+        patch["description"],
+        "The route and its inputs are inferred. Status 200 is assumed. The JSON body is an empty \
+         placeholder. Supply {{id}} (string) before sending. The credential is a placeholder."
+    );
     assert_eq!(draft(""), mixed);
     let moved = root.join("moved.ts");
     std::fs::rename(&routes, &moved).unwrap();
@@ -877,10 +958,7 @@ paths:
     assert_eq!(typed["id"], other_collection["requests"][0]["id"]);
     assert_ne!(typed["id"], patch["id"]);
     assert_eq!(typed["checks"][0]["value"], 202);
-    assert_eq!(
-        typed["url"],
-        "http://localhost:4343/ships/{{id}}?active={{active}}"
-    );
+    assert_eq!(typed["url"], "{{baseUrl}}/ships/{{id}}?active={{active}}");
     assert!(typed["description"].as_str().unwrap().contains("boolean"));
 
     std::fs::write(&file, r#"{"info":{"name":"do-not-copy"},"item":[]}"#).unwrap();
@@ -902,7 +980,8 @@ paths:
     // An explicit library save retains links without storing the input document.
     let mut linked = next["collection"].clone();
     linked["origin"] = json!({"project":"lantern-cove","session":"aaaaaaaa","file":"openapi.json",
-        "owners":next["owners"],"head":next["head"],"accepted":next["versions"]});
+        "owners":next["owners"],"head":next["head"],"accepted":next["versions"],
+        "baseUrl":"http://localhost:4242"});
     let library = json!({"revision":0,"workspaces":[{"id":"w","name":"Local",
         "collections":[linked],"environments":[]}]});
     let saved = live.said(&["api", "save", "--json"], &library.to_string(), &[]);
@@ -910,10 +989,124 @@ paths:
         saved["data"]["workspaces"][0]["collections"][0], linked,
         "{saved}"
     );
+    let renamed = spec.to_string().replace("/ships", "/vessels");
+    std::fs::write(root.join("openapi.json"), renamed).unwrap();
+    let moved = draft("");
+    assert_eq!(moved["moves"].as_object().unwrap().len(), 2, "{moved}");
+    assert_eq!(moved["created"], 0);
+    assert_eq!(moved["changed"], 2);
+    assert_eq!(moved["retired"], json!([]));
+    std::fs::remove_file(root.join("openapi.json")).unwrap();
     // A clean branch after restart still reconciles a linked file.
     live.git(&root, &["add", "-u"]);
     live.git(&root, &["commit", "-m", "Retire ships"]);
     assert_eq!(draft("")["retired"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    let other = live.root.join("reef");
+    live.git(
+        &root,
+        &["worktree", "add", "-b", "reef", other.to_str().unwrap()],
+    );
+    live.session("aaaaaaaa", json!({}));
+    live.session(
+        "bbbbbbbb",
+        json!({"worktree":{"path":other.to_str().unwrap(),"branch":"reef","base":"main"}}),
+    );
+    live.write(
+        ".mesa/default/sessions/logs/aaaaaaaa.log",
+        "API on http://localhost:4242/\n",
+    );
+    live.write(
+        ".mesa/default/sessions/logs/bbbbbbbb.log",
+        "Old http://localhost:4242/ and API on http://localhost:4343/\n",
+    );
+    let spec = json!({"openapi":"3.0.0","servers":[{"url":"https://localhost:4242"}],
+        "paths":{"/ships":{"get":{}, "post":{}}}});
+    for checkout in [&root, &other] {
+        std::fs::write(checkout.join("openapi.json"), spec.to_string()).unwrap();
+    }
+    let draft = |checkout: &std::path::Path, stdin: &str| {
+        let answer = live.said(
+            &[
+                "api",
+                "draft",
+                "lantern-cove",
+                "--checkout",
+                checkout.to_str().unwrap(),
+                "--json",
+            ],
+            stdin,
+            &[],
+        );
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["data"].clone()
+    };
+    live.tool("lsof", "exit 1");
+    let stopped = draft(&other, "");
+    assert_eq!(
+        stopped["server"],
+        json!({"url":"https://localhost:4242","running":false})
+    );
+    live.tool(
+        "lsof",
+        &format!(
+            r#"case "$*" in
+  *"-d cwd"*) echo 'p10
+n{}
+p20
+n{}' ;;
+  *) echo 'p10
+n*:4242
+p20
+n127.0.0.1:4343' ;;
+esac"#,
+            root.display(),
+            other.display()
+        ),
+    );
+    let first = draft(&root, "");
+    let second = draft(&other, "");
+    for (draft, url) in [
+        (&first, "https://localhost:4242"),
+        (&second, "http://localhost:4343"),
+    ] {
+        assert_eq!(draft["server"], json!({"url":url,"running":true}));
+        assert_eq!(draft["collection"]["variables"][0]["value"], url);
+        assert_eq!(draft["created"], 2);
+    }
+    assert_ne!(first["collection"]["id"], second["collection"]["id"]);
+    // Starting the server moves the variable and leaves every request as it was.
+    assert_eq!(second["versions"], stopped["versions"]);
+    assert!(second["warnings"].to_string().contains("serves"));
+
+    live.git(&other, &["add", "openapi.json"]);
+    live.git(&other, &["commit", "-m", "Add ships"]);
+    let committed = draft(&other, "");
+    assert_eq!(committed["created"], 2);
+    assert_eq!(committed["collection"], second["collection"]);
+    std::fs::create_dir(other.join("api")).unwrap();
+    live.git(&other, &["mv", "openapi.json", "api/openapi.json"]);
+    live.git(&other, &["commit", "-m", "Move the contract"]);
+    let kept = json!({"changes":[], "owners":second["owners"]}).to_string();
+    let moved = draft(&other, &kept);
+    assert_eq!(moved["retired"], json!([]));
+    assert_eq!(moved["collection"], second["collection"]);
+    let mut less = spec;
+    less["paths"]["/ships"]
+        .as_object_mut()
+        .unwrap()
+        .remove("post");
+    std::fs::write(other.join("api/openapi.json"), less.to_string()).unwrap();
+    live.git(&other, &["commit", "-am", "Remove a route"]);
+    let removed = draft(&other, &kept);
+    assert_eq!(removed["created"], 1);
+    assert_eq!(removed["retired"].as_array().unwrap().len(), 1);
+    assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 
 #[test]
@@ -1397,7 +1590,9 @@ fn api_investigate_retest() {
         json!({"kind":"tests","question":"What is missing?","response":wrong}),
     );
     let tests = tests["data"]["prompt"].as_str().unwrap();
-    assert!(tests.contains("existing coverage") && !tests.contains("mesa-"));
+    assert!(tests.contains("existing coverage") && !tests.contains("mesa-request"));
+    // A missing test comes back as a task that runs nothing until it is approved.
+    assert!(tests.contains("```mesa-fix") && tests.contains("until the person approves"));
     assert!(
         tests.contains("Tests passed: 31")
             && tests.contains("Test failed: JSON contains /meta/count")
@@ -1601,12 +1796,16 @@ api.post('/v1/orders'); api.post('/other')
         ]),
         "{asked}"
     );
-    assert_eq!(data["coverage"]["gaps"].as_array().unwrap().len(), 1);
-    assert!(
-        data["coverage"]["gaps"][0]
-            .as_str()
-            .unwrap()
-            .contains("expect HTTP 422")
+    // Unknown, then matched by a test that did not run beside a check that ran and failed.
+    assert_eq!(
+        data["coverage"]["cases"],
+        json!([
+            {"status":422,"name":"Invalid input at the validation boundary","test":null,
+             "check":null,"gap":"Invalid input at the validation boundary, expect HTTP 422."},
+            {"status":201,"name":"Valid request","check":false,"gap":null,
+             "test":{"path":"tests/orders.test.js","line":3,"status":201}}
+        ]),
+        "{asked}"
     );
     let prompt = data["prompt"].as_str().unwrap();
     let root = data["coverage"]["checkout"].as_str().unwrap();
@@ -1652,7 +1851,11 @@ api.post('/v1/orders')
   .set("Note", "escaped \"; .expect(403)").expect(422)"#,
     );
     let covered = investigate(&input);
-    assert_eq!(covered["data"]["coverage"]["gaps"], json!([]), "{covered}");
+    let case = &covered["data"]["coverage"]["cases"][0];
+    assert_eq!(case["test"]["path"], "tests/boundary.test.js", "{covered}");
+    assert!(case["gap"].is_null(), "{covered}");
+    let prompt = covered["data"]["prompt"].as_str().unwrap();
+    assert!(!prompt.contains("No matching assertion found"));
     assert_eq!(
         covered["data"]["coverage"]["matches"],
         json!([
@@ -1664,6 +1867,13 @@ api.post('/v1/orders')
         ])
     );
     assert!(!covered.to_string().contains("quantity"));
+    live.write("review/openapi.json",r#"{"openapi":"3.0.3","paths":{"/v1/orders":{"post":{"responses":{"200":{},"201":{},"202":{},"203":{},"204":{},"205":{},"206":{},"207":{},"503":{}}}}}}"#);
+    let many = investigate(&input);
+    assert_eq!(
+        many["data"]["coverage"]["cases"].as_array().unwrap().len(),
+        10,
+        "{many}"
+    );
     let mut detail = input.clone();
     detail["request"]["url"] = json!("https://example.invalid/v1/orders/7");
     detail["response"]["outcomes"] = json!([
@@ -1690,7 +1900,12 @@ api.post('/v1/orders')
         ]),
         "{detail_report}"
     );
-    assert_eq!(coverage["gaps"].as_array().unwrap().len(), 1);
+    let cases = coverage["cases"].as_array().unwrap();
+    assert_eq!(
+        cases.iter().filter(|case| !case["gap"].is_null()).count(),
+        1
+    );
+    assert_eq!(cases[0]["status"], 422);
     detail["sent"] = json!({"method":"POST","route":"/v1/orders"});
     let stale = investigate(&detail);
     assert_eq!(stale["ok"], true, "{stale}");
@@ -1698,5 +1913,114 @@ api.post('/v1/orders')
     let refused =
         check(json!([{"kind":"jsonEquals","value":{"pointer":"/token","equals":"\"x\""}}]));
     assert_eq!(refused["error"]["code"], "usage");
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_test_coverage_proposes_what_the_contract_promises() {
+    let live = Live::new();
+    live.write(
+        "code/lantern-cove/openapi.json",
+        r##"{"openapi":"3.0.3","servers":[{"url":"/v1"}],"paths":{"/orders/{id}":{"post":{"responses":{
+            "422":{"$ref":"#/components/responses/Refused"}}}}},
+            "components":{"responses":{"Refused":{"content":{"application/json":{"schema":
+                {"$ref":"#/components/schemas/Refusal"}}}}},
+            "schemas":{"Refusal":{"type":"object","required":["errors","code","token","note"],
+                "properties":{
+                    "errors":{"type":"array","minItems":1,"items":{"type":"object","required":["field","rule"],
+                        "properties":{"field":{"type":"string"},"rule":{"type":"string"}}}},
+                    "code":{"type":"integer"},"token":{"type":"string"},
+                    "note":{"type":"string","nullable":true},"extra":{"type":"string"}}}}}}"##,
+    );
+    let check = |args: &[&str], method: &str, checks: &serde_json::Value| {
+        let input = json!({"checks":checks,
+            "contract":{"file":"openapi.json","method":method,
+                "url":"{{baseUrl}}/v1/orders/7?key=private-query"},
+            "response":{"status":422,"elapsedMs":32,"bytes":60,"headers":[],
+                "body":r#"{"errors":[{"field":"berth"}],"token":"invented-secret","note":null}"#}});
+        let args = [&["api", "check", "--json"], args].concat();
+        live.said(&args, &input.to_string(), &[])
+    };
+    let project = ["--project", "lantern-cove"];
+    let mut checks = json!([{"kind":"status","value":201}]);
+    let first = check(&project, "POST", &checks);
+    let rows = first["data"]["suggestions"].as_array().unwrap();
+    let promised: Vec<_> = rows
+        .iter()
+        .filter(|row| row["from"] == "contract")
+        .map(|row| {
+            let value = &row["check"]["value"];
+            let pointer = value["pointer"].as_str().or(value.as_str()).unwrap();
+            (pointer, row["outcome"]["passed"].as_bool().unwrap())
+        })
+        .collect();
+    // The response breaks two promises. A masked token proves nothing, so it is left out.
+    assert_eq!(
+        promised,
+        [
+            ("", true),
+            ("/errors", true),
+            ("/errors/0", true),
+            ("/errors/0/field", true),
+            ("/errors/0/rule", false),
+            ("/code", false),
+            ("/note", true)
+        ],
+        "{first}"
+    );
+    assert!(!first.to_string().contains("invented-secret"));
+    assert!(!first.to_string().contains("private-query"));
+
+    // Accepted once, a proposal is not made again and its failure stays.
+    let all = checks.as_array_mut().unwrap();
+    all.extend(rows.iter().map(|row| row["check"].clone()));
+    let again = check(&project, "POST", &checks);
+    assert_eq!(again["data"]["suggestions"], json!([]), "{again}");
+    assert_eq!(again["data"]["outcomes"][0]["passed"], false);
+
+    let other = check(&project, "GET", &json!([]));
+    assert!(
+        other["data"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("no matching operation")
+    );
+    let rows = other["data"]["suggestions"].as_array().unwrap();
+    assert!(!rows.is_empty() && rows.iter().all(|row| row["from"] == "response"));
+    let names: Vec<_> = (0..100).map(|i| format!("field{i}")).collect();
+    let spec = json!({"openapi":"3.0.3","paths":{"/v1/orders/{id}":{"post":{"responses":{
+        "422":{"content":{"application/json":{"schema":{"type":"object","required":names}},
+        "application/problem+json":{"schema":{"type":"object","required":["errors","note"],"properties":{
+            "errors":{"type":"array","items":{"type":"object"}},"note":{"type":"string","nullable":true}
+        }}}}}
+    }}}}});
+    live.write("code/lantern-cove/openapi.json", &spec.to_string());
+    let captured = |mime: &str| {
+        let input = json!({"checks":[{"kind":"jsonPointer","value":"/note"}],
+            "contract":{"file":"openapi.json","method":"POST","url":"/v1/orders/7"},
+            "response":{"status":422,"elapsedMs":1,"bytes":36,
+                "headers":[{"key":"Content-Type","value":mime,"enabled":true,"description":""}],
+                "body":r#"{"errors":[{}],"note":"sample"}"#}});
+        live.said(
+            &["api", "check", "--json", "--project", "lantern-cove"],
+            &input.to_string(),
+            &[],
+        )
+    };
+    let problem = captured("Application/Problem+JSON; charset=utf-8");
+    let suggestions = problem["data"]["suggestions"].as_array().unwrap();
+    assert!(
+        suggestions
+            .iter()
+            .any(|s| s["from"] == "contract" && s["check"]["value"]["pointer"] == "/errors"),
+        "{problem}"
+    );
+    assert!(!suggestions.iter().any(|s| (s["from"] == "contract"
+        && s["check"]["value"]["pointer"] == "/errors/0")
+        || (s["check"]["kind"] == "jsonType" && s["check"]["value"]["pointer"] == "/note")));
+    let large = captured("application/json");
+    assert_eq!(large["data"]["suggestions"].as_array().unwrap().len(), 40);
+    let homeless = check(&[], "POST", &json!([]));
+    assert_eq!(homeless["error"]["code"], "usage");
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }

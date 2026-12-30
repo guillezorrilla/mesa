@@ -123,7 +123,7 @@ Example: `mesa api draft lantern-cove --json`
 
 ### `mesa api contract`
 
-Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests
+Review OpenAPI using repository, spec, base and optional target, collection or native v3 folder on stdin. Repeat with snapshot and action draft, append, export, exportSdk, exportCli, createRequest or changeMethod
 
 Example: `echo '{"repository":"/work/fleet","spec":"api.yaml","base":"main"}' | mesa api contract --json`
 
@@ -147,21 +147,24 @@ Example: `cat export.json | mesa api share --json`
 
 ### `mesa api schema`
 
-List query templates from local GraphQL introspection JSON on stdin
+List operation templates from local GraphQL introspection JSON on stdin
 
 Example: `cat schema.json | mesa api schema --json`
 
 ### `mesa api protocol [--follow]`
 
-Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin
+Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin
 
 - `--follow`: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects
 
 Example: `cat request.json | mesa api protocol --json`
 
-### `mesa api check`
+### `mesa api check [--project <string>] [--checkout <string>]`
 
 Test a captured response against checks JSON from stdin and suggest more checks, without sending a request
+
+- `--project <string>`: Read the contract named on stdin from this registered project
+- `--checkout <string>`: Use this linked worktree of the project
 
 Example: `cat checks.json | mesa api check --json`
 
@@ -204,7 +207,7 @@ Example: `cat reply.json | mesa api proposal --project lantern-cove --revision 3
 
 ### `mesa api automation`
 
-Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)
+Local mock flows on stdin (inspect, configure, resume, run, tick, pause, forget, diagnose, capture, replay, clear)
 
 Example: `echo '{"action":"inspect"}' | mesa api automation --json`
 

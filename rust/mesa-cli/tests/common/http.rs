@@ -22,7 +22,7 @@ impl Request {
         Some(&found.1)
     }
 
-    fn read(stream: &TcpStream) -> Option<Request> {
+    pub fn read(stream: &TcpStream) -> Option<Request> {
         let mut reader = BufReader::new(stream);
         let mut line = String::new();
         reader.read_line(&mut line).ok()?;

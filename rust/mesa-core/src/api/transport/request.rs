@@ -59,7 +59,8 @@ impl<'a> Resolved<'a> {
         let raw = expand(&request.url, &vars, MAX_HEADERS, Field::Url)?;
         let scheme = match request.client {
             Some(Client::WebSocket { .. } | Client::SocketIo { .. }) => Some("ws"),
-            Some(Client::Mqtt { .. }) => Some("mqtt"),
+            Some(Client::Kafka(_)) => Some("kafka"),
+            Some(Client::Mqtt(_)) => Some("mqtt"),
             _ => None,
         };
         let url = if let Some(scheme) = scheme {

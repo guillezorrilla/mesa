@@ -8,7 +8,7 @@ use tokio_stream::wrappers::TcpListenerStream;
 use tonic::service::interceptor::InterceptedService;
 use tungstenite::Message;
 
-fn follow(
+pub(super) fn follow(
     live: &Live,
     input: Value,
     check: impl FnOnce(&dyn Fn() -> Value, &mut std::process::ChildStdin),
@@ -79,6 +79,7 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
                 .unwrap();
             assert_eq!(socket.read().unwrap(), Message::text("where?"));
             socket.send(Message::text("invented-once")).unwrap();
+            socket.send(Message::binary(vec![255, 0])).unwrap();
             assert!(matches!(
                 socket.read(),
                 Err(tungstenite::Error::Protocol(
@@ -101,6 +102,7 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
             writeln!(stdin, "{}", json!({"message":"where?"})).unwrap();
             assert_eq!(next()["sequence"], 4);
             assert_eq!(next()["data"], "[redacted]");
+            assert_eq!(next()["binaryBytes"], 2);
         });
     }
     peer.join().unwrap();
@@ -119,6 +121,10 @@ package grpc.health.v1;
 service Health {
   rpc Check (Question) returns (Answer);
   rpc Watch (Question) returns (stream Answer);
+}
+service Streams {
+  rpc Collect (stream Question) returns (Question);
+  rpc Bidi (stream Question) returns (stream Question);
 }
 message Question { string service = 1; }
 message Answer { enum State { UNKNOWN = 0; SERVING = 1; } State status = 1; }
@@ -151,6 +157,7 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
                 let tcp = tokio::net::TcpListener::from_std(listener).unwrap();
                 tonic::transport::Server::builder()
                     .add_service(checked)
+                    .add_service(super::streams::Streams)
                     .serve_with_incoming_shutdown(TcpListenerStream::new(tcp), async {
                         let _ = done.await;
                     })
@@ -163,7 +170,9 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
         assert!(!result.to_string().contains("invented-"));
         result
     };
+    input["request"]["client"]["expected"] = json!("SERVING");
     let result = send(&input);
+    assert_eq!(result["data"]["events"][0]["matches"], true);
     assert_eq!(
         result["data"]["events"][0]["data"]["status"], "SERVING",
         "{result}"
@@ -184,6 +193,30 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
     );
     input["request"]["body"] = json!(r#"{"badField":true}"#);
     assert_eq!(send(&input)["ok"], false);
+    input["request"]["client"]["method"] = json!("grpc.health.v1.Streams/Bidi");
+    input["request"]["body"] = json!("{}\ninvalid");
+    assert!(
+        send(&input)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("JSON message")
+    );
+    input["request"]["body"] = json!("{\"service\":\"dock\"}\n{\"service\":\"away\"}");
+    input["request"]["client"]["expected"] = json!("dock");
+    let bidi = send(&input);
+    let events = &bidi["data"]["events"];
+    assert_eq!(events[0]["data"]["service"], "dock", "{bidi}");
+    assert_eq!(events[0]["matches"], true);
+    assert_eq!(events[1]["data"]["service"], "away");
+    assert_eq!(events[1]["matches"], false);
+    assert_eq!(events[2]["code"], 0);
+    assert_eq!(events.as_array().unwrap().len(), 3);
+    input["request"]["client"]["method"] = json!("grpc.health.v1.Streams/Collect");
+    let collect = send(&input);
+    let events = &collect["data"]["events"];
+    assert_eq!(events[0]["data"]["service"], "2 messages", "{collect}");
+    assert_eq!(events[1]["code"], 0);
+    assert_eq!(events.as_array().unwrap().len(), 2);
     input["request"]["body"] = json!("{}");
     input["request"]["client"]["method"] = json!("grpc.health.v1.Health/Watch");
     follow(live, input, |next, _| {
@@ -214,25 +247,43 @@ pub(super) fn mqtt(live: &Live, mut input: Value) {
     request["settings"]["timeoutMs"] = json!(5000);
     input["connection"]["origin"] = input["request"]["url"].clone();
     let peer = std::thread::spawn(move || {
-        let (mut tcp, _) = listener.accept().unwrap();
-        tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        packet(&mut tcp, 0x10);
-        tcp.write_all(&[0x20, 2, 0, 0]).unwrap();
-        let sub = packet(&mut tcp, 0x82);
-        assert_eq!(&sub[2..], b"\x00\x04port\x00");
-        // MQTT permits a matching publish before the subscription acknowledgement.
-        tcp.write_all(b"\x31\x09\x00\x04portold").unwrap();
-        tcp.write_all(&[0x90, 3, sub[0], sub[1], 0]).unwrap();
-        assert_eq!(packet(&mut tcp, 0x30), b"\x00\x04portdock");
-        tcp.write_all(b"\x30\x09\x00\x04portnew").unwrap();
-        // Let the client drain the final publish before the broker closes.
-        assert_eq!(tcp.read(&mut [0]).unwrap(), 0);
+        for qos in [0, 1] {
+            let (mut tcp, _) = listener.accept().unwrap();
+            tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            packet(&mut tcp, 0x10);
+            tcp.write_all(&[0x20, 2, 0, 0]).unwrap();
+            let sub = packet(&mut tcp, 0x82);
+            assert_eq!(&sub[2..8], b"\x00\x04port");
+            assert_eq!(sub[8], qos);
+            // MQTT permits a matching publish before the subscription acknowledgement.
+            tcp.write_all(b"\x31\x09\x00\x04portold").unwrap();
+            tcp.write_all(&[0x90, 3, sub[0], sub[1], qos]).unwrap();
+            if qos == 0 {
+                assert_eq!(packet(&mut tcp, 0x30), b"\x00\x04portdock");
+            } else {
+                let publish = packet(&mut tcp, 0x33);
+                assert_eq!(&publish[8..], b"dock");
+                tcp.write_all(&[0x40, 2, publish[6], publish[7]]).unwrap();
+            }
+            tcp.write_all(b"\x30\x09\x00\x04portnew").unwrap();
+            // Let the client drain the final publish before the broker closes.
+            assert_eq!(tcp.read(&mut [0]).unwrap(), 0);
+        }
     });
-    let result = live.said(&["api", "protocol", "--json"], &input.to_string(), &[]);
-    assert_eq!(result["ok"], true, "{result}");
+    for qos in [0, 1] {
+        if qos == 1 {
+            input["request"]["client"]["qos"] = json!(qos);
+            input["request"]["client"]["retain"] = json!(true);
+        }
+
+        let result = live.said(&["api", "protocol", "--json"], &input.to_string(), &[]);
+        assert_eq!(result["ok"], true, "{result}");
+
+        let events = &result["data"]["events"];
+        assert_eq!(events[0]["data"], "old");
+        assert_eq!(events[2]["direction"], "Sent");
+        assert_eq!(events[3]["data"], "new");
+        assert_eq!(events[0]["retained"], true);
+    }
     peer.join().unwrap();
-    let events = &result["data"]["events"];
-    assert_eq!(events[0]["data"], "old");
-    assert_eq!(events[2]["direction"], "Sent");
-    assert_eq!(events[3]["data"], "new");
 }

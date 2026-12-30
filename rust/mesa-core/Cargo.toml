@@ -28,6 +28,7 @@ js-json = { path = "../crates/js-json" }
 yaml = { path = "../crates/yaml" }
 rumqttc = { version = "0.25", default-features = false }
 tonic = { version = "0.14.11", default-features = false, features = ["channel"] }
+tokio-stream = "0.1"
 tokio = { version = "1", features = ["rt", "time", "net"] }
 protox-parse = "0.10"
 prost-reflect = { version = "0.16", features = ["serde"] }

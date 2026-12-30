@@ -58,15 +58,14 @@ pub(super) fn prepare(
             hints.push(format!("{input} ({kind})"));
         }
     }
-    request.description = if hints.is_empty() {
-        String::new()
-    } else {
-        format!("Supply {} before sending.", hints.join(", "))
-    };
-    if op.get("requestBody").is_some() {
-        body(request, op, warnings);
+    let mut notes = vec![];
+    if !hints.is_empty() {
+        notes.push(format!("Supply {} before sending.", hints.join(", ")));
     }
-    security.apply(request, warnings);
+    if op.get("requestBody").is_some() {
+        notes.extend(body(request, op, warnings).map(str::to_owned));
+    }
+    notes.extend(security.apply(request, warnings).map(str::to_owned));
     if !request.body.is_empty() {
         request
             .headers
@@ -81,6 +80,10 @@ pub(super) fn prepare(
             request.checks.push(Check::Status(status));
         }
     }
+    if request.checks.is_empty() {
+        notes.push("No single success status is declared, so there is no test.".into());
+    }
+    request.description = notes.join(" ");
 }
 
 // Borrow shared scheme data until the expansion budget has accepted this operation.
@@ -127,9 +130,10 @@ impl<'a> Security<'a> {
         }
     }
 
-    fn apply(self, request: &mut Request, warnings: &mut Vec<String>) {
+    /// What the reader still has to supply.
+    fn apply(self, request: &mut Request, warnings: &mut Vec<String>) -> Option<&'static str> {
         let row = match self {
-            Self::None => return,
+            Self::None => return None,
             Self::Bearer => {
                 let input = credential_input(request, "token");
                 header("Authorization", &format!("Bearer {input}"))
@@ -145,10 +149,11 @@ impl<'a> Security<'a> {
                     warnings,
                     "Choose authorization for unsupported security requirements before sending.",
                 );
-                return;
+                return Some("Choose authorization before sending.");
             }
         };
         request.headers.push(row);
+        Some("The credential is a placeholder.")
     }
 }
 
@@ -180,7 +185,9 @@ fn has_password(schema: &Value) -> bool {
     }
 }
 
-fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) {
+/// Fills the body and says how far it is a guess.
+fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) -> Option<&'static str> {
+    let mut note = None;
     let media = &op["requestBody"]["content"]["application/json"];
     let schema = &media["schema"];
     let example = media.get("example").or_else(|| schema.get("example"));
@@ -205,6 +212,7 @@ fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) {
                 warnings,
                 "Review inferred JSON examples. Sensitive fields are omitted.",
             );
+            note = Some("The JSON body is inferred from its schema.");
             Some(example)
         });
     if let Some(body) = body {
@@ -214,5 +222,7 @@ fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) {
             warnings,
             "Supply a body for missing, sensitive or unsupported JSON examples.",
         );
+        note = Some("The JSON body is missing.");
     }
+    note
 }

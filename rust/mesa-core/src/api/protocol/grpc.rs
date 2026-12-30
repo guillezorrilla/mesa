@@ -60,6 +60,7 @@ pub(super) fn send(
     timeout: u64,
     schema: &str,
     method: &str,
+    expected: &str,
     emit: &mut Emit<'_>,
 ) -> Result<(), String> {
     const INVALID: &str = "Paste a valid, self-contained .proto contract without imports.";
@@ -86,13 +87,27 @@ pub(super) fn send(
     let (service, name) = method.split_once('/').ok_or(METHOD)?;
     let service = pool.get_service_by_name(service).ok_or(METHOD)?;
     let rpc = service.methods().find(|m| m.name() == name).ok_or(METHOD)?;
+    let parse = |body: &str| {
+        let mut json = serde_json::Deserializer::from_str(body);
+        let message = DynamicMessage::deserialize(rpc.input(), &mut json).map_err(|_| BODY)?;
+        json.end().map_err(|_| BODY)?;
+        Ok::<_, &str>(message)
+    };
+    let mut messages = Vec::new();
     if rpc.is_client_streaming() {
-        return Err("Choose a unary or server-streaming method.".into());
+        for line in request.body.lines().filter(|line| !line.trim().is_empty()) {
+            if messages.len() == 500 {
+                return Err("Send up to 500 gRPC messages.".into());
+            }
+            messages.push(parse(line)?);
+        }
+        if messages.is_empty() {
+            return Err("Enter one JSON message per line.".into());
+        }
+    } else {
+        messages.push(parse(&request.body)?);
     }
-    let mut json = serde_json::Deserializer::from_str(&request.body);
-    let message = DynamicMessage::deserialize(rpc.input(), &mut json).map_err(|_| BODY)?;
-    json.end().map_err(|_| BODY)?;
-    let mut call = Request::new(message);
+    let mut call = Request::new(tokio_stream::iter(messages));
     for (key, value) in request.headers {
         let key = key.to_ascii_lowercase();
         if key.starts_with("grpc-")
@@ -122,7 +137,7 @@ pub(super) fn send(
         client.ready().await.map_err(|_| FAILED)?;
         let status = |s: Status| format!("gRPC {:?} ({}).", s.code(), s.code() as i32);
         let response = client
-            .server_streaming(call, path, Protobuf(rpc.output()))
+            .streaming(call, path, Protobuf(rpc.output()))
             .await
             .map_err(status)?;
         let headers = names(response.metadata());
@@ -135,12 +150,13 @@ pub(super) fn send(
                 return Err("Expected a single gRPC response.".to_owned());
             }
             let data = serde_json::to_value(message).map_err(|_| "Invalid protobuf response.")?;
-            bytes += data.to_string().len();
+            let text = data.to_string();
+            bytes += text.len();
             if count > 500 || bytes > 4 << 20 {
                 return Err("Stopped after 500 messages or 4 MiB.".into());
             }
             emit(
-                json!({"type":"message","sequence":count,"direction":"Received","data":data,"matches":true}),
+                json!({"type":"message","sequence":count,"direction":"Received","data":data,"matches":text.contains(expected)}),
             )?;
         }
         if count == 0 && !rpc.is_server_streaming() {

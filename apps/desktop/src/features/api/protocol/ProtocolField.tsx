@@ -6,6 +6,7 @@ export const clients: Record<string, ApiProtocol | undefined> = {
   GraphQL: { kind: 'GraphQL', schema: '', operationName: '', variables: '{}' },
   WebSocket: { kind: 'WebSocket', expected: '' },
   'Socket.IO': { kind: 'Socket.IO', event: '', expected: '' },
+  Kafka: { kind: 'Kafka', operation: 'Consume', topic: '', offset: '0', count: 1, expected: '' },
   MQTT: { kind: 'MQTT', topic: '', expected: '' },
   gRPC: { kind: 'gRPC', schema: '', method: '' },
   SOAP: { kind: 'SOAP', action: '' },

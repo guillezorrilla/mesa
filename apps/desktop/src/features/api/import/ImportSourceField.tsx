@@ -78,6 +78,7 @@ export function ImportSourceField(state: Selection) {
   return (
     <>
       <TabLine
+        className="flex-wrap"
         label="Import source"
         look="pill"
         value={mode}
@@ -103,8 +104,11 @@ export function ImportSourceField(state: Selection) {
           {mode === 'migration' && (
             <ol className="list-decimal space-y-1 pl-5">
               <li>Export collections and environments from Postman. Include globals separately.</li>
-              <li>Choose the ZIP, extracted folder or individual files.</li>
-              <li>Choose a destination for each file, then review matches before adding drafts.</li>
+              <li>
+                Choose a ZIP, folder or files. Include saved workspace listings and authorized
+                responses to check for missing items.
+              </li>
+              <li>Map folders or files to workspaces. Review matches before adding drafts.</li>
             </ol>
           )}
           <div className="grid justify-items-center gap-2 rounded-md border border-dashed p-4">

@@ -8,7 +8,7 @@ pub(super) const LIMIT: u64 = MOST;
 pub(super) const INVALID: &str = "Choose JSON or YAML files within this repository. Remote references and symlinks are unsupported.";
 const MISSING: &str =
     "Cannot read the local revision or file. Check the repository, paths and commit.";
-fn git(root: &str, args: &[&str]) -> Result<String, Failure> {
+pub(super) fn git(root: &str, args: &[&str]) -> Result<String, Failure> {
     offline(root, &[&["--literal-pathspecs"], args].concat(), 5)
         .filter(|ran| ran.ok)
         .map(|ran| ran.stdout)

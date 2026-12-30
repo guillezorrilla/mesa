@@ -13,6 +13,15 @@ export const jsonTypes: ApiJsonType[] = ['object', 'array', 'string', 'number', 
 
 export const keyOf = (check: ApiCheck) => JSON.stringify(check);
 
+/** The rows whose check is neither one of `checks` nor in an earlier row. */
+export function unseen<T extends { check: ApiCheck }>(rows: T[], checks: ApiCheck[]) {
+  const seen = new Set(checks.map(keyOf));
+  return rows.filter(({ check }) => {
+    const key = keyOf(check);
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
 /** A new check of `kind`, keeping the path when the old one had it. */
 export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
   const pointer =

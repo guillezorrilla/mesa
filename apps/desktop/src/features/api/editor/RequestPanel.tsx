@@ -16,6 +16,7 @@ import { AuthorizationPanel } from './AuthorizationPanel';
 import { BodyPanel } from './body/BodyPanel';
 import { bodyProblem } from './body/bodyDraft';
 import { useUploads } from './body/useUploads';
+import { contractOf, type Source } from './checks/useChecks';
 import { MethodMenu } from './MethodMenu';
 import { PairsPanel, type Presets } from './pairs/PairsPanel';
 import { queryParams, withUrl } from './queryParams';
@@ -39,6 +40,7 @@ export function RequestPanel({
   onSend: submit,
   askTests,
   askResponse,
+  source,
   exchanges,
   defaults,
   setDefaults,
@@ -53,6 +55,7 @@ export function RequestPanel({
   onChange: (request: ApiRequest) => void;
   onSend: Exchanges['send'];
   askResponse?: (kind: 'ask' | 'investigate') => void;
+  source?: Source;
   exchanges?: Exchanges;
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;
@@ -237,6 +240,7 @@ export function RequestPanel({
               checked={exchanges?.last?.checked}
               stale={exchanges?.stale}
               onRechecked={exchanges?.rechecked}
+              contract={source && contractOf(request, source)}
               change={(checks) => onChange({ ...request, checks })}
               ask={exchanges?.sending ? undefined : askTests}
               response={busy ? undefined : response}

@@ -1,7 +1,8 @@
 import type { ApiImportAction, ApiWorkspace } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
-import { type Choices, type Preview, planInput, review } from './review';
+import type { Preview } from './inventory';
+import { type Choices, planInput, review } from './review';
 
 type Plan = {
   workspace: ApiWorkspace;
@@ -88,8 +89,11 @@ export function usePlan(
       {
         ...plan.summary,
         workspace,
-        pick: (id: string, action: ApiImportAction) =>
-          change(plan, { ...choices, choices: { ...choices.choices, [id]: action } }),
+        pick: (ids: string[], action: ApiImportAction) =>
+          change(plan, {
+            ...choices,
+            choices: { ...choices.choices, ...Object.fromEntries(ids.map((id) => [id, action])) },
+          }),
         setAll: (all: ApiImportAction) => change(plan, { all }),
       },
     ];
@@ -99,9 +103,9 @@ export function usePlan(
     error: plans.find((p) => p.error)?.error,
     summaries: summaries.length && summaries.length === plans.length ? summaries : undefined,
     destinationFor: (index: number) => destination(index).id,
-    assign: (index: number, id: string) => {
-      if (!preview?.[index] || !available.has(id) || destination(index).id === id) return;
-      setRoutes((old) => ({ ...old, [index]: id }));
+    assign: (indices: number[], id: string) => {
+      if (!available.has(id)) return;
+      setRoutes((old) => ({ ...old, ...Object.fromEntries(indices.map((i) => [i, id])) }));
     },
     reset: () => {
       setRoutes({});

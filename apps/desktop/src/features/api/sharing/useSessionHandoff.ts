@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import type { DraftTarget } from '../backend/useSessionDraft';
 import { limits } from '../import/useImport';
 import type { SessionDraft } from '../sessionDraft';
-import type { DraftTarget } from '../useSessionDraft';
 
 export type HandoffFile = Pick<DraftTarget, 'project' | 'session' | 'checkout' | 'changes'> & {
   path: string;

@@ -8,7 +8,7 @@ use crate::api::snippet::header_value;
 use crate::api::store::{credential_header, sensitive};
 
 /// Whether `text` reads as an identifier rather than a value: no address, id or random token.
-fn identifier(text: &str) -> bool {
+pub(in crate::api) fn identifier(text: &str) -> bool {
     let bytes = text.as_bytes();
     let count = |test: fn(&u8) -> bool| bytes.iter().filter(|b| test(b)).count();
     let humps = bytes
@@ -34,7 +34,7 @@ fn version(text: &str) -> bool {
 }
 
 /// A route parameter as its framework writes it, or an API Studio variable.
-pub(super) fn parameter(text: &str) -> bool {
+pub(in crate::api) fn parameter(text: &str) -> bool {
     text.strip_prefix(':')
         .or_else(|| text.strip_prefix("{{")?.strip_suffix("}}"))
         .or_else(|| text.strip_prefix('{')?.strip_suffix('}'))
@@ -61,7 +61,7 @@ fn route(path: &str) -> String {
         .collect()
 }
 
-pub(super) fn parts(raw: &str) -> (&str, &str, &str) {
+pub(in crate::api) fn parts(raw: &str) -> (&str, &str, &str) {
     let raw = raw.split('#').next().unwrap_or_default();
     let (base, query) = raw.split_once('?').unwrap_or((raw, ""));
     let (host, path) = match base.find("}}") {

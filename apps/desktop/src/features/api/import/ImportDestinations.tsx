@@ -20,53 +20,74 @@ export function ImportDestinations({
 }: Props) {
   if (choices.length < 2) return null;
   const files = preview && preview.length > 1 ? preview : [];
-  const mixed = files.some((_, i) => destinationFor(i) !== workspace.id);
-  const options = choices.map((w, i) => (
-    <NativeSelectOption key={w.id} value={w.id}>
-      {choices.some((other) => other !== w && other.name === w.name)
-        ? `${w.name} (${i + 1})`
-        : w.name}
-    </NativeSelectOption>
-  ));
+  const folders = new Map<string, number[]>();
+  files.forEach(({ folder }, i) => {
+    if (!folder) return;
+    const group = folders.get(folder);
+    if (group) group.push(i);
+    else folders.set(folder, [i]);
+  });
+  function picker(label: string, indices: number[], all = false) {
+    const first = indices[0];
+    const value = all || first === undefined ? workspace.id : destinationFor(first);
+    const mixed = indices.some((i) => destinationFor(i) !== value);
+    return (
+      <NativeSelect
+        aria-label={label}
+        disabled={disabled}
+        value={mixed ? '' : value}
+        onChange={(e) => (all ? select(e.target.value) : assign(indices, e.target.value))}
+      >
+        {mixed && (
+          <NativeSelectOption value="" disabled>
+            Custom destinations
+          </NativeSelectOption>
+        )}
+        {choices.map((w, i) => (
+          <NativeSelectOption key={w.id} value={w.id}>
+            {choices.some((other) => other !== w && other.name === w.name)
+              ? `${w.name} (${i + 1})`
+              : w.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    );
+  }
+  const row =
+    'grid min-w-0 gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,40%)] sm:items-center sm:gap-3';
   return (
-    <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
+    <div className="grid min-w-0 gap-2">
+      <div className={row}>
         <span className="font-medium">
           {files.length ? 'Default workspace' : 'Destination workspace'}
         </span>
-        <NativeSelect
-          aria-label="Destination workspace"
-          disabled={disabled}
-          value={mixed ? '' : workspace.id}
-          onChange={(e) => select(e.target.value)}
-        >
-          {mixed && (
-            <NativeSelectOption value="" disabled>
-              Custom destinations
-            </NativeSelectOption>
-          )}
-          {options}
-        </NativeSelect>
+        {picker(
+          'Destination workspace',
+          files.map((_, i) => i),
+          true,
+        )}
       </div>
       {files.length > 0 && (
-        <div className="max-h-48 divide-y overflow-auto rounded-md border">
+        <div className="max-h-56 divide-y overflow-auto rounded-md border px-3 text-xs">
+          {Array.from(
+            folders,
+            ([folder, indices]) =>
+              indices.length > 1 && (
+                <div key={folder} className={`${row} py-2 font-medium`}>
+                  <span>
+                    {folder} ({indices.length} files)
+                  </span>
+                  {picker(`Destination for folder ${folder}`, indices)}
+                </div>
+              ),
+          )}
           {files.map(({ file, error }, i) => (
-            <div
-              key={file}
-              className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,40%)] items-center gap-3 px-3 py-2"
-            >
-              <span className="break-words text-xs">{file}</span>
+            <div key={file} className={`${row} py-2`}>
+              <span>{file}</span>
               {error ? (
-                <span className="text-muted-foreground text-xs">Cannot import</span>
+                <span className="text-muted-foreground">Cannot import</span>
               ) : (
-                <NativeSelect
-                  aria-label={`Destination for ${file}`}
-                  value={destinationFor(i)}
-                  disabled={disabled}
-                  onChange={(e) => assign(i, e.target.value)}
-                >
-                  {options}
-                </NativeSelect>
+                picker(`Destination for ${file}`, [i])
               )}
             </div>
           ))}

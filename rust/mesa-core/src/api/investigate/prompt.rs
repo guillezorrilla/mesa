@@ -25,6 +25,10 @@ Use a body JSON pointer or query/header name. To delete, replace "value" with "r
 
 const FIX: &str = "Only for a proven backend defect worth fixing, end instead with one ```mesa-fix fence naming cause, files, change and regression test.";
 
+const COVERAGE: &str = "Do not run repository code. Verify local test references before claiming existing coverage. Cite existing cases once, skip duplicates, and propose only missing behaviors with specific inputs and expected status or assertions. Mark unknowns.";
+
+const TESTS: &str = "If a case is missing, end with one ```mesa-fix fence naming the test file, each missing behavior with its input and expected result, and the focused command that runs only those tests. Nothing runs until the person approves it.";
+
 pub fn suggestion(kind: Kind, finding: Option<&Finding>) -> &'static str {
     match (kind, finding.map(|f| f.kind)) {
         (Kind::Ask, _) => "",
@@ -74,9 +78,12 @@ pub fn text(
                 parts.push(FIX.into());
             }
         }
-        Kind::Tests => parts.push(
-            "Do not run repository code. Verify local test references before claiming existing coverage. Cite existing cases once, skip duplicates, and propose only missing behaviors with specific inputs and expected status or assertions. Mark unknowns.".into(),
-        ),
+        Kind::Tests => {
+            parts.push(COVERAGE.into());
+            if code {
+                parts.push(TESTS.into());
+            }
+        }
     }
     if !unchanged.is_empty() {
         parts.push(format!("Same masked context: {}.", unchanged.join(", ")));

@@ -139,7 +139,7 @@
     },
     {
       "name": "api contract",
-      "summary": "Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests",
+      "summary": "Review OpenAPI using repository, spec, base and optional target, collection or native v3 folder on stdin. Repeat with snapshot and action draft, append, export, exportSdk, exportCli, createRequest or changeMethod",
       "example": "echo '{\"repository\":\"/work/fleet\",\"spec\":\"api.yaml\",\"base\":\"main\"}' | mesa api contract --json"
     },
     {
@@ -159,12 +159,12 @@
     },
     {
       "name": "api schema",
-      "summary": "List query templates from local GraphQL introspection JSON on stdin",
+      "summary": "List operation templates from local GraphQL introspection JSON on stdin",
       "example": "cat schema.json | mesa api schema --json"
     },
     {
       "name": "api protocol",
-      "summary": "Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin",
+      "summary": "Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin",
       "flags": {
         "follow": {
           "type": "boolean",
@@ -176,6 +176,16 @@
     {
       "name": "api check",
       "summary": "Test a captured response against checks JSON from stdin and suggest more checks, without sending a request",
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "Read the contract named on stdin from this registered project"
+        },
+        "checkout": {
+          "type": "string",
+          "description": "Use this linked worktree of the project"
+        }
+      },
       "example": "cat checks.json | mesa api check --json"
     },
     {
@@ -229,7 +239,7 @@
     },
     {
       "name": "api automation",
-      "summary": "Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)",
+      "summary": "Local mock flows on stdin (inspect, configure, resume, run, tick, pause, forget, diagnose, capture, replay, clear)",
       "example": "echo '{\"action\":\"inspect\"}' | mesa api automation --json"
     },
     {

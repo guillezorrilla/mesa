@@ -47,6 +47,14 @@ fn references<'a>(
             for (key, value) in map {
                 if key == "$ref" {
                     refs.push(value.as_str().ok_or_else(|| Failure::usage(BAD_REF))?);
+                } else if key == "operationRef"
+                    && let Some(link) = value.as_str()
+                {
+                    // Only local Link Objects can point into a document we edit.
+                    let file = link.split('#').next().unwrap_or_default();
+                    if !file.contains(':') && !file.starts_with("//") {
+                        refs.push(link);
+                    }
                 } else if !key.starts_with("x-")
                     && (key != "default" || responses)
                     && !matches!(key.as_str(), "example" | "examples" | "enum")
@@ -68,6 +76,7 @@ fn references<'a>(
 pub(super) struct Snapshot {
     pub files: BTreeMap<String, String>,
     documents: BTreeMap<String, Value>,
+    pointers: Vec<(String, String)>,
 }
 
 impl Snapshot {
@@ -75,13 +84,13 @@ impl Snapshot {
         let mut snapshot = Self {
             files: BTreeMap::new(),
             documents: BTreeMap::new(),
+            pointers: Vec::new(),
         };
         let mut pending = vec![target("", spec)?.0];
         if pending[0] != spec || spec.is_empty() {
             return Err(Failure::usage(INVALID));
         }
         let mut total = 0;
-        let mut pointers = Vec::new();
         while let Some(path) = pending.pop() {
             if snapshot.files.contains_key(&path) {
                 continue;
@@ -108,23 +117,36 @@ impl Snapshot {
             })?;
             let mut refs = Vec::new();
             references(&doc, false, &mut refs)?;
-            if refs.len() + pointers.len() > 4096 {
+            if refs.len() + snapshot.pointers.len() > 4096 {
                 return Err(Failure::usage("Review up to 4096 references."));
             }
             for reference in refs {
                 let (name, pointer) = target(&path, reference)?;
                 pending.push(name.clone());
-                pointers.push((name, pointer.to_owned()));
+                snapshot.pointers.push((name, pointer.to_owned()));
             }
             snapshot.files.insert(path.clone(), sha256(raw.as_bytes()));
             snapshot.documents.insert(path, doc);
         }
-        for (file, pointer) in pointers {
-            snapshot.documents[&file]
-                .pointer(&pointer)
+        for (file, pointer) in &snapshot.pointers {
+            snapshot.documents[file]
+                .pointer(pointer)
                 .ok_or_else(|| Failure::usage(BAD_REF))?;
         }
         Ok(snapshot)
+    }
+
+    pub fn check_edit(&self, file: &str, updated: &Value) -> Result<(), Failure> {
+        if self
+            .pointers
+            .iter()
+            .any(|(name, pointer)| name == file && updated.pointer(pointer).is_none())
+        {
+            return Err(Failure::usage(
+                "Another reference needs this method. Update that reference before renaming it.",
+            ));
+        }
+        Ok(())
     }
 
     pub fn document(&self, spec: &str) -> &Value {
@@ -135,11 +157,12 @@ impl Snapshot {
         &'a self,
         from: &str,
         mut node: &'a Value,
-    ) -> Result<(String, &'a Value), Failure> {
+    ) -> Result<(String, &'a Value, Option<String>), Failure> {
+        let mut location = None;
         let mut file = from.to_owned();
         for _ in 0..32 {
             let Some(reference) = node.get("$ref") else {
-                return Ok((file, node));
+                return Ok((file, node, location));
             };
             if node.as_object().is_some_and(|map| {
                 map.keys().any(|k| {
@@ -160,6 +183,7 @@ impl Snapshot {
                 .get(&name)
                 .and_then(|d| d.pointer(pointer))
                 .ok_or_else(|| Failure::usage(BAD_REF))?;
+            location = Some(pointer.to_owned());
             file = name;
         }
         Err(Failure::usage(

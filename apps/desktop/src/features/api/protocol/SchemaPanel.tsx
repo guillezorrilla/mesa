@@ -89,19 +89,19 @@ export function SchemaPanel({
         />
       </label>
       <Button size="sm" type="submit" variant="outline" disabled={pending || !source.trim()}>
-        Read query fields
+        Read operations
       </Button>
       {result && !result.ok && <ErrorLine>{result.error.message}</ErrorLine>}
       {result?.ok && (
         <>
           {!blank && (
             <p className="text-muted-foreground">
-              Clear the operation, its name and variables before inserting a query.
+              Clear the operation, its name and variables before inserting an operation.
             </p>
           )}
           <ul className="divide-y">
             {result.data.map((query) => (
-              <li className="flex items-center gap-3 py-2" key={query.name}>
+              <li className="flex items-center gap-3 py-2" key={query.body}>
                 <pre className="min-w-0 flex-1 overflow-auto">{query.body}</pre>
                 <Button
                   size="sm"

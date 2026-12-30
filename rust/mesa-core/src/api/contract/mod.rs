@@ -1,9 +1,12 @@
-//! Review a local contract before generating drafts or a private Markdown file.
+//! Review pinned local contracts before generation or a guarded checkout edit.
 mod artifacts;
 mod drift;
+mod edit;
+mod expect;
+mod native;
 mod snapshot;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +16,7 @@ use crate::api::checkout;
 use crate::cli::{dispatch::Call, output::Failure};
 use crate::profile::{config, context};
 use crate::shared::{hash::sha256, state::create_atomic};
+pub(super) use expect::{Promise, Target, expect, operation, same_path};
 use snapshot::Snapshot;
 
 #[derive(Default, Deserialize, PartialEq)]
@@ -21,8 +25,12 @@ enum Action {
     #[default]
     Review,
     Export,
+    ExportSdk,
+    ExportCli,
     Draft,
     Append,
+    CreateRequest,
+    ChangeMethod,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +44,9 @@ struct Input {
     #[serde(default)]
     action: Action,
     collection: Option<Vec<Endpoint>>,
+    native: Option<String>,
+    operation: Option<String>,
+    method: Option<String>,
     selected: Option<BTreeSet<String>>,
 }
 
@@ -86,9 +97,9 @@ fn compare<'a>(existing: &[Endpoint], routes: &'a drift::Routes) -> Comparison<'
     Comparison { missing, unmatched }
 }
 
-fn export(call: &Call, docs: &str) -> Result<PathBuf, Failure> {
+fn export(call: &Call, docs: &str, extension: &str) -> Result<PathBuf, Failure> {
     config::opened(call)?;
-    let name = format!("api-reference-{}.md", sha256(docs.as_bytes()));
+    let name = format!("api-reference-{}.{extension}", sha256(docs.as_bytes()));
     let file = PathBuf::from(context::path_of(call, "root")).join(name);
     match create_atomic(&file, docs.as_bytes(), 0o600) {
         Some(true) => Ok(file),
@@ -104,9 +115,7 @@ fn export(call: &Call, docs: &str) -> Result<PathBuf, Failure> {
             "conflict",
             "The previous export changed. Move it aside before exporting again.",
         )),
-        None => Err(Failure::internal(
-            "Could not create the private documentation file.",
-        )),
+        None => Err(Failure::internal("Could not create the private export.")),
     }
 }
 
@@ -128,10 +137,29 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
     let mut lint = vec![];
     let previous = drift::operations(&before, &input.spec, &mut vec![])?;
     let current = drift::operations(&after, &input.spec, &mut lint)?;
-    let comparison = input
-        .collection
+    let native = input
+        .native
+        .as_deref()
+        .map(|folder| native::load(&root, folder, target.as_deref()))
+        .transpose()?;
+    if native.is_some() && input.collection.is_some() {
+        return Err(Failure::usage(
+            "Compare one v3 folder or one workspace collection.",
+        ));
+    }
+    let comparison = native
         .as_ref()
+        .map(|c| &c.requests)
+        .or(input.collection.as_ref())
         .map(|rows| compare(rows, &current));
+    let branch = if target.is_none() {
+        Some((
+            checkout::git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])?,
+            checkout::pin(&root, "HEAD")?,
+        ))
+    } else {
+        None
+    };
     let snapshot = sha256(
         json!([
             root,
@@ -140,7 +168,10 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             target,
             before.files,
             after.files,
-            input.collection
+            input.collection,
+            branch,
+            input.native,
+            native.as_ref().map(|c| &c.files)
         ])
         .to_string()
         .as_bytes(),
@@ -156,8 +187,13 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
         .keys()
         .filter(|key| !previous.contains_key(*key))
         .collect::<Vec<_>>();
-    let (mut draft, docs, sdk) = artifacts::generate(&current)?;
-    if input.action == Action::Append {
+    let artifacts::Artifacts {
+        mut draft,
+        docs,
+        sdk,
+        cli,
+    } = artifacts::generate(&current)?;
+    if input.action == Action::Append && native.is_none() {
         let diff = comparison
             .as_ref()
             .filter(|diff| !diff.missing.is_empty())
@@ -180,18 +216,54 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
                 .requests
                 .retain(|request| diff.missing.contains(request.name.as_str()));
         }
-    } else if input.selected.is_some() {
+    } else if input.selected.is_some() || input.action == Action::Append {
         return Err(Failure::usage(
             "Only append accepts a selection of missing operations.",
         ));
     }
-    let exported = if input.action == Action::Export {
-        Some(export(call, &docs)?)
-    } else {
-        None
+    let written = match input.action {
+        Action::CreateRequest | Action::ChangeMethod if target.is_some() => {
+            return Err(Failure::usage("Choose the working tree to edit files."));
+        }
+        Action::CreateRequest => {
+            let collection = native
+                .as_ref()
+                .ok_or_else(|| Failure::usage("Choose a v3 folder."))?;
+            let request = draft
+                .requests
+                .iter()
+                .find(|r| {
+                    Some(&r.name) == input.operation.as_ref()
+                        && comparison
+                            .as_ref()
+                            .is_some_and(|diff| diff.missing.contains(r.name.as_str()))
+                })
+                .ok_or_else(|| Failure::usage("Choose a missing operation."))?;
+            Some(collection.create(&root, request)?)
+        }
+        Action::ChangeMethod => Some(edit::change(
+            &root,
+            &after,
+            &current,
+            input.operation.as_deref().unwrap_or_default(),
+            input.method.as_deref().unwrap_or_default(),
+        )?),
+        _ => None,
+    };
+    if let Some(path) = written {
+        return Ok((
+            json!({"written":path}),
+            format!("Saved {path}. Review again to refresh generated output."),
+        ));
+    }
+    let exported = match input.action {
+        Action::Export => Some(export(call, &docs, "md")?),
+        Action::ExportSdk => Some(export(call, &sdk, "mjs")?),
+        Action::ExportCli => Some(export(call, &cli, "sh")?),
+        _ => None,
     };
     let text = match &exported {
-        Some(file) => format!("Exported private documentation to {}", file.display()),
+        Some(file) => format!("Exported private file to {}", file.display()),
         None => format!(
             "{} operations, {} breaking changes, {} lint findings.\n{}",
             current.len(),
@@ -200,11 +272,20 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             breaking.join("\n")
         ),
     };
+    let sources = current
+        .iter()
+        .map(|(key, op)| (key, &op.origin.0))
+        .collect::<BTreeMap<_, _>>();
+    let templates = draft
+        .requests
+        .iter()
+        .map(|r| (&r.name, &r.url))
+        .collect::<BTreeMap<_, _>>();
     let data = json!({
         "base":base,"target":target,"snapshot":snapshot,"files":after.files.len(),
         "changed":before.files != after.files,"breaking":breaking,"added":added,"lint":lint,
         "comparison":comparison,"operations":current.keys().collect::<Vec<_>>(),
-        "docs":docs,"sdk":sdk,"exported":exported,
+        "docs":docs,"sdk":sdk,"cli":cli,"sources":sources,"templates":templates,"exported":exported,
         "draft":matches!(input.action,Action::Draft | Action::Append).then_some(draft),
     });
     Ok((data, text))

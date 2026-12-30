@@ -173,7 +173,9 @@ impl Input {
                     other => other,
                 });
             let mut name = base.to_owned();
-            let mut request_ids = HashMap::new();
+            let request_ids = target
+                .map(|old| retained_ids(&old.requests, &item.requests))
+                .unwrap_or_default();
             let mut additions = None;
             if let Action::Merge = action {
                 let old = target.ok_or("Merge needs one unambiguous destination.")?;
@@ -185,7 +187,6 @@ impl Input {
                 if duplicate && old.name() != base {
                     name = old.name().to_owned();
                 }
-                request_ids = retained_ids(&old.requests, &item.requests);
                 seen.insert(base);
             } else if let Action::Copy = action
                 && !seen.insert(base)

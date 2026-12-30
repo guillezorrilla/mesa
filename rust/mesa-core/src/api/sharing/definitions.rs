@@ -22,6 +22,8 @@ struct Request {
     body: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     needs_auth: bool,
+    #[serde(rename = "lodashGet", skip_serializing_if = "Option::is_none")]
+    capture: Option<api::Binding>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -158,8 +160,12 @@ impl Collection {
         self.requests.len()
     }
 
-    pub(super) fn export(item: api::Collection, paths: bool) -> Result<Self, &'static str> {
-        api::export::portable(&item)?;
+    pub(super) fn export(
+        item: api::Collection,
+        paths: bool,
+        allow_capture: bool,
+    ) -> Result<Self, &'static str> {
+        api::export::portable(&item, allow_capture)?;
         Ok(Self {
             // Checkout drafts default to a name containing a project and a directory.
             name: if api::draft::owns_id(&item.id) {
@@ -181,6 +187,7 @@ impl Collection {
                     let url = route(&r.url, paths, enabled);
                     Request {
                         needs_auth: needs_auth(&r),
+                        capture: r.runner_hooks.output,
                         // Contract-generated labels repeat the path, even when the URL is masked.
                         name: if r.name.contains(":/") || (!paths && r.name.contains('/')) {
                             format!("{} {}", r.method, url.split('?').next().unwrap_or_default())
@@ -222,6 +229,7 @@ impl Collection {
         }
         for r in &self.requests {
             if !safe_name(&r.name)
+                || r.capture.as_ref().is_some_and(|b| !b.valid_output())
                 || !token(&r.method)
                 || !valid_route(&r.url)
                 || (!r.body.is_empty() && !reference(&r.body))
@@ -250,7 +258,10 @@ impl Collection {
                 client: None,
                 postman_id: None,
                 requires_script: false,
-                runner_hooks: Default::default(),
+                runner_hooks: api::RunnerHooks {
+                    output: r.capture,
+                    ..Default::default()
+                },
                 id: id()?,
                 name: r.name,
                 method: r.method,

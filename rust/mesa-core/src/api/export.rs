@@ -6,26 +6,37 @@ use std::collections::HashMap;
 const SCHEMA: &str = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
 
 // Both formats restore ordinary HTTP templates. Never silently drop a send guard.
-pub(super) fn portable(collection: &Collection) -> Result<(), &'static str> {
+pub(super) fn portable(collection: &Collection, allow_capture: bool) -> Result<(), &'static str> {
     if collection.requests.iter().any(|r| r.client.is_some()) {
         return Err(
             "Templates support HTTP requests only. Select collections without protocol clients.",
         );
     }
-    if collection
-        .requests
-        .iter()
-        .any(|r| r.requires_script || !r.runner_hooks.empty())
-    {
+    if collection.requests.iter().any(|r| {
+        let hooks = &r.runner_hooks;
+        // Handoffs omit checks. A failed response must never become eligible for capture.
+        let capture_only = r.checks.is_empty()
+            && matches!(
+                hooks,
+                super::RunnerHooks {
+                    output: Some(_),
+                    input: None,
+                    wait_ms: 0,
+                    show_status: false,
+                    blocked: None
+                }
+            );
+        r.requires_script || !(hooks.empty() || allow_capture && capture_only)
+    }) {
         return Err(
-            "Templates cannot preserve scripts or runner hooks. Choose a collection without them.",
+            "Unsupported scripts or runner hooks. Only explicitly selected lodash.get captures without response checks can be shared.",
         );
     }
     Ok(())
 }
 
 pub(super) fn postman(collection: &Collection) -> Result<Value, &'static str> {
-    portable(collection)?;
+    portable(collection, false)?;
     let mut roots = Vec::new();
     let mut folders = HashMap::new();
     for (index, request) in collection.requests.iter().enumerate() {

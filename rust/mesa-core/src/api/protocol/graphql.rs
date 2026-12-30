@@ -28,49 +28,59 @@ pub(super) fn queries(source: &str) -> Result<Vec<Value>, &'static str> {
     }
     let value: Value = serde_json::from_str(source).map_err(|_| INVALID)?;
     let schema = &value.get("data").unwrap_or(&value)["__schema"];
-    let root = name(&schema["queryType"])?;
-    let query = schema["types"]
-        .as_array()
-        .ok_or(INVALID)?
-        .iter()
-        .find(|t| t["name"] == root)
-        .ok_or(INVALID)?;
+    if schema.is_null() && value["errors"].is_array() {
+        return Err("Introspection returned errors. Check schema access or use a local export.");
+    }
     let mut queries = Vec::new();
-    for field in query["fields"].as_array().ok_or(INVALID)? {
-        let key = name(field)?;
-        let mut params = vec![];
-        let mut args = vec![];
-        let mut variables = json!({});
-        for arg in field["args"].as_array().into_iter().flatten() {
-            let id = name(arg)?;
-            params.push(format!("${id}: {}", type_name(&arg["type"])?));
-            args.push(format!("{id}: ${id}"));
-            variables[id] = Value::Null;
+    for operation in ["query", "mutation", "subscription"] {
+        let root_type = &schema[format!("{operation}Type")];
+        if operation != "query" && root_type.is_null() {
+            continue;
         }
-        let mut result = &field["type"];
-        while matches!(result["kind"].as_str(), Some("LIST" | "NON_NULL")) {
-            result = &result["ofType"];
-        }
-        let selection = match result["kind"].as_str() {
-            Some("OBJECT" | "INTERFACE" | "UNION") => " { __typename }",
-            _ => "",
-        };
-        let group = |parts: Vec<String>| {
-            if parts.is_empty() {
-                String::new()
-            } else {
-                format!("({})", parts.join(", "))
+        let root = name(root_type)?;
+        let query = schema["types"]
+            .as_array()
+            .ok_or(INVALID)?
+            .iter()
+            .find(|t| t["name"] == root)
+            .ok_or(INVALID)?;
+
+        for field in query["fields"].as_array().ok_or(INVALID)? {
+            let key = name(field)?;
+            let mut params = vec![];
+            let mut args = vec![];
+            let mut variables = json!({});
+            for arg in field["args"].as_array().into_iter().flatten() {
+                let id = name(arg)?;
+                params.push(format!("${id}: {}", type_name(&arg["type"])?));
+                args.push(format!("{id}: ${id}"));
+                variables[id] = Value::Null;
             }
-        };
-        let body = format!(
-            "query {key}{} {{\n  {key}{}{selection}\n}}",
-            group(params),
-            group(args)
-        );
-        queries.push(json!({"name":key,"body":body,"variables":variables}));
+            let mut result = &field["type"];
+            while matches!(result["kind"].as_str(), Some("LIST" | "NON_NULL")) {
+                result = &result["ofType"];
+            }
+            let selection = match result["kind"].as_str() {
+                Some("OBJECT" | "INTERFACE" | "UNION") => " { __typename }",
+                _ => "",
+            };
+            let group = |parts: Vec<String>| {
+                if parts.is_empty() {
+                    String::new()
+                } else {
+                    format!("({})", parts.join(", "))
+                }
+            };
+            let body = format!(
+                "{operation} {key}{} {{\n  {key}{}{selection}\n}}",
+                group(params),
+                group(args)
+            );
+            queries.push(json!({"name":key,"body":body,"variables":variables}));
+        }
     }
     if queries.is_empty() {
-        return Err("The schema has no query fields.");
+        return Err("The schema has no operation fields.");
     }
     Ok(queries)
 }
