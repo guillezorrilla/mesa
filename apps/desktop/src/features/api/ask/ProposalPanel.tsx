@@ -1,3 +1,4 @@
+import type { TreeRow } from '@mesa/core';
 import { type ApiProposal, type ApiRequest, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -7,6 +8,7 @@ import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import type { Conversation, Turn } from './threads';
@@ -16,6 +18,7 @@ const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) ===
 
 /** What the person can do with an answer: correct the draft request, or start its fix or test task. */
 export function ProposalPanel(props: {
+  fixRow?: TreeRow;
   conversation: Conversation;
   turn: Turn;
   read: ReturnType<typeof useProposal>;
@@ -37,15 +40,18 @@ export function ProposalPanel(props: {
   const { fix } = turn;
   if (fix)
     return (
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="justify-self-start"
-        onClick={() => props.onSession(fix)}
-      >
-        {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {props.fixRow && <StateBadge state={props.fixRow.lastState.state} />}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          onClick={() => props.onSession(fix)}
+        >
+          {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
+        </Button>
+      </div>
     );
   if (read?.error) return <ErrorLine>{read.error}</ErrorLine>;
   if (!read) return null;

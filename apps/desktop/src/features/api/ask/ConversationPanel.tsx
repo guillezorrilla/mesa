@@ -24,6 +24,8 @@ import { useProposal } from './useProposal';
 
 type Props = {
   conversation: Conversation;
+  earlierExchange: boolean;
+  sessions: readonly TreeRow[];
   row?: TreeRow;
   request?: ApiRequest;
   onRequest: (request: ApiRequest) => void;
@@ -101,7 +103,7 @@ function TurnView({
   const read = useProposal(
     { ...props.conversation, general },
     turn,
-    last ? answer : undefined,
+    last && !props.earlierExchange ? answer : undefined,
     turn.applied ? undefined : props.request,
   );
   const proposal = read?.data?.kind;
@@ -161,9 +163,10 @@ function TurnView({
               }
             />
           </div>
-          {last && (
+          {last && (!props.earlierExchange || turn.fix) && (
             <ProposalPanel
               {...props}
+              fixRow={turn.fix ? props.sessions.find((item) => item.id === turn.fix) : undefined}
               turn={turn}
               read={read}
               onTurn={(patch) => onTurn(turn.id, patch)}

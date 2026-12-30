@@ -387,6 +387,7 @@ function Workbench({
       )}
       {dialog === 'ask' && (
         <AskDialog
+          key={threads.chatKey}
           room={width}
           {...threads}
           source={s.source}
