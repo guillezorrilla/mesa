@@ -15,6 +15,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::command;
 use crate::projects::files;
+use crate::sessions::window::ports;
 use crate::shared::hash::sha256;
 
 // The ID remains reserved when the user detaches a draft and removes its origin.
@@ -102,6 +103,49 @@ pub(super) fn prepare(
     let watched: BTreeSet<_> = tracked.values().map(String::as_str).collect();
     let mut warnings = vec![];
     let mut sources = sources::read(&checkout, &changes, &watched, &mut warnings);
+    let fingerprint = sha256(
+        json!([
+            key,
+            head,
+            commit,
+            status["branch"],
+            changes,
+            library.revision,
+            tracked,
+            sources,
+            warnings
+        ])
+        .to_string()
+        .as_bytes(),
+    );
+    let known = status["known"].as_str().unwrap_or_default();
+    if known == fingerprint {
+        return Ok(json!({"unchanged":true}));
+    }
+    let observe = |port: u16| {
+        let serving = ports::serving(call, &checkout, (port != 0).then_some(port));
+        let state = sha256(
+            json!([serving.origins, serving.declared_unverified])
+                .to_string()
+                .as_bytes(),
+        );
+        (format!("{fingerprint}:{port}:{state}"), serving)
+    };
+    // The previous port is only a lookup hint. Zero watches relative URLs without a declaration.
+    let hint = known
+        .split_once(':')
+        .filter(|(source, _)| *source == fingerprint)
+        .and_then(|(_, suffix)| suffix.split_once(':'))
+        .and_then(|(port, _)| port.parse::<u16>().ok());
+    let observed = hint.map(observe);
+    if observed
+        .as_ref()
+        .is_some_and(|(revision, _)| revision == known)
+    {
+        return Ok(json!({"unchanged":true}));
+    }
+    let mut previous = Vec::new();
+    let mut prior_paths = BTreeMap::new();
     let mut requests = Vec::new();
     let mut owners = BTreeMap::new();
     let mut compared = BTreeSet::new();
@@ -141,34 +185,8 @@ pub(super) fn prepare(
             warnings.extend(notes.into_iter().map(|note| format!("{path} - {note}")));
         }
         compared.insert(path);
-    }
-    let declared = servers::relate(&mut requests);
-    let (server, variables) = servers::choose(&requests, declared, call, &checkout, &mut warnings);
-    let revision = sha256(
-        json!([
-            key,
-            head,
-            commit,
-            server,
-            status["branch"],
-            changes,
-            library.revision,
-            tracked,
-            sources,
-            warnings
-        ])
-        .to_string()
-        .as_bytes(),
-    );
-    if status["known"] == revision {
-        return Ok(json!({"unchanged":true}));
-    }
-    let mut previous = Vec::new();
-    let mut prior_paths = BTreeMap::new();
-    for source in &sources {
-        let path = source.path;
         let change = source.change;
-        if !compared.contains(path) || change.is_null() {
+        if change.is_null() {
             continue;
         }
         let old_path = change["oldPath"]
@@ -201,6 +219,17 @@ pub(super) fn prepare(
     }
     // A port belongs to the collection, so changing it leaves every request as it was.
     servers::relate(&mut previous);
+    let declared = servers::relate(&mut requests);
+    let (revision, server, variables) =
+        if let Some(port) = servers::watched_port(&requests, declared.as_deref()) {
+            let (revision, serving) = observed
+                .filter(|_| hint == Some(port))
+                .unwrap_or_else(|| observe(port));
+            let (server, variables) = servers::choose(&requests, declared, &serving, &mut warnings);
+            (revision, server, variables)
+        } else {
+            (fingerprint, Value::Null, vec![])
+        };
     let mut before = BTreeMap::new();
     for row in &previous {
         before.entry(row.id.clone()).or_insert_with(|| version(row));

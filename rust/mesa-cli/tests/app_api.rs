@@ -1211,14 +1211,23 @@ fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
         assert_eq!(answer["ok"], true, "{answer}");
         answer["data"].clone()
     };
-    live.tool("lsof", "echo unavailable >&2; exit 1");
-    assert_eq!(draft(&other, "")["collection"]["variables"], json!([]));
+    for failure in ["echo unavailable >&2; exit 1", "exit 2"] {
+        live.tool("lsof", failure);
+        assert_eq!(draft(&other, "")["collection"]["variables"], json!([]));
+    }
     live.tool("lsof", "exit 1");
     let stopped = draft(&other, "");
     assert_eq!(
         stopped["server"],
         json!({"url":"https://localhost:4242","running":false})
     );
+    // The declared port has no matching log. Ownership alone must invalidate a cached draft.
+    let mut scan = json!({"changes":[{"path":"openapi.json","index":"?","workingTree":"?"}]});
+    live.write(".mesa/default/sessions/logs/bbbbbbbb.log", "");
+    let offline = draft(&other, &scan.to_string());
+    assert_eq!(offline["server"], stopped["server"]);
+    scan["known"] = offline["revision"].clone();
+    assert_eq!(draft(&other, &scan.to_string()), json!({"unchanged":true}));
     live.tool(
         "lsof",
         &format!(
@@ -1236,6 +1245,18 @@ esac"#,
             root.display(),
             other.display()
         ),
+    );
+    let occupied = draft(&other, &scan.to_string());
+    assert_eq!(occupied["collection"]["variables"], json!([]));
+    scan["known"] = occupied["revision"].clone();
+    assert_eq!(draft(&other, &scan.to_string()), json!({"unchanged":true}));
+    live.write(
+        ".mesa/default/sessions/logs/bbbbbbbb.log",
+        "Old http://localhost:4242/ and API on http://localhost:4343/\n",
+    );
+    assert_eq!(
+        draft(&other, &scan.to_string())["server"]["url"],
+        "http://localhost:4343"
     );
     let (first, second) = std::thread::scope(|scope| {
         let parent = scope.spawn(|| draft(&root, ""));

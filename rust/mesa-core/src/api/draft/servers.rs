@@ -2,8 +2,7 @@
 use serde_json::{Value, json};
 
 use crate::api::{Pair, Request};
-use crate::cli::dispatch::Call;
-use crate::sessions::window::ports;
+use crate::sessions::window::ports::Serving;
 
 const BASE: &str = "{{baseUrl}}";
 
@@ -36,20 +35,20 @@ pub(super) fn relate(rows: &mut [Request]) -> Option<String> {
     Some(first)
 }
 
+pub(super) fn watched_port(rows: &[Request], declared: Option<&str>) -> Option<u16> {
+    rows.iter()
+        .any(|row| row.url.starts_with(BASE))
+        .then(|| declared.and_then(port).unwrap_or_default())
+}
+
 /// Picks the address of {{baseUrl}}: a declared server that runs, the only one running, else the
 /// declared one. `running` holds the origins this checkout's sessions printed and still serve.
 pub(super) fn choose(
     rows: &[Request],
     declared: Option<String>,
-    call: &Call,
-    checkout: &Value,
+    serving: &Serving,
     warnings: &mut Vec<String>,
 ) -> (Value, Vec<Pair>) {
-    if !rows.iter().any(|row| row.url.starts_with(BASE)) {
-        return (Value::Null, vec![]);
-    }
-    let declared_port = declared.as_deref().and_then(port);
-    let serving = ports::serving(call, checkout, declared_port);
     let running = serving.origins.as_slice();
     let live = declared
         .as_ref()

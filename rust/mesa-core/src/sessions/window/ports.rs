@@ -281,11 +281,12 @@ fn urls(line: &str) -> Vec<Url<'_>> {
 }
 
 /// listening-ports.ts `listeningPorts`: the TCP ports this machine listens on, from one lsof;
-/// `None` when lsof is missing, times out or fails with output (an exit 1 with none is no port).
+/// Only a silent exit 1 means no listeners. Other failures leave ownership unknown.
 fn listening_ports() -> Option<BTreeMap<u16, BTreeSet<u32>>> {
     let ran = crate::shared::process::run("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], 5)?;
     if !ran.ok {
-        return (ran.stdout.is_empty() && ran.stderr.is_empty()).then(BTreeMap::new);
+        return (ran.code == Some(1) && ran.stdout.is_empty() && ran.stderr.is_empty())
+            .then(BTreeMap::new);
     }
     let mut ports = BTreeMap::<u16, BTreeSet<u32>>::new();
     for (pid, name) in names(&ran.stdout) {
