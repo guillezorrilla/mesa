@@ -250,6 +250,10 @@ test('investigate retest keeps the removed project out, the conversation with it
 
   await click(button('Start session'));
   await attached();
+  expect(dialog()).toContain('Waiting for session status');
+  expect(dialog()).not.toContain('agent or model is unavailable');
+  expect(dialog()).toContain('Response values may be masked');
+  expect(button('Send follow-up')?.disabled).toBe(true);
   expect(opened).toHaveLength(1);
   expect(opened[0]).toEqual(expect.arrayContaining(['--general', '--agent', 'claude']));
   const sent = opened[0]?.find((arg) => arg.startsWith('--goal='));
@@ -270,18 +274,22 @@ test('investigate retest keeps the removed project out, the conversation with it
   expect(dialog()).toContain('Context sent2');
 
   const at = '2026-09-25T12:01:00.000Z';
-  await act(async () =>
-    show([
-      managedRow('reef', {
-        lastState: { state: 'idle', confidence: 1, at, source: 'hook' },
-        lastReply: { text: ANSWER, at },
-      }),
-    ]),
-  );
+  const answered = managedRow('reef', {
+    lastState: { state: 'idle', confidence: 1, at, source: 'hook' },
+    lastReply: { text: ANSWER, at },
+  });
+  await act(async () => show([answered]));
   await attached();
   expect(dialog()).toContain('quantity must be an integer. You sent a string. Send 1 instead.');
+  expect(dialog()).not.toContain('Waiting for session status');
   expect(button('orders.rs:42')).toBeDefined();
   expect(dialog()).not.toContain('"in":');
+  await act(async () => show([]));
+  expect(dialog()).toContain('Waiting for session status');
+  expect(dialog()).toContain('quantity must be an integer');
+  expect(button('Send follow-up')?.disabled).toBe(true);
+  await act(async () => show([answered]));
+  await attached();
   await click(button('Apply to draft'));
   await attached();
   expect(dialog()).toContain('Correction applied');
@@ -296,7 +304,9 @@ test('investigate retest keeps the removed project out, the conversation with it
   await attached();
   expect(button('Apply to draft')).toBeDefined();
 
-  await click(radio('Ask'));
+  expect(button('Suggest tests')?.getAttribute('aria-pressed')).toBe('false');
+  await click(button('Ask'));
+  expect(button('Ask')?.getAttribute('aria-pressed')).toBe('true');
   await attached();
   expect(dialog()).toContain('Already in this conversation: request, response.');
   expect(labelled('Remove request')).toBeUndefined();

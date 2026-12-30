@@ -1,5 +1,14 @@
 import type { ApiAskKind, ApiRequest } from '@mesa/core/browser';
-import { FlaskConical, Plus, SendHorizontal, Sparkles, X } from 'lucide-react';
+import {
+  FlaskConical,
+  type LucideIcon,
+  MessageCircle,
+  Plus,
+  Search,
+  SendHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
@@ -19,10 +28,10 @@ import type { OpenEvidence } from './ask/useEvidence';
 
 import './ask/drawer.css';
 
-const kinds: [ApiAskKind, string][] = [
-  ['ask', 'Ask'],
-  ['investigate', 'Investigate'],
-  ['tests', 'Suggest tests'],
+const kinds: [ApiAskKind, string, LucideIcon][] = [
+  ['ask', 'Ask', MessageCircle],
+  ['investigate', 'Investigate', Search],
+  ['tests', 'Suggest tests', FlaskConical],
 ];
 
 /** Questions about the open exchange, each answered by a real Mesa session kept with it. */
@@ -211,16 +220,6 @@ export function AskDialog(
             onFile={(project, file) => leave(() => props.onFile(project, file))}
           />
         )}
-        {request && (s.active || s.kind !== 'ask') && (
-          <SegmentedControl<ApiAskKind>
-            label="Question type"
-            options={kinds}
-            value={s.kind}
-            onChange={(kind) => change(() => ({ kind }))}
-            disabled={s.acting}
-            className="flex-wrap"
-          />
-        )}
         {s.kind === 'tests' && s.preview && (
           <CoveragePanel
             coverage={s.preview.coverage}
@@ -253,7 +252,31 @@ export function AskDialog(
           />
         </div>
       ) : (
-        <AskComposer s={s} goal={goal} requestName={props.sent ? undefined : request?.name} />
+        <>
+          {request && (s.active || s.kind !== 'ask') && (
+            <fieldset
+              aria-label="Question type"
+              className="flex min-w-0 shrink-0 flex-wrap gap-1.5 px-3 pt-2"
+            >
+              {kinds.map(([kind, label, Icon]) => (
+                <Button
+                  key={kind}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-xs has-[>svg]:px-2"
+                  aria-pressed={kind === s.kind}
+                  disabled={s.acting}
+                  onClick={() => change(() => ({ kind }))}
+                >
+                  <Icon aria-hidden="true" />
+                  {label}
+                </Button>
+              ))}
+            </fieldset>
+          )}
+          <AskComposer s={s} goal={goal} requestName={props.sent ? undefined : request?.name} />
+        </>
       )}
     </aside>
   );

@@ -281,9 +281,10 @@ export function useAsk(props: AskProps) {
     waits,
     acting,
     ready,
-    refused: unavailable
-      ? 'The selected agent or model is unavailable here. Start a new conversation or choose another checkout.'
-      : refused,
+    refused:
+      unavailable && row && !working && !waits
+        ? 'The selected agent or model is unavailable here. Start a new conversation or choose another checkout.'
+        : refused,
     send,
     checkout: sourceCheckout && {
       value: location,

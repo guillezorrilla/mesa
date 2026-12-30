@@ -45,6 +45,11 @@ export function AskComposer({
       {!s.active && s.working && (
         <Working>This session is busy. Wait for it to finish or choose Main checkout.</Working>
       )}
+      {s.attached('response') && (
+        <p className="text-muted-foreground text-xs">
+          Response values may be masked. Review context to see what the agent receives.
+        </p>
+      )}
       {s.waits && <p>Finish the pending prompt in the linked session to continue.</p>}
       {s.kind !== 'ask' && s.preview?.finding && (
         <p className="text-muted-foreground text-xs">{s.preview.finding.title}</p>
