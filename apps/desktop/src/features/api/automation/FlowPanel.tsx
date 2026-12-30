@@ -127,7 +127,9 @@ export function FlowPanel({
             >
               {!agent && (
                 <option value="" disabled>
-                  {agents && !available.length ? 'No supported agents installed' : 'Choose an agent'}
+                  {agents && !available.length
+                    ? 'No supported agents installed'
+                    : 'Choose an agent'}
                 </option>
               )}
               {available.map((name) => (
