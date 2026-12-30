@@ -250,14 +250,18 @@ pub(super) fn prepare(
     let saved_ids: BTreeSet<_> = saved_rows.clone().map(|row| row.id.as_str()).collect();
     let mut missing = BTreeMap::new();
     for row in saved_rows.chain(&previous) {
+        // Accepting a move drops the old request and its owner, but not the branch's Git baseline.
         if retired.contains(&row.id)
+            && (saved.is_none()
+                || saved_ids.contains(row.id.as_str())
+                || tracked.contains_key(&row.id))
             && linked
                 .and_then(|o| o.accepted.get(&row.id))
                 .is_none_or(|v| v != "retired")
-            && let Some(file) = tracked
+            && let Some(file) = prior_paths
                 .get(&row.id)
-                .map(String::as_str)
-                .or_else(|| prior_paths.get(&row.id).copied())
+                .copied()
+                .or_else(|| tracked.get(&row.id).map(String::as_str))
             && compared.contains(file)
         {
             missing.insert(&row.id, (file, row));

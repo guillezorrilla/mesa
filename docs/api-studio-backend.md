@@ -6,7 +6,7 @@
 
 - The checkout against the point its branch left the default branch, so commits, renames and removals made by the session still count. On the default branch it compares with the commit last saved in API Studio, else with HEAD.
 - One collection per project and checkout. One request per method and path.
-- A route that changed its path arrives as one update to review when it is the only one of its method and depth missing from the file, and the only one added. The CLI maps the old ID to the new one in `moves` and counts it once in `changed`. API Studio asks before applying it. Mesa follows file renames reported by Git. It skips routes you kept after retirement and destinations already in your saved collection.
+- A route that changed its path arrives as one update to review when it is the only one of its method and depth missing from the file, and the only one added. The CLI maps the old ID to the new one in `moves` and counts it once in `changed`. API Studio asks before applying it. Mesa follows file renames reported by Git. It skips routes you kept after retirement, old routes already removed from the linked draft, and destinations already in your saved collection.
 - Pairing needs the old route in the saved library or in the comparison commit. If you opened a draft and renamed a route before saving or committing it, Mesa shows one retirement and one addition. Your edited request stays until you accept the removal.
 
 ## Which server

@@ -1022,6 +1022,75 @@ paths:
 }
 
 #[test]
+fn api_backend_sync_follows_cumulative_renames_without_reusing_accepted_moves() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    let branch = live.root.join("reef");
+    // Keep enough unchanged lines for Git to detect the rename across the route edit.
+    let routes = "import { app } from './server';\nimport { list } from './ships';\napp.get('/ships', list);\n";
+    std::fs::write(root.join("a.ts"), routes).unwrap();
+    live.git(&root, &["add", "a.ts"]);
+    live.git(&root, &["commit", "-m", "List ships"]);
+    live.git(
+        &root,
+        &["worktree", "add", "-b", "reef", branch.to_str().unwrap()],
+    );
+    let draft = || {
+        let response = live.json(
+            &[
+                "api",
+                "draft",
+                "lantern-cove",
+                "--checkout",
+                branch.to_str().unwrap(),
+                "--json",
+            ],
+            &[],
+        );
+        assert_eq!(response["ok"], true, "{response}");
+        response["data"].clone()
+    };
+    let save = |data: &serde_json::Value, revision: u64| {
+        let mut linked = data["collection"].clone();
+        linked["origin"] = json!({"project":"lantern-cove","session":"aaaaaaaa","file":data["sources"][0]["path"],
+            "owners":data["owners"],"head":data["head"],"accepted":data["versions"]});
+        let library = json!({"revision":revision,"workspaces":[{"id":"w","name":"Local",
+            "collections":[linked],"environments":[]}]});
+        let saved = live.said(&["api", "save", "--json"], &library.to_string(), &[]);
+        assert_eq!(saved["ok"], true, "{saved}");
+        saved["data"]["revision"].as_u64().unwrap()
+    };
+    live.git(&branch, &["mv", "a.ts", "b.ts"]);
+    live.git(&branch, &["commit", "-m", "Move to b"]);
+    let first = draft();
+    let revision = save(&first, 0);
+    live.git(&branch, &["mv", "b.ts", "c.ts"]);
+    let renamed = routes.replace("/ships', list", "/vessels', list");
+    std::fs::write(branch.join("c.ts"), &renamed).unwrap();
+    live.git(&branch, &["commit", "-am", "Move to c and rename route"]);
+    let moved = draft();
+    let old = first["collection"]["requests"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        moved["moves"][old], moved["collection"]["requests"][0]["id"],
+        "{moved}"
+    );
+    assert_eq!(moved["changed"], 1);
+    assert_eq!(moved["created"], 0);
+    assert_eq!(moved["retired"], json!([]));
+
+    save(&moved, revision);
+    std::fs::write(
+        branch.join("c.ts"),
+        format!("{renamed}app.get('/cargo', list);\n"),
+    )
+    .unwrap();
+    let added = draft();
+    assert_eq!(added["moves"], json!({}), "{added}");
+    assert_eq!(added["changed"], 0);
+    assert_eq!(added["created"], 2); // Both routes are new since the branch forked.
+}
+
+#[test]
 fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
     let live = Live::new();
     let root = live.home.join("code/lantern-cove");
