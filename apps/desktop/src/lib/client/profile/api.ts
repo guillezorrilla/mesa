@@ -23,6 +23,19 @@ export const apiCommands = {
     ({ project, checkout }) => ['api', 'draft', project, ...at(checkout)],
     ({ changes, branch, known, owners }) => JSON.stringify({ changes, branch, known, owners }),
   ),
+  'api.resolveDraft': commandWithStdin<
+    At & {
+      mine: ApiRequest;
+      incoming: ApiRequest;
+      baseline?: ApiDraft['baselines'][string];
+      accepted?: string;
+    },
+    ApiRequest
+  >(
+    ({ project, checkout }) => ['api', 'draft', project, ...at(checkout)],
+    ({ mine, incoming, baseline, accepted }) =>
+      JSON.stringify({ resolve: { mine, incoming, baseline, accepted } }),
+  ),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],
     (library) => JSON.stringify(library),

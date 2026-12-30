@@ -92,7 +92,9 @@ pub(in crate::api) fn collection(
                 None => "",
             };
             // Braces may double, and the fallback name repeats the path.
-            budget.request(2 * base.len() + 3 * path.len() + 24)?;
+            let security = checkout.map(|_| inputs::Security::resolve(doc, op));
+            let header_bytes = security.as_ref().map_or(0, inputs::Security::header_bytes);
+            budget.request(2 * base.len() + 3 * path.len() + 24 + header_bytes)?;
             let base = if base.is_empty() || base.starts_with('/') {
                 warn(warnings, "Set {{baseUrl}} for relative OpenAPI paths.");
                 format!("{{baseUrl}}{base}")
@@ -135,8 +137,8 @@ pub(in crate::api) fn collection(
                 params: vec![],
                 body_draft: None,
             };
-            if checkout.is_some() {
-                inputs::prepare(&mut request, doc, item, op, warnings);
+            if let Some(security) = security {
+                inputs::prepare(&mut request, security, item, op, warnings);
             }
             requests.push(request);
         }

@@ -800,3 +800,65 @@ paths:
     live.git(&root, &["commit", "-m", "Retire ships"]);
     assert_eq!(draft("")["retired"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn api_backend_draft_separates_credentials_and_omits_password_examples() {
+    let live = Live::new();
+    let pin = json!({"type":"string", "format":"password"});
+    let spec = json!({
+        "openapi":"3.1.0",
+        "servers":[{"url":"https://example.test"}],
+        "components":{"securitySchemes":{
+            "login":{"type":"http","scheme":"bearer"},
+            "access":{"type":"apiKey","in":"header","name":"X-Access"}
+        }},
+        "security":[{"login":[]}],
+        "paths":{
+            "/invites/{token}":{"post":{
+                "parameters":[{"in":"query","name":"token2","required":true}],
+                "requestBody":{"content":{"application/json":{
+                    "schema":{"properties":{"size":{"type":"integer"},"pin":pin}},
+                    "example":{"size":3,"pin":"do-not-copy"}
+                }}}
+            }},
+            "/members":{"put":{
+                "security":[{"access":[]}],
+                "parameters":[{"in":"query","name":"apiKey","required":true}],
+                "requestBody":{"content":{"application/json":{"schema":{
+                    "properties":{"entries":{"type":"array","items":{"properties":{"pin":pin}}}},
+                    "example":{"entries":[{"pin":"do-not-copy"}]}
+                }}}}
+            }},
+            "/login":{"patch":{
+                "requestBody":{"content":{"application/json":{"schema":{
+                    "properties":{"pin":pin,"active":{"type":"boolean"}}
+                }}}}
+            }}
+        }
+    });
+    std::fs::write(
+        live.home.join("code/lantern-cove/openapi.json"),
+        spec.to_string(),
+    )
+    .unwrap();
+    let answer = live.said(&["api", "draft", "lantern-cove", "--json"], "", &[]);
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert!(!answer.to_string().contains("do-not-copy"));
+    let requests = answer["data"]["collection"]["requests"].as_array().unwrap();
+    let request = |method: &str| requests.iter().find(|r| r["method"] == method).unwrap();
+    let invite = request("POST");
+    assert_eq!(
+        invite["url"],
+        "https://example.test/invites/{{token}}?token2={{token2}}"
+    );
+    assert_eq!(invite["headers"][0]["value"], "Bearer {{token3}}");
+    assert_eq!(invite["body"], r#"{"size":1}"#);
+    let members = request("PUT");
+    assert_eq!(
+        members["url"],
+        "https://example.test/members?apiKey={{apiKey}}"
+    );
+    assert_eq!(members["headers"][0]["value"], "{{apiKey2}}");
+    assert_eq!(members["body"], "{}");
+    assert_eq!(request("PATCH")["body"], r#"{"active":true}"#);
+}

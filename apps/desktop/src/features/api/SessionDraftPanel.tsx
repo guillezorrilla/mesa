@@ -44,8 +44,9 @@ function DraftRow(props: Props) {
             variant="outline"
             size="sm"
             onClick={() => {
-              remember(result.owners);
+              const rememberOwners = remember(result.owners);
               open?.({
+                rememberOwners,
                 session,
                 project,
                 checkout: props.checkout,

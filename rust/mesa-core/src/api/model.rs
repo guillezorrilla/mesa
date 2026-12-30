@@ -78,6 +78,24 @@ pub struct CollectionOrigin {
     pub owners: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub accepted: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub baselines: std::collections::BTreeMap<String, DraftBaseline>,
+}
+
+/// Fingerprints of generated fields only. No extra copy of a saved request or its examples.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DraftBaseline {
+    pub(super) body: String,
+    pub(super) headers: String,
+    pub(super) checks: String,
+    pub(super) base: String,
+    pub(super) query: String,
+    pub(super) keys: std::collections::BTreeSet<String>,
+    pub(super) name: String,
+    pub(super) folder: String,
+    pub(super) method: String,
+    pub(super) description: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

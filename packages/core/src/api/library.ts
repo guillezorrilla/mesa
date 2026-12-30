@@ -28,6 +28,7 @@ export type ApiCollection = {
     head: string | null;
     owners: Record<string, string>;
     accepted?: Record<string, string>;
+    baselines?: ApiDraft['baselines'];
   };
 };
 export type ApiPair = { key: string; value: string; enabled: boolean; description: string };
@@ -153,6 +154,21 @@ export type ApiDraft = {
   sources: { path: string; revision?: string; deleted: boolean }[];
   owners: Record<string, string>;
   versions: Record<string, string>;
+  baselines: Record<
+    string,
+    {
+      body: string;
+      headers: string;
+      checks: string;
+      base: string;
+      query: string;
+      keys: string[];
+      name: string;
+      folder: string;
+      method: string;
+      description: string;
+    }
+  >;
   compared: string[];
   created: number;
   changed: number;

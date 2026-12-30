@@ -48,8 +48,13 @@ export function useSessionDraft(
       current = false;
     };
   }, [call, project, checkout, branch, changes, paused, draftOwners, target]);
+  function rememberOwners(owners: ApiDraft['owners']) {
+    draftOwners.current.set(target, owners);
+  }
   function remember(owners: ApiDraft['owners']) {
-    draftOwners.current.set(target, { ...draftOwners.current.get(target), ...owners });
+    // A scan can omit unreadable files. Only an accepted review supplies a complete inventory.
+    rememberOwners({ ...draftOwners.current.get(target), ...owners });
+    return rememberOwners;
   }
   return { result, paused, pause, remember };
 }

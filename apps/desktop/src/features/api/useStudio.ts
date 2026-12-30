@@ -29,11 +29,35 @@ const replace = <T extends { id: string }>(list: T[], item: T) =>
 export type NewKind = 'workspace' | 'collection' | 'environment' | 'request';
 export type Studio = ReturnType<typeof useStudio>;
 
+// A partial undo can keep other edits, including a route removed since the import.
+function validView(
+  { collections, environments }: ApiWorkspace,
+  view: ApiWorkspace['view'],
+  fallback?: string,
+) {
+  if (!view) return;
+  const ids = new Set(collections.flatMap((c) => c.requests.map((r) => r.id)));
+  const tabs = view.tabs?.filter((id) => ids.has(id));
+  const { current, activeEnv } = view;
+  const available =
+    !current ||
+    ids.has(current) ||
+    collections.some((c) => c.id === current) ||
+    environments.some((e) => e.id === current);
+  return {
+    ...view,
+    tabs,
+    current: available ? current : (fallback ?? tabs?.at(-1) ?? ''),
+    activeEnv: activeEnv && !environments.some((e) => e.id === activeEnv) ? '' : activeEnv,
+  };
+}
+
 export function useStudio(initial: ApiLibrary) {
   const call = useCall();
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
   const [saved, setSaved] = useState(initial);
   const [library, setLibrary] = useState(initial);
+  const [adoption, setAdoption] = useState(0);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const [imports, setImports] = useState<Migration[]>([]);
@@ -115,21 +139,13 @@ export function useStudio(initial: ApiLibrary) {
   }
   function edit(item: ApiCollection) {
     const next = replace(collections, item);
-    if (collection && item.requests.length < collection.requests.length) {
-      const kept = validTabs(next);
+    const previous = collections.find((c) => c.id === item.id);
+    if (previous && item.requests.length < previous.requests.length) {
       update({
         collections: next,
-        view: {
-          ...view,
-          tabs: kept,
-          current: request && !kept.includes(request.id) ? item.id : current,
-        },
+        view: validView({ ...workspace, collections: next }, view, item.id),
       });
     } else update({ collections: next });
-  }
-  function validTabs(next: ApiCollection[], open = tabs) {
-    const ids = new Set(next.flatMap((c) => c.requests.map((r) => r.id)));
-    return open.filter((id) => ids.has(id));
   }
   function receive(item: ApiCollection) {
     const existing = collections.find((c) => c.id === item.id);
@@ -141,7 +157,10 @@ export function useStudio(initial: ApiLibrary) {
           : [...collections, item];
     update({
       collections: next,
-      view: { ...view, current: item.id, activeEnv: '', tabs: validTabs(next) },
+      view: validView(
+        { ...workspace, collections: next },
+        { ...view, current: item.id, activeEnv: '' },
+      ),
     });
     setCollectionView(undefined);
     setError('');
@@ -180,11 +199,10 @@ export function useStudio(initial: ApiLibrary) {
       draft = { ...draft, collections: draft.collections.map((c) => ({ ...c, source })) };
     }
     const next = applyImport(destination, draft);
-    next.view = {
+    next.view = validView(next, {
       ...destination.view,
-      tabs: validTabs(next.collections, destination.view?.tabs ?? []),
       current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
-    };
+    });
     setImports([{ draft, report, workspace: destination }, ...imports]);
     setLibrary({
       ...library,
@@ -198,7 +216,7 @@ export function useStudio(initial: ApiLibrary) {
     if (!lastImport) return;
     const restored = restoreImport(lastImport.workspace, workspace, lastImport.draft);
     if (!restored) return setError('An imported item changed. Undo would discard your edits.');
-    update({ ...restored, view: lastImport.workspace.view });
+    update({ ...restored, view: validView(restored, lastImport.workspace.view) });
     setImports(imports.filter((entry) => entry !== lastImport));
     setError('');
   }
@@ -239,6 +257,7 @@ export function useStudio(initial: ApiLibrary) {
   if (newer && !dirty && !pending && !exchanges.busy) adopt(initial);
 
   function adopt(data: ApiLibrary) {
+    setAdoption((previous) => previous + 1);
     setSaved(data);
     setLibrary(data);
     exchanges.clear();
@@ -271,6 +290,7 @@ export function useStudio(initial: ApiLibrary) {
     });
   }
   return {
+    adoption,
     workspaces,
     workspace,
     removePreset: (preset: ApiPreset) =>

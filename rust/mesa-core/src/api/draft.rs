@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod reconcile;
 mod routes;
 mod sources;
 
@@ -48,6 +49,9 @@ pub(super) fn prepare(
         None => command::status(checkout.clone())
             .ok_or_else(|| Failure::internal("Could not read Git status."))?,
     };
+    if let Some(input) = status.get("resolve") {
+        return reconcile::resolve(input);
+    }
     let changes = status["changes"]
         .as_array()
         .ok_or_else(|| Failure::usage("Expected Git changes on stdin."))?;
@@ -178,6 +182,7 @@ pub(super) fn prepare(
         .map(|s| s.path)
         .collect();
     let mut versions = BTreeMap::new();
+    let mut baselines = BTreeMap::new();
     let mut created = 0;
     let mut changed = 0;
     for request in &requests {
@@ -195,6 +200,7 @@ pub(super) fn prepare(
             Some(old) if old != version => changed += 1,
             _ => (),
         }
+        baselines.insert(request.id.clone(), reconcile::baseline(request));
         versions.insert(request.id.clone(), version);
     }
     let mut retired: BTreeSet<_> = previous.into_keys().collect();
@@ -224,6 +230,6 @@ pub(super) fn prepare(
     Ok(json!({
         "collection":collection, "sources":sources, "owners":owners, "head":head,
         "revision":revision, "versions":versions, "compared":compared, "warnings":warnings, "created":created, "changed":changed,
-        "retired": retired,
+        "retired": retired, "baselines": baselines,
     }))
 }

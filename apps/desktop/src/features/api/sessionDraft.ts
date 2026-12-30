@@ -9,6 +9,7 @@ export type SessionDraft = {
   session: string;
   data: ApiImport;
   backend?: ApiDraft;
+  rememberOwners?: (owners: ApiDraft['owners']) => void;
 };
 
 // Keep API definitions out of the navigation history and scoped to the current machine.

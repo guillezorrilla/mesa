@@ -84,6 +84,12 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
     'api list': () => envelope({ revision: 0, workspaces: [] }),
     'api draft': (_, input) => {
       const status = JSON.parse(input ?? '{}');
+      if (status.resolve) {
+        const { mine, incoming, accepted, baseline } = status.resolve;
+        expect(accepted).toBe('Read ships');
+        expect(baseline.name).toBe(accepted);
+        return envelope({ ...mine, name: incoming.name });
+      }
       expect(status).toMatchObject({ branch, changes });
       if (!changes.length) expect(status.owners).toEqual({ r: path });
       return envelope({
@@ -95,6 +101,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
           variables: [],
         },
         versions: name ? { r: name } : {},
+        baselines: name ? { r: { name } } : {},
         owners: name ? { r: path } : {},
         compared: [path],
         head: null,
