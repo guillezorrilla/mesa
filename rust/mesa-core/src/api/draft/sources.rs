@@ -70,6 +70,7 @@ pub(super) fn read<'a>(
         .filter(|(p, _)| spec(p) || routes::supported(p))
         .collect();
     candidates.sort_by_key(|(p, _)| (!spec(p), !watched.contains(p)));
+    let root = std::path::Path::new(checkout["path"].as_str().unwrap_or_default());
     let mut sources = vec![];
     let mut specs = 0;
     let mut code = 0;
@@ -89,15 +90,14 @@ pub(super) fn read<'a>(
             }
             CODE_LIMIT
         };
-        let mut deleted = change["index"] == "D" || change["workingTree"] == "D";
+        // A deletion from the session's last Git scan may already have been restored.
+        let mut deleted = false;
         let mut revision = None;
         let text = if change["conflicted"] == true {
             warnings.push(format!(
                 "{path} has merge conflicts. Resolve them before refreshing."
             ));
             None
-        } else if deleted {
-            Some(String::new())
         } else {
             match files::read_at_most(checkout.clone(), path, None, limit) {
                 Some(Ok(mut file)) => {
@@ -107,7 +107,12 @@ pub(super) fn read<'a>(
                         _ => None,
                     }
                 }
-                Some(Err(("not_found", _))) if change.is_null() => {
+                Some(Err(("not_found", _)))
+                    if (change.is_null()
+                        || change["index"] == "D"
+                        || change["workingTree"] == "D")
+                        && matches!(root.join(path).try_exists(), Ok(false)) =>
+                {
                     deleted = true;
                     Some(String::new())
                 }

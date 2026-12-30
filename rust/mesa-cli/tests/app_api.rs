@@ -819,6 +819,7 @@ fn api_migration_roundtrip() {
 #[test]
 fn api_backend_sync() {
     let live = Live::new();
+    live.tool("lsof", "exit 1");
     let root = live.home.join("code/lantern-cove");
     let file = root.join("openapi.json");
     let draft = |stdin: &str| {
@@ -1035,6 +1036,18 @@ paths:
             .contains("OpenAPI 3")
     );
     assert_eq!(invalid["retired"], json!([]));
+    // A queued Git deletion cannot retire restored operations, even after a parse failure.
+    let mut stale = json!({"changes":[{"path":"openapi.json","index":"D","workingTree":" "}],
+        "owners":next["owners"],"known":invalid["revision"]});
+    let unreadable = draft(&stale.to_string());
+    assert_eq!(unreadable["retired"], json!([]));
+    assert_eq!(unreadable["compared"], json!([]));
+    stale["known"] = unreadable["revision"].clone();
+    std::fs::write(&file, spec.to_string()).unwrap();
+    let recovered = draft(&stale.to_string());
+    assert_eq!(recovered["collection"], next["collection"]);
+    assert_eq!(recovered["sources"], next["sources"]);
+    assert_eq!(recovered["retired"], json!([]));
     std::fs::remove_file(file).unwrap();
     assert_eq!(
         draft("")["retired"][0],
@@ -1198,12 +1211,23 @@ fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
         assert_eq!(answer["ok"], true, "{answer}");
         answer["data"].clone()
     };
+    for failure in ["echo unavailable >&2; exit 1", "exit 2"] {
+        live.tool("lsof", failure);
+        assert_eq!(draft(&other, "")["collection"]["variables"], json!([]));
+    }
     live.tool("lsof", "exit 1");
     let stopped = draft(&other, "");
     assert_eq!(
         stopped["server"],
         json!({"url":"https://localhost:4242","running":false})
     );
+    // The declared port has no matching log. Ownership alone must invalidate a cached draft.
+    let mut scan = json!({"changes":[{"path":"openapi.json","index":"?","workingTree":"?"}]});
+    live.write(".mesa/default/sessions/logs/bbbbbbbb.log", "");
+    let offline = draft(&other, &scan.to_string());
+    assert_eq!(offline["server"], stopped["server"]);
+    scan["known"] = offline["revision"].clone();
+    assert_eq!(draft(&other, &scan.to_string()), json!({"unchanged":true}));
     live.tool(
         "lsof",
         &format!(
@@ -1215,11 +1239,24 @@ n{}' ;;
   *) echo 'p10
 n*:4242
 p20
-n127.0.0.1:4343' ;;
+n127.0.0.1:4343
+n127.0.0.1:4444' ;;
 esac"#,
             root.display(),
             other.display()
         ),
+    );
+    let occupied = draft(&other, &scan.to_string());
+    assert_eq!(occupied["collection"]["variables"], json!([]));
+    scan["known"] = occupied["revision"].clone();
+    assert_eq!(draft(&other, &scan.to_string()), json!({"unchanged":true}));
+    live.write(
+        ".mesa/default/sessions/logs/bbbbbbbb.log",
+        "Old http://localhost:4242/ and API on http://localhost:4343/\n",
+    );
+    assert_eq!(
+        draft(&other, &scan.to_string())["server"]["url"],
+        "http://localhost:4343"
     );
     let (first, second) = std::thread::scope(|scope| {
         let parent = scope.spawn(|| draft(&root, ""));
@@ -1236,18 +1273,33 @@ esac"#,
     }
     assert_ne!(first["collection"]["id"], second["collection"]["id"]);
     // A stale log and declaration cannot claim the nested worktree's listener.
-    live.write(
-        ".mesa/default/sessions/logs/aaaaaaaa.log",
-        "Old http://localhost:4343/\n",
-    );
     std::fs::write(
         root.join("openapi.json"),
         spec.to_string().replace("4242", "4343"),
     )
     .unwrap();
-    assert_eq!(
-        draft(&root, "")["server"],
-        json!({"url":"https://localhost:4343","running":false})
+    for log in ["Old http://localhost:4343/\n", ""] {
+        live.write(".mesa/default/sessions/logs/aaaaaaaa.log", log);
+        let blocked = draft(&root, "");
+        assert!(blocked["server"].is_null());
+        assert_eq!(blocked["collection"]["variables"], json!([]));
+        assert!(
+            blocked["warnings"]
+                .to_string()
+                .contains("declared listener")
+        );
+    }
+    live.write(
+        ".mesa/default/sessions/logs/bbbbbbbb.log",
+        "http://localhost:4343/ and http://localhost:4444/\n",
+    );
+    let ambiguous = draft(&other, "");
+    assert!(ambiguous["server"].is_null());
+    assert!(ambiguous["warnings"].to_string().contains("Choose one"));
+    assert_eq!(ambiguous["collection"]["variables"], json!([]));
+    live.write(
+        ".mesa/default/sessions/logs/bbbbbbbb.log",
+        "http://localhost:4343/\n",
     );
     // Starting the server moves the variable and leaves every request as it was.
     assert_eq!(second["versions"], stopped["versions"]);
