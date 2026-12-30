@@ -202,6 +202,15 @@ test('API Studio window: its close button brings an open dialog and the Ask AI q
   await at.detach();
   const goal = () => at.page().querySelector<HTMLTextAreaElement>('#api-ask-goal');
   await fill(goal(), 'Why is it empty?');
+  // Its edge is dragged in the window it is drawn in.
+  const edge = at.find('Resize Ask AI');
+  const was = Number(edge?.getAttribute('aria-valuenow'));
+  await act(async () => {
+    edge?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 500 }));
+    at.studio.page()?.dispatchEvent(new PointerEvent('pointermove', { clientX: 470 }));
+    at.studio.page()?.dispatchEvent(new PointerEvent('pointerup'));
+  });
+  expect(Number(edge?.getAttribute('aria-valuenow'))).toBe(was + 30);
   await click(at.words('Import'));
   await act(async () => at.studio.closeButton());
   // The window's end is heard too, and changes nothing more.
