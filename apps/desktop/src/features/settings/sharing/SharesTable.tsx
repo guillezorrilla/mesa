@@ -80,7 +80,7 @@ export function SharesTable() {
             {shares.data.map((share) => {
               const title =
                 share.kind === 'apiRequest'
-                  ? 'API request'
+                  ? `API request · ${share.id.slice(0, 8)}`
                   : (share.title ?? `Session ${share.session}, removed`);
               return (
                 <TableRow

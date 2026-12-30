@@ -292,14 +292,16 @@ test('a request link can be copied and revoked without a session', async () => {
   });
   const { byTestId, shareCalls } = await render({ shares: [request] });
   const [row] = byTestId('share-row');
-  expect(row?.textContent).toContain('API request');
+  expect(row?.textContent).toContain('API request · aaaaaaaa');
   expect(row?.textContent).not.toContain('removed');
   await click(
-    row?.querySelector<HTMLElement>('[aria-label="Copy the link of API request"]') ?? undefined,
+    row?.querySelector<HTMLElement>('[aria-label="Copy the link of API request · aaaaaaaa"]') ??
+      undefined,
   );
   expect(shareCalls()).toContainEqual(['link', '--', request.id]);
   await click(
-    row?.querySelector<HTMLElement>('[aria-label="Stop sharing API request"]') ?? undefined,
+    row?.querySelector<HTMLElement>('[aria-label="Stop sharing API request · aaaaaaaa"]') ??
+      undefined,
   );
   await click(byTestId('stop-sharing-sure')[0]);
   expect(shareCalls()).toContainEqual(['remove', '--', request.id]);

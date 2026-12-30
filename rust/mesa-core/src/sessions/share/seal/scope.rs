@@ -111,8 +111,20 @@ pub(in crate::sessions::share) fn pinned<'a>(
             }
             continue;
         };
-        let file = Path::new(entry["path"].as_str().unwrap_or_default()).join("mesa.yaml");
-        if !file.exists() {
+        let root = Path::new(entry["path"].as_str().unwrap_or_default());
+        let file = root.join("mesa.yaml");
+        if require_known {
+            let unavailable =
+                || Failure::usage("Cannot verify the linked project's sharing policy.");
+            if !root.is_dir() {
+                return Err(unavailable());
+            }
+            match file.symlink_metadata() {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Ok(_) if file.is_file() => {}
+                _ => return Err(unavailable()),
+            }
+        } else if !file.exists() {
             continue;
         }
         // One that does not read may say no.

@@ -571,6 +571,12 @@ fn share_request() {
         share(&named, &["--paths"])["data"]["template"]["item"][0]["request"]["url"],
         *path
     );
+    named["url"] = json!("{{protocol}}//canary.invalid/orders");
+    assert_eq!(share(&named, &["--paths"])["ok"], false);
+    live.write("code/my-app/mesa.yaml", "name: my-app\n");
+    assert_eq!(share(&request, &["--project=my-app"])["ok"], true);
+    std::fs::rename(live.home.join("code/my-app"), live.home.join("moved")).unwrap();
+    assert_eq!(share(&request, &["--project=my-app"])["ok"], false);
     named["url"] = json!(format!("https://canary.invalid/shops/{}", KEYS[0]));
     assert_eq!(share(&named, &["--paths"])["ok"], false);
     assert!(store.state.lock().unwrap().heard.is_empty());
