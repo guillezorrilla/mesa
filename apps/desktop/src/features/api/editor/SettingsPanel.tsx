@@ -36,8 +36,10 @@ function LimitField({
         disabled={disabled}
         onChange={(e) => {
           const text = e.target.value;
-          edit({ original: draft?.original ?? value, text });
-          if (valid(text)) onChange(+text);
+          const original = draft?.original ?? value;
+          edit({ original, text });
+          const next = valid(text) ? +text : original;
+          if (next !== value) onChange(next);
         }}
         onBlur={() => edit(undefined)}
         onKeyDown={(e) => {

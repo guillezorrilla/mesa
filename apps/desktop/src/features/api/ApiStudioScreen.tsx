@@ -1,7 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import type { ApiLibrary } from '@mesa/core/browser';
 import { Boxes, PanelLeft, Plus, RefreshCw, Save, Sparkles, Upload, X } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -30,6 +30,7 @@ import type { SessionDraft } from './sessionDraft';
 import { type NewKind, type Studio, useStudio } from './useStudio';
 
 type Props = {
+  onDirtyChange?: (dirty: boolean) => void;
   draft?: SessionDraft;
   clearDraft?: () => void;
   projects: ProjectRow[];
@@ -54,12 +55,17 @@ type Dialog =
   | { kind: NewKind; folder?: string; duplicate?: boolean };
 function Workbench({
   initial,
+  onDirtyChange,
   projects,
   onSession,
   draft,
   clearDraft,
 }: Props & { initial: ApiLibrary }) {
   const s = useStudio(initial);
+  // A hidden KeptScreen stops effects but retains its draft. Leave the guard armed.
+  useLayoutEffect(() => {
+    onDirtyChange?.(s.dirty);
+  }, [s.dirty, onDirtyChange]);
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const [dialog, setDialog] = useState<Dialog>();
@@ -280,6 +286,7 @@ function Workbench({
       {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog
           linkedProject={s.source?.project}
+          linkedCheckout={s.source?.checkout}
           tests={dialog === 'tests'}
           projects={projects}
           request={request}

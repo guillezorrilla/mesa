@@ -21,17 +21,17 @@ impl<'a> Resolved<'a> {
             .filter(|p| p.enabled && !p.key.trim().is_empty())
             .map(|p| (p.key.trim(), p.value.as_str()))
             .collect();
-        let url = endpoint(&expand(&request.url, &vars, MAX_HEADERS)?, None)?;
+        let url = endpoint(&expand(&request.url, &vars, MAX_HEADERS, Field::Url)?, None)?;
         let method = request.method.as_str();
         if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
             return Err("Unsupported HTTP method.".into());
         }
-        let body = expand(&request.body, &vars, MAX_BODY)?;
+        let (mut config, body_type) = headers(&request.headers, &vars)?;
+        let body = expand(&request.body, &vars, MAX_BODY, body_type)?;
         if method == "HEAD" && !body.is_empty() {
             return Err("Remove the body from the HEAD request.".into());
         }
         let settings = &request.settings;
-        let mut config = headers(&request.headers, &vars)?;
         if !settings.verify_tls {
             config.push_str("insecure\n");
         }
@@ -75,8 +75,20 @@ impl<'a> Resolved<'a> {
     }
 }
 
+#[derive(Debug)]
+enum Field {
+    Raw,
+    Url,
+    Form,
+}
+
 // Expand once. A value that happens to contain a template is literal data.
-fn expand(mut text: &str, vars: &HashMap<&str, &str>, limit: usize) -> Result<String, String> {
+fn expand(
+    mut text: &str,
+    vars: &HashMap<&str, &str>,
+    limit: usize,
+    mut field: Field,
+) -> Result<String, String> {
     let mut out = String::new();
     let mut append = |part: &str| {
         if part.len() > limit - out.len() {
@@ -88,10 +100,27 @@ fn expand(mut text: &str, vars: &HashMap<&str, &str>, limit: usize) -> Result<St
     while let Some((before, rest)) = text.split_once("{{") {
         let (name, after) = rest.split_once("}}").ok_or("Unclosed request variable.")?;
         append(before)?;
-        append(
-            vars.get(name.trim())
-                .ok_or("Define all request variables before sending.")?,
-        )?;
+        let value = vars
+            .get(name.trim())
+            .ok_or("Define all request variables before sending.")?;
+        // Keep the literal separators and existing escapes, encoding only inserted data.
+        if matches!(field, Field::Url) && before.contains('?') {
+            field = Field::Form;
+        }
+        if matches!(field, Field::Form) {
+            if value.len() > limit {
+                return Err("Resolved request field is too large.".into());
+            }
+            if value.contains('\0') {
+                return Err("Request fields cannot contain NUL.".into());
+            }
+            append(&http::form_encode(value))?;
+        } else {
+            append(value)?;
+            if matches!(field, Field::Url) && value.contains('?') {
+                field = Field::Form;
+            }
+        }
         text = after;
     }
     append(text)?;
@@ -101,14 +130,15 @@ fn expand(mut text: &str, vars: &HashMap<&str, &str>, limit: usize) -> Result<St
     Ok(out)
 }
 
-fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<String, String> {
+fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<(String, Field), String> {
+    let mut body_type = None;
     let mut lines = String::new();
     for h in rows.iter().filter(|h| h.enabled) {
         if h.key.is_empty() && h.value.is_empty() {
             continue;
         }
-        let key = expand(&h.key, vars, MAX_HEADERS)?;
-        let value = expand(&h.value, vars, MAX_HEADERS)?;
+        let key = expand(&h.key, vars, MAX_HEADERS, Field::Raw)?;
+        let value = expand(&h.value, vars, MAX_HEADERS, Field::Raw)?;
         if !token(&key) || value.chars().any(|c| c.is_control() && c != '\t') {
             return Err("Invalid HTTP header name or value.".into());
         }
@@ -117,6 +147,16 @@ fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<String, String> 
             "host" | "content-length" | "transfer-encoding"
         ) {
             return Err("Host, Content-Length and Transfer-Encoding are set automatically.".into());
+        }
+        if body_type.is_none() && key.eq_ignore_ascii_case("content-type") {
+            let media = value.split(';').next().unwrap_or_default().trim();
+            body_type = Some(
+                if media.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+                    Field::Form
+                } else {
+                    Field::Raw
+                },
+            );
         }
         // curl uses a trailing semicolon to send an explicitly empty value.
         let line = if value.is_empty() {
@@ -129,7 +169,7 @@ fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<String, String> 
             return Err("Request headers are too large.".into());
         }
     }
-    Ok(lines)
+    Ok((lines, body_type.unwrap_or(Field::Raw)))
 }
 
 #[cfg(test)]
@@ -147,12 +187,17 @@ mod tests {
         let rows = [row];
         let mut vars = HashMap::from([("key", "X-Test"), ("value", "{{literal}}")]);
         assert_eq!(
-            headers(&rows, &vars).unwrap(),
+            headers(&rows, &vars).unwrap().0,
             "header = \"X-Test: {{literal}}\"\n"
         );
-        assert!(expand("{{missing}}", &vars, MAX_BODY).is_err());
-        assert!(expand("{{value}}{{value}}", &vars, 12).is_err());
+        assert!(expand("{{missing}}", &vars, MAX_BODY, Field::Raw).is_err());
+        assert!(expand("{{value}}{{value}}", &vars, 12, Field::Raw).is_err());
+        vars.insert("value", "a+b");
+        assert!(expand("{{value}}", &vars, 4, Field::Form).is_err());
+        vars.insert("value", "a\0b");
+        assert!(expand("{{value}}", &vars, 12, Field::Form).is_err());
         vars.insert("key", "@file");
+        vars.insert("value", "ok");
         assert!(headers(&rows, &vars).is_err());
         vars.insert("key", "X-Test");
         vars.insert("value", "secret\r\nExtra: value");

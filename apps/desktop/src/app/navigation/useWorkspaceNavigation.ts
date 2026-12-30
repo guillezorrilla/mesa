@@ -13,6 +13,7 @@ import type { Overlay } from './navigation';
  */
 export function useWorkspaceNavigation() {
   const [view, setView] = useState<WorkspaceView>({ kind: 'sessions' });
+  const [apiDirty, setApiDirty] = useState(false);
   const [filesDirty, setFilesDirty] = useState(false);
   /** Whether an open file of any project or session has edits that are not on disk. */
   const [unsaved, setUnsaved] = useState(false);
@@ -68,7 +69,7 @@ export function useWorkspaceNavigation() {
     [filesDirty, holdBack, overlay, view],
   );
   // Another place is another tree, which would drop every open file's edits too.
-  const holds = unsaved || (filesDirty && view.kind === 'project');
+  const holds = apiDirty || unsaved || (filesDirty && view.kind === 'project');
   useEffect(() => {
     if (!holds) return;
     guard.current = holdBack;
@@ -107,6 +108,7 @@ export function useWorkspaceNavigation() {
     filesDirty,
     setFilesDirty,
     setUnsaved,
+    setApiDirty,
     /**
      * Asks before `go`, which ends every screen; undefined while no edit would be lost. The edits
      * count as unsaved until then, as a quit can still be cancelled.

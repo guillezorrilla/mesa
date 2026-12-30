@@ -1,11 +1,30 @@
 use super::{
-    Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in, sensitive,
-    text, warn,
+    Budget, Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in,
+    sensitive, text, warn,
 };
+
+use crate::api::store::{credential_header, credential_names};
+
+const CLEARED: &str = "Cleared and disabled literal credentials. Supply them at runtime.";
 
 pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
     let mut requests = vec![];
-    items(doc, "", &mut requests, warnings)?;
+    items(
+        doc,
+        &mut String::new(),
+        &mut requests,
+        warnings,
+        &mut Budget::default(),
+    )?;
+    let names = credential_names(&requests);
+    let mut variables = pairs(&doc["variable"], warnings);
+    for row in &mut variables {
+        if names.contains(row.key.as_str()) && !row.value.is_empty() && !placeholder(&row.value) {
+            warn(warnings, CLEARED);
+            row.value.clear();
+            row.enabled = false;
+        }
+    }
     Ok(Collection {
         id: id()?,
         name: doc["info"]["name"]
@@ -13,7 +32,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             .unwrap_or("Imported collection")
             .into(),
         description: text(&doc["info"]["description"]).into(),
-        variables: pairs(&doc["variable"], warnings),
+        variables,
         requests,
     })
 }
@@ -49,17 +68,16 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
                 .then_some(token)
         });
         let literal = !placeholder(&value);
-        let credential = sensitive(key) || row["type"] == "secret" || token.is_some();
+        let credential = credential_header(key, text(&row["description"]))
+            || row["type"] == "secret"
+            || token.is_some();
         let mut enabled = row["disabled"] != true && row["enabled"] != false;
         if !value.is_empty()
             && (literal && credential
                 || secret_in(value.as_bytes()).is_some()
                 || value.contains("://") && address(&value, warnings) != value)
         {
-            warn(
-                warnings,
-                "Cleared and disabled literal credentials. Supply them at runtime.",
-            );
+            warn(warnings, CLEARED);
             value.clear();
             enabled = false;
         }
@@ -87,23 +105,25 @@ fn omitted(node: &Value, warnings: &mut Vec<String>) {
 
 fn items(
     node: &Value,
-    folder: &str,
+    folder: &mut String,
     requests: &mut Vec<Request>,
     warnings: &mut Vec<String>,
+    budget: &mut Budget,
 ) -> Result<(), String> {
     omitted(node, warnings);
     for item in node["item"].as_array().into_iter().flatten() {
         let name = item["name"].as_str().unwrap_or("Untitled");
         if item["item"].is_array() {
-            let path = if folder.is_empty() {
-                name.into()
-            } else {
-                format!("{folder}/{name}")
-            };
+            let start = folder.len();
+            if start != 0 {
+                folder.push('/');
+            }
+            folder.push_str(name);
             if item.get("variable").is_some() {
                 warn(warnings, "Skipped folder variables.");
             }
-            items(item, &path, requests, warnings)?;
+            items(item, folder, requests, warnings, budget)?;
+            folder.truncate(start);
             continue;
         }
         omitted(item, warnings);
@@ -129,17 +149,33 @@ fn items(
         if url.is_empty() {
             continue;
         }
+        budget.request(folder.len())?;
+        let body = body(&request["body"], warnings);
+        let mut headers = pairs(&request["header"], warnings);
+        if !body.is_empty()
+            && request["body"]["options"]["raw"]["language"] == "json"
+            && !headers
+                .iter()
+                .any(|h| h.enabled && h.key.eq_ignore_ascii_case("content-type"))
+        {
+            headers.push(Pair {
+                key: "Content-Type".into(),
+                value: "application/json".into(),
+                enabled: true,
+                description: String::new(),
+            });
+        }
         requests.push(Request {
             id: id()?,
             name: name.replace(raw, &url),
-            folder: folder.into(),
+            folder: folder.clone(),
             method: request["method"]
                 .as_str()
                 .unwrap_or("GET")
                 .to_ascii_uppercase(),
             url,
-            headers: pairs(&request["header"], warnings),
-            body: body(&request["body"], warnings),
+            headers,
+            body,
             description: text(description).into(),
             settings: Settings::default(),
             checks: vec![],

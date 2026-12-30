@@ -53,7 +53,7 @@ export function useSessionDraft({
         setDraft({ error: 'No HTTP requests found' });
         return;
       }
-      setDraft({ file: path, project, session, data: preview.data });
+      setDraft({ file: path, project, checkout, session, data: preview.data });
     }
     void read();
     return () => {

@@ -40,7 +40,12 @@ test('changed specifications open independent drafts from the session checkout w
   await click(button);
   await click(button);
   expect(open).toHaveBeenCalledWith(
-    expect.objectContaining({ session: 'reef', project: 'harbor', file: 'api/openapi.yaml' }),
+    expect.objectContaining({
+      session: 'reef',
+      project: 'harbor',
+      checkout: '/work/reef',
+      file: 'api/openapi.yaml',
+    }),
   );
   const [first, second] = open.mock.calls.map(([draft]) => draft.data.collections[0]);
   expect(first.id).not.toBe(second.id);

@@ -11,7 +11,33 @@ mod tests;
 
 const UNSUPPORTED: &str = "Expected a Postman 2.1 collection or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
 
+const SOURCE_LIMIT: usize = 8 << 20;
+const EXPANSION_LIMIT: usize = 8 << 20;
+const REQUEST_LIMIT: usize = 10_000;
+
+// Charge repeated fields before constructing them. A small source can reuse a
+// long server URL or folder path in thousands of otherwise tiny requests.
+#[derive(Default)]
+struct Budget {
+    requests: usize,
+    bytes: usize,
+}
+
+impl Budget {
+    fn request(&mut self, bytes: usize) -> Result<(), String> {
+        self.requests += 1;
+        self.bytes += bytes;
+        if self.requests > REQUEST_LIMIT || self.bytes > EXPANSION_LIMIT {
+            return Err("Import expands beyond 10000 requests or 8 MiB of generated paths. Split the definition.".into());
+        }
+        Ok(())
+    }
+}
+
 pub fn parse(input: &str) -> Result<Import, String> {
+    if input.len() > SOURCE_LIMIT {
+        return Err("Import a definition up to 8 MiB.".into());
+    }
     let input = input.trim_start_matches('\u{feff}');
     let json = serde_json::from_str::<Value>(input).ok();
     let is_json = json.is_some();

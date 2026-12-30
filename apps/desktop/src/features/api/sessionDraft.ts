@@ -1,7 +1,13 @@
 import type { ApiImport } from '@mesa/core/browser';
 import { createContext } from 'react';
 
-export type SessionDraft = { file: string; project: string; session: string; data: ApiImport };
+export type SessionDraft = {
+  checkout?: string;
+  file: string;
+  project: string;
+  session: string;
+  data: ApiImport;
+};
 
 // Keep API definitions out of the navigation history and scoped to the current machine.
 export const OpenSessionDraft = createContext<((draft: SessionDraft) => void) | undefined>(

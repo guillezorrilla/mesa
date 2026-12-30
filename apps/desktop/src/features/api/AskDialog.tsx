@@ -26,6 +26,7 @@ const prompts = {
 
 type Props = {
   linkedProject?: string;
+  linkedCheckout?: string;
   tests?: boolean;
   projects: ProjectRow[];
   request?: ApiRequest;
@@ -53,7 +54,7 @@ function contextOf(request?: ApiRequest, response?: ApiResponse) {
   return parts.join(' ');
 }
 
-function useAskSession({ linkedProject, projects, onSession, close }: Props) {
+function useAskSession({ linkedProject, linkedCheckout, projects, onSession, close }: Props) {
   const call = useCall();
   const { act, acting } = useAct();
   const [error, setError] = useState<string>();
@@ -69,7 +70,9 @@ function useAskSession({ linkedProject, projects, onSession, close }: Props) {
     act(async () => {
       setError(undefined);
       const opened = await call('sessions.open', {
-        ...(general ? { general: true } : { project }),
+        ...(general
+          ? { general: true }
+          : { project, checkout: project === linkedProject ? linkedCheckout : undefined }),
         agent: runsWith.agent || undefined,
         model: runsWith.model || undefined,
         goal,

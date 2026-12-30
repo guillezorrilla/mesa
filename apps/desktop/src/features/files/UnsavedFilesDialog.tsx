@@ -1,12 +1,12 @@
 import { ActionDialog } from '@/components/layout/ActionDialog';
 
-/** Asks before leaving a project whose open file has unsaved edits. */
+/** Asks before leaving a view or workspace that has unsaved edits. */
 export function UnsavedFilesDialog(props: { onDiscard: () => void; onCancel: () => void }) {
   return (
     <ActionDialog
       testId="file-navigation-dialog"
-      title="Discard unsaved file changes?"
-      description="Save or discard the open file before leaving it."
+      title="Discard unsaved changes?"
+      description="Cancel to go back and save your work."
       submit={{
         label: 'Discard changes',
         testId: 'confirm-file-navigation',

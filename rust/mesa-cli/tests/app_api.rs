@@ -49,3 +49,64 @@ fn api_library_guards_revisions_and_keeps_runtime_values_out() {
     assert!(!failed.to_string().contains("invented-secret"));
     assert_eq!(call("list", "")["data"], library);
 }
+
+#[test]
+fn api_exchange_replay_encodes_fields_and_exports_only_templates() {
+    let live = Live::new();
+    live.tool(
+        "curl",
+        r#"[ "$*" = "-q -K -" ] || exit 97
+cat > "$0.input"
+printf 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n\r\n{"ok":true}'"#,
+    );
+    let pair =
+        |key: &str, value: &str| json!({"key":key,"value":value,"enabled":true,"description":""});
+    let mut draft = json!({
+        "request":{
+            "id":"r","name":"Create","folder":"","description":"","method":"POST",
+            "url":"{{host}}/buoy?name={{name}}&tag=a%20b&tag={{ name }}",
+            "headers":[pair("Authorization","Bearer {{token}}"),
+                pair("content-type","{{media}}; charset=utf-8")],
+            "body":"name={{name}}&empty=",
+            "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
+                "verifyTls":true,"httpVersion":"Auto"},
+            "checks":[{"kind":"status","value":201}]
+        },
+        "variables":[pair("host","https://example.invalid"),pair("name","A&B+C #"),
+            pair("token","invented-secret"),pair("media","application/x-www-form-urlencoded")]
+    });
+    let call = |action: &str, draft: &serde_json::Value| {
+        let (status, out, err) = live.run(&["api", action, "--json"], &draft.to_string(), &[]);
+        assert_eq!(status, Some(0), "{out} {err}");
+        assert!(!out.contains("invented-secret") && !err.contains("invented-secret"));
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()["data"].clone()
+    };
+    let input = live.bin.join("curl.input");
+    let exported = call("snippet", &draft);
+    let snippet = exported["snippet"].as_str().unwrap();
+    assert!(snippet.contains("{{host}}/buoy?name={{name}}"));
+    assert!(snippet.contains("Authorization: Bearer {{token}}"));
+    assert!(snippet.contains("--data-raw '{{body}}'"));
+    assert!(!snippet.contains("example.invalid") && !snippet.contains("A&B"));
+    assert!(!input.exists());
+
+    let response = call("send", &draft);
+    assert_eq!(response["status"], 201);
+    assert_eq!(response["body"], r#"{"ok":true}"#);
+    assert_eq!(response["bytes"], 11);
+    assert_eq!(response["headers"][0]["key"], "content-type");
+    assert_eq!(response["outcomes"][0]["passed"], true);
+    let config = std::fs::read_to_string(&input).unwrap();
+    assert!(config.contains(r#"request = "POST""#));
+    assert!(config.contains(r#"header = "Authorization: Bearer invented-secret""#));
+    assert!(config.contains(
+        r#"url = "https://example.invalid/buoy?name=A%26B%2BC+%23&tag=a%20b&tag=A%26B%2BC+%23""#
+    ));
+    assert!(config.contains(r#"data-raw = "name=A%26B%2BC+%23&empty=""#));
+
+    draft["variables"][3]["value"] = json!("text/plain");
+    call("send", &draft);
+    let config = std::fs::read_to_string(&input).unwrap();
+    assert!(config.contains(r#"data-raw = "name=A&B+C #&empty=""#));
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}

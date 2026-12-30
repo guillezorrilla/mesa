@@ -58,6 +58,7 @@ export function WorkspaceMain(props: {
   sessions: readonly TreeRow[];
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
+  onApiDirtyChange: (dirty: boolean) => void;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** Where Reviews is or was left; none before its first visit. */
   reviews?: ReviewsView;
@@ -172,6 +173,7 @@ export function WorkspaceMain(props: {
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
       <KeptScreen shown={view.kind === 'api'}>
         <ApiStudioScreen
+          onDirtyChange={props.onApiDirtyChange}
           draft={apiDraft}
           clearDraft={() => setApiDraft(undefined)}
           projects={projects.data ?? []}

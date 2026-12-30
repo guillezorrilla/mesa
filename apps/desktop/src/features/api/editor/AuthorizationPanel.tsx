@@ -8,7 +8,7 @@ import { SettingSection } from '@/features/settings/SettingSection';
 
 type Kind = 'none' | 'bearer' | 'basic' | 'key';
 
-// An API key can use any header name, so its description is what tells it from the other headers.
+// Keep recognizing a custom API key header after the user renames X-API-Key.
 const KEY_NOTE = 'API key authorization';
 const start: Record<Exclude<Kind, 'none'>, Pick<ApiPair, 'key' | 'value' | 'description'>> = {
   bearer: { key: 'Authorization', value: 'Bearer {{token}}', description: '' },
@@ -23,7 +23,10 @@ const guides = {
 
 const namesAuthorization = (row: ApiPair) => row.key.trim().toLowerCase() === 'authorization';
 const isAuth = (row: ApiPair) =>
-  row.enabled && (namesAuthorization(row) || row.description === KEY_NOTE);
+  row.enabled &&
+  (namesAuthorization(row) ||
+    row.key.trim().toLowerCase() === 'x-api-key' ||
+    row.description === KEY_NOTE);
 
 function read(row: ApiPair) {
   const match = /^(?:(bearer|basic)\s+)?\{\{\s*([^{}\s][^{}]*)\}\}$/i.exec(row.value.trim());
@@ -131,7 +134,7 @@ export function AuthorizationPanel({
         title="Type"
         description={
           custom &&
-          'The authorization in Headers cannot be edited here. Choosing a type replaces it.'
+          'Custom authorization. Edit it in Headers or choose a type to replace all authorization headers.'
         }
       >
         <SegmentedControl<Kind | 'custom'>

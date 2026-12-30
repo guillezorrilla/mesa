@@ -141,6 +141,7 @@ function AppShell() {
                           sessions={sessions}
                           onRowsChange={shell.setSessions}
                           onSessionsLoaded={shell.onSessionsLoaded}
+                          onApiDirtyChange={workspace.setApiDirty}
                           onFilesDirtyChange={workspace.setFilesDirty}
                           reviews={workspace.reviews}
                           reviewsProject={workspace.reviewsProject}

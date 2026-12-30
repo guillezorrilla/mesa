@@ -33,9 +33,7 @@ export function useStudio(initial: ApiLibrary) {
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const [sending, setSending] = useState('');
-  const [sources, setSources] = useState<
-    Record<string, Pick<SessionDraft, 'session' | 'file' | 'project'>>
-  >({});
+  const [sources, setSources] = useState<Record<string, Omit<SessionDraft, 'data'>>>({});
   const [history, setHistory] = useState<
     Record<string, { response?: ApiResponse; error?: string }>
   >({});
@@ -81,10 +79,12 @@ export function useStudio(initial: ApiLibrary) {
   }
   function add(items: Pick<ApiImport, 'collections' | 'environments'>, source?: SessionDraft) {
     if (source) {
-      const { project, file, session } = source;
+      const { project, checkout, file, session } = source;
       setSources((old) => ({
         ...old,
-        ...Object.fromEntries(items.collections.map((c) => [c.id, { project, file, session }])),
+        ...Object.fromEntries(
+          items.collections.map((c) => [c.id, { project, checkout, file, session }]),
+        ),
       }));
     }
     update({
@@ -127,6 +127,18 @@ export function useStudio(initial: ApiLibrary) {
       open(row);
     }
   }
+  const dirty = saved !== library;
+  const newer = initial.revision > saved.revision;
+  if (newer && !dirty && !pending && !sending) adopt(initial);
+
+  function adopt(data: ApiLibrary) {
+    setSaved(data);
+    setLibrary(data);
+    setHistory({});
+    setSources({});
+    switchWorkspace('');
+    setError('');
+  }
   function save() {
     start(async () => {
       const result = await call('api.save', library);
@@ -146,11 +158,7 @@ export function useStudio(initial: ApiLibrary) {
         setError(result.error.message);
         return;
       }
-      setSaved(result.data);
-      setLibrary(result.data);
-      setHistory({});
-      switchWorkspace('');
-      setError('');
+      adopt(result.data);
     });
   }
   async function send(extra: ApiPair[] = []) {
@@ -186,10 +194,13 @@ export function useStudio(initial: ApiLibrary) {
     results,
     last,
     variables,
-    error,
+    error:
+      newer && dirty
+        ? 'The API library changed elsewhere. Your edits are still here. Reload to discard them.'
+        : error,
     pending,
     busy: !!sending,
-    dirty: saved !== library,
+    dirty,
     tabs: tabs.map((id) => requests.find((r) => r.id === id)).filter((r): r is ApiRequest => !!r),
     change: (row: ApiRequest) =>
       collection && edit({ ...collection, requests: replace(collection.requests, row) }),
