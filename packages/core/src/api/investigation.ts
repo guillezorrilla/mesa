@@ -5,6 +5,8 @@ export type ApiAskKind = 'ask' | 'investigate' | 'tests';
 export type ApiAsk = {
   kind: ApiAskKind;
   question?: string;
+  /** Previously sent in this conversation. Only exact sanitized matches are omitted. */
+  known?: ApiAttachment[];
   request?: ApiRequest;
   response?: ApiResponse;
   error?: string;

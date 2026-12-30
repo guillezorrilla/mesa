@@ -21,10 +21,20 @@ pub struct Ask {
     pub kind: Kind,
     /// Absent for a preview of the attachments alone.
     pub question: Option<String>,
+    /// Previously sent in this conversation. Never copied into the prompt.
+    #[serde(default)]
+    known: Vec<Attachment>,
     pub request: Option<Request>,
     pub response: Option<Response>,
     /// Why no response came.
     pub error: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Attachment {
+    kind: String,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +88,22 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
     if let Some(code) = code {
         attached.push(("project", code.text()));
     }
+    let clean = |text: &str| secret_in(text.as_bytes()).is_none();
+    let clean_attachments = attached.iter().all(|(_, text)| clean(text));
+    let mut unchanged = Vec::new();
+    attached.retain(|(kind, text)| {
+        if ask
+            .known
+            .iter()
+            .rev()
+            .find(|a| a.kind == *kind)
+            .is_some_and(|a| a.text == *text)
+        {
+            unchanged.push(*kind);
+            return false;
+        }
+        true
+    });
     let finding = finding::of(ask.response.as_ref(), ask.error.is_some());
     let prompt = match ask.question.as_deref().map(str::trim) {
         Some("") => return Err(Failure::usage("Write a question first.")),
@@ -86,11 +112,11 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
             question,
             finding.as_ref(),
             &attached,
+            &unchanged,
         )),
         None => None,
     };
-    let clean = |text: &str| secret_in(text.as_bytes()).is_none();
-    if !prompt.as_deref().is_none_or(clean) || !attached.iter().all(|(_, text)| clean(text)) {
+    if !clean_attachments || !prompt.as_deref().is_none_or(clean) {
         return Err(Failure::usage(
             "This message holds a secret. Remove it before asking.",
         ));

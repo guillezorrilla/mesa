@@ -662,12 +662,43 @@ fn api_investigate_retest() {
         assert!(prompt.contains(part), "no {part} in {prompt}");
     }
     let attachments = asked["data"]["attachments"].as_array().unwrap();
-    assert!(
-        attachments
-            .iter()
-            .all(|a| prompt.contains(a["text"].as_str().unwrap()))
+    let preview = ask(
+        &project,
+        json!({"kind":"investigate","request":request,"response":refused}),
     );
+    assert_eq!(preview["data"]["attachments"], asked["data"]["attachments"]);
+    assert!(preview["data"]["prompt"].is_null());
+    for attachment in attachments {
+        let text = attachment["text"].as_str().unwrap();
+        assert_eq!(prompt.matches(text).count(), 1);
+    }
+    assert!(prompt.contains("exact field") && prompt.contains("smallest correction"));
+    assert!(prompt.contains("```mesa-request") && prompt.contains("```mesa-fix"));
+    assert!(!prompt.contains("Start the answer"));
     assert_eq!(asked["data"]["finding"]["kind"], "validation");
+
+    // The new response stays visible even after a large page of data. Only exact matches drop out.
+    let mut large = refused.clone();
+    let page = vec![json!({"id":1,"name":"private","value":"private","note":"private"}); 100];
+    large["body"] = json!(
+        json!({"data":page,"detail":[{"loc":["body","quantity"],"type":"int_type"}]}).to_string()
+    );
+    let mut known = attachments.clone();
+    known.push(json!({"kind":"unknown","text":"private-note"}));
+    let follow = ask(
+        &project,
+        json!({
+            "kind":"investigate","question":"Which rule failed?", "known":known,
+            "request":request, "response":large
+        }),
+    );
+    let next_prompt = follow["data"]["prompt"].as_str().unwrap();
+    assert_eq!(follow["data"]["attachments"].as_array().unwrap().len(), 1);
+    assert_eq!(follow["data"]["revision"], asked["data"]["revision"]);
+    assert!(next_prompt.contains("Same masked context: request, project."));
+    assert!(next_prompt.contains("int_type") && next_prompt.contains("(sample)"));
+    assert!(next_prompt.contains("mesa-request") && next_prompt.contains("mesa-fix"));
+    assert!(!next_prompt.contains("private") && !next_prompt.contains("<request>"));
 
     // A removed project leaves nothing of it, and a 200 of the wrong type is a contract finding.
     let mut wrong = refused.clone();
@@ -688,6 +719,26 @@ fn api_investigate_retest() {
         prompt.contains("Test failed: JSON contains /id"),
         "{prompt}"
     );
+
+    // A plain question and a coverage question need no proposal format.
+    let plain = ask(&[], json!({"kind":"ask","question":"What is a 422?"}));
+    let plain = plain["data"]["prompt"].as_str().unwrap();
+    assert!(plain.contains("No HTTP") && !plain.contains("mesa-"));
+    let mut outcomes = vec![json!({"label":"Status equals 200","passed":true}); 31];
+    outcomes.push(json!({"label":"JSON contains /meta/count","passed":false}));
+    wrong["outcomes"] = json!(outcomes);
+    wrong["body"] = json!(json!({"data":page,"meta":{"total":20}}).to_string());
+    let tests = ask(
+        &project,
+        json!({"kind":"tests","question":"What is missing?","response":wrong}),
+    );
+    let tests = tests["data"]["prompt"].as_str().unwrap();
+    assert!(tests.contains("existing coverage") && !tests.contains("mesa-"));
+    assert!(
+        tests.contains("Tests passed: 31")
+            && tests.contains("Test failed: JSON contains /meta/count")
+    );
+    assert!(tests.contains(r#""meta":{"total":"<integer>"}"#));
 
     let secret = format!("Is ghp_{} valid?", "a1".repeat(20));
     let blocked = ask(&[], json!({"kind":"ask","question":secret}));

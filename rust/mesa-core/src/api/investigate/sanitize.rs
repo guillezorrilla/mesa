@@ -101,23 +101,39 @@ fn address(raw: &str) -> String {
     out
 }
 
-struct Shape {
+struct Shape<'a> {
     /// Values still described, so a large body stays a short message.
     left: usize,
     refused: bool,
+    failed_fields: &'a [&'a str],
+    partial: bool,
 }
 
-impl Shape {
+impl Shape<'_> {
     fn fault(text: &str) -> bool {
-        text.split(['/', '.', '[', ']'])
-            .filter(|part| !part.is_empty())
-            .all(|part| {
-                identifier(part) || (part.len() <= 3 && part.bytes().all(|b| b.is_ascii_digit()))
-            })
+        text.len() <= 128
+            && text
+                .split(['/', '.', '[', ']'])
+                .filter(|part| !part.is_empty())
+                .all(|part| {
+                    identifier(part)
+                        || (part.len() <= 3 && part.bytes().all(|b| b.is_ascii_digit()))
+                })
+    }
+
+    fn relevant(&self, name: &str) -> bool {
+        self.failed_fields.contains(&name)
+            || (self.refused
+                && (FAULT.contains(&name)
+                    || matches!(
+                        name,
+                        "error" | "errors" | "detail" | "details" | "violations"
+                    )))
     }
 
     fn of(&mut self, value: &Value, key: &str, depth: usize) -> Value {
         if self.left == 0 || depth > 8 {
+            self.partial = true;
             return json!("...");
         }
         self.left -= 1;
@@ -129,22 +145,37 @@ impl Shape {
             Value::Number(_) => json!("<integer>"),
             Value::String(text) if text.is_empty() => json!("<empty string>"),
             // A plain `path` is often the request's own, with its values in it.
-            Value::String(text) if fault && key != "path" && Self::fault(text) => json!(text),
+            Value::String(text)
+                if fault && !key.eq_ignore_ascii_case("path") && Self::fault(text) =>
+            {
+                json!(text)
+            }
             Value::String(_) => json!("<string>"),
-            Value::Array(items) if fault => items
-                .iter()
-                .take(12)
-                .map(|item| match item {
-                    Value::String(text) if Self::fault(text) => json!(text),
-                    Value::Number(n) if n.as_u64().is_some_and(|n| n < 1000) => item.clone(),
-                    _ => self.of(item, "", depth + 1),
-                })
-                .collect(),
+            Value::Array(items) if fault => {
+                self.partial |= items.len() > 12;
+                items
+                    .iter()
+                    .take(12)
+                    .map(|item| match item {
+                        Value::String(text) if Self::fault(text) => json!(text),
+                        Value::Number(n) if n.as_u64().is_some_and(|n| n < 1000) => item.clone(),
+                        _ => self.of(item, "", depth + 1),
+                    })
+                    .collect()
+            }
             Value::Array(items) => {
                 let mut kinds: Vec<Value> = Vec::new();
-                for item in items.iter().take(100) {
+                self.partial |= items.len() > 1;
+                for item in items.iter().take(8) {
+                    if self.left == 0 || kinds.len() == 3 {
+                        self.partial = true;
+                        break;
+                    }
                     let kind = self.of(item, "", depth + 1);
-                    if !kinds.contains(&kind) && kinds.len() < 8 {
+                    if self.left == 0 && !kinds.is_empty() {
+                        break;
+                    }
+                    if !kinds.contains(&kind) {
                         kinds.push(kind);
                     }
                 }
@@ -152,7 +183,22 @@ impl Shape {
             }
             Value::Object(fields) => {
                 let mut shape = Map::new();
-                for (name, value) in fields.iter().take(60) {
+                // A large data field must not crowd out an error or a failed check.
+                let mut ordered = Vec::new();
+                for priority in [true, false] {
+                    ordered.extend(
+                        fields
+                            .iter()
+                            .filter(|(name, _)| self.relevant(name) == priority)
+                            .take(24 - ordered.len()),
+                    );
+                }
+                self.partial |= ordered.len() < fields.len();
+                for (name, value) in ordered {
+                    if self.left == 0 {
+                        self.partial = true;
+                        break;
+                    }
                     let kind = self.of(value, name, depth + 1);
                     let name = if identifier(name) { name } else { "[name]" };
                     shape.insert(name.to_owned(), kind);
@@ -163,15 +209,22 @@ impl Shape {
     }
 }
 
-fn body(text: &str, refused: bool) -> String {
+fn body(text: &str, refused: bool, failed_fields: &[&str]) -> String {
     if text.is_empty() {
         return "Body: empty".into();
     }
     let Ok(value) = serde_json::from_str::<Value>(text) else {
         return format!("Body: not JSON, {} bytes", text.len());
     };
-    let mut shape = Shape { left: 400, refused };
-    format!("Body shape:\n{:#}", shape.of(&value, "", 0))
+    let mut shape = Shape {
+        left: 96,
+        refused,
+        failed_fields,
+        partial: false,
+    };
+    let shown = shape.of(&value, "", 0);
+    let sample = if shape.partial { " (sample)" } else { "" };
+    format!("Body shape{sample}: {shown}")
 }
 
 pub fn request(request: &Request) -> String {
@@ -191,12 +244,13 @@ pub fn request(request: &Request) -> String {
             "[name]: {{value}}".into()
         });
     }
-    lines.push(body(&request.body, false));
+    lines.push(body(&request.body, false, &[]));
     lines.join("\n")
 }
 
-fn check(label: &str) -> String {
-    let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+fn check(label: &str) -> &str {
+    let number =
+        |text: &str| (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
     if label.strip_prefix("Status equals ").is_some_and(number)
         || label
             .strip_prefix("Response within ")
@@ -206,9 +260,9 @@ fn check(label: &str) -> String {
             .strip_prefix("JSON contains /")
             .is_some_and(Shape::fault)
     {
-        label.to_owned()
+        label
     } else {
-        "[test]".into()
+        "[test]"
     }
 }
 
@@ -217,19 +271,33 @@ pub fn response(response: &Response) -> String {
         "HTTP {} in {} ms, {} bytes",
         response.status, response.elapsed_ms, response.bytes
     )];
-    for row in &response.headers {
-        if row.key.eq_ignore_ascii_case("content-type") {
-            // Its parameters, such as the charset, are no part of the type.
-            let mut plain = row.clone();
-            plain.value = row.value.split(';').next().unwrap_or_default().to_owned();
-            lines.push(format!("Content-Type: {}", header_value(&plain)));
+    if let Some(row) = response
+        .headers
+        .iter()
+        .find(|row| row.key.eq_ignore_ascii_case("content-type"))
+    {
+        // Its parameters, such as the charset, are no part of the type.
+        let mut plain = row.clone();
+        plain.value = row.value.split(';').next().unwrap_or_default().to_owned();
+        lines.push(format!("Content-Type: {}", header_value(&plain)));
+    }
+    let mut failed_fields = Vec::new();
+    let passed = response.outcomes.iter().filter(|o| o.passed).count();
+    for outcome in response.outcomes.iter().filter(|o| !o.passed).take(32) {
+        let label = check(&outcome.label);
+        if let Some(pointer) = label.strip_prefix("JSON contains /") {
+            failed_fields.extend(pointer.split('/').take(8));
+        }
+        lines.push(format!("Test failed: {label}"));
+    }
+    if passed > 4 {
+        lines.push(format!("Tests passed: {passed}"));
+    } else {
+        for outcome in response.outcomes.iter().filter(|o| o.passed) {
+            lines.push(format!("Test passed: {}", check(&outcome.label)));
         }
     }
-    for outcome in response.outcomes.iter().take(32) {
-        let result = if outcome.passed { "passed" } else { "failed" };
-        lines.push(format!("Test {result}: {}", check(&outcome.label)));
-    }
-    lines.push(body(&response.body, response.status >= 400));
+    lines.push(body(&response.body, response.status >= 400, &failed_fields));
     lines.join("\n")
 }
 
@@ -276,12 +344,13 @@ mod tests {
         let text = body(
             r#"{"detail":[{"loc":["body","quantity"],"msg":"got ada@x.test","type":"int_type","input":"ada"}],"path":"/users/ada"}"#,
             true,
+            &[],
         );
         assert!(
             text.contains("\"quantity\"") && text.contains("\"int_type\""),
             "{text}"
         );
         assert!(!text.contains("ada"), "{text}");
-        assert!(!body(r#"{"type":"ada"}"#, false).contains("ada"));
+        assert!(!body(r#"{"type":"ada"}"#, false, &[]).contains("ada"));
     }
 }
