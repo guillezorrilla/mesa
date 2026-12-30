@@ -1,6 +1,7 @@
 import { FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import { CHOICE_CARD } from '@/components/controls/ChoiceCards';
+import { CutStartText } from '@/components/text/CutStartText';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -67,7 +68,12 @@ export function VaultStep(props: {
           </AlertDescription>
         </Alert>
       )}
-      <RadioGroup aria-label="Vault" value={selected ?? ''} onValueChange={setChosen}>
+      <RadioGroup
+        className="grid-cols-1"
+        aria-label="Vault"
+        value={selected ?? ''}
+        onValueChange={setChosen}
+      >
         {options.map((option, index) => (
           <div
             key={option.path}
@@ -76,10 +82,10 @@ export function VaultStep(props: {
           >
             <RadioGroupItem id={`vault-${index}`} value={option.path} className="mt-0.5" />
             <Label htmlFor={`vault-${index}`} className="block min-w-0 cursor-pointer font-normal">
-              <span className="block font-medium">{option.title}</span>
-              <span className="block truncate font-mono text-muted-foreground text-xs">
-                {option.path}
+              <span className="block truncate font-medium" title={option.title}>
+                {option.title}
               </span>
+              <CutStartText className="block text-muted-foreground" text={option.path} />
             </Label>
           </div>
         ))}

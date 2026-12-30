@@ -160,6 +160,10 @@ test('Vault: Obsidian vaults first, a new one suggested; one Continue creates th
     'Notes/h/Notes',
     'Create a new vault/h/Documents/Mesa',
   ]);
+  expect(byTestId('vault-choice').map((row) => row.querySelector('code')?.title)).toEqual([
+    '/h/Notes',
+    '/h/Documents/Mesa',
+  ]);
   expect(
     byTestId('vault-choice')[0]?.querySelector('[role="radio"]')?.getAttribute('data-state'),
   ).toBe('checked');
