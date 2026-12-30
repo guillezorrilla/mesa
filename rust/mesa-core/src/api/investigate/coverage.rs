@@ -71,12 +71,7 @@ fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>
             if !key.starts_with('/') || !item[method].is_object() {
                 return None;
             }
-            let (base, _) = openapi::server(&doc, item, &item[method]);
-            // Bound expansion of a shared server URL across many operations.
-            if base.len() > 8192 || key.len() > 8192 {
-                return None;
-            }
-            let pattern = openapi::join(super::sanitize::parts(base).1, key);
+            let pattern = openapi::route(&doc, item, &item[method], key)?;
             let pattern = pattern.trim_end_matches('/');
             same_path(pattern, path).then_some((pattern == path, &item[method]))
         })

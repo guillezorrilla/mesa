@@ -535,7 +535,7 @@ pub(crate) fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
 }
 
 /// The text of `path` in the last commit, empty and `tracked: false` when that has no such file.
-fn head(checkout: Value, path: &str) -> Result<Value, Refusal> {
+pub(crate) fn head(checkout: Value, path: &str) -> Result<Value, Refusal> {
     let relative = git_path::port::relative_file_path(path.to_owned())
         .map_err(|message| ("usage", message))?;
     let root = checkout["path"].as_str().unwrap_or_default();
@@ -568,7 +568,7 @@ pub fn read_for_diff(checkout: Value, path: &str) -> Option<Result<Value, Refusa
     read_at_most(checkout, path, None, MAX_EDIT)
 }
 
-fn read_at_most(
+pub(crate) fn read_at_most(
     checkout: Value,
     path: &str,
     line: Option<u64>,

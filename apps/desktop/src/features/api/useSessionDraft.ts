@@ -1,71 +1,60 @@
-import { useEffect, useRef, useState } from 'react';
+import type { GitChange } from '@mesa/core';
+import type { ApiDraft } from '@mesa/core/browser';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
-import { limits } from './import/useImport';
-import type { SessionDraft } from './sessionDraft';
 
-// Reuse the Git panel refresh and the file revision guard. Never start a service or send a request.
-export function useSessionDraft({
-  project,
-  session,
-  checkout,
-  path,
-  revision,
-}: {
-  project: string;
+export type DraftTarget = {
+  draftOwners: RefObject<Map<string, ApiDraft['owners']>>;
   session: string;
+  project: string;
   checkout?: string;
-  path: string;
-  revision: number;
-}) {
+  changes: GitChange[];
+  branch?: string;
+};
+
+// Each successful branch look supplies fresh changes, even for a second edit of the same file.
+export function useSessionDraft(
+  { project, checkout, branch, changes, draftOwners }: DraftTarget,
+  machine?: string,
+) {
   const call = useCall();
-  const known = useRef('');
-  const [draft, setDraft] = useState<SessionDraft | { error: string }>();
+  const target = JSON.stringify([machine, project, checkout]);
+  const known = useRef<string | undefined>(undefined);
+  const [result, setResult] = useState<ApiDraft | { error: string }>();
+  const [paused, pause] = useState(false);
   useEffect(() => {
+    if (paused) return;
     let current = true;
     async function read() {
-      const target = { project, checkout, path };
-      const file =
-        revision > 0 && known.current
-          ? await call('files.look', { ...target, known: known.current })
-          : await call('files.read', target);
-      if (!current) return;
-      if (!file.ok) {
-        known.current = '';
-        setDraft({ error: file.error.message });
-        return;
-      }
-      if ('unchanged' in file.data && file.data.unchanged) return;
-      known.current = '';
-      setDraft(undefined);
-      const { text } = file.data;
-      if (new Blob([text]).size > limits.perFileMiB * 1024 * 1024) {
-        setDraft({ error: 'Too large to preview' });
-        return;
-      }
-      const preview = await call('api.import', text);
-      if (!current) return;
-      known.current = file.data.revision;
-      if (!preview.ok) {
-        setDraft({ error: preview.error.message });
-        return;
-      }
-      if (!preview.data.handoff && !preview.data.collections.some((c) => c.requests.length)) {
-        setDraft({ error: 'No HTTP requests found' });
-        return;
-      }
-      setDraft({
-        file: path,
-        fileRevision: file.data.revision,
+      const reply = await call('api.draft', {
         project,
         checkout,
-        session,
-        data: preview.data,
+        branch,
+        changes,
+        known: known.current,
+        owners: draftOwners.current.get(target),
       });
+      if (!current) return;
+      if (!reply.ok) {
+        known.current = undefined;
+        setResult({ error: reply.error.message });
+      } else if (!('unchanged' in reply.data)) {
+        known.current = reply.data.revision;
+        setResult(reply.data);
+      }
     }
     void read();
     return () => {
       current = false;
     };
-  }, [call, project, session, checkout, path, revision]);
-  return draft;
+  }, [call, project, checkout, branch, changes, paused, draftOwners, target]);
+  function rememberOwners(owners: ApiDraft['owners']) {
+    draftOwners.current.set(target, owners);
+  }
+  function remember(owners: ApiDraft['owners']) {
+    // A scan can omit unreadable files. Only an accepted review supplies a complete inventory.
+    rememberOwners({ ...draftOwners.current.get(target), ...owners });
+    return rememberOwners;
+  }
+  return { result, paused, pause, remember };
 }

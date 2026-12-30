@@ -45,7 +45,11 @@ impl Events {
             {
                 return Err(Script);
             }
-            let lines = script["exec"].as_array().ok_or(Script)?;
+            let lines = match &script["exec"] {
+                Value::Array(lines) => lines.as_slice(),
+                line @ Value::String(_) => std::slice::from_ref(line),
+                _ => return Err(Script),
+            };
             if lines.len() > 128 {
                 return Err(Script);
             }

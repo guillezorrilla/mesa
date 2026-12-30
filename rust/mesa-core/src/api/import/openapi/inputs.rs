@@ -1,0 +1,218 @@
+//! Only declarative inputs. Never follow references or copy credential examples.
+use super::{Request, Value, text, warn};
+use crate::api::import::contains_credentials;
+use crate::api::{Auth, Check, Pair, model::token, sensitive, store::API_KEY_NOTE};
+use serde_json::json;
+use std::collections::HashSet;
+
+fn header(key: &str, value: &str) -> Pair {
+    Pair {
+        key: key.into(),
+        value: value.into(),
+        enabled: true,
+        description: String::new(),
+    }
+}
+
+pub(super) fn prepare(
+    request: &mut Request,
+    security: Security<'_>,
+    item: &Value,
+    op: &Value,
+    warnings: &mut Vec<String>,
+) {
+    let mut hints = Vec::new();
+    let mut parameters = HashSet::new();
+    for node in [op, item] {
+        for param in node["parameters"].as_array().into_iter().flatten() {
+            let name = text(&param["name"]);
+            if name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+            {
+                warn(warnings, "Skipped unsupported or referenced parameters.");
+                continue;
+            }
+            let input = format!("{{{{{name}}}}}");
+            if !parameters.insert((text(&param["in"]), name)) {
+                continue;
+            }
+            match text(&param["in"]) {
+                "path" => (),
+                "query" if param["required"] == true => {
+                    request
+                        .url
+                        .push(if request.url.contains('?') { '&' } else { '?' });
+                    request.url.push_str(&format!("{name}={input}"));
+                }
+                "header" if param["required"] == true && !sensitive(name) => {
+                    request.headers.push(header(name, &input))
+                }
+                _ => {
+                    warn(warnings, "Skipped optional or unsupported parameters.");
+                    continue;
+                }
+            }
+            let kind = param["schema"]["type"].as_str().unwrap_or("unknown type");
+            hints.push(format!("{input} ({kind})"));
+        }
+    }
+    request.description = if hints.is_empty() {
+        String::new()
+    } else {
+        format!("Supply {} before sending.", hints.join(", "))
+    };
+    if op.get("requestBody").is_some() {
+        body(request, op, warnings);
+    }
+    security.apply(request, warnings);
+    if !request.body.is_empty() {
+        request
+            .headers
+            .push(header("Content-Type", "application/json"));
+    }
+    if let Some(responses) = op["responses"].as_object() {
+        let mut success = responses
+            .keys()
+            .filter_map(|s| s.parse::<u16>().ok())
+            .filter(|n| (200..300).contains(n));
+        if let (Some(status), None) = (success.next(), success.next()) {
+            request.checks.push(Check::Status(status));
+        }
+    }
+}
+
+// Borrow shared scheme data until the expansion budget has accepted this operation.
+pub(super) enum Security<'a> {
+    None,
+    Bearer,
+    ApiKey(&'a str),
+    Unsupported,
+}
+
+impl<'a> Security<'a> {
+    pub(super) fn resolve(doc: &'a Value, op: &Value) -> Self {
+        let Some(requirements) = op
+            .get("security")
+            .unwrap_or(&doc["security"])
+            .as_array()
+            .filter(|s| !s.is_empty())
+        else {
+            return Self::None;
+        };
+        let scheme = requirements[0]
+            .as_object()
+            .filter(|o| o.len() == 1 && requirements.len() == 1)
+            .and_then(|o| o.keys().next())
+            .map(|name| &doc["components"]["securitySchemes"][name]);
+        match scheme {
+            Some(s) if s["type"] == "http" && text(&s["scheme"]).eq_ignore_ascii_case("bearer") => {
+                Self::Bearer
+            }
+            Some(s) if s["type"] == "apiKey" && s["in"] == "header" => {
+                Self::ApiKey(text(&s["name"]))
+            }
+            _ => Self::Unsupported,
+        }
+    }
+
+    pub(super) fn header_bytes(&self) -> usize {
+        // Reserve the decimal suffix too, before scanning for name collisions.
+        const MAX_SUFFIX: usize = u32::MAX.ilog10() as usize + 1;
+        match self {
+            Self::ApiKey(name) => name.len() + API_KEY_NOTE.len() + "{{apiKey}}".len() + MAX_SUFFIX,
+            Self::Bearer => "Authorization".len() + "Bearer {{token}}".len() + MAX_SUFFIX,
+            _ => 0,
+        }
+    }
+
+    fn apply(self, request: &mut Request, warnings: &mut Vec<String>) {
+        let row = match self {
+            Self::None => return,
+            Self::Bearer => {
+                let input = credential_input(request, "token");
+                header("Authorization", &format!("Bearer {input}"))
+            }
+            Self::ApiKey(name) if token(name) => {
+                let mut row = header(name, &credential_input(request, "apiKey"));
+                row.description = API_KEY_NOTE.into();
+                row
+            }
+            _ => {
+                request.auth = Some(Auth::Blocked);
+                warn(
+                    warnings,
+                    "Choose authorization for unsupported security requirements before sending.",
+                );
+                return;
+            }
+        };
+        request.headers.push(row);
+    }
+}
+
+// Transport expands one value per name, even across the URL, body and headers.
+fn credential_input(request: &Request, base: &str) -> String {
+    let used: HashSet<_> = [request.url.as_str(), request.body.as_str()]
+        .into_iter()
+        .chain(request.headers.iter().map(|h| h.value.as_str()))
+        .flat_map(|field| field.split("{{").skip(1))
+        .filter_map(|part| part.split_once("}}").map(|(name, _)| name.trim()))
+        .collect();
+    let mut name = base.to_owned();
+    let mut suffix = 2_u32;
+    while used.contains(name.as_str()) {
+        name = format!("{base}{suffix}");
+        suffix += 1;
+    }
+    format!("{{{{{name}}}}}")
+}
+
+fn has_password(schema: &Value) -> bool {
+    match schema {
+        Value::Object(fields) => {
+            text(&schema["format"]).eq_ignore_ascii_case("password")
+                || fields.values().any(has_password)
+        }
+        Value::Array(items) => items.iter().any(has_password),
+        _ => false,
+    }
+}
+
+fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) {
+    let media = &op["requestBody"]["content"]["application/json"];
+    let schema = &media["schema"];
+    let example = media.get("example").or_else(|| schema.get("example"));
+    let body = example
+        .filter(|v| !contains_credentials(v) && !has_password(schema))
+        .cloned()
+        .or_else(|| {
+            let fields = schema["properties"].as_object()?;
+            let mut example = json!({});
+            for (key, field) in fields {
+                if sensitive(key) || field["readOnly"] == true || has_password(field) {
+                    continue;
+                }
+                example[key] = match text(&field["type"]) {
+                    "string" => json!("example"),
+                    "integer" | "number" => json!(1),
+                    "boolean" => json!(true),
+                    _ => return None,
+                };
+            }
+            warn(
+                warnings,
+                "Review inferred JSON examples. Sensitive fields are omitted.",
+            );
+            Some(example)
+        });
+    if let Some(body) = body {
+        request.body = body.to_string();
+    } else {
+        warn(
+            warnings,
+            "Supply a body for missing, sensitive or unsupported JSON examples.",
+        );
+    }
+}

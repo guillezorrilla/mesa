@@ -1,5 +1,6 @@
 import { FilePlus2, FolderOpen } from 'lucide-react';
 import { useRef } from 'react';
+import { TabLine } from '@/components/controls/TabLine';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,7 @@ function Picker({ folder, state }: { folder?: boolean; state: Selection }) {
         multiple
         className="hidden"
         aria-label={folder ? 'Postman dump folder' : 'Definition file'}
-        {...(folder ? { webkitdirectory: '' } : { accept: '.json,.yaml,.yml' })}
+        {...(folder ? { webkitdirectory: '' } : { accept: '.json,.yaml,.yml,.curl,.zip' })}
         disabled={disabled}
         onChange={(event) => {
           if (event.target.files) state.choose(event.target.files);
@@ -40,7 +41,19 @@ function Picker({ folder, state }: { folder?: boolean; state: Selection }) {
 
 export function ImportSourceField(state: Selection) {
   const { machine } = usePlace();
-  const { files, pending, choose, text, git, setGit, target, setTarget } = state;
+  const {
+    files,
+    pending,
+    choose,
+    text,
+    mode,
+    switchSource,
+    clear,
+    git,
+    setGit,
+    target,
+    setTarget,
+  } = state;
   if (git)
     return (
       <>
@@ -64,46 +77,75 @@ export function ImportSourceField(state: Selection) {
     );
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <Picker state={state} />
-        <Picker state={state} folder />
-        {!machine && !files.length && !text && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => setGit(locationFields)}
-          >
-            From Git revision
-          </Button>
-        )}
-        {files.length > 0 && (
-          <Button type="button" variant="ghost" disabled={pending} onClick={() => choose('')}>
-            Clear files
-          </Button>
-        )}
-      </div>
-      <p className="text-muted-foreground text-xs">
-        JSON or YAML. Up to {limits.files} files, {limits.perFileMiB} MiB each and {limits.totalMiB}{' '}
-        MiB total.
-      </p>
-      {files.length ? (
-        <FoldGroup
-          name={`${files.length} file${files.length === 1 ? '' : 's'} selected`}
-          folded={files.length > 5}
-        >
-          <p>{files.join(', ')}</p>
-        </FoldGroup>
-      ) : (
+      <TabLine
+        label="Import source"
+        look="pill"
+        value={mode}
+        onChange={switchSource}
+        tabs={[
+          ['files', 'Files'],
+          ['paste', 'Paste text'],
+          ['migration', 'Migrate from Postman'],
+        ]}
+      />
+      {mode === 'paste' ? (
         <Textarea
           aria-label="API definition"
           spellCheck={false}
           className="h-52 font-mono text-xs"
           disabled={pending}
           value={text}
-          placeholder="Or paste a JSON or YAML definition"
+          placeholder="Paste a cURL command, Postman JSON or OpenAPI definition"
           onChange={(e) => choose(e.target.value)}
         />
+      ) : (
+        <>
+          {mode === 'migration' && (
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Export collections and environments from Postman. Include globals separately.</li>
+              <li>Choose the ZIP, extracted folder or individual files.</li>
+              <li>
+                Review matches and skip anything meant for another workspace. Import those files
+                separately.
+              </li>
+            </ol>
+          )}
+          <div className="grid justify-items-center gap-2 rounded-md border border-dashed p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Picker state={state} />
+              <Picker state={state} folder />
+              {!machine && !files.length && mode === 'files' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => setGit(locationFields)}
+                >
+                  From Git revision
+                </Button>
+              )}
+              {files.length > 0 && (
+                <Button type="button" variant="ghost" disabled={pending} onClick={clear}>
+                  Clear files
+                </Button>
+              )}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              One ZIP or up to {limits.files} JSON, YAML or .curl files, {limits.perFileMiB} MiB
+              each, {limits.totalMiB} MiB total.
+            </p>
+          </div>
+          {files.length > 0 && (
+            <FoldGroup
+              name={
+                String(files.length) + (files.length === 1 ? ' file selected' : ' files selected')
+              }
+              folded={files.length > 5}
+            >
+              <p>{files.join(', ')}</p>
+            </FoldGroup>
+          )}
+        </>
       )}
     </>
   );

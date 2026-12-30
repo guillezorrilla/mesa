@@ -109,6 +109,35 @@
       "example": "cat collection.json | mesa api import --json"
     },
     {
+      "name": "api archive",
+      "summary": "Preview a Postman ZIP on stdin in memory without sending or saving",
+      "example": "cat export.zip | mesa api archive --json"
+    },
+    {
+      "name": "api export",
+      "summary": "Print a sanitized Postman v2.1 template from one API Studio collection on stdin",
+      "example": "cat collection.json | mesa api export"
+    },
+    {
+      "name": "api plan",
+      "summary": "Plan copy, skip or replace from workspace and incoming inventories on stdin without saving",
+      "example": "cat inventory.json | mesa api plan --json"
+    },
+    {
+      "name": "api draft",
+      "summary": "Prepare unsent requests from OpenAPI files and route declarations in a project checkout",
+      "args": [
+        "project"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        }
+      },
+      "example": "mesa api draft lantern-cove --json"
+    },
+    {
       "name": "api contract",
       "summary": "Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests",
       "example": "echo '{\"repository\":\"/work/fleet\",\"spec\":\"api.yaml\",\"base\":\"main\"}' | mesa api contract --json"

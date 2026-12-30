@@ -1,54 +1,85 @@
-import type { ApiWorkspace } from '@mesa/core/browser';
+import type { ApiImportAction, ApiWorkspace } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { HandoffReviewPanel } from '../sharing/HandoffReviewPanel';
+import { count } from './review';
 import type { ImportState } from './useImport';
 
+type BulkAction = ApiImportAction | 'mixed';
 type Summary = NonNullable<ImportState['summary']>;
 type Row = Summary['groups'][number]['rows'][number];
 
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+const bulkLabel = 'Apply to all';
+const actions = [
+  ['copy', 'Copy'],
+  ['skip', 'Skip'],
+  ['merge', 'Merge'],
+  ['replace', 'Replace'],
+] as const;
 
 function PreviewRow({
   row,
   file,
   folded,
-  toggle,
-}: {
+  handoff,
+  pick,
+  planning,
+}: Pick<Summary, 'pick' | 'planning'> & {
   row: Row;
   file: string;
   folded: boolean;
-  toggle: (id: string) => void;
+  handoff: boolean;
 }) {
-  const { item, base, name, conflict, skip } = row;
+  const { item, name, matchKind, target, action } = row;
+  const additions = row.additions && new Set(row.additions.requests);
   return (
-    <div>
+    <div className="grid gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto min-w-0">
-          <strong>{base}</strong>
+          <strong>{item.name.trim() || 'Untitled'}</strong>
           <p className="text-muted-foreground text-xs">
             {'requests' in item ? 'Collection' : 'Environment'},{' '}
             {count(item.variables.length, 'variable')}
           </p>
-          {conflict && (
-            <p className="text-xs">Name in use. {skip ? 'Skipped' : `Copy as ${name}`}</p>
-          )}
         </div>
-        {row.selectable && (
-          <SegmentedControl
-            label={`${conflict ? 'Conflict' : 'Import'} for ${base} in ${file}`}
-            options={[
-              ['copy', 'Copy'],
-              ['skip', 'Skip'],
-            ]}
-            value={skip ? 'skip' : 'copy'}
-            onChange={() => toggle(item.id)}
-          />
-        )}
+        <SegmentedControl<ApiImportAction>
+          label={`Import ${item.name} from ${file}`}
+          options={target && !handoff ? actions : actions.slice(0, 2)}
+          value={action}
+          disabled={planning}
+          onChange={(choice) => pick(item.id, choice)}
+        />
       </div>
+      {target && (
+        <p className="text-xs">
+          {matchKind === 'postmanId' ? 'Same Postman ID' : 'Same name only'} as {target.name} (
+          {count(target.variables.length, 'variable')}
+          {'requests' in target && `, ${count(target.requests.length, 'request')}`}).
+        </p>
+      )}
+      {matchKind === 'backend' && (
+        <p className="text-xs">
+          A backend draft uses this name. Copy or skip to keep its checkout link intact.
+        </p>
+      )}
+      {matchKind === 'ambiguous' && (
+        <p className="text-xs">Multiple matches. Replacement unavailable.</p>
+      )}
+      {row.additions && (
+        <p className="text-xs">
+          Add {count(row.additions.requests.length, 'request')} and{' '}
+          {count(row.additions.variables.length, 'variable')} to {name}. Existing names, IDs and
+          variable keys stay unchanged.
+        </p>
+      )}
+      {action !== 'skip' && action !== 'merge' && name !== item.name && (
+        <p className="text-xs">
+          {action === 'copy' ? 'Copy' : 'Replace'} as {name}
+        </p>
+      )}
       {'requests' in item && (
         <FoldGroup name={count(item.requests.length, 'request')} folded={folded}>
           <ul className="max-h-52 overflow-auto">
@@ -56,6 +87,7 @@ function PreviewRow({
               <li key={r.id} className="py-1">
                 <span className="mr-2 font-mono text-xs">{r.method}</span>
                 {r.name}
+                {additions && (additions.has(r.id) ? ' (add)' : ' (skip)')}
               </li>
             ))}
           </ul>
@@ -68,27 +100,26 @@ function PreviewRow({
 export function ImportPreviewPanel({
   groups,
   draft,
-  conflicts,
+  report,
   failed,
+  replaced,
   allowPartial,
   setAllowPartial,
-  toggle,
-  all,
+  pick,
+  planning,
   setAll,
   fileCount,
   workspace,
 }: Summary & { workspace: ApiWorkspace }) {
-  const requests = draft.collections.reduce((sum, c) => sum + c.requests.length, 0);
+  const rows = groups.flatMap((g) => g.rows);
+  const first = rows[0]?.action;
   return (
     <>
-      <div aria-live="polite" className="tabular-nums">
-        <p className="font-medium">
-          {count(draft.collections.length, 'collection')}, {count(requests, 'request')},{' '}
-          {count(draft.environments.length, 'environment')}
-        </p>
+      <div aria-live="polite" className="rounded-md bg-panel p-3 tabular-nums">
+        <p className="font-medium">{report.counts}</p>
         <p className="text-muted-foreground text-xs">
           {fileCount ? count(fileCount, 'file') : 'Pasted definition'},{' '}
-          {count(draft.warnings.length, 'warning')}, {failed} failed
+          {count(draft.warnings.length, 'warning')}
         </p>
       </div>
       {failed > 0 && failed < groups.length && (
@@ -100,22 +131,32 @@ export function ImportPreviewPanel({
           Skip {count(failed, 'file')} that could not be imported
         </Label>
       )}
-      {conflicts.length > 0 && (
+      {rows.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-auto">{count(conflicts.length, 'name conflict')}</span>
-          <SegmentedControl
-            label="Apply to all conflicts"
-            options={[
-              ['copy', 'Copy all'],
-              ['skip', 'Skip all'],
-            ]}
-            value={all}
-            onChange={setAll}
+          <span className="mr-auto">{bulkLabel}</span>
+          <SegmentedControl<BulkAction>
+            label={bulkLabel}
+            options={
+              !groups.some((g) => g.data?.handoff) && rows.some((row) => row.target)
+                ? actions
+                : actions.slice(0, 2)
+            }
+            value={rows.every((r) => r.action === first) ? first : 'mixed'}
+            disabled={planning}
+            onChange={(action) => {
+              if (action !== 'mixed') setAll(action);
+            }}
           />
         </div>
       )}
-      <div className="divide-y">
-        {groups.map(({ file, rows, warnings, error, data }) => (
+      {replaced > 0 && (
+        <Notice tone="warning" title={`Replace ${count(replaced, 'existing draft')}?`}>
+          Replacement overwrites the entire definition, including local edits. New items are copied.
+          Undo before editing imported items, reloading or leaving API Studio.
+        </Notice>
+      )}
+      <div className="divide-y bg-background">
+        {groups.map(({ file, rows, warnings, omissions, error, data }) => (
           <section key={file} className="grid gap-2 py-3">
             <h3 className="text-muted-foreground text-xs">{file}</h3>
             {error && <Notice title={error} />}
@@ -126,21 +167,23 @@ export function ImportPreviewPanel({
                 workspace={workspace}
               />
             )}
-            {warnings.length > 0 && (
+            {(warnings.length > 0 || omissions.length > 0) && (
               <Notice tone="warning" title={count(warnings.length, 'warning')}>
+                {omissions.length > 0 && <p>Unsupported items include {omissions.join(', ')}.</p>}
                 {warnings.map((warning) => (
                   <p key={warning}>{warning}</p>
                 ))}
               </Notice>
             )}
-
             {rows.map((row) => (
               <PreviewRow
                 key={row.item.id}
                 row={row}
                 file={file}
                 folded={groups.length > 1}
-                toggle={toggle}
+                handoff={!!data?.handoff}
+                pick={pick}
+                planning={planning}
               />
             ))}
           </section>

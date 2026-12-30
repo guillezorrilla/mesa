@@ -1,9 +1,10 @@
 import { diffable } from '@mesa/core/browser';
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { SessionDraftPanel } from '@/features/api/SessionDraftPanel';
 import { ChatTabsBar } from '@/features/bots/activity/ChatTabsBar';
 import { OpenItemContext } from '@/features/bots/activity/openItem';
 import { SlackTip } from '@/features/bots/panel/connectors/slack/SlackTip';
@@ -18,7 +19,7 @@ import { SessionDialogs } from './dialogs/SessionDialogs';
 import { GridToolbar } from './grid/GridToolbar';
 import { SessionFilesContext } from './pane/files/sessionFiles';
 import { SidePane } from './pane/SidePane';
-import { projectOf } from './pane/sidePanels';
+import { checkoutOf, projectOf } from './pane/sidePanels';
 import { SessionStart } from './SessionStart';
 import { SelectedSessionBar } from './selected/SelectedSessionBar';
 import { SessionActionsMenu } from './selected/SessionActionsMenu';
@@ -31,6 +32,7 @@ import { type SessionsScreenProps, useSessionsScreen } from './useSessionsScreen
 export function SessionsScreen(props: SessionsScreenProps = {}) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const screen = useSessionsScreen(props);
+  const draftOwners = useRef(new Map<string, Record<string, string>>());
   const { data, look, selected, acting, dialog, setDialog, commands, prompt, insert } = screen;
   const { view, chat, composer, tabs, crew, panels, grid, side, pane, fill, files } = screen;
   const { logs, looked, emptyStart } = screen;
@@ -103,6 +105,17 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
               </Button>
             </PageHeader>
           ) : null}
+          {selected && project && pane.changes && (
+            <SessionDraftPanel
+              draftOwners={draftOwners}
+              session={selected.id}
+              project={project}
+              checkout={checkoutOf(selected)}
+              branch={pane.branch}
+              changes={pane.changes}
+              onLogs={logs ? () => pane.pick('logs') : undefined}
+            />
+          )}
           <ChatTip
             row={selected}
             terminal={view.available && view.view === 'terminal'}

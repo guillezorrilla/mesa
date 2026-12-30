@@ -104,6 +104,7 @@ fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
     };
     let request = Request {
         client: None,
+        postman_id: None,
         id: "local".into(),
         name: "Health".into(),
         folder: String::new(),

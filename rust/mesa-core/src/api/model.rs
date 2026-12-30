@@ -43,6 +43,8 @@ pub struct WorkspaceView {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Environment {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
     pub name: String,
     pub variables: Vec<Pair>,
 }
@@ -51,6 +53,8 @@ pub struct Environment {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Collection {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<CollectionSource>,
@@ -59,6 +63,40 @@ pub struct Collection {
     pub requests: Vec<Request>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub authorization: Authorization,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<CollectionOrigin>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionOrigin {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<String>,
+    pub project: String,
+    pub session: String,
+    pub file: String,
+    pub head: Option<String>,
+    pub owners: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub accepted: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub baselines: std::collections::BTreeMap<String, DraftBaseline>,
+}
+
+/// Fingerprints of generated fields only. No extra copy of a saved request or its examples.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DraftBaseline {
+    pub(super) body: String,
+    pub(super) headers: String,
+    pub(super) checks: String,
+    pub(super) base: String,
+    pub(super) query: String,
+    pub(super) keys: std::collections::BTreeSet<String>,
+    pub(super) name: String,
+    pub(super) folder: String,
+    pub(super) method: String,
+    pub(super) description: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,6 +122,8 @@ pub struct Pair {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
     pub name: String,
     pub folder: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -367,4 +407,6 @@ pub struct Import {
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
     pub warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub unsupported: std::collections::BTreeMap<String, usize>,
 }

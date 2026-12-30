@@ -1,4 +1,5 @@
 import {
+  Ellipsis,
   FileDiff,
   FileOutput,
   PanelLeft,
@@ -23,6 +24,11 @@ import { methodColor } from './editor/methodColor';
 import type { NewKind, Studio } from './useStudio';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
+const localTools = [
+  { id: 'sharing', label: 'Handoff', icon: FileOutput },
+  { id: 'contract', label: 'Contract', icon: FileDiff },
+] as const;
+
 type Actions = { studio: Studio; create: (kind: NewKind) => void };
 
 export function StudioHeader({
@@ -38,7 +44,7 @@ export function StudioHeader({
 }) {
   const { workspace, collection } = s;
   return (
-    <header className="flex shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b px-4 py-2.5">
+    <header className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 @max-[54rem]/studio:gap-1 @max-[54rem]/studio:px-2">
       <div className="mr-1 flex items-center gap-2 border-r pr-3">
         <h1 className="font-semibold text-base">API Studio</h1>
         <Badge variant="secondary">Beta</Badge>
@@ -78,46 +84,66 @@ export function StudioHeader({
         Import
       </Button>
       {!machine && (
-        <Button size="sm" variant="outline" onClick={() => setDialog('sharing')}>
-          <FileOutput /> Handoff
-        </Button>
+        <>
+          <div className="hidden gap-2 @[71rem]/studio:flex">
+            {localTools.map(({ id, label, icon: Icon }) => (
+              <Button key={id} size="sm" variant="outline" onClick={() => setDialog(id)}>
+                <Icon /> {label}
+              </Button>
+            ))}
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                className="@[71rem]/studio:hidden"
+                icon={Ellipsis}
+                label="More API tools"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {localTools.map(({ id, label, icon: Icon }) => (
+                <DropdownMenuItem key={id} onSelect={() => setDialog(id)}>
+                  <Icon /> {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
       )}
-      {!machine && (
-        <Button size="sm" variant="outline" onClick={() => setDialog('contract')}>
-          <FileDiff />
-          Contract
-        </Button>
-      )}
-      <span className="ml-auto text-muted-foreground text-xs">{machine ?? 'This Mac'}</span>
-      {s.busy && !s.exchanges.sending && (
+      <div className="ml-auto flex items-center gap-1">
+        <span className="max-w-32 truncate text-muted-foreground text-xs" title={machine}>
+          {machine ?? 'This Mac'}
+        </span>
+        {s.busy && !s.exchanges.sending && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={s.exchanges.stopping}
+            onClick={s.exchanges.cancel}
+          >
+            Cancel request
+          </Button>
+        )}
+        <IconButton
+          label="Reload library"
+          icon={RefreshCw}
+          disabled={s.busy}
+          onClick={() => (s.dirty ? setDialog('reload') : s.reload())}
+        />
         <Button
           size="sm"
-          variant="outline"
-          disabled={s.exchanges.stopping}
-          onClick={s.exchanges.cancel}
+          variant={s.dirty ? 'default' : 'ghost'}
+          disabled={!s.canSave}
+          onClick={s.save}
         >
-          Cancel request
+          <Save />
+          {s.pending ? 'Working...' : 'Save all'}
         </Button>
-      )}
-      <IconButton
-        label="Reload library"
-        icon={RefreshCw}
-        disabled={s.busy}
-        onClick={() => (s.dirty ? setDialog('reload') : s.reload())}
-      />
-      <Button
-        size="sm"
-        variant={s.dirty ? 'default' : 'ghost'}
-        disabled={!s.canSave}
-        onClick={s.save}
-      >
-        <Save />
-        {s.pending ? 'Working...' : 'Save all'}
-      </Button>
-      <Button size="sm" variant="secondary" disabled={s.exchanges.sending} onClick={() => ask()}>
-        <Sparkles />
-        Ask AI
-      </Button>
+        <Button size="sm" variant="secondary" disabled={s.exchanges.sending} onClick={ask}>
+          <Sparkles />
+          Ask AI
+        </Button>
+      </div>
     </header>
   );
 }

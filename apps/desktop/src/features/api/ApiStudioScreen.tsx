@@ -1,7 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import type { ApiAskKind, ApiLibrary, ApiRequest } from '@mesa/core/browser';
 import { Boxes } from 'lucide-react';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -10,19 +10,23 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
+import { useElementWidth } from '@/lib/window/useElementSize';
 import { AskDialog } from './AskDialog';
 import { useThreads } from './ask/threads';
 import type { OpenEvidence } from './ask/useEvidence';
+import { BackendDraftPanel } from './BackendDraftPanel';
 import { CollectionPanel } from './CollectionPanel';
 import { ContractDialog } from './contract/ContractDialog';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
+import { ImportReceipt } from './import/ImportReceipt';
 import { ProtocolPanel } from './protocol/ProtocolPanel';
 import { StudioHeader, StudioTabs } from './StudioHeader';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { SharingDialog } from './sharing/SharingDialog';
+import { useBackendDraft } from './useBackendDraft';
 import { type NewKind, useStudio } from './useStudio';
 
 type Props = {
@@ -72,8 +76,12 @@ function Workbench({
   useLayoutEffect(() => {
     onDirtyChange?.(s.dirty);
   }, [s.dirty, onDirtyChange]);
+  const backend = useBackendDraft(s, draft, clearDraft);
   const { workspace, collection, request, environment } = s;
-  const [panel, setPanel] = useState(true);
+  const screen = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(screen, 1200);
+  const [libraryOverride, setLibraryOverride] = useState<boolean>();
+  const panel = libraryOverride ?? width >= 820;
   const { machine } = usePlace();
   const { thread, change } = useThreads([
     workspace.id,
@@ -95,9 +103,10 @@ function Workbench({
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
   return (
     <div
+      ref={screen}
       data-api-studio=""
       inert={s.pending}
-      className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
+      className="@container/studio flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
       <StudioHeader
         studio={s}
@@ -106,11 +115,13 @@ function Workbench({
         create={create}
         ask={() => ask('ask')}
       />
+      {s.importReport && <ImportReceipt report={s.importReport} undo={s.undoImport} />}
       <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
       <div className="flex min-h-0 flex-1">
         {panel && <StudioLibrary key={workspace.id} studio={s} create={create} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <StudioTabs studio={s} toggleLibrary={() => setPanel(!panel)} create={create} />
+          <StudioTabs studio={s} toggleLibrary={() => setLibraryOverride(!panel)} create={create} />
+          {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
           {environment ? (
             <section className="space-y-4 overflow-auto p-5">
               <div className="flex items-center gap-2">
@@ -163,7 +174,7 @@ function Workbench({
                   value={request.name}
                   onChange={(e) => editRequest({ ...request, name: e.target.value })}
                 />
-                {s.source && (
+                {s.source && !backend && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -240,18 +251,25 @@ function Workbench({
           )}
         </div>
       </div>
-      {draft && (
+      {draft && !draft.backend && (
         <ImportDialog
           key={draft.data.collections[0]?.id}
           revision={s.revision}
           workspace={workspace}
-          add={(items) => s.add(items, draft)}
+          workspaces={s.workspaces}
+          add={(items) => s.migrate(items, draft)}
           close={() => clearDraft?.()}
           draft={draft}
         />
       )}
       {dialog === 'import' && (
-        <ImportDialog revision={s.revision} workspace={workspace} add={s.add} close={close} />
+        <ImportDialog
+          revision={s.revision}
+          workspace={workspace}
+          workspaces={s.workspaces}
+          add={s.migrate}
+          close={close}
+        />
       )}
       {!machine && dialog === 'sharing' && (
         <SharingDialog studio={s} restore={() => setDialog('import')} close={close} />

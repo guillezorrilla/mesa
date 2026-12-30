@@ -1,3 +1,4 @@
+import type { GitChange } from '@mesa/core';
 import type {
   ApiAsk,
   ApiAsked,
@@ -5,13 +6,18 @@ import type {
   ApiAutomation,
   ApiAutomationAction,
   ApiCheck,
+  ApiCollection,
   ApiConnection,
   ApiContractInput,
   ApiContractReview,
+  ApiDraft,
   ApiImport,
+  ApiImportMember,
   ApiLibrary,
   ApiOutcome,
   ApiPair,
+  ApiPlanInput,
+  ApiPlanRow,
   ApiProposal,
   ApiQuery,
   ApiRequest,
@@ -21,7 +27,7 @@ import type {
   ApiSuggestion,
   ApiUpload,
 } from '@mesa/core/browser';
-import { command, commandWithStdin } from '../spec';
+import { type At, at, command, commandWithStdin } from '../spec';
 import { readHandoff, shareWorkspace } from './apiSharing';
 
 /** The code a question is about: none without a project. */
@@ -43,6 +49,26 @@ export const apiCommands = {
     (action) => JSON.stringify(action),
   ),
   'api.list': command<ApiLibrary>('api', 'list'),
+  'api.draft': commandWithStdin<
+    At & { changes: GitChange[]; branch?: string; known?: string; owners?: ApiDraft['owners'] },
+    ApiDraft | { unchanged: true }
+  >(
+    ({ project, checkout }) => ['api', 'draft', project, ...at(checkout)],
+    ({ changes, branch, known, owners }) => JSON.stringify({ changes, branch, known, owners }),
+  ),
+  'api.resolveDraft': commandWithStdin<
+    At & {
+      mine: ApiRequest;
+      incoming: ApiRequest;
+      baseline?: ApiDraft['baselines'][string];
+      accepted?: string;
+    },
+    ApiRequest
+  >(
+    ({ project, checkout }) => ['api', 'draft', project, ...at(checkout)],
+    ({ mine, incoming, baseline, accepted }) =>
+      JSON.stringify({ resolve: { mine, incoming, baseline, accepted } }),
+  ),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],
     (library) => JSON.stringify(library),
@@ -54,6 +80,18 @@ export const apiCommands = {
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],
     (source) => source,
+  ),
+  'api.archive': commandWithStdin<string, ApiImportMember[]>(
+    () => ['api', 'archive'],
+    (encoded) => `base64:${encoded}`,
+  ),
+  'api.export': commandWithStdin<ApiCollection, object>(
+    () => ['api', 'export'],
+    (collection) => JSON.stringify(collection),
+  ),
+  'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
+    () => ['api', 'plan'],
+    (data) => JSON.stringify(data),
   ),
   'api.check': commandWithStdin<
     { checks: ApiCheck[]; response: ApiResponse },

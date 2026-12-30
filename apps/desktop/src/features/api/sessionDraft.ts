@@ -1,4 +1,4 @@
-import type { ApiImport } from '@mesa/core/browser';
+import type { ApiDraft, ApiImport } from '@mesa/core/browser';
 import { createContext } from 'react';
 import { copyDefinitions } from './workspaces/duplicateWorkspace';
 
@@ -9,6 +9,8 @@ export type SessionDraft = {
   project: string;
   session: string;
   data: ApiImport;
+  backend?: ApiDraft;
+  rememberOwners?: (owners: ApiDraft['owners']) => void;
 };
 
 // Keep API definitions out of the navigation history and scoped to the current machine.

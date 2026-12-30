@@ -1,5 +1,4 @@
 import { use } from 'react';
-import { SessionDraftPanel } from '@/features/api/SessionDraftPanel';
 import { useGitChanges } from '@/features/git/changes/useGitChanges';
 import { GitColumn } from '@/features/git/column/GitColumn';
 import { useGitColumn } from '@/features/git/column/useGitColumn';
@@ -26,13 +25,6 @@ export function GitPanel(props: {
   const files = use(SessionFilesContext);
   return (
     <PanelBody label="Session Git">
-      <SessionDraftPanel
-        session={session}
-        project={project}
-        checkout={checkout}
-        changes={git.status.data?.changes ?? []}
-        revision={git.revision}
-      />
       <GitColumn
         target={target}
         column={column}

@@ -4,7 +4,9 @@ pub(crate) mod automation;
 mod checkout;
 mod checks;
 mod contract;
+mod draft;
 mod editor;
+mod export;
 mod hooks;
 pub mod import;
 pub mod investigate;
@@ -176,6 +178,21 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let saved = store::save(&file()?, library)?;
             (json!(saved), format!("Saved revision {}.", saved.revision))
         }
+        "api draft" => {
+            let checkout = match crate::git::command::selected_checkout(call, call.arg("project")) {
+                Ok(value) => value,
+                Err(code) => return Ok(code),
+            };
+            let preview =
+                draft::prepare(checkout, read_stdin().as_deref(), &store::list(&file()?)?)?;
+            let text = format!(
+                "{} unsent requests. Nothing saved.",
+                preview["collection"]["requests"]
+                    .as_array()
+                    .map_or(0, Vec::len)
+            );
+            (preview, text)
+        }
         "api import" => {
             let preview = import::parse(&input()?).map_err(Failure::usage)?;
             (
@@ -185,6 +202,34 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                     preview.collections.len(),
                     preview.environments.len()
                 ),
+            )
+        }
+        "api archive" => {
+            let bytes = crate::cli::piped::read_stdin_up_to(import::archive::INPUT_LIMIT + 1)
+                .ok_or_else(|| Failure::usage("Pipe a ZIP archive on stdin."))?;
+            let rows = import::archive::preview(&bytes).map_err(Failure::usage)?;
+            let good = rows.iter().filter(|row| row.get("data").is_some()).count();
+            let text = format!(
+                "{good} definitions, {} failed. Nothing saved.",
+                rows.len() - good
+            );
+            (json!(rows), text)
+        }
+        "api export" => {
+            let collection = serde_json::from_str(&input()?)
+                .map_err(|_| Failure::usage("Pipe one API Studio collection as JSON."))?;
+            let document = export::postman(&collection).map_err(Failure::usage)?;
+            let text = document.to_string();
+            (document, text)
+        }
+        "api plan" => {
+            let plan: import::plan::Input = serde_json::from_str(&input()?).map_err(|_| {
+                Failure::usage("Pipe workspace and incoming inventories with optional all and choices on stdin.")
+            })?;
+            let rows = plan.plan().map_err(Failure::usage)?;
+            (
+                json!(rows),
+                format!("Planned {} items. Nothing saved.", rows.len()),
             )
         }
         "api contract" => contract::run(call, &input()?)?,

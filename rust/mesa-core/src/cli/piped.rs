@@ -39,15 +39,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 pub(crate) fn read_stdin() -> Option<Vec<u8>> {
+    read_stdin_up_to(u64::MAX)
+}
+
+pub(crate) fn read_stdin_up_to(bytes: u64) -> Option<Vec<u8>> {
     if let Some(asked) = crate::serve::served::stdin() {
         return asked;
     }
-    let mut stdin = std::io::stdin();
+    let stdin = std::io::stdin();
     if stdin.is_terminal() {
         return None;
     }
     let mut input = Vec::new();
-    stdin.read_to_end(&mut input).ok()?;
+    stdin.take(bytes).read_to_end(&mut input).ok()?;
     Some(input)
 }
 

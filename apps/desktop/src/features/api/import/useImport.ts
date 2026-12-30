@@ -3,9 +3,21 @@ import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { SessionDraft } from '../sessionDraft';
 import type { locationFields } from '../sharing/HandoffFields';
-import { type Preview, review } from './review';
+import type { Preview } from './review';
+import { usePlan } from './usePlan';
+
+type Source = 'files' | 'paste' | 'migration';
 
 export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
+function encoded(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(Error('Could not read ZIP.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
 
@@ -15,29 +27,33 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
   const [error, setError] = useState('');
   const [git, setGit] = useState<typeof locationFields>();
   const [target, setTarget] = useState('');
-  const [source, setSource] = useState<File[] | string>('');
-  const files = typeof source === 'string' ? [] : source;
-  const text = typeof source === 'string' ? source : '';
+  const [mode, setMode] = useState<Source>('files');
+  const [pasted, setPasted] = useState('');
+  const [selected, setSelected] = useState<File[]>([]);
+  const files = mode === 'paste' ? [] : selected;
+  const text = mode === 'paste' ? pasted : '';
   const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
   const [progress, setProgress] = useState(0);
 
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const plan = usePlan(workspace, preview);
   const [allowPartial, setAllowPartial] = useState(false);
 
   function choose(list: FileList | string) {
     setError('');
-    if (typeof list === 'string') return setSource(list);
+    if (typeof list === 'string') return setPasted(list);
     if (!list.length) return;
-    setSource('');
+    setSelected([]);
     if (list.length > limits.files)
       return setError(`Choose up to ${limits.files} files at a time.`);
     const batch = Array.from(list);
+    if (batch.length > 1 && batch.some((file) => /\.zip$/i.test(file.name)))
+      return setError('Choose one ZIP at a time, separately from other files.');
     const large = batch.find((file) => file.size > limits.perFileMiB * mib);
     if (large)
       return setError(`${path(large)} exceeds ${limits.perFileMiB} MiB. Choose smaller files.`);
     if (batch.reduce((sum, file) => sum + file.size, 0) > limits.totalMiB * mib)
       return setError(`Choose up to ${limits.totalMiB} MiB in total.`);
-    setSource(batch);
+    setSelected(batch);
   }
 
   function inspect(form: HTMLFormElement) {
@@ -60,14 +76,32 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
         return;
       }
       const results: Preview[] = [];
+      const archive = files[0];
+      if (archive && /\.zip$/i.test(archive.name)) {
+        try {
+          const bytes = await encoded(archive);
+          if (!form.isConnected) return;
+          const result = await call('api.archive', bytes);
+          if (!result.ok) return setError(result.error.message);
+          const entries = result.data;
+          setPreview(
+            entries.some((p) => p.data?.handoff)
+              ? entries.map((p, index) => (index === 0 ? { ...p, definition: bytes } : p))
+              : entries,
+          );
+        } catch {
+          setError('Could not read ZIP.');
+        }
+        return;
+      }
       const decoder = new TextDecoder('utf-8', { fatal: true });
       for (const input of files.length ? files : [text]) {
         if (!form.isConnected) return;
         const label = typeof input === 'string' ? 'Pasted definition' : path(input);
         const file = files.length > 1 ? `${results.length + 1}. ${label}` : label;
         setProgress(results.length + 1);
-        if (typeof input !== 'string' && !/\.(json|ya?ml)$/i.test(input.name)) {
-          results.push({ file, error: 'Expected a JSON or YAML file.' });
+        if (typeof input !== 'string' && !/\.(json|ya?ml|curl)$/i.test(input.name)) {
+          results.push({ file, error: 'Expected a JSON, YAML or cURL file.' });
           continue;
         }
         try {
@@ -118,10 +152,10 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
           const prior = preview[index]?.definition;
           if (!prior) continue;
           try {
-            if (
-              new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) !== prior
-            )
-              return setError(changed);
+            const current = /\.zip$/i.test(file.name)
+              ? await encoded(file)
+              : new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+            if (current !== prior) return setError(changed);
           } catch {
             return setError(changed);
           }
@@ -138,18 +172,16 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
   }
 
   function back() {
-    setError('');
     setPreview(undefined);
-    setSkipped([]);
+    plan.reset();
+    setError('');
     setAllowPartial(false);
   }
-  function toggle(id: string) {
-    setSkipped((old) => (old.includes(id) ? old.filter((key) => key !== id) : [...old, id]));
-  }
-
-  const result = preview && review(preview, workspace, skipped);
+  const result = plan.summary;
   const disabled =
     pending ||
+    plan.pending ||
+    !!plan.error ||
     (result
       ? (!result.draft.collections.length && !result.draft.environments.length) ||
         (result.failed > 0 && !allowPartial)
@@ -165,25 +197,42 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
     setGit,
     target,
     setTarget,
+    mode,
+    dirty: !!pasted,
+    clear: () => setSelected([]),
+    switchSource: (next: Source) => {
+      if (pending) return;
+      setError('');
+      setMode(next);
+    },
   };
-  const skippedConflicts = result?.conflicts.filter((id) => skipped.includes(id)).length;
   const summary = result && {
     ...result,
     allowPartial,
     setAllowPartial,
-    toggle,
-    all: !skippedConflicts
-      ? 'copy'
-      : skippedConflicts === result.conflicts.length
-        ? 'skip'
-        : 'mixed',
-    setAll: (action: string) =>
-      setSkipped([
-        ...skipped.filter((id) => !result.conflicts.includes(id)),
-        ...(action === 'copy' ? [] : result.conflicts),
-      ]),
-    fileCount: draft || git ? 1 : files.length,
+    pick: plan.pick,
+    setAll: plan.setAll,
+    planning: plan.pending,
+    fileCount: draft || git || files.length ? result.groups.length : 0,
   };
-  return { selection, summary, pending, error, progress, disabled, inspect, back, apply };
+  return {
+    resetChoices: () => {
+      setError('');
+      plan.reset();
+      setAllowPartial(false);
+    },
+    selection,
+    summary,
+    pending,
+    planning: plan.pending,
+    error: error || plan.error,
+    progress,
+    disabled,
+    inspect,
+    apply,
+    back,
+    preview,
+    retry: plan.retry,
+  };
 }
 export type ImportState = ReturnType<typeof useImport>;

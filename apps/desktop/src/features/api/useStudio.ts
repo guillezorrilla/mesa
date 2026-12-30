@@ -14,6 +14,8 @@ import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useExchanges } from './editor/response/useExchanges';
 import { applyDefaults, initialSettings } from './editor/settings';
+import { applyImport, restoreImport } from './import/migration';
+import type { Migration } from './import/review';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
 
@@ -28,13 +30,38 @@ const replace = <T extends { id: string }>(list: T[], item: T) =>
 export type NewKind = 'workspace' | 'collection' | 'environment' | 'request';
 export type Studio = ReturnType<typeof useStudio>;
 
+// A partial undo can keep other edits, including a route removed since the import.
+function validView(
+  { collections, environments }: ApiWorkspace,
+  view: ApiWorkspace['view'],
+  fallback?: string,
+) {
+  if (!view) return;
+  const ids = new Set(collections.flatMap((c) => c.requests.map((r) => r.id)));
+  const tabs = view.tabs?.filter((id) => ids.has(id));
+  const { current, activeEnv } = view;
+  const available =
+    !current ||
+    ids.has(current) ||
+    collections.some((c) => c.id === current) ||
+    environments.some((e) => e.id === current);
+  return {
+    ...view,
+    tabs,
+    current: available ? current : (fallback ?? tabs?.at(-1) ?? ''),
+    activeEnv: activeEnv && !environments.some((e) => e.id === activeEnv) ? '' : activeEnv,
+  };
+}
+
 export function useStudio(initial: ApiLibrary, reviewing = false) {
   const call = useCall();
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
   const [saved, setSaved] = useState(initial);
   const [library, setLibrary] = useState(initial);
+  const [adoption, setAdoption] = useState(0);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
+  const [imports, setImports] = useState<Migration[]>([]);
   const workspaces = library.workspaces.length ? library.workspaces : [first];
   const workspace =
     workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
@@ -68,9 +95,9 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
   const variables = [...(collection?.variables ?? []), ...(active?.variables ?? [])];
   const exchanges = useExchanges(workspace.id, collection, request, active);
   function switchWorkspace(id: string) {
-    if (workspaces.some((w) => !w.archived && w.id === id)) {
-      setLibrary({ ...library, activeWorkspace: id });
-    }
+    const target = workspaces.find((w) => w.id === id);
+    if (target?.archived) return setError(`Restore ${target.name} before opening its draft.`);
+    if (target) setLibrary({ ...library, activeWorkspace: id });
   }
   function append(item: ApiWorkspace) {
     setLibrary({ ...library, activeWorkspace: item.id, workspaces: [...workspaces, item] });
@@ -112,7 +139,32 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     });
   }
   function edit(item: ApiCollection) {
-    update({ collections: replace(collections, item) });
+    const next = replace(collections, item);
+    const previous = collections.find((c) => c.id === item.id);
+    if (previous && item.requests.length < previous.requests.length) {
+      update({
+        collections: next,
+        view: validView({ ...workspace, collections: next }, view, item.id),
+      });
+    } else update({ collections: next });
+  }
+  function receive(item: ApiCollection) {
+    const existing = collections.find((c) => c.id === item.id);
+    const next =
+      existing === item
+        ? collections
+        : existing
+          ? replace(collections, item)
+          : [...collections, item];
+    update({
+      collections: next,
+      view: validView(
+        { ...workspace, collections: next },
+        { ...view, current: item.id, activeEnv: '' },
+      ),
+    });
+    setCollectionView(undefined);
+    setError('');
   }
   function editEnvironment(item: ApiEnvironment) {
     update({ environments: replace(environments, item) });
@@ -130,19 +182,44 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
       },
     });
   }
-  function add(items: Pick<ApiImport, 'collections' | 'environments'>, draft?: SessionDraft) {
-    const source = draft && {
-      project: draft.project,
-      checkout: draft.checkout,
-      file: draft.file,
-      session: draft.session,
-    };
-    const incoming = source ? items.collections.map((c) => ({ ...c, source })) : items.collections;
+  function add(items: Pick<ApiImport, 'collections' | 'environments'>) {
     update({
-      collections: [...collections, ...incoming],
+      collections: [...collections, ...items.collections],
       environments: [...environments, ...items.environments],
-      view: { ...view, current: incoming[0]?.id ?? items.environments[0]?.id ?? '' },
+      view: { ...view, current: items.collections[0]?.id ?? items.environments[0]?.id ?? '' },
     });
+  }
+  const lastImport = imports.find((entry) => entry.workspace.id === workspace.id);
+  function migrate(
+    { workspace: destination, draft, report }: Migration,
+    sessionDraft?: SessionDraft,
+  ) {
+    if (sessionDraft) {
+      const { project, checkout, file, session } = sessionDraft;
+      const source = { project, checkout, file, session };
+      draft = { ...draft, collections: draft.collections.map((c) => ({ ...c, source })) };
+    }
+    const next = applyImport(destination, draft);
+    next.view = validView(next, {
+      ...destination.view,
+      current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
+    });
+    setImports([{ draft, report, workspace: destination }, ...imports]);
+    setLibrary({
+      ...library,
+      activeWorkspace: destination.id,
+      workspaces: replace(workspaces, next),
+    });
+    setCollectionView(undefined);
+    setError('');
+  }
+  function undoImport() {
+    if (!lastImport) return;
+    const restored = restoreImport(lastImport.workspace, workspace, lastImport.draft);
+    if (!restored) return setError('An imported item changed. Undo would discard your edits.');
+    update({ ...restored, view: validView(restored, lastImport.workspace.view) });
+    setImports(imports.filter((entry) => entry !== lastImport));
+    setError('');
   }
   function create(
     kind: NewKind,
@@ -189,10 +266,12 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
   if (newer && !reviewing && !dirty && !pending && !exchanges.busy) adopt(initial);
 
   function adopt(data: ApiLibrary) {
+    setAdoption((previous) => previous + 1);
     setSaved(data);
     setLibrary(data);
     exchanges.clear();
     setCollectionView(undefined);
+    setImports([]);
     setError('');
   }
   function save() {
@@ -220,13 +299,14 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     });
   }
   return {
+    adoption,
     workspaces,
     workspace,
     removePreset: (preset: ApiPreset) =>
       update({ presets: workspace.presets?.filter((p) => p !== preset) }),
     savePreset: (preset: ApiPreset) => update({ presets: [...(workspace.presets ?? []), preset] }),
     collection,
-    source: collection?.source,
+    source: collection?.origin ?? collection?.source,
     environment,
     activeEnv,
     active,
@@ -244,7 +324,11 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     },
     open: (row: ApiRequest) => update({ view: openView(row.id) }),
     close,
+    receive,
     add,
+    migrate,
+    importReport: lastImport?.report,
+    undoImport,
     create,
     edit,
     save,

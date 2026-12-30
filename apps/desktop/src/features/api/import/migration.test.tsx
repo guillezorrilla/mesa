@@ -1,0 +1,217 @@
+// @vitest-environment happy-dom
+import type { ApiLibrary, ApiPlanInput } from '@mesa/core/browser';
+import { act } from 'react';
+import { expect, test } from 'vitest';
+import {
+  attached,
+  button,
+  choose,
+  click,
+  envelope,
+  fakeBridge,
+  fakePlatform,
+  fill,
+  labelled,
+  radio,
+  renderWithMesa,
+  tab,
+} from '@/lib/testing';
+import { ApiStudioScreen } from '../ApiStudioScreen';
+
+test('migration roundtrip previews, cancels, replaces and restores the prior draft', async () => {
+  const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests: [], variables: [] };
+  const environment = {
+    id: 'e',
+    name: 'Bay',
+    variables: [{ key: 'host', value: 'local-canary', enabled: true, description: '' }],
+  };
+  const workspace = {
+    id: 'w',
+    name: 'West',
+    collections: [collection],
+    environments: [environment],
+  };
+  const other = { id: 'east', name: 'East', collections: [], environments: [] };
+  const writes: ApiLibrary[] = [];
+  const plans: string[] = [];
+  const command = "curl -XGET 'https://example.invalid/ships'";
+  const inputs: (string | undefined)[] = [];
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 3, workspaces: [workspace, other] }),
+    'api import': (_, input) => {
+      inputs.push(input);
+      return envelope(
+        input === 'fleet'
+          ? {
+              collections: [
+                {
+                  ...collection,
+                  id: 'new-c',
+                  name: 'Ships',
+                  description: 'Incoming',
+                  variables: [{ key: 'port', value: '8080', enabled: true, description: '' }],
+                },
+              ],
+              environments: [],
+              warnings: ['Skipped scripts.'],
+              unsupported: { 'Disabled scripts': 2 },
+            }
+          : {
+              collections: [],
+              environments: [{ id: 'new-e', name: 'Bay', variables: [] }],
+              warnings: [],
+            },
+      );
+    },
+    'api plan': (_, input) => {
+      plans.push(input ?? '');
+      const { all = 'copy', choices } = JSON.parse(input ?? '{}') as ApiPlanInput;
+      const env = choices?.['new-e'] ?? all;
+      return envelope([
+        {
+          id: 'new-c',
+          action: all,
+          additions: all === 'merge' ? { requests: [], variables: [0] } : undefined,
+          targetId: 'c',
+          name: 'Ships',
+          matchKind: 'postmanId',
+          requestIds: {},
+        },
+        {
+          id: 'new-e',
+          action: env,
+          additions: env === 'merge' ? { requests: [], variables: [] } : undefined,
+          targetId: 'e',
+          name: env === 'copy' ? 'Bay (2)' : 'Bay',
+          matchKind: 'name',
+          requestIds: {},
+        },
+      ]);
+    },
+    'api export': () => envelope({ info: { name: 'API templates' }, item: [] }),
+    'api save': (_, input) => {
+      const library = JSON.parse(input ?? '{}') as ApiLibrary;
+      writes.push(library);
+      return envelope({ ...library, revision: library.revision + 1 });
+    },
+  });
+  const platform = fakePlatform();
+  const find = await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+    bridge,
+    platform,
+  );
+  await attached();
+  const description = () =>
+    document.querySelector<HTMLTextAreaElement>('[aria-label="Collection description"]');
+  await fill(description(), 'Unsaved edits');
+  await choose(labelled('Active environment'), 'e');
+  await click(button('Import'));
+  await click(tab('Paste text'));
+  const paste = () => document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]');
+  await fill(paste(), command);
+  await click(tab('Migrate from Postman'));
+  expect(button('Choose folder')).toBeDefined();
+  await click(tab('Paste text'));
+  expect(paste()?.value).toBe(command);
+  await click(button('Preview import'));
+  await attached();
+  expect(inputs).toEqual([command]);
+  await click(button('Back'));
+  await fill(paste(), '');
+  await click(button('Cancel'));
+  async function preview() {
+    await click(button('Import'));
+    const picker = labelled('Definition file');
+    Object.defineProperty(picker, 'files', {
+      value: [
+        new File(['fleet'], 'fleet.json'),
+        new File(['bay'], 'bay.json'),
+        new File(['bad'], 'bad.txt'),
+      ],
+    });
+    await act(async () => {
+      picker?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(button('Preview import'));
+    await attached();
+    expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
+    expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
+    expect(button('Add to workspace')?.disabled).toBe(true);
+  }
+  await preview();
+  await choose(labelled('Destination workspace'), 'east');
+  await attached();
+  expect(JSON.parse(plans.at(-1) ?? '{}').workspace).toEqual({ collections: [], environments: [] });
+  await click(button('Cancel'));
+  expect(description()?.value).toBe('Unsaved edits');
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(button('Add to workspace'));
+  expect(button('Bay (2)')).toBeDefined();
+  expect(button('Fleet')).toBeDefined();
+  await click(button('Undo import'));
+  expect(button('Bay (2)')).toBeUndefined();
+  expect(description()?.value).toBe('Unsaved edits');
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(radio('Merge'));
+  expect(find('api-import')[0]?.textContent).toContain('Add 0 requests and 1 variable');
+  await click(button('Add to workspace'));
+  expect(description()?.value).toBe('Unsaved edits');
+  await click(button('Undo import'));
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(radio('Skip'));
+  expect(button('Add to workspace')?.disabled).toBe(true);
+  await click(radio('Replace'));
+  await click(
+    labelled('Import Bay from 2. bay.json')?.querySelector<HTMLElement>('[value="skip"]') ??
+      undefined,
+  );
+  expect(find('api-import')[0]?.textContent).toContain('1 replaced, 1 skipped');
+  await click(radio('Replace'));
+  expect(writes).toEqual([]);
+  await click(button('Apply replacements'));
+  expect(description()?.value).toBe('Incoming');
+  expect(document.body.textContent).toContain('2 replaced, 0 skipped, 2 unsupported, 1 failed');
+  await click(button('Copy report'));
+  const report = platform.pasteboard[0] ?? '';
+  expect(report).not.toMatch(/local-canary|Ships|Bay|fleet\.json|bad\.txt/);
+  expect(JSON.parse(report).entries).toMatchObject([
+    { entry: 1, items: [{ action: 'replace', matchKind: 'postmanId' }] },
+    { entry: 2, items: [{ action: 'replace', matchKind: 'name' }] },
+    { entry: 3, failed: true },
+  ]);
+  await click(button('Copy Postman v2.1 template'));
+  expect(JSON.parse(platform.pasteboard[1] ?? '')).toMatchObject({
+    info: { name: 'API templates' },
+  });
+  await click(button('Import details'));
+  expect(document.body.textContent).toContain('Disabled scripts (2)');
+  expect(plans.join('')).not.toContain('local-canary');
+  expect(document.body.textContent).not.toContain('local-canary');
+  expect(writes).toEqual([]);
+  await click(button('Save all'));
+  expect(writes[0]?.workspaces[0]).toMatchObject({
+    collections: [{ id: 'c', name: 'Ships' }],
+    environments: [{ id: 'e', variables: [] }],
+  });
+  await fill(description(), 'More recent edits');
+  await click(button('Undo import'));
+  expect(description()?.value).toBe('More recent edits');
+  expect(document.body.textContent).toContain('Undo would discard your edits');
+  await fill(description(), 'Incoming');
+  await click(button('Undo import'));
+  expect(description()?.value).toBe('Unsaved edits');
+  expect(labelled('Active environment')).toMatchObject({ value: 'e' });
+  await click(button('Save all'));
+  expect(writes[1]).toMatchObject({
+    revision: 4,
+    workspaces: [
+      { ...workspace, collections: [{ ...collection, description: 'Unsaved edits' }] },
+      other,
+    ],
+  });
+  expect(calls.some((args) => args.includes('send'))).toBe(false);
+});

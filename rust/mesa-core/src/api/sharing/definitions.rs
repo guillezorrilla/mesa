@@ -159,24 +159,14 @@ impl Collection {
     }
 
     pub(super) fn export(item: api::Collection, paths: bool) -> Result<Self, &'static str> {
-        // Version 1 restores every template as HTTP, so dropping a protocol client would
-        // change what the recipient sends. Reject the whole selection before any write.
-        if item.requests.iter().any(|r| r.client.is_some()) {
-            return Err(
-                "Workspace handoffs support HTTP requests only. Select collections without protocol clients.",
-            );
-        }
-        if item
-            .requests
-            .iter()
-            .any(|r| r.requires_script || !r.runner_hooks.empty())
-        {
-            return Err(
-                "Workspace handoffs cannot preserve scripts or runner hooks. Choose a collection without them.",
-            );
-        }
+        api::export::portable(&item)?;
         Ok(Self {
-            name: item.name,
+            // Checkout drafts default to a name containing a project and a directory.
+            name: if api::draft::owns_id(&item.id) {
+                "Backend requests".into()
+            } else {
+                item.name
+            },
             variables: item
                 .variables
                 .into_iter()
@@ -212,7 +202,10 @@ impl Collection {
                                 },
                             })
                             .collect(),
-                        body: if r.body.is_empty() || reference(&r.body) {
+                        body: if (r.body.is_empty()
+                            && !r.body_draft.as_ref().is_some_and(api::BodyDraft::is_upload))
+                            || reference(&r.body)
+                        {
                             r.body
                         } else {
                             "{{body}}".into()
@@ -255,6 +248,7 @@ impl Collection {
                     .any(|h| api::store::credential_header(&h.key, ""));
             requests.push(api::Request {
                 client: None,
+                postman_id: None,
                 requires_script: false,
                 runner_hooks: Default::default(),
                 id: id()?,
@@ -279,6 +273,8 @@ impl Collection {
         }
         Ok(api::Collection {
             id: id()?,
+            postman_id: None,
+            origin: None,
             name: self.name,
             variables: self
                 .variables

@@ -55,14 +55,16 @@ pub(super) fn placeholder(value: &str) -> bool {
     placeholder_name(value).is_some()
 }
 
+pub(super) const API_KEY_NOTE: &str = "API key authorization";
+
 pub(super) fn credential_header(key: &str, description: &str) -> bool {
-    sensitive(key) || description == "API key authorization"
+    sensitive(key) || description == API_KEY_NOTE
 }
 
 pub(super) fn authorization_header(key: &str, description: &str) -> bool {
     key.eq_ignore_ascii_case("authorization")
         || key.eq_ignore_ascii_case("x-api-key")
-        || description == "API key authorization"
+        || description == API_KEY_NOTE
 }
 
 pub(super) fn authorization_name(row: &Pair) -> Result<&str, &'static str> {
@@ -213,13 +215,23 @@ fn validate(library: &Library) -> Result<(), Failure> {
         let mut environment_secrets = preset_secrets.clone();
         for collection in &workspace.collections {
             check(&collection.id, &collection.name)?;
-            if let Some(source) = &collection.source
-                && (source.project.trim().is_empty()
-                    || source.session.trim().is_empty()
-                    || source.file.trim().is_empty()
-                    || !Path::new(&source.file)
+            let valid_path = |file: &str| {
+                !file.trim().is_empty()
+                    && Path::new(file)
                         .components()
-                        .all(|part| matches!(part, std::path::Component::Normal(_))))
+                        .all(|part| matches!(part, std::path::Component::Normal(_)))
+            };
+            let valid_source = |project: &str, session: &str, file: &str| {
+                !project.trim().is_empty() && !session.trim().is_empty() && valid_path(file)
+            };
+            if collection
+                .source
+                .as_ref()
+                .is_some_and(|s| !valid_source(&s.project, &s.session, &s.file))
+                || collection.origin.as_ref().is_some_and(|s| {
+                    !valid_source(&s.project, &s.session, &s.file)
+                        || s.owners.values().any(|path| !valid_path(path))
+                })
             {
                 return Err(Failure::usage(
                     "A collection source needs a project, session and relative file path.",
