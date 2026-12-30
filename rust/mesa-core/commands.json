@@ -159,12 +159,12 @@
     },
     {
       "name": "api schema",
-      "summary": "List query templates from local GraphQL introspection JSON on stdin",
+      "summary": "List operation templates from local GraphQL introspection JSON on stdin",
       "example": "cat schema.json | mesa api schema --json"
     },
     {
       "name": "api protocol",
-      "summary": "Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin",
+      "summary": "Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin",
       "flags": {
         "follow": {
           "type": "boolean",

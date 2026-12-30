@@ -16,22 +16,34 @@ fn poll_wait(remaining: Duration, watch_input: bool, publishing: bool) -> Durati
     }
 }
 
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    topic: String,
+    expected: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    qos: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retain: Option<bool>,
+}
+
 pub(super) fn send(
     request: Resolved<'_>,
     addr: SocketAddr,
     timeout: u64,
-    topic: &str,
-    expected: &str,
+    config: &Config,
     follow: bool,
     emit: &mut Emit<'_>,
 ) -> Result<(), String> {
     const FAILED: &str = "MQTT connection failed. Check the broker and timeout.";
-    if !matches!(request.url.path(), "" | "/")
-        || request.url.query().is_some()
-        || !request.headers.is_empty()
-    {
-        return Err("Use an anonymous MQTT broker without a path, query or headers.".into());
-    }
+
+    let topic = config.topic.as_str();
+    let qos = match config.qos.unwrap_or(0) {
+        0 => QoS::AtMostOnce,
+        1 => QoS::AtLeastOnce,
+        _ => return Err("Choose MQTT QoS 0 or 1.".into()),
+    };
+    let retain = config.retain.unwrap_or(false);
     if topic.trim().is_empty() || topic.len() > 65535 || topic.contains(['#', '+', '\0']) {
         return Err("Enter one MQTT topic without wildcards.".into());
     }
@@ -39,23 +51,28 @@ pub(super) fn send(
     let mut options = MqttOptions::new(id, addr.ip().to_string(), addr.port());
     options.set_max_packet_size(4 << 20, 2 << 20);
     let (client, mut connection) = Client::new(options, 4);
-    client
-        .try_subscribe(topic, QoS::AtMostOnce)
-        .map_err(|_| FAILED)?;
+    client.try_subscribe(topic, qos).map_err(|_| FAILED)?;
     let mut subscribed = false;
     // A broker may deliver retained messages before SUBACK. They cannot confirm a publish.
     let publishing = !request.body.is_empty();
-    let mut messages = Messages::new(request.body, expected, follow);
+    let mut messages = Messages::new(request.body, &config.expected, follow);
     let mut published = false;
     let mut pending = None;
+    let mut awaiting = None;
+    let mut received = false;
     let deadline = Instant::now() + Duration::from_millis(timeout);
     while Instant::now() < deadline {
         if subscribed
             && pending.is_none()
+            && awaiting.is_none()
             && let Some(text) = messages.next()?
         {
+            messages.check(text.len())?;
+            if retain && text.is_empty() {
+                return Err("A retained message cannot be empty.".into());
+            }
             client
-                .try_publish(topic, QoS::AtMostOnce, false, text.as_bytes())
+                .try_publish(topic, qos, retain, text.as_bytes())
                 .map_err(|_| FAILED)?;
             pending = Some(text);
         }
@@ -74,9 +91,16 @@ pub(super) fn send(
                 subscribed = true;
                 emit(json!({"type":"connected"}))?;
             }
-            Event::Outgoing(Outgoing::Publish(_)) => {
+            Event::Outgoing(Outgoing::Publish(id)) => {
                 messages.record("Sent", &pending.take().ok_or(FAILED)?, emit)?;
                 published = true;
+                awaiting = (id != 0).then_some(id);
+            }
+            Event::Incoming(Incoming::PubAck(ack)) if awaiting == Some(ack.pkid) => {
+                awaiting = None;
+                if !follow && received {
+                    return Ok(());
+                }
             }
             Event::Incoming(Incoming::Publish(packet)) => {
                 if packet.topic != topic {
@@ -84,8 +108,13 @@ pub(super) fn send(
                 }
                 let text = std::str::from_utf8(&packet.payload)
                     .map_err(|_| "Expected a UTF-8 MQTT message.")?;
-                messages.record("Received", text, emit)?;
-                if !follow && (!publishing || (published && !packet.retain)) {
+                messages.record("Received", text, &mut |mut event| {
+                    event["retained"] = json!(packet.retain);
+                    event["qos"] = json!(packet.qos as u8);
+                    emit(event)
+                })?;
+                received |= !publishing || (published && !packet.retain);
+                if !follow && received && awaiting.is_none() {
                     return Ok(());
                 }
             }

@@ -2,7 +2,11 @@ import type { ApiEvent, ApiProtocol, ApiRequest } from '@mesa/core/browser';
 import { useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { acceptsMessages } from './client';
+import { KafkaFields } from './KafkaFields';
+import { MqttFields } from './MqttFields';
 
 const envelope = `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
   <s:Body>
@@ -21,7 +25,7 @@ export function ProtocolFields({
   last?: ApiEvent;
 }) {
   const id = useId();
-  const socket = 'expected' in client;
+  const socket = acceptsMessages(client);
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
   return (
     <>
@@ -35,6 +39,28 @@ export function ProtocolFields({
             placeholder="Optional for one operation"
             onChange={(e) => update({ ...client, operationName: e.target.value })}
           />
+        </label>
+      )}
+      {client.kind === 'Kafka' && (
+        <KafkaFields
+          client={client}
+          update={update}
+          body={request.body}
+          edit={(body) => onChange({ ...request, body })}
+        />
+      )}
+      {client.kind === 'GraphQL' && (
+        <label className="grid gap-1" htmlFor={`${id}stream`}>
+          Response
+          <NativeSelect
+            id={`${id}stream`}
+            aria-label="GraphQL response"
+            value={client.stream ? 'Stream' : 'JSON'}
+            onChange={(e) => update({ ...client, stream: e.target.value === 'Stream' })}
+          >
+            <option>JSON</option>
+            <option value="Stream">Subscription over SSE</option>
+          </NativeSelect>
         </label>
       )}
       {client.kind === 'SOAP' && (
@@ -64,7 +90,7 @@ export function ProtocolFields({
             />
           </label>
           <label htmlFor={`${id}rpc`} className="grid gap-1">
-            Unary or server-streaming method
+            RPC method
             <Input
               id={`${id}rpc`}
               aria-label="RPC method"
@@ -74,6 +100,20 @@ export function ProtocolFields({
             />
           </label>
         </>
+      )}
+      {client.kind === 'WebSocket' && (
+        <label htmlFor={`${id}format`} className="grid gap-1">
+          Outgoing frames
+          <NativeSelect
+            id={`${id}format`}
+            aria-label="Outgoing frames"
+            value={client.binary ? 'binary' : 'text'}
+            onChange={(e) => update({ ...client, binary: e.target.value === 'binary' })}
+          >
+            <option value="text">Text</option>
+            <option value="binary">Binary from base64</option>
+          </NativeSelect>
+        </label>
       )}
       {client.kind === 'Socket.IO' && (
         <label htmlFor={`${id}event`} className="grid gap-1">
@@ -90,41 +130,29 @@ export function ProtocolFields({
           </span>
         </label>
       )}
-      {client.kind === 'MQTT' && (
-        <label htmlFor={`${id}topic`} className="grid gap-1">
-          Subscribe and publish to
-          <Input
-            id={`${id}topic`}
-            aria-label="MQTT topic"
-            placeholder="fleet/ships"
-            value={client.topic}
-            onChange={(e) => update({ ...client, topic: e.target.value })}
-          />
-          <span className="text-muted-foreground">
-            Anonymous MQTT 3.1.1, QoS 0. Publishes are not retained.
-          </span>
-        </label>
-      )}
-      {socket && (
+      {client.kind === 'MQTT' && <MqttFields client={client} update={update} />}
+      {(socket ||
+        client.kind === 'gRPC' ||
+        (client.kind === 'Kafka' && client.operation === 'Consume')) && (
         <label htmlFor={`${id}expected`} className="grid gap-1">
           Expected text in each reply
           <Input
             id={`${id}expected`}
             aria-label="Expected text"
             placeholder="Any text"
-            value={client.expected}
+            value={client.expected ?? ''}
             onChange={(e) => update({ ...client, expected: e.target.value })}
           />
         </label>
       )}
-      {client.kind !== 'SSE' && (
+      {client.kind !== 'SSE' && client.kind !== 'Kafka' && (
         <label htmlFor={`${id}-request-body`} className="grid gap-1">
           {client.kind === 'SOAP'
             ? 'SOAP 1.1 envelope'
             : socket
               ? 'Send on connect (optional)'
               : client.kind === 'gRPC'
-                ? 'Request message (JSON)'
+                ? 'Request JSON, one message per line for client streams'
                 : 'GraphQL operation'}
           <Textarea
             className="min-h-28 font-mono"
@@ -135,10 +163,12 @@ export function ProtocolFields({
               client.kind === 'SOAP'
                 ? envelope
                 : socket
-                  ? 'Text message'
+                  ? client.kind === 'WebSocket' && client.binary
+                    ? 'Padded base64'
+                    : 'Text message'
                   : client.kind === 'gRPC'
                     ? '{}'
-                    : 'Write a query or insert one from Schema'
+                    : 'Write an operation or insert one from Schema'
             }
             value={request.body}
             onChange={(e) => onChange({ ...request, body: e.target.value })}

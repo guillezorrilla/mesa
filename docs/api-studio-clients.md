@@ -6,30 +6,46 @@ The protocol clients run on This Mac with literal loopback IPs, without redirect
 
 | Client | Local operations | Boundaries and gaps |
 | --- | --- | --- |
-| GraphQL | Read local introspection JSON, insert a query, send a named operation and JSON variables, inspect partial data and errors | HTTP POST. No remote schema fetch, SDL or subscriptions |
+| GraphQL | Read local introspection JSON, insert a query, mutation or subscription, send a named operation and JSON variables, inspect partial data and errors | HTTP POST with JSON or a distinct SSE connection per subscription. No remote schema fetch, SDL or WebSocket subscriptions |
 | SOAP | Send a SOAP 1.1 XML envelope with an action and show faults | No WSDL import, DTDs or SOAP 1.2 |
-| gRPC | Paste one .proto contract, specify package.Service/Method and send JSON. Read protobuf responses, metadata names and status | Plaintext HTTP/2 origin, unary or server-streaming, ASCII request metadata. No imports, reflection, client streams or binary metadata input |
+| gRPC | Paste one .proto contract, specify package.Service/Method and send JSON. Read protobuf responses, metadata names and status | Plaintext HTTP/2, ASCII request metadata. Unary and server streams take one JSON value. Client and bidirectional streams send up to 500 newline-delimited JSON messages then half-close. No interactive writes, imports, reflection or binary metadata input |
 | SSE | Inspect event IDs, types, timestamps and retry hints. Match event names and copy the last ID for manual resume | HTTP GET. No automatic reconnection |
-| WebSocket | Send text on connect or interactively, inspect ordered frames and close codes | ws:// only. No binary frames or custom handshake negotiation |
+| WebSocket | Send text or padded base64 as binary. Inspect timestamps, frame order, binary byte counts and close codes | ws:// only. Binary frames show size only, even for valid UTF-8. Expected text applies to text replies. No custom handshake negotiation |
 | Socket.IO | Emit a named event with one text argument and read event arrays | Socket.IO 4 over ws://, default namespace, default path /socket.io/ or explicit path. No polling, binary attachments or acknowledgements |
-| MQTT | Subscribe before publishing to one exact topic and read UTF-8 messages | Anonymous mqtt://, port 1883 by default, MQTT 3.1.1 with QoS 0 and clean sessions. No wildcard subscriptions or retained sends |
-| Kafka | Unavailable | No bootstrap connection, broker discovery, produce or consume |
-| Other local transports | Loopback TCP through the listed protocols | No Unix socket, serial port or arbitrary process access |
-| Databases | Unavailable | No database credentials, queries or writes |
+| MQTT | Subscribe before publishing to one exact topic and read UTF-8 messages | Anonymous mqtt:// on port 1883 by default. MQTT 3.1.1 clean sessions, QoS 0 or 1. Retain is opt-in and overwrites the stored message. No wildcards or QoS 2 |
+| Kafka | Append one JSON record or read 1 to 500 from a saved offset. Inspect offsets and check text or an inline payload schema | Anonymous kafka:// on port 9092 by default. Connect directly to the partition 0 leader. No broker discovery, consumer groups, offset commits, TLS, SASL, compression or transactions |
+| Loopback TCP | Only the listed protocols | No arbitrary TCP, serial port or process access |
+| Unix domain sockets | Unavailable | No socket path access on macOS |
+| Named pipes | Unavailable | Windows-specific, no pipe access |
+| Databases | Unavailable | No database credentials, schema reads, SQL queries or writes. No read-only SQL mode |
+| CSV | Collection runner rows | Supplied data only. No standalone file browsing or CSV query client |
 | File interactions | Explicit definition imports and GraphQL schema selection. HTTP binary and multipart sends use explicitly selected files | No standalone filesystem client, protocol file upload or automatic .proto import reads |
-| AI requests | The HTTP editor can start a requested agent session with selected context | No dedicated model client or automatic handoff of protocol events |
-| MCP | Unavailable | No server launch, connection or tool invocation |
+| AI requests | The HTTP editor can start a requested agent session with selected context | No dedicated model client, model credentials or automatic handoff of protocol events |
+| MCP over stdio | Unavailable | No process launch or tool invocation |
+| MCP over HTTP | Unavailable | No MCP discovery, argument approval or invocation |
 | Toolsets | Unavailable | No discovery, installation or execution |
 
 ## CLI
 
 Use `mesa api schema --json` with introspection JSON on stdin. Use `mesa api protocol --json` with a JSON object containing the saved `request` and a `variables` array on stdin. WebSocket, Socket.IO and MQTT stop after the first incoming message in this mode. When publishing, MQTT waits for a non-retained message after the publish.
 
-For interactive use, run `mesa api protocol --follow --json`. After the ready event, write the request object and variables as one JSON line. Once connected, the three message clients accept additional lines such as `{"message":"dock"}`. Expected text is a case-sensitive substring check on each received text or Socket.IO event array. A mismatch marks the event and keeps the connection open. Stop the follow process group to cancel. Message streams have a 500-message and 4 MiB limit.
+For interactive use, run `mesa api protocol --follow --json`. After the ready event, write the request object and variables as one JSON line. Once connected, the three message clients accept additional lines such as `{"message":"dock"}`. Expected text is a case-sensitive substring check on each received text or Socket.IO event array. A mismatch marks the event and keeps the connection open. Stop the follow process group to cancel. Message streams have a 500-message and 4 MiB limit across both directions. Binary frames count by payload size after base64 decoding.
 
-## Evidence for #1882
+## Broker and streaming inputs
 
-- The named CLI case `api_protocol_clients` exercises disposable HTTP peers, a Tungstenite WebSocket server and a Tonic Health service. It checks GraphQL save and reopen, partial errors, SOAP faults, SSE delivery, delayed cancellation, WebSocket reconnect and ordering, gRPC Check and Watch, and invalid inputs.
-- The desktop case matching `protocol clients` uses the shared simulated bridge. It covers editing, persistence, event rendering, failed runs, cancellation and disconnection.
-- Separate loopback checks used Socket.IO 4.8.4 and Aedes 0.51.3. Each accepted two fresh connections. The client sent dock on connect and away interactively. The peers observed both messages in order and all four disconnects. Each first reply matched the expected text and each second reply failed the assertion.
-- Native desktop peer runs and Kafka remain unverified. The named tests use a minimal MQTT peer for early retained messages and do not provision a Socket.IO server.
+For Kafka, set the request URL to the local leader, for example `kafka://127.0.0.1:9092`. Set the request's `client` to the following object. Offsets are decimal strings so the editor can preserve 64-bit positions.
+
+```json
+{"kind":"Kafka","operation":"Consume","topic":"port","offset":"0","count":2,"expected":"dock","schema":"{\"type\":\"string\"}"}
+```
+
+Consume reads uncommitted records and discards any draft body for this send. Produce uses the request body as one JSON value and waits for the leader acknowledgement. A timeout after writing leaves the outcome uncertain. Check the topic before sending again. The [Kafka wire protocol](https://kafka.apache.org/40/design/protocol/) versions are Produce 3 and Fetch 4 with uncompressed magic 2 batches. Only UTF-8 JSON values are inspected. Tombstones, Avro and protobuf are unsupported. The optional AsyncAPI payload schema accepts a single type per node, required property names, properties and items up to 64 KiB. Paste the payload schema alone. References and other keywords fail before connecting.
+
+GraphQL uses `stream: true` for SSE next and complete events. A complete event ends the subscription immediately. EOF before completion fails the run. gRPC checks `expected` against compact response JSON. For WebSocket, `binary: true` applies to the initial body and subsequent messages. MQTT defaults to `qos: 0` and `retain: false`. At QoS 1, Mesa waits for PUBACK before publishing the next message. Disconnecting cannot retract a retained publish.
+
+## Evidence for #1893
+
+- **Simulated desktop**. On the review fixes based on `2ea6c2133`, both cases in `ProtocolPanel.test.tsx` matching `protocol clients` passed with the shared fake bridge and one Vitest worker. They exercised save and reopen, partial errors, cancellation, reconnect, MQTT delivery selection, Kafka offset precision, switching operations, event clearing and hiding binary payloads from the event panel. Keyboard and screen sizes were not exercised in the native app.
+- **CLI fixtures pending CI**. Run `cargo test -p mesa-cli --test app api_protocol_clients` in `rust/`. The case uses disposable loopback HTTP, Tungstenite and Tonic Health peers, plus scripted Socket.IO, MQTT and Kafka wire peers. It checks GraphQL persistence, variables, partial errors, subscription completion on an open connection, premature EOF, delayed cancellation, SOAP faults, SSE event IDs, gRPC Check and Watch, invalid streaming input, ordered gRPC client and bidirectional streams through half-close, WebSocket reconnect, binary redaction and the byte limit in both directions, Socket.IO heartbeat and order, MQTT retained delivery and QoS 1, Kafka produce, fetch, assertions and cancellation. The Kafka fixture replays a produced batch with assigned offsets. It cannot prove broker interoperability.
+- **Earlier live evidence**. The prior implementation recorded two connections each to Socket.IO 4.8.4 and Aedes 0.51.3, ordered dock and away messages, passing and failing assertions and four disconnects. Those checks predate these changes.
+- **Still open**. The Rust fixtures have not been compiled or run on this revision. Real Kafka broker and native desktop checks are also pending. Before closing, use an isolated profile and disposable local peers. For each supported client reopen a saved definition, inspect valid and invalid replies, cancel during a delayed response and confirm peer closure without reconnect. For Kafka, verify a produced record from a second reader and check a repeated consume starts at the saved offset. For MQTT, verify retained delivery to a fresh subscriber.
