@@ -231,3 +231,11 @@ Existing synchronous UserPromptSubmit registrations that forward stdout can stil
 Claude Code 2.1.358 started a turn on a [FileChanged command hook with asyncRewake](https://code.claude.com/docs/en/hooks#filechanged) that returned the queued text and exited 2. In an isolated profile with a loopback provider, two sends reached the same conversation once each. A worker received distinct follow-ups while idle, after a simulated sleep and real wake, and after stop and resume.
 
 Mesa adds these hooks to the foreground Terminal launch settings. SessionStart registers a private per-session watch path and checks for a send during startup. After enqueue, Mesa changes only the signal file. The callback checks the live window record and native conversation before taking the same locked batch as the ordinary turn hooks. Older launches keep their turn hooks. A successful write establishes handoff, with no model acknowledgement. The sender can track its pending message IDs without access to the recipient's message bodies or cancellation rights.
+
+## Amendment 2026-12-29: idle Terminal parents and child reports
+
+A nested Codex startup can leave a SessionIdentityAmbiguous event on the original parent. For child reports only, the latest main-agent hook after that marker must be a Stop matching a UserPromptSubmit from the same Mesa session, Codex thread and nonempty turn. A Stop and StopContinued pair can precede the final Stop in that turn. A clear (SessionIdentityChanged) still rules out the queue. Explicit sends retain both vetoes.
+
+Claude Code's existing foreground wake hook can also take due child reports. The delivery pass signals the file and reports waiting. Only a matching callback can claim the news, after queued messages have priority and the callback rechecks idle confidence and unanswered questions. No watcher means the news stays pending. Antigravity 1.6.5 lists no equivalent queue in agy --help. Its Terminal uses [PreInvocation or Stop](https://antigravity.google/docs/hooks/). No provider needs a pane read or keystroke.
+
+Evidence in app_reports.rs exercises all three child agents with each parent through isolated Terminal hooks, a fake native queue and Structured host sockets. A handoff alone cannot establish that a model processed the report.
