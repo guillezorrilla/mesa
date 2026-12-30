@@ -123,6 +123,24 @@ test("a bot's arrow shows its sessions without opening it", async () => {
   expect(byTestId('bot-thread')).toHaveLength(0);
 });
 
+test('a folded bot with an unread worker has a dot on its avatar, which moves to the worker once unfolded', async () => {
+  const { byTestId } = await show(
+    [scout, standup],
+    [home, { ...worker, unread: true }],
+    {},
+    'elsewhere',
+  );
+  const dots = () =>
+    byTestId('bot-unread').map((dot) =>
+      dot.closest('[data-testid="bot-avatar"]')
+        ? dot.closest<HTMLElement>('[data-bot]')?.dataset.bot
+        : dot.closest<HTMLElement>('[data-testid="bot-thread"]')?.title,
+    );
+  expect(dots()).toEqual(['scout']);
+  await click(named('Unfold Scout'));
+  expect(dots()).toEqual(['Fix the tide clock']);
+});
+
 test('folded, the Bots group says that a bot needs the person', async () => {
   const waits = { ...standup, needsYou: { count: 2, sessions: [] } };
   const { byTestId } = await show([scout, waits]);
@@ -203,6 +221,15 @@ test('folded, the group shows four avatars and the rest as a number, and stays f
   expect(byTestId('sidebar-bot')).toHaveLength(0);
   await click(button('Bots+1') ?? button('Bots'));
   expect(byTestId('sidebar-bot')).toHaveLength(5);
+});
+
+test('folded, the group has a dot by the number when a bot it hides is unread', async () => {
+  const five = ['ebb', 'flow', 'gull', 'kelp', 'reef'].map((name) => testBot(name));
+  const unread = managedRow('aaaaaaaa', { bot: 'reef', home: true, unread: true });
+  const { byTestId } = await show(five, [unread], {}, 'elsewhere');
+  await click(button('Bots'));
+  expect(byTestId('bot-unread')).toHaveLength(1);
+  expect(byTestId('bot-unread')[0]?.parentElement?.textContent).toBe('+1');
 });
 
 test('bots that cannot be read leave their sessions under Projects', async () => {

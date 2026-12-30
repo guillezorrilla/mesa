@@ -1,5 +1,6 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import { act } from 'react';
+import { UnreadContext } from '@/features/sessions/useUnread';
 import { fakeBridge, managedRow, PROJECTS, renderWithMesa, testBotDetail } from '@/lib/testing';
 import { envelope } from '@/lib/testing/replies';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
@@ -31,11 +32,19 @@ export async function show(
     const value = useBots({ sessions, navigateLatest: (view) => views.push(view) });
     return (
       <BotsContext value={value}>
-        <BotsGroup
-          view={{ kind: 'session', id: shown }}
-          onView={(view) => views.push(view)}
-          onArchiveSession={(id) => archived.push(id)}
-        />
+        <UnreadContext
+          value={{
+            unread: (row) => row.managed && row.unread === true,
+            mark: () => {},
+            toggleShown: () => {},
+          }}
+        >
+          <BotsGroup
+            view={{ kind: 'session', id: shown }}
+            onView={(view) => views.push(view)}
+            onArchiveSession={(id) => archived.push(id)}
+          />
+        </UnreadContext>
         <i data-testid="in-projects">{projectSessions(sessions, value.bots).length}</i>
         <BotDialogs projects={PROJECTS} project={project || undefined} />
       </BotsContext>

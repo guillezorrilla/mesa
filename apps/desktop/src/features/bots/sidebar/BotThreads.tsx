@@ -9,6 +9,7 @@ import { usePlace } from '@/lib/place/usePlace';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { BotActivity } from '../botActivity';
+import { UnreadDot } from '../unread/UnreadDot';
 import type { BotSession, Bots } from '../useBots';
 
 /** How long a session has run, or ran until it ended. */
@@ -61,6 +62,7 @@ export function BotThreads(props: {
       >
         {row.icon}
         <span className="min-w-0 flex-1 truncate">{row.text}</span>
+        {row.unread && <UnreadDot label="Unread" />}
         <span
           className={cn(
             'shrink-0 text-[11px] text-muted-foreground tabular-nums',
