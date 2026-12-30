@@ -86,6 +86,9 @@ export function useStudio(
   }
   const environment = environments.find((e) => e.id === current);
   const active = environments.find((e) => e.id === activeEnv);
+  const savedRequests = new Map(
+    byId.get(workspace.id)?.collections.flatMap((c) => c.requests.map((r) => [r.id, r] as const)),
+  );
   const requests = collections.flatMap((c) => c.requests);
   const request = requests.find((r) => r.id === current);
   const collection = environment
@@ -376,6 +379,7 @@ export function useStudio(
     revision: saved.revision,
     workspaceDirty: changed(workspace),
     canSave: saved !== library,
+    savedRequests,
     tabs: tabs.map((id) => requests.find((r) => r.id === id)).filter((r): r is ApiRequest => !!r),
     change: (row: ApiRequest) =>
       collection && edit({ ...collection, requests: replace(collection.requests, row) }),

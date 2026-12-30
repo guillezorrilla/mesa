@@ -8,7 +8,6 @@ import {
   Save,
   Sparkles,
   Upload,
-  X,
 } from 'lucide-react';
 import { useId } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -22,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/native-select';
-import { methodColor } from './editor/methodColor';
+import { RequestTab } from './RequestTab';
 import type { NewKind, Studio } from './useStudio';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
@@ -159,30 +158,14 @@ export function StudioTabs({
       <IconButton icon={PanelLeft} label="Toggle library" onClick={toggleLibrary} />
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
         {s.tabs.map((r) => (
-          <div
-            key={r.id}
-            aria-current={request === r}
-            className="flex min-w-32 items-center rounded-md aria-current:bg-picked"
-          >
-            <Button
-              variant="ghost"
-              className="min-w-0 shrink px-2 pr-1"
-              title={r.name}
-              size="sm"
-              onClick={() => s.open(r)}
-            >
-              <span className={`font-mono text-[11px] font-semibold ${methodColor(r.method)}`}>
-                {r.client?.kind ?? r.method}
-              </span>
-              <span className="max-w-40 truncate font-normal text-[13px]">{r.name}</span>
-            </Button>
-            <IconButton
-              icon={X}
-              size="icon-xs"
-              label={`Close ${r.name}`}
-              onClick={() => s.close(r.id)}
-            />
-          </div>
+          <RequestTab
+            key={JSON.stringify([workspace.id, r.id])}
+            request={r}
+            saved={s.savedRequests.get(r.id)}
+            active={request === r}
+            open={() => s.open(r)}
+            close={() => s.close(r.id)}
+          />
         ))}
         {collection && (
           <IconButton icon={Plus} label="Add request" onClick={() => create('request')} />
