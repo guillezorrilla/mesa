@@ -193,6 +193,8 @@ export type Platform = {
   /** The macOS pasteboard, through Rust: WKWebView refuses `navigator.clipboard` (SP-3). Paste
    * needs no seam: Cmd+V fires a paste event that xterm handles. */
   clipboard: { write: (text: string) => Promise<void> };
+  /** A new text file in Downloads, through Rust: the webview cancels `<a download>`. Resolves its name. */
+  downloads: { save: (name: string, text: string) => Promise<string> };
   /** Keep awake (CONTEXT.md): Rust's one `caffeinate` child, held and released by the app. */
   awake: { hold: () => Promise<void>; release: () => Promise<void> };
   updates: UpdateHost;

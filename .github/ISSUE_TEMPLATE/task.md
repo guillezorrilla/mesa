@@ -41,4 +41,4 @@ S (under 2 agent hours) or M (under 4).
 
 ## Review
 
-Run the project's `code-review` skill with the current agent before merge. Report Standards and check every acceptance criterion under Spec.
+Run the project's `project-review` skill with the current agent before merge. Report Standards and check every acceptance criterion under Spec.

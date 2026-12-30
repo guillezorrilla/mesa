@@ -1,5 +1,5 @@
 ---
-name: code-review
+name: project-review
 description: Run the active agent's native review and report Mesa's Standards and Spec checks.
 ---
 
@@ -12,7 +12,7 @@ Cover the full diff, Standards and every Spec criterion in the first pass. Repor
 Check the installed version and command first. If the reviewer offers model selection, let the active agent choose a capable model within the user's and project's constraints.
 
 - **Codex** - Use `/review` with the requested target. Bare `/review` in Mesa Chat covers only uncommitted changes. If the picker isn't callable here and policy permits isolating child hooks, run `codex exec --sandbox read-only review --ephemeral --disable hooks --base <base>` on a clean branch (merge-base to HEAD). Replace the selector with `--commit <sha>` for one commit or `--uncommitted` for working changes. Keep Mesa's session identity. Don't append a prompt.
-- **Claude Code** - Use only the bundled local `/review` alias with the explicit target (e.g. `main...HEAD`). Verify the alias is native before invoking it. The project shadows `/code-review`. No cloud or posting flags.
+- **Claude Code** - Run its bundled `code-review` skill with the explicit target (e.g. `main...HEAD`), not the `code-review:code-review` plugin. No cloud, fix or posting flags.
 - **Antigravity** - Use a verified native reviewer if present. If absent (agy 1.6.4 has only a `/diff` viewer), label the result **native review unsupported, review incomplete**. Give advisory findings in this session on bugs and the two checks below. Never count them as a native pass or draft comments.
 
 For any other unsupported agent, shadowed command, failure or partial result, stop with **review incomplete**. Name agent, version, target, cause and unchecked work. Never infer success from exit status or substitute a manual review.

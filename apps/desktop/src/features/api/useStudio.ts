@@ -15,6 +15,7 @@ import { useCall } from '@/lib/calls/useCommand';
 import { useExchanges } from './editor/response/useExchanges';
 import { applyDefaults, initialSettings } from './editor/settings';
 import { applyImport, type ImportBatch, restoreImport, validView } from './import/migration';
+import { checkpoint, reopen } from './import/recovery';
 import type { Migration } from './import/review';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
@@ -36,9 +37,9 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
   const [saved, setSaved] = useState(initial);
   const [library, setLibrary] = useState(initial);
   const [adoption, setAdoption] = useState(0);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | { undo: string }>('');
   const [pending, start] = useTransition();
-  const [imports, setImports] = useState<ImportBatch[]>([]);
+  const [imports, setImports] = useState<ImportBatch[]>(() => reopen(initial));
   const workspaces = library.workspaces.length ? library.workspaces : [first];
   const workspace =
     workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
@@ -195,7 +196,8 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     setError('');
   }
   function undoImport() {
-    if (!lastImport) return;
+    if (!lastImport || pending) return;
+    if (newer) return setError('Reload the newer library before undoing this import.');
     for (const batch of imports) {
       if (batch === lastImport) break;
       for (const [id, entry] of batch) {
@@ -259,18 +261,25 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     setLibrary(data);
     exchanges.clear();
     setCollectionView(undefined);
-    setImports([]);
+    setImports(reopen(data));
     setError('');
   }
-  function save() {
+  function save(keepUndo: boolean) {
     start(async () => {
-      const result = await call('api.save', library);
+      const importUndo = keepUndo ? checkpoint(library.revision, imports[0]) : undefined;
+      const result = await call('api.save', { ...library, importUndo, undoUnavailable: undefined });
       if (!result.ok) {
-        setError(result.error.message);
+        const details = result.error.details as { reason?: string } | undefined;
+        setError(
+          importUndo && details?.reason === 'invalid_import_undo'
+            ? { undo: result.error.message }
+            : result.error.message,
+        );
         return;
       }
-      // Saving changes only the revision. Preserve draft identities used for exchange comparisons.
-      const saved = { ...library, revision: result.data.revision };
+      if (!keepUndo) setImports(imports.slice(1));
+      // Preserve draft identities used for exchange comparisons.
+      const saved = { ...result.data, workspaces: library.workspaces };
       setSaved(saved);
       setLibrary(saved);
       setError('');
@@ -320,7 +329,8 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     undoImport,
     create,
     edit,
-    save,
+    save: () => save(true),
+    saveWithoutUndo: typeof error !== 'string' && !newer ? () => save(false) : undefined,
     reload,
     exchanges,
     setDefaults,
@@ -331,7 +341,12 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     error:
       newer && dirty
         ? 'The API library changed elsewhere. Your edits are still here. Reload to discard them.'
-        : error,
+        : typeof error !== 'string'
+          ? `Cannot keep undo for the latest import. ${error.undo}`
+          : error ||
+            (library.undoUnavailable
+              ? 'Import undo could not be unlocked. Reload to retry. Saving will discard the checkpoint.'
+              : ''),
     pending,
     busy: exchanges.busy,
     dirty,

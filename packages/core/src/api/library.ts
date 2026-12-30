@@ -1,5 +1,20 @@
 /** Profile-local definitions. Exchanges are deliberately separate from the saved library. */
-export type ApiLibrary = { revision: number; activeWorkspace?: string; workspaces: ApiWorkspace[] };
+export type ApiLibrary = {
+  revision: number;
+  activeWorkspace?: string;
+  workspaces: ApiWorkspace[];
+  undoUnavailable?: boolean;
+  importUndo?: {
+    revision: number;
+    counts: string;
+    destinations: {
+      before: ApiWorkspace;
+      draft: ApiWorkspace;
+      previousView?: ApiWorkspace['view'];
+      appliedView?: ApiWorkspace['view'];
+    }[];
+  };
+};
 export type ApiWorkspace = {
   id: string;
   name: string;
@@ -246,6 +261,21 @@ export type ApiPlanInput = {
   all?: ApiImportAction;
   choices?: Record<string, ApiImportAction>;
 };
+/** One difference between a saved collection and a handoff of it. Holds templates, never values. */
+export type ApiHandoffChange = {
+  id: string;
+  subject: 'request' | 'variable';
+  kind: 'added' | 'edited' | 'removed' | 'ambiguous' | 'unsupported';
+  name: string;
+  fields?: ('method' | 'path' | 'query' | 'headers' | 'body' | 'authorization' | 'capture')[];
+  /** Where it changed since the base revision. Absent without one. */
+  side?: 'incoming' | 'local' | 'both';
+  acceptable: boolean;
+  accepted: boolean;
+  local?: string;
+  incoming?: string;
+};
+export type ApiReconciled = { changes: ApiHandoffChange[]; collection: ApiCollection };
 export type ApiPlanRow = {
   id: string;
   action: ApiImportAction;

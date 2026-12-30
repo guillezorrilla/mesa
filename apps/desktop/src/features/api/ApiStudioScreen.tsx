@@ -114,11 +114,23 @@ function Workbench({
       {s.importReport && (
         <ImportReceipt
           workspaceCount={s.importWorkspaceCount}
+          pending={s.pending}
           report={s.importReport}
           undo={s.undoImport}
         />
       )}
-      <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
+      <ErrorLine className="px-4 py-2">
+        {s.saveWithoutUndo ? (
+          <>
+            {s.error}{' '}
+            <Button size="sm" variant="outline" onClick={s.saveWithoutUndo}>
+              Save all without import undo
+            </Button>
+          </>
+        ) : (
+          s.error
+        )}
+      </ErrorLine>
       <div className="flex min-h-0 flex-1">
         {/* The runner dialog must survive responsive sidebar changes. */}
         <StudioLibrary key={workspace.id} studio={s} create={create} visible={panel} />
@@ -226,7 +238,25 @@ function Workbench({
                   askResponse={ask}
                   source={s.source}
                   onSend={s.send}
-                  askTests={() => ask('tests')}
+                  repository={{
+                    projects,
+                    request,
+                    source: s.source,
+                    onFile,
+                    question: threads.thread.drafts.tests,
+                    disabled: threads.submission.acting,
+                    ask: (project, question) => {
+                      if (threads.submission.acting) return;
+                      threads.change((now) => ({
+                        active: undefined,
+                        project,
+                        location: 'source',
+                        kind: 'tests',
+                        drafts: { ...now.drafts, tests: question },
+                      }));
+                      setDialog('ask');
+                    },
+                  }}
                   response={s.last?.response}
                   error={s.last?.error}
                 />

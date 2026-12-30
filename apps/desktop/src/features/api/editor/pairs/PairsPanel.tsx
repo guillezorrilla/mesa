@@ -41,7 +41,7 @@ export function PairsPanel({
   openTab: (name: string) => void;
 }) {
   const [show, toggle] = useState(false);
-  const [bulk, edit] = useState(false);
+  const [bulk, edit] = useState<boolean>();
   const [name, rename] = useState<string>();
   const headers = kind === 'headers';
   const request = headers ? { ...original, headers: manualHeaders(original) } : original;
@@ -78,6 +78,7 @@ export function PairsPanel({
           </Button>
         )}
         <Button
+          autoFocus={bulk === false}
           type="button"
           className="ml-auto"
           size="sm"

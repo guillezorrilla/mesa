@@ -187,9 +187,12 @@ export function StudioLibrary({
           </MenuRow>
         ))}
         {s.request && s.collection && (
-          <div className="[&>button]:w-full [&>button]:justify-start [&>button]:border-0 [&>button]:bg-transparent [&>button]:font-normal [&>button]:shadow-none hover:[&>button]:bg-accent">
-            <CollectionRunner collection={s.collection} environment={s.active} disabled={s.busy} />
-          </div>
+          <CollectionRunner
+            library
+            collection={s.collection}
+            environment={s.active}
+            disabled={s.busy}
+          />
         )}
         <LocalAutomation />
       </div>

@@ -439,6 +439,7 @@ esac"#);
 #[test]
 fn api_migration_roundtrip() {
     let live = Live::new();
+    live.local_network();
     let call = |action: &str, input: &str| {
         let result = live.said(&["api", action, "--json"], input, &[]);
         assert!(!result.to_string().contains("canary"));
@@ -653,10 +654,7 @@ fn api_migration_roundtrip() {
         "GET"
     );
     assert_eq!(call("list", "")["data"]["revision"], 0);
-    assert_eq!(
-        original["unsupported"],
-        json!({"Disabled scripts":2,"Authentication settings":1,"Saved examples":1})
-    );
+    assert_eq!(original["unsupported"], json!({"Saved examples":1}));
     let env = call(
         "import",
         r#"{"id":"bay","name":"Bay","_postman_variable_scope":"globals","values":[{"key":"token","value":"canary"}]}"#,
@@ -734,6 +732,56 @@ fn api_migration_roundtrip() {
     w["collections"][0]["id"] = replace[0]["targetId"].clone();
     w["collections"][0]["requests"][0]["id"] =
         replace[0]["requestIds"][request["id"].as_str().unwrap()].clone();
+    let mut prior = workspace.clone();
+    prior["collections"][0]["description"] = json!("private unsaved draft");
+    updated["importUndo"] = json!({
+        "revision":before["revision"], "counts":"1 replaced",
+        "destinations":[{"before":prior,"draft":updated["workspaces"][0]}]
+    });
+    let mut unsafe_undo = updated.clone();
+    unsafe_undo["importUndo"]["destinations"][0]["before"]["collections"][0]["variables"] =
+        json!([{"key":"token","value":"canary","enabled":true,"description":""}]);
+    assert_eq!(
+        call("save", &unsafe_undo.to_string())["error"]["code"],
+        "usage"
+    );
+    let header =
+        json!({"key":"Authorization","value":"Bearer {{login}}","enabled":true,"description":""});
+    for side in ["before", "draft"] {
+        for preset in [false, true] {
+            let mut unsafe_undo = updated.clone();
+            let destination = &mut unsafe_undo["workspaces"][0];
+            if preset {
+                destination["presets"] = json!([{"kind":"headers","name":"Login","rows":[header]}]);
+            } else {
+                destination["collections"][0]["requests"][0]["headers"] = json!([header]);
+            }
+            let entry = &mut unsafe_undo["importUndo"]["destinations"][0];
+            entry["before"]["collections"] = json!([]);
+            entry["draft"]["collections"] = json!([]);
+            entry[side]["environments"][0]["variables"] = json!([
+                {"key":"login","value":"private-canary","enabled":true,"description":""}
+            ]);
+            let rejected = call("save", &unsafe_undo.to_string());
+            assert_eq!(
+                rejected["error"]["details"]["reason"],
+                "invalid_import_undo"
+            );
+        }
+    }
+    let mut unnamed = updated.clone();
+    unnamed["importUndo"]["destinations"][0]["before"]["collections"][0]["requests"][0]["name"] =
+        json!("");
+    assert_eq!(
+        call("save", &unnamed.to_string())["error"]["details"]["reason"],
+        "invalid_import_undo"
+    );
+    unnamed.as_object_mut().unwrap().remove("importUndo");
+    unnamed["workspaces"][0]["collections"][0]["requests"][0]["name"] = json!("");
+    let invalid_library = call("save", &unnamed.to_string());
+    assert_eq!(invalid_library["error"]["code"], "usage");
+    assert!(invalid_library["error"]["details"]["reason"].is_null());
+    assert_eq!(call("list", "")["data"], before);
     let applied = call("save", &updated.to_string());
     assert_eq!(
         applied["data"]["workspaces"][0]["collections"][0]["name"],
@@ -743,11 +791,28 @@ fn api_migration_roundtrip() {
         call("save", &updated.to_string())["error"]["code"],
         "conflict"
     );
-    let mut restore = before.clone();
-    restore["revision"] = applied["data"]["revision"].clone();
+    let file = live.home.join(".mesa/default/api.json");
+    let disk = std::fs::read_to_string(&file).unwrap();
+    assert!(!disk.contains("private unsaved draft") && !disk.contains("importUndo"));
+    let mut reopened = call("list", "")["data"].clone();
+    assert_eq!(reopened, applied["data"]);
+    assert_eq!(reopened["importUndo"]["revision"], 2);
+    assert_eq!(reopened["importUndo"]["destinations"][0]["before"], prior);
+    let mut stale = updated.clone();
+    stale["revision"] = json!(2);
+    assert_eq!(call("save", &stale.to_string())["ok"], false);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), disk);
+    reopened["workspaces"][0] = reopened["importUndo"]["destinations"][0]["before"].take();
+    reopened.as_object_mut().unwrap().remove("importUndo");
+    assert_eq!(call("save", &reopened.to_string())["data"]["revision"], 3);
     assert_eq!(
-        call("save", &restore.to_string())["data"]["workspaces"],
-        before["workspaces"]
+        call("list", "")["data"]["workspaces"],
+        json!([prior, other])
+    );
+    assert!(
+        !std::fs::read_to_string(file)
+            .unwrap()
+            .contains("sealedUndo")
     );
 }
 
@@ -2018,6 +2083,85 @@ api.post('/v1/orders')
         check(json!([{"kind":"jsonEquals","value":{"pointer":"/token","equals":"\"x\""}}]));
     assert_eq!(refused["error"]["code"], "usage");
     assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_test_coverage_follows_each_response_to_its_assertion() {
+    let live = Live::new();
+    let covered = |method: &str, file: &str, text: &str| {
+        let path = format!("code/lantern-cove/{file}");
+        live.write(&path, text);
+        let input = json!({"kind":"tests","question":"Which cases are missing?",
+            "request":{"id":"r","name":"Orders","folder":"","method":method,"description":"",
+                "url":"https://example.invalid/v1/orders/7","headers":[],"body":"",
+                "checks":[],"settings":{"timeoutMs":1000,"followRedirects":false,
+                "maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}},
+            "response":{"status":422,"elapsedMs":3,"bytes":2,"headers":[],"body":"{}"}});
+        let args = ["api", "investigate", "--project", "lantern-cove", "--json"];
+        let asked = live.said(&args, &input.to_string(), &[]);
+        std::fs::remove_file(live.home.join(&path)).unwrap();
+        assert!(!asked.to_string().contains("private-"), "{asked}");
+        let prompt = asked["data"]["prompt"].as_str().unwrap().to_owned();
+        (asked["data"]["coverage"]["cases"][0].clone(), prompt)
+    };
+    // Another record of the same operation, asserted on a later line.
+    let jest = "it('refuses', async () => {
+  const res = await api.post('/v1/orders/42').send({ note: 'private-note' });
+  expect(res.status).toBe(422);
+});";
+    let fetch = "it('refuses', async () => {
+  const res = await fetch(`${base}/v1/orders/${id}`, { method: 'POST' });
+  expect(res.status).toBe(422);
+});";
+    let pytest = "def test_refuses(client):
+    r = client.post('/v1/orders/42', json={})
+    assert r.status_code == 422
+";
+    let go = "func TestRefuses(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, \"/v1/orders/42\", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+}";
+    for (file, text) in [
+        ("tests/orders.test.js", jest),
+        ("tests/orders.test.ts", fetch),
+        ("tests/test_orders.py", pytest),
+        ("orders_test.go", go),
+    ] {
+        let (case, prompt) = covered("POST", file, text);
+        let test = json!({"path":file,"line":2,"status":422});
+        assert_eq!(case["test"], test, "{case}");
+        assert!(case["gap"].is_null() && !prompt.contains("No matching assertion found"));
+    }
+    let get = "test('refuses', async () => {
+  const { status } = await fetch('/v1/orders/7');
+  expect(status).toBe(422);
+});";
+    assert_eq!(covered("GET", "tests/a.test.js", get).0["test"]["line"], 2);
+
+    // A test that does not run covers nothing, and is named so it is not written twice.
+    let (case, prompt) = covered("POST", "tests/a.test.js", &jest.replace("it(", "it.skip("));
+    assert!(case["test"].is_null() && case["gap"].is_string(), "{case}");
+    assert_eq!(
+        case["skipped"],
+        json!({"path":"tests/a.test.js","line":2,"status":422,"skipped":true})
+    );
+    assert!(
+        prompt.contains("Only skipped at tests/a.test.js:2: "),
+        "{prompt}"
+    );
+    for text in [
+        "setup(); // api.post('/v1/orders/7').expect(422)",
+        "const res = await api.post('/v1/orders/7');\nconst other = await api.post('/v1/carts');\nexpect(other.status).toBe(422);",
+    ] {
+        let (case, prompt) = covered("POST", "tests/a.test.js", text);
+        assert!(
+            case["test"].is_null() && case["skipped"].is_null(),
+            "{case}"
+        );
+        assert!(prompt.contains("No matching assertion found"), "{prompt}");
+    }
 }
 
 #[test]

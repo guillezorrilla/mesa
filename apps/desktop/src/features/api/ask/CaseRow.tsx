@@ -8,6 +8,7 @@ export function CaseRow({
   status,
   name,
   test,
+  skipped,
   check,
   gap,
   link,
@@ -26,7 +27,13 @@ export function CaseRow({
           HTTP {status}, {name.toLowerCase()}
         </span>
         <span className="text-muted-foreground text-xs">
-          {test ? <>Matched, not run: {link(test)}</> : 'Unknown. No matching assertion found.'}
+          {test ? (
+            <>Matched, not run: {link(test)}</>
+          ) : skipped ? (
+            <>Unknown. The matching test is skipped or expected to fail: {link(skipped)}</>
+          ) : (
+            'Unknown. No matching assertion found.'
+          )}
         </span>
         {check !== null && (
           <span className={cn('text-xs', check ? 'text-state-idle' : 'text-state-failed')}>

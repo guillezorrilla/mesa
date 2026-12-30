@@ -46,19 +46,22 @@ export function ImportReceipt({
   report,
   undo,
   workspaceCount,
+  pending,
 }: {
   report: ImportReport;
   undo: () => void;
   workspaceCount: number;
+  pending: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const scope = workspaceCount > 1 ? `Undo affects all ${workspaceCount} workspaces.` : '';
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
-      <CopyReport report={report} />
+      {report.entries.length > 0 && <CopyReport report={report} />}
       <Button
         size="sm"
         variant="outline"
+        disabled={pending}
         onClick={() => {
           setOpen(false);
           undo();
@@ -72,7 +75,7 @@ export function ImportReceipt({
     <div className="shrink-0 border-b bg-panel px-4 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          Import details
+          {report.entries.length ? 'Import details' : 'Saved import'}
         </Button>
         {!open && actions}
       </div>
@@ -83,7 +86,7 @@ export function ImportReceipt({
         <ActionDialog
           size="large"
           title="Import report"
-          description={`Undo before editing imported items, reloading or leaving API Studio. ${scope}`}
+          description={`Save all keeps undo for the latest import. Undo before editing imported items. ${scope}`}
           testId="api-import-report"
           finished
           onCancel={() => setOpen(false)}
@@ -91,11 +94,13 @@ export function ImportReceipt({
           aside={actions}
         >
           <p className="text-sm font-medium tabular-nums">{report.counts}</p>
-          <ul className="grid gap-3 whitespace-pre-wrap rounded-md bg-panel p-3 font-mono text-xs [overflow-wrap:anywhere]">
-            {report.details.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+          {report.details.length > 0 && (
+            <ul className="grid gap-3 whitespace-pre-wrap rounded-md bg-panel p-3 font-mono text-xs [overflow-wrap:anywhere]">
+              {report.details.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
           <p className="text-muted-foreground text-sm">{relink}</p>
         </ActionDialog>
       )}

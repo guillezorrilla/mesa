@@ -107,8 +107,9 @@ export function HandoffReviewPanel({
         {handoff.workspace} from {handoff.author}, revision {handoff.revision}
       </p>
       <p className="text-muted-foreground">
-        The author label is unverified. Restored copies use new IDs, disabled headers and empty
-        variables. Requests are compared by name. Local drafts stay intact.
+        The author label is unverified. Requests are compared by name. Copy leaves local drafts
+        intact and adds new IDs, disabled headers and empty variables. Merge changes only what you
+        accept.
       </p>
       {kept.length > 0 && (
         <p>

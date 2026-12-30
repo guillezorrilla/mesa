@@ -4,6 +4,7 @@ import type {
   ApiImport,
   ApiPlanInput,
   ApiPlanRow,
+  ApiReconciled,
   ApiWorkspace,
 } from '@mesa/core/browser';
 import { type Preview, requestOutcomes } from './inventory';
@@ -100,41 +101,58 @@ function merge(
   } else if (fresh.length) draft.environments.push({ ...target, variables });
 }
 
-export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanRow[]) {
+export function review(
+  files: Preview[],
+  workspace: ApiWorkspace,
+  plan: ApiPlanRow[],
+  reconciled: ReadonlyMap<string, ApiReconciled> = new Map(),
+) {
   const draft: ApiImport = { collections: [], environments: [], warnings: [] };
   const byId = new Map(plan.map((row) => [row.id, row]));
   let unsupported = 0;
   let requests = 0;
   const details: string[] = [];
   let missing = 0;
-  let access = 0;
+  let requiresAccess = 0;
+  let inert = 0;
+  let skippedResources = 0;
   const groups = files.map(({ file, data, error, references, sourceNumber }) => {
     for (const ref of references ?? []) {
       if (ref.status === 'Missing') missing++;
-      if (ref.status === 'Requires access') access++;
+      if (ref.status === 'Requires access') requiresAccess++;
       if (ref.status === 'Unsupported') unsupported++;
     }
     const warnings = data?.warnings ?? [];
     draft.warnings.push(...warnings);
-    const omissions = Object.entries(data?.unsupported ?? {}).map(([kind, n]) => {
-      unsupported += n;
-      return `${kind} (${n})`;
-    });
+    // Older previews also listed these resource rows as unsupported.
+    const omissions = Object.entries(data?.unsupported ?? {})
+      .filter(([kind]) => kind !== 'Disabled scripts' && kind !== 'Authentication settings')
+      .map(([kind, n]) => {
+        unsupported += n;
+        return `${kind} (${n})`;
+      });
     const items: (ApiCollection | ApiEnvironment)[] = data
       ? [...data.collections, ...data.environments]
       : [];
+    let access = 0;
     const rows = items.map((item) => {
       const row = byId.get(item.id);
       if (!row) throw new Error('Incomplete import plan. Preview again.');
       const { action, name, targetId, requestIds } = row;
-      if (data?.handoff && action !== 'copy' && action !== 'skip')
-        throw new Error('Handoffs can only be copied or skipped.');
+      if (data?.handoff && action === 'replace')
+        throw new Error('Handoffs can only be copied, merged or skipped.');
+      const handoff = data?.handoff && action === 'merge' ? reconciled.get(item.id) : undefined;
+      const accepted = handoff?.changes.filter((c) => c.accepted);
       const local: (ApiCollection | ApiEnvironment)[] =
         'requests' in item ? workspace.collections : workspace.environments;
       const target = local.find((old) => old.id === targetId);
       if (action === 'replace' && !target)
         throw new Error('The import destination changed. Preview again.');
-      if (action === 'merge') {
+      if (data?.handoff && action === 'merge') {
+        if (!target || !handoff) throw new Error('Incomplete merge plan. Preview again.');
+        if (accepted?.length) draft.collections.push(handoff.collection);
+        requests += accepted?.filter((c) => c.subject === 'request').length ?? 0;
+      } else if (action === 'merge') {
         if (!target || !row.additions) throw new Error('Incomplete merge plan. Preview again.');
         merge(draft, target, item, row.additions);
         requests += row.additions.requests.length;
@@ -151,19 +169,22 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
           draft.collections.push({ ...item, id, name, requests: incoming });
         } else draft.environments.push({ ...item, id, name });
       }
-      const unchanged =
-        row.additions && !row.additions.requests.length && !row.additions.variables.length;
+      const unchanged = accepted
+        ? !accepted.length
+        : row.additions && !row.additions.requests.length && !row.additions.variables.length;
       const outcome = unchanged ? 'skip' : action;
       const outcomes =
         'requests' in item
           ? requestOutcomes(
               item,
-              row.additions && new Set(row.additions.requests),
+              accepted
+                ? new Set(accepted.map((c) => c.id))
+                : row.additions && new Set(row.additions.requests),
               outcome === 'skip',
             )
           : undefined;
       access += outcomes?.filter((r) => r.status === 'Imported' && r.authorization).length ?? 0;
-      return { ...row, item, target, outcome, outcomes };
+      return { ...row, item, target, outcome, outcomes, changes: handoff?.changes };
     });
     const keepsMarkers = rows.some((r) => r.action === 'replace' || r.action === 'copy');
     const resources = data?.resources?.map(({ kind, scope, status }, i) => ({
@@ -172,8 +193,25 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       scope,
       status: !keepsMarkers && status === 'Preserved inertly' ? 'Skipped' : status,
     }));
+    const markers = resources?.filter((r) => r.kind === 'Disabled script marker').length ?? 0;
+    // Count inherited authorization once. Only fall back to blocked requests without a source row.
+    requiresAccess += resources?.filter((r) => r.status === 'Requires access').length || access;
+    for (const resource of resources ?? []) {
+      if (resource.status === 'Preserved inertly') inert++;
+      if (resource.status === 'Skipped') skippedResources++;
+    }
+    const markerNote = markers
+      ? `Disabled scripts (${markers}) ${keepsMarkers ? 'preserved inertly' : 'skipped'}`
+      : '';
     details.push(
-      [file, error, ...rows.map((r) => `${r.outcome} ${r.name}`), ...omissions, warnings.join(' ')]
+      [
+        file,
+        error,
+        ...rows.map((r) => `${r.outcome} ${r.name}`),
+        ...omissions,
+        markerNote,
+        warnings.join(' '),
+      ]
         .filter(Boolean)
         .join('\n'),
     );
@@ -188,6 +226,7 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       sourceNumber,
       resources,
       keepsMarkers,
+      markers,
     };
   });
   const failed = files.filter((f) => f.error).length;
@@ -206,13 +245,17 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     `${skipped} skipped`,
     `${unsupported} unsupported`,
     `${failed} failed`,
+    ...(inert ? [`${inert} preserved inertly`] : []),
+    ...(skippedResources ? [`${count(skippedResources, 'resource')} skipped`] : []),
     ...(missing ? [`${missing} missing`] : []),
-    ...(access ? [`${access} require${access === 1 ? 's' : ''} access`] : []),
+    ...(requiresAccess
+      ? [`${requiresAccess} require${requiresAccess === 1 ? 's' : ''} access`]
+      : []),
   ].join(', ');
   // File paths, labels and error details stay in the local review only.
   const entries = groups.map(
     (
-      { error, rows, omissions, references, sourceNumber, data, resources, keepsMarkers },
+      { error, rows, omissions, references, sourceNumber, markers, resources, keepsMarkers },
       index,
     ) => ({
       entry: sourceNumber ?? index + 1,
@@ -222,9 +265,9 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       unsupported: omissions,
       references,
       resources,
-      disabledScriptMarkers: data?.unsupported?.['Disabled scripts']
+      disabledScriptMarkers: markers
         ? {
-            count: data.unsupported['Disabled scripts'],
+            count: markers,
             status: keepsMarkers ? 'Preserved inertly' : 'Skipped',
           }
         : undefined,

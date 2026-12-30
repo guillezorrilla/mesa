@@ -32,6 +32,7 @@ export function useImport(
   const [error, setError] = useState('');
   const [git, setGit] = useState<typeof locationFields>();
   const [target, setTarget] = useState('');
+  const [base, setBase] = useState('');
   const [mode, setMode] = useState<Source>('files');
   const [pasted, setPasted] = useState('');
   const [selected, setSelected] = useState<File[]>([]);
@@ -68,14 +69,19 @@ export function useImport(
     setProgress(1);
     start(async () => {
       if (git) {
-        const result = await call('api.handoff', { ...git, target: target || undefined });
+        const result = await call('api.handoff', {
+          ...git,
+          target: target || undefined,
+          base: base || undefined,
+        });
         if (!result.ok) return setError(result.error.message);
-        const { draft, snapshot, target: commit } = result.data;
+        const { draft, snapshot, target: commit, base: prior } = result.data;
         setPreview([
           {
             file: `${git.repository}/${git.file} at ${commit ?? 'working tree'}`,
             data: draft,
             snapshot,
+            base: prior?.collections,
           },
         ]);
         return;
@@ -171,6 +177,7 @@ export function useImport(
         const result = await call('api.handoff', {
           ...git,
           target: target || undefined,
+          base: base || undefined,
           snapshot: preview[0]?.snapshot,
         });
         if (!result.ok) return setError(result.error.message);
@@ -237,6 +244,8 @@ export function useImport(
     setGit,
     target,
     setTarget,
+    base,
+    setBase,
     mode,
     dirty: !!pasted,
     clear: () => setSelected([]),

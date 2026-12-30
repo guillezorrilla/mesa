@@ -1,6 +1,7 @@
 import type { ApiCollection, ApiEnvironment } from '@mesa/core/browser';
-import { ListChecks, Play } from 'lucide-react';
+import { ListChecks, Play, Workflow } from 'lucide-react';
 import { useState } from 'react';
+import { MenuRow } from '@/components/controls/MenuRow';
 import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
@@ -27,22 +28,32 @@ const tabs: [RunTab, string][] = [
 
 type Props = { collection: ApiCollection; environment?: ApiEnvironment };
 
-export function CollectionRunner({ disabled, ...props }: Props & { disabled: boolean }) {
+export function CollectionRunner({
+  disabled,
+  library,
+  ...props
+}: Props & { disabled: boolean; library?: boolean }) {
   // A library refresh may replace requests or variables under the same IDs during review.
   const [review, setReview] = useState<Props>();
   const { machine, live } = usePlace();
   if (machine !== undefined || !live) return null;
+  const trigger = {
+    disabled: disabled || !props.collection.requests.length,
+    onClick: () => setReview(props),
+  };
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={disabled || !props.collection.requests.length}
-        onClick={() => setReview(props)}
-      >
-        <Play />
-        Run collection
-      </Button>
+      {library ? (
+        <MenuRow className="gap-2 text-[13px]" {...trigger}>
+          <Workflow aria-hidden />
+          Collection runner
+        </MenuRow>
+      ) : (
+        <Button size="sm" variant="outline" {...trigger}>
+          <Play aria-hidden />
+          Run collection
+        </Button>
+      )}
       {review && <CollectionRunDialog {...review} close={() => setReview(undefined)} />}
     </>
   );
@@ -61,7 +72,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
       testId="api-run"
       size="large"
       title="Collection runner"
-      description={`${collection.name} on This Mac with ${environment?.name ?? 'no environment'}.`}
+      description={`${collection.name} on This Mac with ${environment?.name ?? 'no environment'}. Sends real requests. JavaScript stays off.`}
       setup
       kept={s.running}
       dirty={!s.running && s.dirty}
@@ -70,17 +81,25 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
           ? `${reason} at ${[collection.name, blocked.folder, blocked.name].filter(Boolean).join('/')}. Untick it to run the others.`
           : s.error
       }
+      note={s.tab !== 'requests' && `${s.selected.length} of ${s.scoped.length} selected`}
       cancel={s.running ? 'Cancel run' : s.report ? 'Close' : 'Cancel'}
       onCancel={s.running ? s.cancel : close}
       submit={{
         label:
-          s.data.status === 'loading'
-            ? 'Reading data...'
-            : s.running
-              ? s.stopping
-                ? 'Cancelling...'
-                : 'Running...'
-              : 'Run selection',
+          s.data.status === 'loading' ? (
+            'Reading data...'
+          ) : s.running ? (
+            s.stopping ? (
+              'Cancelling...'
+            ) : (
+              'Running...'
+            )
+          ) : (
+            <>
+              <Play aria-hidden />
+              Run selection
+            </>
+          ),
         testId: 'api-run-submit',
         disabled: !s.canRun,
       }}
@@ -89,7 +108,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
       <TabLine
         label="Collection runner"
         look="pill"
-        className="overflow-x-auto border-b px-1 py-1 *:focus-visible:ring-inset"
+        className="overflow-x-auto border-b px-4 py-1 *:focus-visible:ring-inset"
         tabs={tabs}
         value={s.tab}
         onChange={s.setTab}

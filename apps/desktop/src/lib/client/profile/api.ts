@@ -28,7 +28,7 @@ import type {
   ApiUpload,
 } from '@mesa/core/browser';
 import { type At, at, command, commandWithStdin } from '../spec';
-import { readHandoff, shareWorkspace } from './apiSharing';
+import { readHandoff, reconcileHandoff, shareWorkspace } from './apiSharing';
 
 /** The code a question is about: none without a project. */
 type Code = { project?: string; checkout?: string };
@@ -44,6 +44,7 @@ export const apiCommands = {
   ),
   'api.share': shareWorkspace,
   'api.handoff': readHandoff,
+  'api.reconcileHandoff': reconcileHandoff,
   'api.automation': commandWithStdin<ApiAutomationAction, ApiAutomation>(
     () => ['api', 'automation'],
     (action) => JSON.stringify(action),

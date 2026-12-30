@@ -5,6 +5,7 @@ mod finding;
 mod prompt;
 mod proposal;
 mod sanitize;
+mod source;
 
 use serde::Deserialize;
 use serde_json::{Value, json};

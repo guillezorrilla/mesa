@@ -1,4 +1,4 @@
-//! A run is a complete permutation of the selected subtree. Paths use source indexes,
+//! A run covers a subtree or an explicit selection. Paths use source indexes,
 //! so errors can identify an item without quoting a name, URL or script.
 use super::dataset::Dataset;
 use crate::api::{Check, Collection, Mode, Pair, Request, model::scripted};
@@ -17,6 +17,8 @@ pub(super) struct Plan {
     pub variables: Vec<Pair>,
     folder: Option<String>,
     order: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "selection")]
+    selection: Option<Vec<String>>,
     pub dataset: Option<Dataset>,
     #[serde(default)]
     pub captures: HashMap<String, String>,
@@ -24,6 +26,11 @@ pub(super) struct Plan {
     pub bail: bool,
     pub run_id: Option<String>,
     pub timeout_ms: Option<u64>,
+}
+
+// Only an omitted selection means all. Reject null instead of widening the run.
+fn selection<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<Vec<String>>, D::Error> {
+    Vec::deserialize(input).map(Some)
 }
 
 fn unsupported(path: &str, reason: crate::api::Unsupported) -> Failure {
@@ -74,16 +81,21 @@ fn graphql_variables(text: &str) -> bool {
 
 impl Plan {
     pub fn parse(input: &str) -> Result<Self, Failure> {
-        if input.len() > 8 << 20 {
-            return Err(Failure::usage(
-                "Limit the run definition and data to 8 MiB.",
-            ));
-        }
         serde_json::from_str(input).map_err(|_| invalid_plan(input))
     }
 
     pub fn steps(&self) -> Result<Vec<(usize, &Request)>, Failure> {
         let folder = self.folder.as_deref().unwrap_or("");
+        if self.selection.is_some() && self.order.is_some() {
+            return Err(Failure::usage("Use selection or order, not both."));
+        }
+        let order = self.selection.as_ref().or(self.order.as_ref());
+        let positions: HashMap<_, _> = order
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(i, id)| (id, i))
+            .collect();
         let mut steps = vec![];
         let mut selected = HashSet::new();
         for (index, request) in self.collection.requests.iter().enumerate() {
@@ -94,6 +106,9 @@ impl Plan {
                     .strip_prefix(folder)
                     .is_some_and(|rest| rest.starts_with('/'))
             {
+                continue;
+            }
+            if self.selection.is_some() && !positions.contains_key(&request.id) {
                 continue;
             }
             let path = format!("/collection/requests/{index}");
@@ -148,7 +163,7 @@ impl Plan {
                 }
                 Check::JsonPointer(pointer.clone())
                     .validate()
-                    .map_err(Failure::usage)?;
+                    .map_err(|e| Failure::usage(format!("{path} - {e}")))?;
             }
             steps.push((index, request));
         }
@@ -160,13 +175,13 @@ impl Plan {
         if !self.captures.keys().all(|id| selected.contains(id)) {
             return Err(Failure::usage("Capture only from selected requests."));
         }
-        if let Some(order) = &self.order {
-            let positions: HashMap<_, _> =
-                order.iter().enumerate().map(|(i, id)| (id, i)).collect();
+        if let Some(order) = order {
             if order.len() != steps.len() || !selected.iter().all(|id| positions.contains_key(id)) {
-                return Err(Failure::usage(
-                    "Order must include each selected request ID exactly once.",
-                ));
+                return Err(Failure::usage(if self.selection.is_some() {
+                    "Select distinct request IDs within the run scope."
+                } else {
+                    "Order must include each selected request ID exactly once."
+                }));
             }
             steps.sort_by_key(|(_, request)| positions[&request.id]);
         }
