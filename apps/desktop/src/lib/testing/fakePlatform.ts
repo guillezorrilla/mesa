@@ -228,7 +228,7 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
 }
 
 /** A platform whose pickers return `folder` and `file` (none: the user cancelled), recording
- * the pasteboard, each Dock badge count, and each profile switched to. */
+ * the pasteboard, each file saved, each Dock badge count, and each profile switched to. */
 export const fakePlatform = ({
   folder = null,
   file = null,
@@ -297,12 +297,15 @@ export const fakePlatform = ({
   machines?: MachineHost;
 } = {}): Platform & {
   pasteboard: string[];
+  /** Each file saved to Downloads: its name and text. */
+  saved: [name: string, text: string][];
   badges: number[];
   /** Each hold and release the app asked for, in order. */
   awake: Platform['awake'] & { calls: ('hold' | 'release')[] };
   switched: string[];
 } => {
   const pasteboard: string[] = [];
+  const saved: [string, string][] = [];
   const badges: number[] = [];
   const awake: ('hold' | 'release')[] = [];
   const switched: string[] = [];
@@ -321,6 +324,13 @@ export const fakePlatform = ({
     machines,
     clipboard: { write: async (text) => void pasteboard.push(text) },
     pasteboard,
+    downloads: {
+      save: async (name, text) => {
+        saved.push([name, text]);
+        return name;
+      },
+    },
+    saved,
     dock: { badge: async (count) => void badges.push(count) },
     badges,
     awake: {

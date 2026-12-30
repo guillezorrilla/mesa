@@ -11,5 +11,8 @@ test("code gets the editor's colours on its own text, by any name of its languag
     expect(lines?.map((line) => line.map(({ text }) => text).join('')).join('\n')).toBe(code);
     expect(new Set(lines?.flat().map(({ className }) => className)).size).toBeGreaterThan(1);
   }
+  // With no JSON file opened first.
+  const json = await colour('{"id": 9007199254740993, "name": {{name}}}', 'json');
+  expect(new Set(json?.flat().map(({ className }) => className)).size).toBeGreaterThan(1);
   expect(await colour('graph TD', 'mermaid')).toBeUndefined();
 });

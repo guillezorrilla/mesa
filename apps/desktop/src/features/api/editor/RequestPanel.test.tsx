@@ -18,6 +18,7 @@ import {
   renderWithMesa,
   tab,
 } from '@/lib/testing';
+import { fakePlatform } from '@/lib/testing/fakePlatform';
 import { RequestPanel } from './RequestPanel';
 import type { VariableScope } from './variables/scope';
 
@@ -45,6 +46,7 @@ async function editor(
     collection: { name: 'Demo', variables: [] },
   },
   fake = fakeBridge(),
+  platform = fakePlatform(),
 ) {
   let latest = initial;
   function Editor() {
@@ -69,7 +71,7 @@ async function editor(
       />
     );
   }
-  await renderWithMesa(<Editor />, fake.bridge);
+  await renderWithMesa(<Editor />, fake.bridge, platform);
   return () => latest;
 }
 
@@ -161,6 +163,7 @@ test('request editor composes and exports one draft without sending', async () =
     enabled: true,
     description: '',
   }));
+  const platform = fakePlatform();
   const url = '{{api-host}}{{api-path}}?t%61g=a%20b&tag=&flag&token={{token}}#here';
   const current = await editor(
     {
@@ -171,6 +174,7 @@ test('request editor composes and exports one draft without sending', async () =
     },
     { collection: { name: 'Demo', variables: vars } },
     fake,
+    platform,
   );
   const field = (name: string) =>
     document.querySelector<HTMLInputElement>(`[aria-label="${name}"]`);
@@ -200,7 +204,7 @@ test('request editor composes and exports one draft without sending', async () =
   expect(bulk?.value).toContain('#t%61g=a%20b\ntag=b%2Bc');
   await fill(bulk, '#t%61g=a%20b\ntag=\nflag\ntoken={{token}}');
   await click(button('Apply'));
-  await focusBack();
+  expect(document.activeElement).toBe(button('Bulk Edit'));
   await click(labelled('Enable tag 1'));
   expect(current().url).toBe(url);
   expect(field('Description 2')?.value).toBe('second');
@@ -225,6 +229,9 @@ test('request editor composes and exports one draft without sending', async () =
   await click(button('Beautify'));
   const formatted = '{\n  "id": 9007199254740993,\n  "id": {{order-id}}\n}';
   expect(current().body).toBe(formatted);
+  const [numbers, drawn] = document.querySelectorAll('[data-slot="code-field"] pre');
+  expect(numbers?.textContent).toBe('1\n2\n3\n4');
+  expect(drawn?.textContent).toBe(formatted);
   await click(tab('Headers'));
   await click(
     [...document.querySelectorAll('button')].find((item) => item.textContent?.endsWith('hidden')),
@@ -244,6 +251,9 @@ test('request editor composes and exports one draft without sending', async () =
   expect(button('Send')?.disabled).toBe(true);
   await click(labelled('GraphQL'));
   await fill(field('Query'), 'query { shop { id } }');
+  // WebKit curls quotes typed where spelling is checked, which breaks the JSON.
+  expect(field('Query')?.getAttribute('spellcheck')).toBe('false');
+  expect(field('Variables')?.getAttribute('spellcheck')).toBe('false');
   await fill(field('Variables'), '{"id":9007199254740993}');
   expect(current().body).toContain('"variables":{"id":9007199254740993}');
   await click(labelled('none'));
@@ -256,7 +266,9 @@ test('request editor composes and exports one draft without sending', async () =
   expect(current().body).toBe(formatted);
   await click(labelled('Code snippet'));
   await act(() => new Promise<void>((done) => setTimeout(done, 160)));
-  expect(labelled('Download snippet')?.getAttribute('download')).toBe('request.sh');
+  await click(labelled('Download snippet'));
+  expect(platform.saved).toEqual([['request.sh', 'redacted {{body}}']]);
+  expect(document.body.textContent).toContain('Saved request.sh to Downloads');
   await choose(labelled('Language'), 'fetch');
   expect(button('Copy')).toBeUndefined();
   await act(() => new Promise<void>((done) => setTimeout(done, 160)));
