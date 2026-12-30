@@ -1,7 +1,7 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import type { ApiAskKind, ApiLibrary, ApiRequest } from '@mesa/core/browser';
 import { Boxes } from 'lucide-react';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
+import { useElementWidth } from '@/lib/window/useElementSize';
 import { AskDialog } from './AskDialog';
 import { useThreads } from './ask/threads';
 import type { OpenEvidence } from './ask/useEvidence';
@@ -77,7 +78,10 @@ function Workbench({
   }, [s.dirty, onDirtyChange]);
   const backend = useBackendDraft(s, draft, clearDraft);
   const { workspace, collection, request, environment } = s;
-  const [panel, setPanel] = useState(true);
+  const screen = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(screen, 1200);
+  const [libraryOverride, setLibraryOverride] = useState<boolean>();
+  const panel = libraryOverride ?? width >= 820;
   const { machine } = usePlace();
   const { thread, change } = useThreads([
     workspace.id,
@@ -99,9 +103,10 @@ function Workbench({
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
   return (
     <div
+      ref={screen}
       data-api-studio=""
       inert={s.pending}
-      className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
+      className="@container/studio flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
       <StudioHeader
         studio={s}
@@ -115,7 +120,7 @@ function Workbench({
       <div className="flex min-h-0 flex-1">
         {panel && <StudioLibrary key={workspace.id} studio={s} create={create} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <StudioTabs studio={s} toggleLibrary={() => setPanel(!panel)} create={create} />
+          <StudioTabs studio={s} toggleLibrary={() => setLibraryOverride(!panel)} create={create} />
           {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
           {environment ? (
             <section className="space-y-4 overflow-auto p-5">
