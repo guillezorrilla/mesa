@@ -3,7 +3,9 @@ use super::{Resolved, Response};
 use crate::api::{Settings, sensitive};
 use crate::decisions::guardrail::patterns::secret_in;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+
+#[path = "redaction.rs"]
+mod redaction;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,37 +81,6 @@ impl Exchange {
 
 const MASK: &str = "[redacted]";
 
-fn scrub(value: &mut Value, private: &[String]) -> bool {
-    match value {
-        Value::Array(list) => list
-            .iter_mut()
-            .fold(false, |changed, v| scrub(v, private) || changed),
-        Value::Object(fields) => {
-            let mut changed = false;
-            for (key, value) in fields {
-                if sensitive(key) {
-                    *value = Value::String(MASK.into());
-                    changed = true;
-                } else {
-                    changed |= scrub(value, private);
-                }
-            }
-            changed
-        }
-        Value::String(text)
-            if text
-                .trim_start()
-                .to_ascii_lowercase()
-                .starts_with("bearer ")
-                || private.iter().any(|v| text.contains(v)) =>
-        {
-            *value = Value::String(MASK.into());
-            true
-        }
-        _ => false,
-    }
-}
-
 pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
     for row in &response.headers {
         if row.key == "set-cookie"
@@ -138,6 +109,9 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
             || private.iter().any(|v| text.contains(v))
             || secret_in(text.as_bytes()).is_some()
     };
+    if let Some(body) = redaction::body(response, &unsafe_text) {
+        response.body = body;
+    }
     for row in &mut response.headers {
         if unsafe_text(&row.key) {
             row.key = MASK.into();
@@ -163,22 +137,5 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
         if unsafe_text(&outcome.label) {
             outcome.label = MASK.into();
         }
-    }
-    let body = &response.body;
-    if unsafe_text(body) {
-        response.body = MASK.into();
-    } else if let Ok(mut json) = serde_json::from_str::<Value>(body) {
-        if scrub(&mut json, &private) {
-            response.body = json.to_string();
-        }
-    } else if body.lines().any(|line| {
-        let data = line.strip_prefix("data:").unwrap_or(line).trim_start();
-        if !data.starts_with(['{', '[']) {
-            return false;
-        }
-        serde_json::from_str::<Value>(data)
-            .map_or_else(|_| sensitive(data), |mut json| scrub(&mut json, &private))
-    }) {
-        response.body = MASK.into();
     }
 }
