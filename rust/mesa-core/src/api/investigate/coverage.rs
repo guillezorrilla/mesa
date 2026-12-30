@@ -45,12 +45,17 @@ impl Coverage {
             let status = hit.status.map_or(String::new(), |n| format!(" HTTP {n}"));
             lines.push(format!("{}:{}{status}", hit.path, hit.line));
         }
-        lines.extend(
-            self.cases
-                .iter()
-                .filter_map(|case| case.gap.as_ref())
-                .map(|gap| format!("No matching assertion found: {gap}")),
-        );
+        let gaps: Vec<_> = self
+            .cases
+            .iter()
+            .filter_map(|case| case.gap.as_ref())
+            .collect();
+        for gap in gaps.iter().take(8) {
+            lines.push(format!("No matching assertion found: {gap}"));
+        }
+        if gaps.len() > 8 {
+            lines.push(format!("{} more gaps in API Studio.", gaps.len() - 8));
+        }
         lines.join("\n")
     }
 }
@@ -79,7 +84,6 @@ fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>
             .keys()
             .filter_map(|code| code.parse().ok())
             .filter(|code| (100..=599).contains(code))
-            .take(8)
             .collect(),
     )
 }
@@ -342,7 +346,6 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
     let cases = observed
         .into_iter()
         .chain(expected.iter().copied().filter(|s| Some(*s) != observed))
-        .take(8)
         .map(|status| {
             let name = behavior(status);
             let test = covered.remove(&status);

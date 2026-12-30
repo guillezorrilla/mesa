@@ -92,7 +92,6 @@ pub(in crate::api) fn expect(
     };
     let mut walk = Walk {
         snapshot: &snapshot,
-        body: serde_json::from_str(&response.body).unwrap_or_default(),
         checks: vec![],
         visits: 0,
     };
@@ -100,11 +99,29 @@ pub(in crate::api) fn expect(
         walk.checks.push(Check::Status(response.status));
     }
     let (file, answer, _) = snapshot.resolve(&target.file, answer)?;
+    let media_type = |s: &str| {
+        s.split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+    };
+    let captured = response
+        .headers
+        .iter()
+        .find(|h| h.key.eq_ignore_ascii_case("content-type"))
+        .map(|h| media_type(&h.value));
     let schema = answer["content"].as_object().and_then(|content| {
-        content.iter().find_map(|(mime, media)| {
-            let mime = mime.split(';').next().unwrap_or_default().trim();
-            (mime == "application/json" || mime.ends_with("+json")).then(|| media.get("schema"))?
-        })
+        let mut matches = content.iter().filter(|(mime, _)| {
+            let mime = media_type(mime);
+            (mime == "application/json" || mime.ends_with("+json"))
+                && captured.as_ref().is_none_or(|actual| actual == &mime)
+        });
+        let (_, media) = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        media.get("schema")
     });
     if let Some(schema) = schema {
         walk.schema(&file, schema, String::new(), 0)?;
@@ -117,12 +134,15 @@ pub(in crate::api) fn expect(
 
 struct Walk<'a> {
     snapshot: &'a Snapshot,
-    body: Value,
     checks: Vec<Check>,
     visits: usize,
 }
 
 impl Walk<'_> {
+    fn full(&self) -> bool {
+        self.visits >= VISITS || self.checks.len() >= LIMIT
+    }
+
     // Only what every answer must hold: an optional field or a choice of schemas proves nothing.
     fn schema(
         &mut self,
@@ -131,10 +151,10 @@ impl Walk<'_> {
         pointer: String,
         depth: usize,
     ) -> Result<(), Failure> {
-        self.visits += 1;
-        if self.visits > VISITS || self.checks.len() >= LIMIT {
+        if self.full() {
             return Ok(());
         }
+        self.visits += 1;
         let snapshot = self.snapshot;
         let (file, node, _) = snapshot.resolve(file, node)?;
         if node["writeOnly"] == true {
@@ -157,6 +177,9 @@ impl Walk<'_> {
             self.checks.push(Check::JsonPointer(pointer.clone()));
         }
         for part in parts.into_iter().flatten() {
+            if self.full() {
+                break;
+            }
             self.schema(&file, part, pointer.clone(), depth)?;
         }
         if depth >= DEPTH {
@@ -165,22 +188,19 @@ impl Walk<'_> {
         match kind {
             Some(JsonType::Object) => {
                 for name in node["required"].as_array().into_iter().flatten() {
+                    if self.full() {
+                        break;
+                    }
                     let Some(name) = name.as_str() else { continue };
                     let at = format!("{pointer}/{}", name.replace('~', "~0").replace('/', "~1"));
-                    match node["properties"].get(name) {
-                        Some(field) => self.schema(&file, field, at, depth + 1)?,
-                        None => self.checks.push(Check::JsonPointer(at)),
-                    }
+                    self.schema(&file, &node["properties"][name], at, depth + 1)?;
                 }
             }
-            // An empty list is valid, so its first item is checked only when there is one.
-            Some(JsonType::Array) => {
-                let first = format!("{pointer}/0");
-                if let Some(items) = node.get("items")
-                    && self.body.pointer(&first).is_some()
-                {
-                    self.schema(&file, items, first, depth + 1)?;
-                }
+            Some(JsonType::Array)
+                if node["minItems"].as_u64().unwrap_or_default() > 0
+                    && node["items"].is_object() =>
+            {
+                self.schema(&file, &node["items"], format!("{pointer}/0"), depth + 1)?;
             }
             _ => {}
         }

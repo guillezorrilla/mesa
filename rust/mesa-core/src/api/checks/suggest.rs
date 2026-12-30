@@ -15,10 +15,10 @@ pub(in crate::api) fn suggest(
     contract: Vec<Check>,
 ) -> Vec<Suggestion> {
     let mut promised: Vec<Check> = Vec::new();
-    for new in contract {
-        let known = |old: &Check| covers(old, &new);
+    for new in &contract {
+        let known = |old: &Check| covers(old, new);
         if new.validate().is_ok() && !checks.iter().any(known) && !promised.iter().any(known) {
-            promised.push(new);
+            promised.push(new.clone());
         }
     }
     let mut found = vec![Check::Status(response.status)];
@@ -38,7 +38,7 @@ pub(in crate::api) fn suggest(
     found.retain(|new| {
         new.validate().is_ok()
             && !checks.iter().any(|old| covers(old, new))
-            && !promised
+            && !contract
                 .iter()
                 .any(|old| covers(old, new) || loosens(old, new))
     });

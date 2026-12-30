@@ -1803,6 +1803,13 @@ api.post('/v1/orders')
         ])
     );
     assert!(!covered.to_string().contains("quantity"));
+    live.write("review/openapi.json",r#"{"openapi":"3.0.3","paths":{"/v1/orders":{"post":{"responses":{"200":{},"201":{},"202":{},"203":{},"204":{},"205":{},"206":{},"207":{},"503":{}}}}}}"#);
+    let many = investigate(&input);
+    assert_eq!(
+        many["data"]["coverage"]["cases"].as_array().unwrap().len(),
+        10,
+        "{many}"
+    );
     let mut detail = input.clone();
     detail["request"]["url"] = json!("https://example.invalid/v1/orders/7");
     detail["response"]["outcomes"] = json!([
@@ -1856,7 +1863,7 @@ fn api_test_coverage_proposes_what_the_contract_promises() {
                 {"$ref":"#/components/schemas/Refusal"}}}}},
             "schemas":{"Refusal":{"type":"object","required":["errors","code","token","note"],
                 "properties":{
-                    "errors":{"type":"array","items":{"type":"object","required":["field","rule"],
+                    "errors":{"type":"array","minItems":1,"items":{"type":"object","required":["field","rule"],
                         "properties":{"field":{"type":"string"},"rule":{"type":"string"}}}},
                     "code":{"type":"integer"},"token":{"type":"string"},
                     "note":{"type":"string","nullable":true},"extra":{"type":"string"}}}}}}"##,
@@ -1916,6 +1923,39 @@ fn api_test_coverage_proposes_what_the_contract_promises() {
     );
     let rows = other["data"]["suggestions"].as_array().unwrap();
     assert!(!rows.is_empty() && rows.iter().all(|row| row["from"] == "response"));
+    let names: Vec<_> = (0..100).map(|i| format!("field{i}")).collect();
+    let spec = json!({"openapi":"3.0.3","paths":{"/v1/orders/{id}":{"post":{"responses":{
+        "422":{"content":{"application/json":{"schema":{"type":"object","required":names}},
+        "application/problem+json":{"schema":{"type":"object","required":["errors","note"],"properties":{
+            "errors":{"type":"array","items":{"type":"object"}},"note":{"type":"string","nullable":true}
+        }}}}}
+    }}}}});
+    live.write("code/lantern-cove/openapi.json", &spec.to_string());
+    let captured = |mime: &str| {
+        let input = json!({"checks":[{"kind":"jsonPointer","value":"/note"}],
+            "contract":{"file":"openapi.json","method":"POST","url":"/v1/orders/7"},
+            "response":{"status":422,"elapsedMs":1,"bytes":36,
+                "headers":[{"key":"Content-Type","value":mime,"enabled":true,"description":""}],
+                "body":r#"{"errors":[{}],"note":"sample"}"#}});
+        live.said(
+            &["api", "check", "--json", "--project", "lantern-cove"],
+            &input.to_string(),
+            &[],
+        )
+    };
+    let problem = captured("Application/Problem+JSON; charset=utf-8");
+    let suggestions = problem["data"]["suggestions"].as_array().unwrap();
+    assert!(
+        suggestions
+            .iter()
+            .any(|s| s["from"] == "contract" && s["check"]["value"]["pointer"] == "/errors"),
+        "{problem}"
+    );
+    assert!(!suggestions.iter().any(|s| (s["from"] == "contract"
+        && s["check"]["value"]["pointer"] == "/errors/0")
+        || (s["check"]["kind"] == "jsonType" && s["check"]["value"]["pointer"] == "/note")));
+    let large = captured("application/json");
+    assert_eq!(large["data"]["suggestions"].as_array().unwrap().len(), 40);
     let homeless = check(&[], "POST", &json!([]));
     assert_eq!(homeless["error"]["code"], "usage");
     assert!(!live.home.join(".mesa/default/api.json").exists());
