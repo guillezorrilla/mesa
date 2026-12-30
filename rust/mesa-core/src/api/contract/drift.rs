@@ -1,4 +1,4 @@
-//! Only route templates, methods and response codes cross into generated artifacts.
+//! Compare contracts and derive synthetic JSON examples without copying values.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
@@ -12,6 +12,7 @@ use crate::decisions::guardrail::patterns::secret_in;
 pub(super) struct Operation {
     pub origin: (String, String),
     pub responses: BTreeSet<String>,
+    pub example: Option<String>,
     required: BTreeSet<(String, String)>,
     body: bool,
     fields: BTreeSet<String>,
@@ -76,25 +77,61 @@ fn parameters(
     Ok(())
 }
 
+// Use the shape only. Source examples, defaults and enum values can be private.
+fn sample(kind: &str) -> Value {
+    match kind {
+        "number" | "integer" => Value::from(1),
+        "boolean" => Value::Bool(false),
+        "array" => serde_json::json!([]),
+        "object" => serde_json::json!({}),
+        "null" => Value::Null,
+        _ => Value::from("example"),
+    }
+}
+
 // Only allOf unconditionally adds constraints. Do not descend into optional properties.
-fn required_fields(
+fn body_example(
     snapshot: &Snapshot,
     file: &str,
     schema: &Value,
     fields: &mut BTreeSet<String>,
-) -> Result<(), Failure> {
+) -> Result<String, Failure> {
+    let mut example = serde_json::Map::new();
     let mut pending = vec![(file.to_owned(), schema)];
     let mut visited = 0;
     while let Some((file, node)) = pending.pop() {
         visited += 1;
         let (origin, node, _) = snapshot.resolve(&file, node)?;
+        if visited == 1
+            && let Some(kind @ ("number" | "integer" | "boolean" | "string" | "array" | "null")) =
+                node["type"].as_str()
+            && node.get("allOf").is_none()
+            && node.get("required").is_none()
+        {
+            return Ok(sample(kind).to_string());
+        }
         if let Some(names) = node.get("required") {
             for field in names
                 .as_array()
                 .filter(|list| list.len() <= 256)
                 .ok_or_else(invalid)?
             {
-                fields.insert(name(field)?);
+                let key = name(field)?;
+                if key.len() <= 48
+                    && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    && !crate::api::store::sensitive(&key)
+                    && secret_in(key.as_bytes()).is_none()
+                    && let Ok((_, property, _)) =
+                        snapshot.resolve(&origin, &node["properties"][key.as_str()])
+                    && property["readOnly"] != true
+                    && property["format"] != "password"
+                {
+                    example.insert(
+                        key.clone(),
+                        sample(property["type"].as_str().unwrap_or("string")),
+                    );
+                }
+                fields.insert(key);
             }
             if fields.len() > 256 {
                 return Err(invalid());
@@ -110,7 +147,7 @@ fn required_fields(
             pending.extend(parts.iter().map(|part| (origin.clone(), part)));
         }
     }
-    Ok(())
+    Ok(Value::Object(example).to_string())
 }
 
 pub(super) fn operations(
@@ -171,12 +208,14 @@ pub(super) fn operations(
             if let Some(body) = node.get("requestBody") {
                 let (origin, body, _) = snapshot.resolve(&file, body)?;
                 op.body = body["required"] == true;
-                required_fields(
-                    snapshot,
-                    &origin,
-                    &body["content"]["application/json"]["schema"],
-                    &mut op.fields,
-                )?;
+                if let Some(media) = body["content"].get("application/json") {
+                    op.example = Some(body_example(
+                        snapshot,
+                        &origin,
+                        &media["schema"],
+                        &mut op.fields,
+                    )?);
+                }
             }
             if let Some(responses) = node["responses"].as_object() {
                 for (status, answer) in responses {

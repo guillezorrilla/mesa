@@ -27,7 +27,8 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
     breaking: ['Removed DELETE /ships'],
     lint: ['POST /ships has no operation ID.'],
     comparison: { missing: ['POST /ships'], unmatched: 0 },
-    docs: `# API reference${operations.map((route) => `\n\n## \`${route}\`\n`).join('')}`,
+    html: '<h1>Fleet API reference</h1>',
+    docs: `# Fleet API reference${operations.map((route) => `\n\n## \`${route}\`\n`).join('')}`,
     cli: 'curl https://example.invalid/ships',
     templates: { 'POST /ships': '{{baseUrl}}/ships' },
     sources: { 'POST /ships': 'routes.json' },
@@ -76,6 +77,8 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
       inputs.push(input);
       if (input.action === 'changeMethod') return envelope({ written: 'routes.json' });
       if (input.action === 'createRequest') return envelope({ written: 'Fleet/ship.request.yaml' });
+      if (input.action === 'exportHtml')
+        return envelope({ ...review, exported: '/profile/reference.html' });
       if (input.action === 'export') {
         if (input.snapshot === 'revision-one')
           return failure('Contract changed. Review again.', 'conflict');
@@ -146,6 +149,10 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   await click(button('Documentation'));
   await click(button('Export Markdown'));
   expect(document.body.textContent).toContain('Last file saved in this profile');
+  expect(document.querySelector('article')?.textContent).toContain('Fleet API reference');
+  await click(button('Export HTML'));
+  expect(inputs.at(-1)).toMatchObject({ action: 'exportHtml', snapshot: 'revision-two' });
+  expect(document.body.textContent).toContain('/profile/reference.html');
   await click(button('curl'));
   expect(document.querySelector('[aria-label="curl examples"]')?.textContent).toContain(
     'example.invalid',

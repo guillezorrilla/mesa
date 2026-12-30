@@ -2,7 +2,7 @@
 
 ## Review a local contract
 
-Choose Contract on this Mac to open API specs. Import a specification adds its requests without a comparison. Enter the absolute Git checkout root, a relative OpenAPI 3 file and the starting branch, tag or commit. Leave the target empty to check uncommitted changes or enter another revision. Mesa reads local JSON and YAML references without fetching or changing the sources. Resolve working tree conflicts first.
+Choose API specs on this Mac. Import a specification adds its requests without a comparison. Enter the absolute Git checkout root, a relative OpenAPI 3 file and the starting branch, tag or commit. Leave the target empty to check uncommitted changes or enter another revision. Mesa reads local JSON and YAML references without fetching or changing the sources. Resolve working tree conflicts first.
 
 Changes lists removed operations, removed response codes, changed JSON response types, new required parameters, request bodies and top-level JSON fields. A response type counts when a field, list item or map value documented before can now hold another type, null included. `oneOf` and `anyOf` choices, types missing on either side and removed response fields are not reported. A lint finding names an operation whose response schemas pass 1000 parts or hold a reference with fields beside it, as those are compared only in part. The route comparison uses methods and paths, and reads `:shipId` and `{{shipId}}` as the OpenAPI parameter `{shipId}` when the names match. Choose missing requests to append to the selected collection, or use Requests to create an independent draft. Existing requests and their local settings stay intact. Set the base URL and variables before sending.
 
@@ -10,7 +10,9 @@ To compare a Native Git v3 collection instead, enter its existing relative folde
 
 With the target blank, choose an operation under Edit the working tree. Create v3 request adds one missing request with a placeholder host in the chosen folder. Existing files, including extensions and inherited settings, stay untouched. Save method changes just the method key in the displayed JSON or YAML file, following local path references. Cancel edit discards the selection. Shared path items, collisions, edits that break local `$ref` or `operationRef` links and files over 2 MiB require editing outside this dialog. Mesa stages nothing. Review again after each write, branch switch or external change. Resolve unmerged files in Git before retrying.
 
-Inspect the JavaScript templates and curl examples before exporting either file to the local profile. Choose an operation under Requests to open its documentation, or search Documentation for methods, routes or response codes. Export Markdown writes the full Mesa API Studio reference with curl examples even when the preview is filtered. Check route names before sharing. Source descriptions, examples, server hosts, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
+Inspect the JavaScript templates and curl examples before exporting either file to the local profile. Choose an operation under Requests to open its documentation, or search Documentation for methods, routes or response codes. Export HTML writes a standalone reference you can open offline. HTML and Markdown include all operations even when the preview is filtered. Set `info.x-mesa-brand` in the selected specification to a public label of up to 48 ASCII letters, digits, spaces or hyphens. Mesa omits the ordinary OpenAPI title.
+
+For JSON object bodies, curl and JavaScript examples use synthetic values for simple top-level required fields. Nested objects and arrays start empty. Check the brand, field names and routes before sharing. Source descriptions, examples, server hosts, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
 
 For the CLI, start with a read-only review.
 
@@ -18,7 +20,7 @@ For the CLI, start with a read-only review.
 printf '%s\n' '{"repository":"/work/fleet","spec":"openapi.yaml","base":"main","target":"next","collection":[{"method":"GET","url":"{{baseUrl}}/ships"}]}' | mesa api contract --json
 ```
 
-Repeat with the returned `data.snapshot` as `snapshot` and an `action` of `draft`, `append` or `export`. For `append`, an optional `selected` array names missing operations such as `POST /ships`. Use `exportSdk` for JavaScript and `exportCli` for curl. A changed input requires another review.
+Repeat with the returned `data.snapshot` as `snapshot` and an `action` of `draft`, `append` or `export`. For `append`, an optional `selected` array names missing operations such as `POST /ships`. Use `exportHtml` for offline HTML, `exportSdk` for JavaScript and `exportCli` for curl. A changed input requires another review.
 
 For working tree edits omit `target`. Supply `native` instead of `collection` to select a v3 folder. Repeat the same input with the snapshot and the fields below. A successful write returns `data.written`, the relative file to inspect with Git.
 

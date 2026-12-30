@@ -14,6 +14,7 @@ export type ApiContractInput = {
     | 'draft'
     | 'append'
     | 'export'
+    | 'exportHtml'
     | 'exportSdk'
     | 'exportCli'
     | 'createRequest'
@@ -34,6 +35,7 @@ export type ApiContractReview = {
   comparison: { missing: string[]; unmatched: number } | null;
   operations: string[];
   docs: string;
+  html: string;
   sdk: string;
   cli: string;
   templates: Record<string, string>;

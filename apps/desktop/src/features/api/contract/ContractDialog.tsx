@@ -155,10 +155,21 @@ export function ContractDialog(props: ContractProps & { importSpec: () => void }
           )}
           {tab === 'docs' && (
             <>
-              <p className="text-muted-foreground">
-                Check the route names before sharing. Examples use a placeholder host. Exports stay
-                in your local profile.
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="min-w-48 flex-1 text-muted-foreground">
+                  Check the brand, routes and fields before sharing. Examples use synthetic values.
+                  Both formats include every operation and stay in your local profile.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => run('exportHtml')}
+                >
+                  Export HTML
+                </Button>
+              </div>
               <ReferencePanel docs={review.docs} find={find} />
             </>
           )}

@@ -4,6 +4,7 @@ mod drift;
 mod edit;
 mod expect;
 mod native;
+mod reference;
 mod response;
 mod snapshot;
 
@@ -26,6 +27,7 @@ enum Action {
     #[default]
     Review,
     Export,
+    ExportHtml,
     ExportSdk,
     ExportCli,
     Draft,
@@ -196,9 +198,10 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
     let artifacts::Artifacts {
         mut draft,
         docs,
+        html,
         sdk,
         cli,
-    } = artifacts::generate(&current)?;
+    } = artifacts::generate(&current, after.document(&input.spec))?;
     if input.action == Action::Append && native.is_none() {
         let diff = comparison
             .as_ref()
@@ -264,6 +267,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
     }
     let exported = match input.action {
         Action::Export => Some(export(call, &docs, "md")?),
+        Action::ExportHtml => Some(export(call, &html, "html")?),
         Action::ExportSdk => Some(export(call, &sdk, "mjs")?),
         Action::ExportCli => Some(export(call, &cli, "sh")?),
         _ => None,
@@ -291,7 +295,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
         "base":base,"target":target,"snapshot":snapshot,"files":after.files.len(),
         "changed":before.files != after.files,"breaking":breaking,"added":added,"lint":lint,
         "comparison":comparison,"operations":current.keys().collect::<Vec<_>>(),
-        "docs":docs,"sdk":sdk,"cli":cli,"sources":sources,"templates":templates,"exported":exported,
+        "docs":docs,"html":html,"sdk":sdk,"cli":cli,"sources":sources,"templates":templates,"exported":exported,
         "draft":matches!(input.action,Action::Draft | Action::Append).then_some(draft),
     });
     Ok((data, text))

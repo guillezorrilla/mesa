@@ -407,3 +407,76 @@ fn api_contract_drift_matches_postman_path_variables() {
     params["snapshot"] = review["data"]["snapshot"].clone();
     assert_eq!(call(&params)["error"]["code"], "usage");
 }
+
+#[test]
+fn api_contract_drift_exports_branded_offline_examples_from_the_reviewed_revision() {
+    let live = Live::new();
+    let git = |args: &[&str]| live.git(&live.cwd, args);
+    git(&["init", "-q", "-b", "main"]);
+    let spec = live.cwd.join("api.json");
+    let body = live.cwd.join("body.json");
+    let routes = json!({
+        "openapi":"3.0.3",
+        "info":{"title":"private-canary","x-mesa-brand":"Harbor"},
+        "paths":{"/ships":{"post":{"requestBody":{"$ref":"body.json"},"responses":{"201":{}}}}}
+    });
+    let schema = json!({"content":{"application/json":{
+        "example":{"name":"private-canary"},
+        "schema":{"type":"object","required":["name","size","password","<script>"],
+            "properties":{"name":{"type":"string","default":"private-canary"},
+                "size":{"type":"integer","example":42},"password":{"type":"string"}}}
+    }}});
+    fs::write(&spec, routes.to_string()).unwrap();
+    fs::write(&body, schema.to_string()).unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "Public examples"]);
+    fs::write(&spec, r#"{"openapi":"3.0.3","info":{"x-mesa-brand":"<script>private-canary"},"paths":{"/local":{"get":{}}}}"#).unwrap();
+    fs::write(&body, "{}").unwrap();
+    let call = |params: &Value| {
+        let reply = live.said(&["api", "contract", "--json"], &params.to_string(), &[]);
+        assert!(!reply.to_string().contains("private-canary"));
+        reply
+    };
+    let mut params = json!({"repository":live.cwd,"base":"main","spec":"api.json"});
+    let working = call(&params);
+    assert!(
+        working["data"]["html"]
+            .as_str()
+            .unwrap()
+            .contains("<h1>API reference</h1>")
+    );
+    params["target"] = json!("main");
+    let review = call(&params);
+    let data = &review["data"];
+    for field in ["docs", "html", "cli"] {
+        let output = data[field].as_str().unwrap();
+        assert!(output.contains("Content-Type: application/json"));
+        assert!(output.contains(r#""name":"example""#) && output.contains(r#""size":1"#));
+        assert!(!output.contains("password") && !output.contains("<script>"));
+        assert!(!output.contains("/local") && output.contains("POST /ships"));
+    }
+    assert!(
+        data["sdk"]
+            .as_str()
+            .unwrap()
+            .contains(r#"\"name\":\"example\""#)
+    );
+    assert!(
+        data["docs"]
+            .as_str()
+            .unwrap()
+            .contains("# Harbor API reference")
+    );
+    let html = data["html"].as_str().unwrap();
+    assert!(html.contains("<h1>Harbor API reference</h1>") && html.contains("default-src 'none'"));
+    params["action"] = json!("exportHtml");
+    params["snapshot"] = data["snapshot"].clone();
+    let exported = call(&params);
+    let path = Path::new(exported["data"]["exported"].as_str().unwrap());
+    assert_eq!(path.extension().unwrap(), "html");
+    assert_eq!(fs::read_to_string(path).unwrap(), html);
+    assert_eq!(call(&params), exported);
+    fs::write(path, "local edits").unwrap();
+    assert_eq!(call(&params)["error"]["code"], "conflict");
+    assert_eq!(fs::read_to_string(path).unwrap(), "local edits");
+}
