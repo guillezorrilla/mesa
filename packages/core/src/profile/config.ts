@@ -89,7 +89,7 @@ const ConfigShape = z.strictObject({
       // Claude's status line in Mesa sessions ends with the session's estimated cost.
       statusLineCost: z.boolean().default(false),
       /** Forward PR events into their sessions (CONTEXT.md, PR event). */
-      prEvents: z.boolean().default(false),
+      prEvents: z.boolean().default(true),
       /** Type a child session's reports into its parent (CONTEXT.md, Child report). */
       childReports: z.boolean().default(true),
       /** Seconds a child must stay idle before its `finished` report goes out; 0 is off (#1004). */

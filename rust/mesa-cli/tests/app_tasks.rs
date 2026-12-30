@@ -581,6 +581,48 @@ fn tasks_in_a_window_are_the_callers_open_ones_in_short() {
 }
 
 #[test]
+fn a_successor_lists_and_starts_the_tasks_it_goes_on_with() {
+    use common::bots::inside;
+    use serde_json::json;
+
+    let live = common::Live::new();
+    live.tool(
+        "claude",
+        "case \"$1\" in --version) echo '2.1.400 (Claude Code)' ;; *) exec cat ;; esac",
+    );
+    let (planner, successor) = ("dd33ff44", "ab12cd34");
+    live.session(planner, json!({}));
+    let made = live.json(
+        &["tasks", "create", "Chart the bay", "--json"],
+        &inside(planner),
+    );
+    live.session(planner, json!({"endedAt": "2026-01-01T10:05:00.000Z"}));
+    live.session(
+        successor,
+        json!({"parent": planner, "handoffFrom": planner}),
+    );
+    let listed = live.json(&["tasks", "--json"], &inside(successor));
+    assert_eq!(
+        listed["data"]["tasks"][0]["id"], made["data"]["id"],
+        "{listed}"
+    );
+    let id = made["data"]["id"].as_str().unwrap();
+    live.json(&["tasks", "pins", id, "--json"], &inside(successor));
+    let started = live.json(
+        &["worker", "lantern-cove", "--ready", "--json"],
+        &inside(successor),
+    );
+    assert_eq!(
+        started["data"]["started"][0]["task"], made["data"]["id"],
+        "{started}"
+    );
+    assert!(
+        started["data"]["started"][0]["worker"].is_string(),
+        "{started}"
+    );
+}
+
+#[test]
 fn pins_follow_authorized_successors() {
     use common::bots::{inside, refused};
     use serde_json::{Value, json};

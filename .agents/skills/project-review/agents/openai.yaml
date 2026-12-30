@@ -1,5 +1,5 @@
 interface:
-  display_name: "Code Review"
+  display_name: "Project Review"
   short_description: "Run native review and check standards and spec"
 policy:
   allow_implicit_invocation: false

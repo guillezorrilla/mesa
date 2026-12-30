@@ -1,8 +1,12 @@
 //! The session that goes on for one that was handed off or resumed, and so who a child's parent is now.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use serde_json::Value;
+
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
 
 /// familyOf's `next`: the session that continues each one, a resume or a handoff.
 fn continuations(records: &[Value]) -> HashMap<String, String> {
@@ -44,6 +48,33 @@ fn newest(next: &HashMap<String, String>, id: &str) -> String {
 pub fn successor(records: &[Value], id: &str, parent: &str) -> Option<String> {
     let now = newest(&continuations(records), parent);
     (!parent.is_empty() && now != id).then_some(now)
+}
+
+/// Whose tasks session `id` coordinates: its own, and those of each session it goes on for.
+pub struct Coordinates {
+    id: String,
+    next: HashMap<String, String>,
+}
+
+impl Coordinates {
+    pub fn of(call: &Call, id: &str) -> Result<Self, Failure> {
+        let sessions = crate::profile::context::path_of(call, "sessions");
+        let dir = Path::new(&sessions);
+        let records: Vec<Value> = crate::sessions::record::store::readable(dir)
+            .ok_or_else(|| crate::profile::fresh::unlisted(dir))?
+            .into_iter()
+            .map(Value::Object)
+            .collect();
+        Ok(Self {
+            id: id.to_owned(),
+            next: continuations(&records),
+        })
+    }
+
+    pub fn task(&self, task: &Value) -> bool {
+        let planner = task["coordinator"].as_str().unwrap_or_default();
+        !planner.is_empty() && (planner == self.id || newest(&self.next, planner) == self.id)
+    }
 }
 
 /// Where session `id` reports now, by `parents_now`: `None` for no parent.

@@ -59,7 +59,7 @@ Open the PR against the maintenance branch from the start. Both required
 workflows record the PR number, base branch and stable SHA in their run names.
 Checks from a different base cannot qualify after retargeting.
 Push the fix branch and open a `fix(area): description` PR **into maintenance/$stable**.
-Run the [project review](../.agents/skills/code-review/SKILL.md) on its final head
+Run the [project review](../.agents/skills/project-review/SKILL.md) on its final head
 against the stable base. Resolve findings and require both Standards and Spec to
 pass. Batch fixes, then verify the edits and confirm both verdicts on the final
 head before recording its SHA. With a sole writer, GitHub requires zero independent
