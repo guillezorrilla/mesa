@@ -3,7 +3,8 @@
 
 use serde_json::{Value, json};
 
-use crate::logs::cloud::entry::cloud_entry;
+use crate::logs::cloud::entry::{cloud_entry, js_string};
+use crate::logs::cloud::errors::groups::folded_message;
 use crate::logs::cloud::errors::incidents::request_ids;
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query::{self as q, Query, Read};
@@ -23,8 +24,15 @@ const FAILED: u64 = 10;
 const FAILED_MS: (i64, i64) = (60_000, 5_000);
 /// How far around an entry its surroundings are looked for.
 const SPAN_MS: i64 = 10 * 60_000;
+/// How long before an entry the last deploy is looked for.
+const DEPLOYED_MS: i64 = 7 * 24 * 60 * 60_000;
 /// Where an entry given with no time is looked for: as long as Logging keeps entries by default.
 const KEPT: &str = "30d";
+
+/// The payload's values an entry has under names of its own.
+const SAID: [&str; 5] = ["severity", "level", "time", "timestamp", "message"];
+/// The most characters of one text in a detail.
+const LONG: usize = 4000;
 
 /// An entry as `--entry <project>/<id>[@<time>]` names it.
 pub(super) struct Named {
@@ -86,6 +94,12 @@ pub(super) fn reach(asked: &[Value], since: Option<&str>, now: i64) -> Option<St
         (Some(oldest), Some(from)) if oldest < from => iso(oldest - 60 * 60_000),
         _ => since.map(str::to_owned),
     }
+}
+
+/// From when the deploys before `asked` are looked for.
+pub(super) fn deploys_from(asked: &[Value]) -> Option<String> {
+    let times = asked.iter().filter_map(|e| date_parse(e["time"].as_str()?));
+    iso(times.min()? - DEPLOYED_MS)
 }
 
 /// The read of the entries of `project` among `named`.
@@ -180,7 +194,7 @@ pub(super) fn read(
     let (done, mut warnings) = q::each_project(&projects(named), |project| {
         q::cloud_logs_as(gcp, &by_id(env, project, named), now, |raw, project| {
             let mut entry = cloud_entry(raw, gcp, project);
-            if let Some(detail) = detail(raw) {
+            if let Some(detail) = detail(raw, &entry) {
                 entry["detail"] = detail;
             }
             entry
@@ -251,12 +265,22 @@ pub(super) fn read(
     Ok((asked, read))
 }
 
-/// What `cloud_entry` leaves out of an entry: its request, and the payload's nested values.
-fn detail(raw: &Value) -> Option<Value> {
-    let nested = raw["jsonPayload"].as_object().into_iter().flatten();
-    let mut detail: serde_json::Map<String, Value> = nested
-        .filter(|(_, value)| value.is_object() || value.is_array())
-        .map(|(key, value)| (key.clone(), value.clone()))
+/// What `entry`, as `cloud_entry` gives it, lacks of `raw`: its request, and the payload's values that are
+/// nested, cut or left out, a stack folded.
+fn detail(raw: &Value, entry: &Value) -> Option<Value> {
+    let message = entry["message"].as_str().unwrap_or_default();
+    let said = |key: &str, value: &Value| {
+        let text = js_string(value);
+        let told = SAID.contains(&key) || entry["fields"][key] == text.as_str();
+        value.is_null() || told || (value.is_string() && message.contains(&text))
+    };
+    let payload = raw["jsonPayload"].as_object().into_iter().flatten();
+    let mut detail: serde_json::Map<String, Value> = payload
+        .filter(|(key, value)| value.is_object() || value.is_array() || !said(key, value))
+        .map(|(key, value)| match value.as_str() {
+            Some(text) => (key.clone(), json!(folded_message(text, LONG))),
+            None => (key.clone(), value.clone()),
+        })
         .collect();
     if let Some(request) = raw.get("httpRequest") {
         detail.insert("httpRequest".into(), request.clone());
@@ -307,11 +331,17 @@ mod tests {
     }
 
     #[test]
-    fn a_detail_holds_the_request_and_nested_values() {
+    fn a_detail_holds_what_the_entry_lacks() {
         let raw = json!({"httpRequest": {"status": 500},
-            "jsonPayload": {"who": {"name": "Kim"}, "message": "m"}});
-        let kept = json!({"httpRequest": {"status": 500}, "who": {"name": "Kim"}});
-        assert_eq!(detail(&raw), Some(kept));
-        assert_eq!(detail(&json!({"jsonPayload": {"message": "m"}})), None);
+            "jsonPayload": {"who": {"name": "Kim"}, "message": "m", "code": "E1",
+                "stack_trace": "TideError: low\n  at moor (src/dock.ts:4:2)"}});
+        let entry = json!({"message": "m", "fields": {"code": "E1"}});
+        let kept = json!({"httpRequest": {"status": 500}, "who": {"name": "Kim"},
+            "stack_trace": "TideError: low\n  at moor (src/dock.ts:4:2)"});
+        assert_eq!(detail(&raw, &entry), Some(kept));
+        assert_eq!(
+            detail(&json!({"jsonPayload": {"message": "m"}}), &entry),
+            None
+        );
     }
 }

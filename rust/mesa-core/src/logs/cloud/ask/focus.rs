@@ -10,7 +10,7 @@ use crate::cli::output::usage_error;
 use crate::logs::cloud::agent::{mask_entry, mask_text};
 use crate::logs::cloud::ask::entries::{self, Named};
 use crate::logs::cloud::ask::range;
-use crate::logs::cloud::errors::groups::{group_name, key_of, name_of};
+use crate::logs::cloud::errors::groups::{group_key, group_name, key_of, name_of};
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query::{self as q, Query, Read};
 
@@ -50,7 +50,10 @@ impl Focus {
     }
 
     pub fn has(&self, group: &Value) -> bool {
+        let project = group["project"].as_str().unwrap_or_default();
         self.groups.contains(&name_of(group))
+            // Error Reporting's own groups have an id of its own.
+            || self.groups.contains(&group_name(project, &group_key(group)))
     }
 
     /// The entries asked about and the groups they fall in, by how the logs' errors are grouped.
@@ -135,7 +138,7 @@ impl About {
         }
         let (read, range) = std::thread::scope(|s| {
             let read = s.spawn(|| q::cloud_logs(gcp, query, now));
-            let range = range::read(call, gcp, &whole, mask);
+            let range = range::read(call, gcp, &whole, None, mask);
             let ended = |_| Err(("internal", "the Logging read failed".into(), None));
             (read.join().unwrap_or_else(ended), range)
         });
@@ -176,7 +179,7 @@ fn read_entries(
         ..Query::default()
     };
     Ok(Found {
-        range: range::read(call, gcp, &whole, mask),
+        range: range::read(call, gcp, &whole, entries::deploys_from(&asked), mask),
         own: json!({"filter": entries::ids(named)}),
         focus: Focus::on(&asked, mask),
         asked,

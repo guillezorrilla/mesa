@@ -6,7 +6,12 @@ import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { ReadingBar } from '@/components/status/ReadingBar';
 import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/calls/useCommand';
-import { askedEntry, type CloudAsked, type CloudFilters } from '@/lib/client/projects/logs';
+import {
+  askedEntry,
+  type CloudAsked,
+  type CloudFilters,
+  MOST_ASKED,
+} from '@/lib/client/projects/logs';
 import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
 import { useWindowWidth } from '@/lib/window/useWindowWidth';
@@ -104,7 +109,8 @@ export function CloudExplorerPanel(props: {
   );
   const onQuestion = (question: string) => {
     setPanelOpen(true);
-    return ask.ask(question, picked.length ? { entries: picked.map(askedEntry) } : undefined);
+    const entries = picked.slice(0, MOST_ASKED).map(askedEntry);
+    return ask.ask(question, entries.length ? { entries } : undefined);
   };
   // The rows keep one actions object; what it calls is read from here at the time of the click.
   const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText });

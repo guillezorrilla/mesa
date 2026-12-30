@@ -1,5 +1,6 @@
 import type { CloudLogEntry } from '@mesa/core';
 import { cloudLevel } from '@mesa/core/browser';
+import { MOST_ASKED } from '@/lib/client/projects/logs';
 
 // Cloud Logs entries as the Logs tab shows them: the chart's buckets, citations, service refs.
 
@@ -50,6 +51,12 @@ export const citedMarkdown = (answer: string, cited: ReadonlySet<string>) =>
   answer.replace(/`?\[([^\]\s]+)\]`?/g, (said, id: string) =>
     cited.has(id) ? `[${id.slice(0, 8)}](<#${id}>)` : said,
   );
+
+/** The selected entries a question is about, in words. */
+export const askedWords = (selected: number) =>
+  selected > MOST_ASKED
+    ? `the first ${MOST_ASKED} of ${selected} selected entries`
+    : `the ${selected} selected ${selected === 1 ? 'entry' : 'entries'}`;
 
 /** What the toolbar button says: the one project's id, else how many. */
 export const projectsLabel = (projects: readonly string[]) =>

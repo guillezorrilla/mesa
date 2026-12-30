@@ -65,6 +65,8 @@ export type AskAbout = {
   /** An error group, as `<project>/<id>`. */
   group?: string;
 };
+/** The most entries `mesa logs ask` takes. */
+export const MOST_ASKED = 20;
 export const askedEntry = ({ project, id, time }: CloudLogEntry) => `${project}/${id}@${time}`;
 
 /** `mesa logs gcp`'s, `errors`'s and `ask`'s flags for `filters`; `=` so a value starting with - stays one. */

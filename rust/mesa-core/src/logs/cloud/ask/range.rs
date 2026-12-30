@@ -7,9 +7,15 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::logs::cloud::query::Query;
 
-/// range-read.ts `readRange`: the range's error groups (masked with `mask`), counts and deploys; one
-/// that fails is a note, never the Ask's error.
-pub(super) fn read(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Value {
+/// range-read.ts `readRange`: the range's error groups (masked with `mask`), counts and deploys, those
+/// from `deploys_since` when given; one that fails is a note, never the Ask's error.
+pub(super) fn read(
+    call: &Call,
+    gcp: &Value,
+    query: &Query,
+    deploys_since: Option<String>,
+    mask: bool,
+) -> Value {
     let failed = |e: crate::logs::cloud::gcloud::Error| json!({"failed": e.1});
     let errors = || match crate::logs::cloud::errors::cloud_errors(
         gcp,
@@ -31,7 +37,7 @@ pub(super) fn read(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Value
         env: query.env.clone(),
         projects: query.projects.clone(),
         services: query.services.clone(),
-        since: query.since.clone(),
+        since: deploys_since.clone().or_else(|| query.since.clone()),
         ..Query::default()
     };
     let file = crate::profile::context::path_of(call, "cloudDeploys");
@@ -51,5 +57,5 @@ pub(super) fn read(call: &Call, gcp: &Value, query: &Query, mask: bool) -> Value
         (ended(errors), ended(volume), deploys)
     });
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
-    json!({"since": since, "errors": errors, "volume": volume, "deploys": deploys})
+    json!({"since": since, "errors": errors, "volume": volume, "deploys": deploys, "deploysSince": deploys_since})
 }

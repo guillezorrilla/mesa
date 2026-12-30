@@ -231,11 +231,11 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value
     })?;
     let mut all: Vec<(Value, Vec<Value>)> = Vec::new();
     let mut notes = Vec::new();
-    let mut read_from: Option<String> = None;
-    for (_, (groups, note, oldest)) in done {
+    let mut read_from = Map::new();
+    for (project, (groups, note, oldest)) in done {
         all.extend(groups);
         notes.extend(note);
-        read_from = read_from.max(oldest);
+        read_from.extend(oldest.map(|time| (project, json!(time))));
     }
     profile_paths::js::sort(&mut all, |a, b| {
         b.0["count"].as_f64().unwrap_or(f64::NAN) - a.0["count"].as_f64().unwrap_or(f64::NAN)
@@ -255,8 +255,8 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value
     let groups: Vec<&Value> = all.iter().map(|(g, _)| g).collect();
     let mut found =
         json!({"env": env, "groups": groups, "incidents": incidents, "warnings": notes});
-    if let Some(time) = read_from {
-        found["readFrom"] = json!(time);
+    if !read_from.is_empty() {
+        found["readFrom"] = Value::Object(read_from);
     }
     Ok(found)
 }
@@ -264,7 +264,7 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value
 /// The most errors read of a project.
 const READ: u64 = 1000;
 
-/// Its groups, a note, and the time of the oldest error read when older ones were left.
+/// Its groups, a note, and the time of the oldest error they count when older ones were left.
 type ProjectErrors = (Vec<(Value, Vec<Value>)>, Option<Value>, Option<String>);
 
 /// One project's part of `cloudErrors`: its groups with their own entries and stats, and a note when
@@ -304,7 +304,8 @@ fn project_errors(
         Err(e) if env || reported.is_empty() => return Err(e),
         Err(_) => Vec::new(),
     };
-    let cut = entries.len() as u64 >= READ;
+    // Error Reporting's own groups count the whole range.
+    let cut = entries.len() as u64 >= READ && (env || reported.is_empty());
     let oldest = entries.last().filter(|_| cut);
     let oldest = oldest.and_then(|e| e["time"].as_str()).map(str::to_owned);
     let made = grouped(project, &entries);

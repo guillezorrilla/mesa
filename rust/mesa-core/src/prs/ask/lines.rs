@@ -103,6 +103,16 @@ fn closes(row: &str) -> bool {
     row.trim_start().starts_with(['}', ')', ']']) || row.trim() == "end"
 }
 
+/// Whether `row` is a brace alone.
+fn opens(row: &str) -> bool {
+    row.trim() == "{"
+}
+
+/// Whether `row`, over a brace at `level`, is what the brace belongs to.
+fn heads(row: &str, level: usize) -> bool {
+    indent(row) == Some(level) && !closes(row) && !row.trim_end().ends_with([',', ';', '{'])
+}
+
 /// `first..=last` of `rows` (from 0) grown to the biggest block around them of at most `most` rows.
 pub(super) fn block(
     rows: &[&str],
@@ -114,8 +124,11 @@ pub(super) fn block(
     let ends = |mut from: usize, level: usize| loop {
         let next = (from..rows.len()).find(|i| indent(rows[*i]).is_some_and(|n| n <= level));
         match next {
-            // `) {` and `} else {` go on.
-            Some(i) if closes(rows[i]) && rows[i].trim_end().ends_with(['{', '(', '[']) => {
+            // `) {` and `} else {` go on, as does a head whose brace is below it.
+            Some(i)
+                if opens(rows[i])
+                    || closes(rows[i]) && rows[i].trim_end().ends_with(['{', '(', '[']) =>
+            {
                 from = i + 1;
             }
             Some(i) if closes(rows[i]) => break i,
@@ -126,7 +139,7 @@ pub(super) fn block(
     // A head asked about has its body.
     if let Some(level) = indent(rows[last])
         && let Some(body) = (last + 1..rows.len()).find(|i| indent(rows[*i]).is_some())
-        && indent(rows[body]) > Some(level)
+        && (indent(rows[body]) > Some(level) || opens(rows[body]))
     {
         let end = ends(body, level);
         if end - first < most {
@@ -149,6 +162,11 @@ pub(super) fn block(
             else {
                 break;
             };
+            head = above;
+        }
+        // A brace on a line of its own is under its head.
+        let above = (0..head).rev().find(|i| indent(rows[*i]).is_some());
+        if let Some(above) = above.filter(|i| opens(rows[head]) && heads(rows[*i], level)) {
             head = above;
         }
         let end = ends(last + 1, level).max(last);
@@ -223,6 +241,15 @@ mod tests {
             "{said}"
         );
         assert!(enclosing("", &(1..=1)).is_empty());
+    }
+
+    #[test]
+    fn a_brace_on_its_own_line_is_its_heads() {
+        let text = "class Harbor\n{\n    int a;\n\n    void Ring()\n    {\n        A();\n        B();\n    }\n\n    void Rest()\n    {\n    }\n}\n";
+        let rows: Vec<&str> = text.lines().collect();
+        assert_eq!(block(&rows, 6, 6, 6), (4, 8));
+        assert_eq!(block(&rows, 4, 4, 6), (4, 8));
+        assert_eq!(block(&rows, 6, 6, BLOCK), (0, 13));
     }
 
     #[test]

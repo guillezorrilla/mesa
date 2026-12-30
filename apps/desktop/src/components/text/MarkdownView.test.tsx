@@ -127,3 +127,12 @@ test('Copy gives the text of its block', async () => {
   await act(async () => view.querySelector<HTMLElement>('[aria-label="Copy code"]')?.click());
   expect(onCopyCode).toHaveBeenCalledWith('reef');
 });
+
+test('with `words`, what only looks like a tag stays as written, and a real tag keeps its words', async () => {
+  const text =
+    'From <ip> for <email> in `List<String>` and List<String>, <b>twice</b>\n\n<pod-name>';
+  const view = await shown(<MarkdownView words text={text} />);
+  expect(view.textContent?.replace(/\s+/g, ' ')).toBe(
+    'From <ip> for <email> in List<String> and List<String>, twice <pod-name>',
+  );
+});

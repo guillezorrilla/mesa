@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { citedMarkdown, spanBuckets } from './cloudLines';
+import { askedWords, citedMarkdown, spanBuckets } from './cloudLines';
 
 const entry = (time: string, severity: string) => ({
   project: 'tide-tables-123',
@@ -34,4 +34,9 @@ test("the Explorer's histogram spans the entries read: a minute of them in 2 s b
   expect(buckets.reduce((n, b) => n + b.count, 0)).toBe(60);
   expect(buckets.reduce((n, b) => n + b.errors, 0)).toBe(6);
   expect(spanBuckets([]).buckets).toEqual([]);
+});
+
+test('a question says how many of the selected entries it is about', () => {
+  expect(askedWords(1)).toBe('the 1 selected entry');
+  expect(askedWords(21)).toBe('the first 20 of 21 selected entries');
 });

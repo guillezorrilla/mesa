@@ -266,8 +266,7 @@ pub fn mask_text(text: &str) -> String {
     })
 }
 
-/// mask.ts `maskEntry`: its service, message, context fields and detail masked; a detail that no longer
-/// reads once masked is left out.
+/// mask.ts `maskEntry`: its service, message, context fields and detail masked.
 pub fn mask_entry(entry: &Value) -> Value {
     let mut entry = entry.clone();
     if let Some(service) = entry["service"].as_str().filter(|s| !s.is_empty()) {
@@ -280,10 +279,29 @@ pub fn mask_entry(entry: &Value) -> Value {
         }
     }
     if let Some(detail) = entry.get_mut("detail") {
-        let text = mask_text(&crate::shared::formats::js_json::compact(detail));
-        *detail = serde_json::from_str(&text).unwrap_or(json!("(masked)"));
+        mask_values(detail);
     }
     entry
+}
+
+/// Masks each text `value` holds, however deep.
+fn mask_values(value: &mut Value) {
+    match value {
+        // `mask_text` knows no shortened address, such as ::1.
+        Value::String(text) if text.parse::<std::net::IpAddr>().is_ok() => *text = "<ip>".into(),
+        Value::String(text) => *text = mask_text(text),
+        Value::Array(list) => list.iter_mut().for_each(mask_values),
+        Value::Object(map) => {
+            let own = std::mem::take(map).into_iter();
+            *map = own
+                .map(|(key, mut value)| {
+                    mask_values(&mut value);
+                    (mask_text(&key), value)
+                })
+                .collect();
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -304,10 +322,12 @@ mod tests {
     #[test]
     fn a_masked_detail_holds_no_address() {
         let entry = json!({"message": "m", "fields": {}, "detail":
-            {"httpRequest": {"remoteIp": "10.0.0.12", "status": 500}, "who": {"mail": "kim@example.com"}}});
+            {"httpRequest": {"remoteIp": "2001:db8::1", "status": 500}, "who": ["kim@example.com"],
+                "log": "start\n10.0.0.12 GET /\nkim@example.com", "kim@example.com": true}});
         assert_eq!(
             mask_entry(&entry)["detail"],
-            json!({"httpRequest": {"remoteIp": "<ip>", "status": 500}, "who": {"mail": "<email>"}})
+            json!({"httpRequest": {"remoteIp": "<ip>", "status": 500}, "who": ["<email>"],
+                "log": "start\n<ip> GET /\n<email>", "<email>": true})
         );
     }
 }

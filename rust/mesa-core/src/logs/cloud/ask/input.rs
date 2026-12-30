@@ -18,6 +18,8 @@ const ASKED_LIMIT: usize = 8000;
 /// The most text a run reads about the logs (`LOGS_LIMIT_BYTES`).
 const LOGS_LIMIT_BYTES: f64 = 60_000.0;
 const TURNS_KEPT: usize = 6;
+/// The share of what is left that entries of earlier turns may take.
+const CITED: f64 = 1.0 / 4.0;
 /// What a folded entry keeps of the values and messages it stands for.
 const VALUES: usize = 5;
 
@@ -115,6 +117,24 @@ fn fitting(lines: Vec<String>, budget: f64) -> (Vec<String>, usize) {
     (out, bytes)
 }
 
+/// Each entry asked about on a line, all of them within `budget`: one over its share has its detail cut
+/// to a text, and its message shorter.
+fn asked_lines(entries: &[Value], budget: f64) -> Vec<String> {
+    let share = budget as usize / entries.len().max(1);
+    let line = |entry: &Value| {
+        let whole = compact(&cut_entry(entry, ASKED_LIMIT));
+        if whole.len() < share {
+            return whole;
+        }
+        let mut entry = cut_entry(entry, ASKED_LIMIT.min(share / 8));
+        if let Some(detail) = entry.get_mut("detail") {
+            *detail = json!(clip(&compact(detail), share / 4));
+        }
+        compact(&entry)
+    };
+    entries.iter().map(line).collect()
+}
+
 /// Puts a titled part of the input in `out`, its text fenced as data.
 fn section(out: &mut Vec<String>, title: &str, kind: &str, text: &str) {
     out.extend([title.to_owned(), data_fence(kind, text), String::new()]);
@@ -132,28 +152,14 @@ pub(super) fn ask_input(
 ) -> String {
     let summary = range_summary(range, focus, LOGS_LIMIT_BYTES / 2.0);
     let mut left = LOGS_LIMIT_BYTES - summary.len() as f64;
-    let mut within = |lines: Vec<String>, share: f64| {
-        let (kept, bytes) = fitting(lines, left * share);
-        left -= bytes as f64;
+    let within = |left: &mut f64, lines: Vec<String>, share: f64| {
+        let (kept, bytes) = fitting(lines, *left * share);
+        *left -= bytes as f64;
         kept
     };
-    let asked = focus
-        .entries
-        .iter()
-        .map(|e| compact(&cut_entry(e, ASKED_LIMIT)));
-    let asked = within(asked.collect(), 1.0);
+    let asked = asked_lines(&focus.entries, left);
+    let asked = within(&mut left, asked, 1.0);
     let turns = &earlier[earlier.len().saturating_sub(TURNS_KEPT)..];
-    // Each turn is a run of its own, so what it cited and this read lacks comes along.
-    let here = |e: &&Value| {
-        entries
-            .iter()
-            .chain(&focus.entries)
-            .any(|own| own["id"] == e["id"])
-    };
-    let cited = turns
-        .iter()
-        .flat_map(|t| t["entries"].as_array().into_iter().flatten());
-    let cited = within(cited.filter(|e| !here(e)).map(compact).collect(), 1.0 / 4.0);
     let samples = match range["errors"]["groups"].as_array() {
         // An entry asked about is its group's sample.
         Some(groups) if focus.entries.is_empty() && range["errors"].get("failed").is_none() => {
@@ -162,15 +168,27 @@ pub(super) fn ask_input(
         _ => Vec::new(),
     };
     let total_samples = samples.len();
-    let samples = within(samples, 1.0 / 3.0);
+    let samples = within(&mut left, samples, 1.0 / 3.0);
     // What surrounds an entry tells its story in order, so nothing of it is folded together.
-    let lines: Vec<Value> = match focus.entries.is_empty() {
+    let shown: Vec<Value> = match focus.entries.is_empty() {
         true => folded(entries),
         false => entries.iter().map(model_entry).collect(),
     };
-    let lines: Vec<String> = lines.iter().map(compact).collect();
+    let lines: Vec<String> = shown.iter().map(compact).collect();
     let kinds = lines.len();
-    let page = within(lines, 1.0);
+    // Each turn is a run of its own, so what it cited and this one is not given comes along.
+    let sure = fitting(lines.clone(), left * (1.0 - CITED)).0.len();
+    let mut here: Vec<&Value> = shown[..sure].iter().chain(&focus.entries).collect();
+    let mut cited = Vec::new();
+    let earlier = turns.iter().filter_map(|t| t["entries"].as_array());
+    for entry in earlier.flatten() {
+        if !here.iter().any(|own| own["id"] == entry["id"]) {
+            here.push(entry);
+            cited.push(compact(entry));
+        }
+    }
+    let cited = within(&mut left, cited, CITED);
+    let page = within(&mut left, lines, 1.0);
     let mut out: Vec<String> = Vec::new();
     if !turns.is_empty() {
         let talk: Vec<String> = turns
@@ -283,6 +301,17 @@ mod tests {
         );
         assert_eq!(lines[0]["also"], json!(["bell 500 failed"]));
         assert_eq!(lines[1], model_entry(&entries[2]));
+    }
+
+    #[test]
+    fn a_huge_entry_is_cut_and_loses_no_other() {
+        let mut huge = entry("1", &"boom ".repeat(40_000), "");
+        huge["detail"] = json!({"order": "\"x".repeat(100_000)});
+        let entries = [huge, entry("2", "tide rose", "")];
+        let lines = asked_lines(&entries, 30_000.0);
+        let (kept, _) = fitting(lines, 30_000.0);
+        assert_eq!(kept.len(), 2);
+        assert!(kept[0].contains("boom") && kept[0].contains("order"));
     }
 
     #[test]

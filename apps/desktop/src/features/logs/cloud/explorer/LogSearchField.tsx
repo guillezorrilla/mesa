@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { CloudFilters } from '@/lib/client/projects/logs';
 import { useResetState } from '@/lib/useResetState';
+import { askedWords } from '../entries/cloudLines';
 import { LogAskButton } from '../LogAskButton';
 import { useLogAgent } from '../useLogAgent';
 import { useSlashFocus } from './useSlashFocus';
@@ -94,7 +95,7 @@ export function LogSearchField(props: {
         <p className="-my-1 text-xs text-muted-foreground" role="status">
           {name} reads{' '}
           {props.selected
-            ? 'the selected entries and what surrounds them'
+            ? `${askedWords(props.selected)} and what surrounds them`
             : 'recent logs matching your filters'}
           . Choose Search only to find these words instead.
         </p>

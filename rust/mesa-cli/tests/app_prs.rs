@@ -1397,6 +1397,16 @@ fn prs_ask_quotes_what_the_pull_request_defines_once() {
     );
     assert_eq!(asked_it.matches("pub fn bell(").count(), 1, "{asked_it}");
 
+    // A project can be a folder of its repository.
+    let registry = live.read(".mesa/default/registry.yaml");
+    let inside = registry.replace("code/lantern-cove", "code/lantern-cove/src");
+    assert_ne!(registry, inside);
+    live.write(".mesa/default/registry.yaml", &inside);
+    live.write("code/lantern-cove/src/mesa.yaml", "name: lantern-cove\n");
+    let asked_it = given();
+    assert!(asked_it.contains("pub fn bell("), "{asked_it}");
+    live.write(".mesa/default/registry.yaml", &registry);
+
     live.tool(
         "git",
         "case \"$*\" in *' grep '*) exit 128 ;; esac\nexec /usr/bin/git \"$@\"\n",

@@ -218,7 +218,10 @@ pub fn ask(call: &Call) -> Option<ExitCode> {
         Err(failure) => return Some(failure.answer(call.json)),
     };
     let allow = call.values.given("allow-prod") && !caller.in_window;
-    let prod = crate::logs::cloud::agent::reads_prod(&gcp, env.as_deref());
+    // `narrow` may leave out the services picked, whose names say prod too.
+    let mut services = query.services.iter().flatten();
+    let prod = crate::logs::cloud::agent::reads_prod(&gcp, env.as_deref())
+        || services.any(|service| crate::logs::cloud::agent::prod_word(service));
     if let Err(code) =
         crate::logs::cloud::agent::prod_gate_allowing(call, &config, &filters, prod, allow)
     {

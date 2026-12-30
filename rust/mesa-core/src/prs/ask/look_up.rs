@@ -250,6 +250,10 @@ pub(super) fn look_up(
     files: &[PatchFile],
 ) -> Vec<(String, String)> {
     let names = names(code);
+    // A project can be a folder of its repository, and paths here are the repository's.
+    let top = offline(checkout, &["rev-parse", "--show-toplevel"], 5).filter(|ran| ran.ok);
+    let top = top.map(|ran| ran.stdout.trim_end().to_owned());
+    let checkout = top.as_deref().unwrap_or(checkout);
     let commit = commit(checkout, head);
     // The head has them in its own files.
     let added = match &commit {

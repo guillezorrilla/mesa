@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::logs::cloud::ask::focus::Focus;
 use crate::logs::cloud::errors::groups::{folded_message, name_of};
+use crate::logs::cloud::since::date_parse;
 use crate::shared::formats::js_json::compact;
 use crate::vault::map::clip;
 
@@ -111,9 +112,13 @@ pub(super) fn range_summary(facts: &Value, focus: &Focus, max_bytes: f64) -> Str
                 _ => "those asked about, then the ",
             }
         ));
-        if let Some(time) = errors["readFrom"].as_str() {
+        if about == 0 && !focus.none() {
+            lines.push("The error group asked about is not among these in this range.".into());
+        }
+        for (project, time) in errors["readFrom"].as_object().into_iter().flatten() {
             lines.push(format!(
-                "These are of the newest errors only, back to {time}: a group's count and first time start there, and older errors are in the severity counts alone."
+                "Those of {project} are of its newest errors only, back to {}: a group's count and first time start there, and older errors are in the severity counts alone.",
+                text(time)
             ));
         }
         for (i, g) in groups.iter().take(most).enumerate() {
@@ -213,23 +218,49 @@ pub(super) fn range_summary(facts: &Value, focus: &Focus, max_bytes: f64) -> Str
         let mut list = deploys["deploys"].as_array().cloned().unwrap_or_default();
         // ISO times: localeCompare reads them in code unit order.
         list.sort_by(|a, b| text(&b["at"]).cmp(&text(&a["at"])));
+        let when = match facts["deploysSince"].as_str() {
+            Some(since) => format!("since {since}"),
+            None => "in the range".into(),
+        };
+        let told = |d: &Value| {
+            format!(
+                "{} {}/{} revision {} ({})",
+                text(&d["at"]),
+                text(&d["project"]),
+                text(&d["service"]),
+                text(&d["revision"]),
+                text(&d["source"])
+            )
+        };
+        for entry in &focus.entries {
+            let at = |v: &Value| date_parse(v.as_str().unwrap_or_default());
+            let before = list.iter().find(|d| {
+                d["project"] == entry["project"]
+                    && d["service"] == entry["service"]
+                    && at(&d["at"]) <= at(&entry["time"])
+            });
+            let line = before.map(|d| {
+                format!(
+                    "The last deploy before [{}]: {}",
+                    text(&entry["id"]),
+                    told(d)
+                )
+            });
+            lines.extend(line);
+        }
         if list.is_empty() {
-            lines.push("Deploys in the range: none found.".into());
+            lines.push(format!("Deploys {when}: none found."));
         } else {
+            let most = if focus.entries.is_empty() {
+                LISTED
+            } else {
+                OTHERS
+            };
             lines.push(format!(
-                "Deploys in the range ({}), newest first:",
-                shown(LISTED.min(list.len()), list.len())
+                "Deploys {when} ({}), newest first:",
+                shown(most.min(list.len()), list.len())
             ));
-            for d in list.iter().take(LISTED) {
-                lines.push(format!(
-                    "- {} {}/{} revision {} ({})",
-                    text(&d["at"]),
-                    text(&d["project"]),
-                    text(&d["service"]),
-                    text(&d["revision"]),
-                    text(&d["source"])
-                ));
-            }
+            lines.extend(list.iter().take(most).map(|d| format!("- {}", told(d))));
         }
         for note in deploys["notes"].as_array().into_iter().flatten() {
             lines.push(format!(
@@ -292,6 +323,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_entry_has_the_last_deploy_before_it() {
+        let deploy = |at: &str, service: &str| json!({"at": at, "project": "tide-1", "service": service, "revision": at, "source": "logs"});
+        let facts = json!({"since": "1h", "errors": {"groups": []},
+            "volume": {"counted": false, "why": ""}, "deploysSince": "2026-11-24T10:00:00.000Z",
+            "deploys": {"deploys": [deploy("2026-11-30T10:00:00Z", "harbor"), deploy("2026-11-28T10:00:00Z", "harbor"),
+                deploy("2026-12-01T09:00:00Z", "tide"), deploy("2026-12-01T11:00:00Z", "harbor")]}});
+        let focus = Focus {
+            entries: vec![
+                json!({"id": "a1", "project": "tide-1", "service": "harbor", "time": "2026-12-01T10:00:00.5Z"}),
+            ],
+            groups: vec!["tide-1/gone".into()],
+        };
+        let said = range_summary(&facts, &focus, 10_000.0);
+        assert!(
+            said.contains("The last deploy before [a1]: 2026-11-30T10:00:00Z tide-1/harbor"),
+            "{said}"
+        );
+        assert!(said.contains("not among these in this range"), "{said}");
+    }
+
+    #[test]
     fn a_read_that_stopped_says_from_when() {
         let said = |errors: Value| {
             let facts = json!({"since": "1d", "errors": errors,
@@ -302,8 +354,11 @@ mod tests {
             };
             range_summary(&facts, &focus, 10_000.0)
         };
-        let cut = json!({"groups": [], "readFrom": "2026-12-01T10:00:00Z"});
-        assert!(said(cut).contains("newest errors only, back to 2026-12-01T10:00:00Z"));
+        let cut = json!({"groups": [], "readFrom": {"tide-1": "2026-12-01T10:00:00Z"}});
+        assert!(
+            said(cut)
+                .contains("tide-1 are of its newest errors only, back to 2026-12-01T10:00:00Z")
+        );
         assert!(!said(json!({"groups": [], "readFrom": null})).contains("newest errors only"));
     }
 }
