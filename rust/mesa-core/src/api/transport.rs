@@ -160,6 +160,11 @@ fn execute(
     }
     let mut input = hop.curl_input(remaining);
     input.push_str("no-buffer\n");
+    let negotiation = negotiated(&send.request);
+    if negotiation {
+        // curl flushes the header dump before the body, even if killed before write-out.
+        input.push_str("dump-header = \"/dev/stderr\"\n");
+    }
     let mut cookies = vec![];
     if exchange.settings.cookies {
         let mut values = vec![];
@@ -198,10 +203,16 @@ fn execute(
                 Some(28) => Some(TIMEOUT),
                 _ => Some(DROPPED),
             };
-            let header_bytes = std::str::from_utf8(&err)
+            // The timing line follows the last header block on stderr.
+            let stats = err
+                .trim_ascii_end()
+                .rsplit(|b| *b == b'\n')
+                .next()
+                .unwrap_or_default();
+            let header_bytes = std::str::from_utf8(stats)
                 .ok()
                 .and_then(|text| text.split_whitespace().nth(5)?.parse::<usize>().ok());
-            (out, Timing::read(&err), header_bytes)
+            (out, Timing::read(stats), header_bytes)
         }
         Some(process::Launched::Done(status, _, err)) => {
             return Err(match status.code() {
@@ -217,9 +228,11 @@ fn execute(
             }
             .into());
         }
-        Some(process::Launched::TimedOut(out)) => {
+        Some(process::Launched::TimedOut(out, headers)) => {
             exchange.interrupted = Some(if stopped() { CANCELLED } else { TIMEOUT });
-            (out, None, None)
+            let boundary = (headers.ends_with(b"\r\n\r\n") && out.starts_with(&headers))
+                .then_some(headers.len());
+            (out, None, boundary)
         }
         _ => return Err("Could not start curl.".into()),
     };
@@ -227,7 +240,7 @@ fn execute(
     let parsed = parse(
         &out,
         elapsed(),
-        header_bytes.filter(|_| negotiated(&send.request)),
+        header_bytes.filter(|_| negotiation),
         exchange.incomplete,
     );
     let (response, protocol, binary) = match exchange.interrupted {
@@ -411,6 +424,16 @@ mod tests {
         assert!(redirect(&mut hop, &response, 1, false).unwrap());
         assert_eq!(hop.method, "GET");
         assert!(!hop.curl_input(500).contains("data-raw"));
+    }
+
+    #[test]
+    fn negotiated_stream_never_treats_a_final_401_body_as_response_headers() {
+        let challenge = "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/event-stream\r\n\r\n";
+        let body = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: hello\n\n";
+        let wire = format!("{challenge}{body}");
+        let (response, _, _) = parse(wire.as_bytes(), 51, Some(challenge.len()), true).unwrap();
+        assert_eq!(response.status, 401);
+        assert_eq!(response.body, body);
     }
 
     #[test]

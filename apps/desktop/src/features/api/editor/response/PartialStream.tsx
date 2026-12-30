@@ -10,8 +10,8 @@ export function PartialStream({ response, media }: { response: ApiResponse; medi
   return (
     <>
       <p className="py-2 text-muted-foreground">
-        Partial stream / HTTP {response.status} / {formatBytes(response.bytes)} received. Checks did
-        not run.
+        Partial stream / HTTP {response.status} / {formatBytes(response.bytes)} received in{' '}
+        {response.elapsedMs} ms. Checks did not run.
       </p>
       <Frames body={response.body} media={media} />
       <details>

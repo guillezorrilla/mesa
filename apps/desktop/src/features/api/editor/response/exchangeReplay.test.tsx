@@ -322,7 +322,7 @@ test('exchange replay keeps timed out records separate and cancels only the curr
         reason: 'api_transport',
         partial: {
           status: 200,
-          elapsedMs: 1000,
+          elapsedMs: 1024,
           bytes: 48,
           exchange: {
             incomplete: true,
@@ -352,7 +352,7 @@ test('exchange replay keeps timed out records separate and cancels only the curr
   const response = () => document.querySelector('section[aria-label="Response"]');
   expect(response()?.textContent).toContain('Partial stream');
   expect(response()?.querySelectorAll('pre')).toHaveLength(2);
-  expect(response()?.textContent).toContain('HTTP 200 / 48 B received');
+  expect(response()?.textContent).toContain('HTTP 200 / 48 B received in 1024 ms');
   expect(response()?.textContent).toContain('content-type');
   expect(response()?.textContent).toContain('1000 ms');
   expect(labelled('Save as example')).toBeUndefined();

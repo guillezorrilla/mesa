@@ -1470,14 +1470,33 @@ fn api_exchange_replay_interrupted() {
     use crate::common::http::Request;
     use std::io::Write;
     let live = Live::new();
-    // Every address below is loopback. exec, so a cancel reaches curl itself.
-    live.tool(
-        "curl",
-        r#"[ "$*" = "-q -K -" ] || exit 97
-exec /usr/bin/curl -q --noproxy '*' -K -"#,
-    );
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}", server.local_addr().unwrap());
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let refused = format!("http://{}", closed.local_addr().unwrap());
+    // Allow only this fixture's exact destinations and options. Exec so cancellation reaches curl.
+    live.tool(
+        "curl",
+        &format!(r#"[ "$*" = "-q -K -" ] || exit 97
+input=$(cat)
+seen=no
+while IFS= read -r option; do
+  case "$option" in
+    'url = "{origin}/drop"'|'url = "{origin}/hold"'|'url = "{origin}/hold-digest"'|'url = "{refused}/"')
+      [ "$seen" = no ] || exit 98
+      seen=yes ;;
+    silent|include|globoff|no-location|no-buffer|digest|'proto = "=http,https"'|'request = "POST"') ;;
+    'max-time = '*|'max-filesize = '*|'write-out = '*|'dump-header = "/dev/stderr"'|'user = "alice:example"') ;;
+    *) exit 98 ;;
+  esac
+done <<CONFIG
+$input
+CONFIG
+[ "$seen" = yes ] || exit 98
+exec /usr/bin/curl -q --noproxy '*' -K - <<CONFIG
+$input
+CONFIG"#),
+    );
     let (sent, received) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut held = vec![];
@@ -1485,6 +1504,10 @@ exec /usr/bin/curl -q --noproxy '*' -K -"#,
             let Some(request) = Request::read(&stream) else {
                 continue;
             };
+            if request.line.contains("/hold-digest") && request.header("authorization").is_none() {
+                let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"local\", nonce=\"made-up\", qop=\"auth\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                continue;
+            }
             // Two complete events, then part of a third. The chunked body never ends.
             let events = "data: {\"n\":1}\n\ndata: {\"n\":2}\n\ndata: private-tail";
             let _ = write!(
@@ -1500,11 +1523,16 @@ exec /usr/bin/curl -q --noproxy '*' -K -"#,
         }
     });
     let send = |url: String| {
-        let input = json!({"attempt":"live","variables":[],"request":{
+        let mut input = json!({"attempt":"live","variables":[],"request":{
             "id":"r","name":"Watch","folder":"","description":"","method":"POST","url":url,
             "headers":[],"body":"","checks":[{"kind":"status","value":200}],
             "settings":{"timeoutMs":20000,"followRedirects":false,"maxRedirects":0,
                 "verifyTls":true,"httpVersion":"Auto"}}});
+        if url.ends_with("/hold-digest") {
+            input["request"]["auth"] = json!("digest");
+            input["connection"] =
+                json!({"origin":origin,"credentials":{"username":"alice","password":"example"}});
+        }
         let (_, out, err) = live.run(&["api", "send", "--json"], &input.to_string(), &[]);
         assert!(!out.contains("private-") && !err.contains("private-"));
         serde_json::from_str::<serde_json::Value>(&out).unwrap()["error"].clone()
@@ -1524,23 +1552,22 @@ exec /usr/bin/curl -q --noproxy '*' -K -"#,
     assert!(message(&dropped).contains("Write outcome unknown"));
     received.try_recv().unwrap();
 
-    std::thread::scope(|scope| {
-        let run = scope.spawn(|| send(format!("{origin}/hold")));
-        received
-            .recv_timeout(std::time::Duration::from_secs(10))
-            .unwrap();
-        // Let curl pass on the events it has.
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        let cancel = json!({"cancel":"live"}).to_string();
-        let reply = live.said(&["api", "send", "--json"], &cancel, &[]);
-        assert_eq!(reply["data"]["cancelled"], true);
-        let cancelled = run.join().unwrap();
-        partial(&cancelled);
-        assert!(message(&cancelled).contains("cancelled. Write outcome unknown"));
-    });
-
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let refused = format!("http://{}", closed.local_addr().unwrap());
+    for path in ["hold", "hold-digest"] {
+        std::thread::scope(|scope| {
+            let run = scope.spawn(|| send(format!("{origin}/{path}")));
+            received
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            // Let curl pass on the events it has.
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let cancel = json!({"cancel":"live"}).to_string();
+            let reply = live.said(&["api", "send", "--json"], &cancel, &[]);
+            assert_eq!(reply["data"]["cancelled"], true);
+            let cancelled = run.join().unwrap();
+            partial(&cancelled);
+            assert!(message(&cancelled).contains("cancelled. Write outcome unknown"));
+        });
+    }
     drop(closed);
     let refused = message(&send(refused));
     assert!(refused.contains("Nothing was sent"), "{refused}");
