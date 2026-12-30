@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Connection {
     pub origin: Option<String>,
+    pub credentials: Option<super::auth::Credentials>,
     proxy: Option<String>,
     private_ca: Option<String>,
     client_cert: Option<String>,

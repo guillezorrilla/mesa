@@ -1,4 +1,4 @@
-import type { ApiPair, ApiRequest } from '@mesa/core/browser';
+import type { ApiAuthorization, ApiRequest } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 
@@ -6,13 +6,13 @@ import { useCall } from '@/lib/calls/useCommand';
 export function useSnippet(
   request: ApiRequest,
   language: string,
-  authorization?: Record<string, ApiPair>,
+  authorization?: ApiAuthorization,
 ) {
   const call = useCall();
   const [result, set] = useState<{
     request: ApiRequest;
     language: string;
-    authorization?: Record<string, ApiPair>;
+    authorization?: ApiAuthorization;
     snippet?: string;
     notes?: string[];
     error?: string;

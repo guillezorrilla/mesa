@@ -1,5 +1,5 @@
 import type {
-  ApiConnection,
+  ApiAuthorization,
   ApiPair,
   ApiRequest,
   ApiResponse,
@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { AuthorizationPanel } from './AuthorizationPanel';
 import { BodyPanel } from './body/BodyPanel';
 import { bodyProblem } from './body/bodyDraft';
+import { useUploads } from './body/useUploads';
 import { MethodMenu } from './MethodMenu';
 import { PairsPanel, type Presets } from './pairs/PairsPanel';
 import { queryParams, withUrl } from './queryParams';
@@ -50,12 +51,12 @@ export function RequestPanel({
   variables: ApiPair[];
   scope: VariableScope;
   onChange: (request: ApiRequest) => void;
-  onSend: (extra?: ApiPair[], connection?: ApiConnection, confirmOrigin?: () => void) => void;
-  askResponse?: () => void;
+  onSend: Exchanges['send'];
+  askResponse?: (kind: 'ask' | 'investigate') => void;
   exchanges?: Exchanges;
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;
-  authorization?: Record<string, ApiPair>;
+  authorization?: ApiAuthorization;
   askTests: () => void;
   busy: boolean;
   response?: ApiResponse;
@@ -63,24 +64,35 @@ export function RequestPanel({
 }) {
   const [dialog, setDialog] = useState<'send' | 'snippet'>();
   const [expanded, expand] = useState(false);
-  const problem = bodyProblem(request.bodyDraft);
+  const uploads = useUploads(request, scope, onChange);
+  const problem = uploads.problem || bodyProblem(request.bodyDraft);
   const inherited = Object.entries(authorization ?? {})
     .filter(
       ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
     )
     .sort(([a], [b]) => b.length - a.length)[0];
+  const rule = request.auth === 'inherit' ? inherited?.[1] : request.auth;
+  const scheme = typeof rule === 'string' && rule !== 'blocked' ? rule : undefined;
   const effective =
-    request.auth === 'inherit' && inherited
-      ? { ...request, headers: [...request.headers, inherited[1]] }
-      : request;
+    typeof rule === 'object' ? { ...request, headers: [...request.headers, rule] } : request;
   const names = missingNames(effective, variables);
   const { proxy, privateCa, clientCert, cookies } = request.settings;
   const pinned = exchanges?.entries.find((row) => row.pinned);
   const onSend = () => {
     if (problem) return;
-    if (names.length || request.auth === 'inherit' || proxy || privateCa || clientCert || cookies)
+    if (
+      uploads.files.length ||
+      request.bodyDraft?.mode === 'form-data' ||
+      names.length ||
+      scheme ||
+      request.auth === 'inherit' ||
+      proxy ||
+      privateCa ||
+      clientCert ||
+      cookies
+    )
       setDialog('send');
-    else submit(undefined, undefined, () => setDialog('send'));
+    else void submit({ confirmOrigin: () => setDialog('send') });
   };
   const codeButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
@@ -146,12 +158,21 @@ export function RequestPanel({
         {exchanges?.available === false && (
           <p className="px-5 text-muted-foreground">Send is available on This Mac only.</p>
         )}
-        {dialog === 'send' && (
+        {dialog === 'send' && !problem && (
           <SendDialog
             request={request}
             variables={variables}
             names={names}
-            send={submit}
+            scheme={scheme}
+            picks={uploads.picks}
+            send={(once, connection) => {
+              void submit({
+                once,
+                connection,
+                files: uploads.files.length ? uploads.files : undefined,
+              });
+              uploads.clear();
+            }}
             close={() => setDialog(undefined)}
           />
         )}
@@ -189,7 +210,10 @@ export function RequestPanel({
               removePreset={removePreset}
               inherited={
                 request.auth === 'inherit' && inherited
-                  ? { key: inherited[1].key, source: inherited[0] || scope.collection.name }
+                  ? {
+                      key: typeof inherited[1] === 'string' ? 'Authorization' : inherited[1].key,
+                      source: inherited[0] || scope.collection.name,
+                    }
                   : undefined
               }
             />
@@ -203,17 +227,18 @@ export function RequestPanel({
                   ? `Using ${inherited[0] || scope.collection.name}`
                   : 'Set authorization on the collection or folder before sending.'
               }
-              onChange={(headers, inherit) =>
-                onChange({ ...request, headers, auth: inherit ? 'inherit' : undefined })
-              }
+              onChange={(headers, auth) => onChange({ ...request, headers, auth })}
             />
           )}
           {tab === 'Tests' && (
             <TestsPanel
+              key={exchanges?.last?.id}
               checks={request.checks ?? []}
+              checked={exchanges?.last?.checked}
+              onRechecked={exchanges?.rechecked}
               change={(checks) => onChange({ ...request, checks })}
-              ask={askTests}
-              response={response}
+              ask={exchanges?.sending ? undefined : askTests}
+              response={busy ? undefined : response}
             />
           )}
           {tab === 'Settings' && (
@@ -224,7 +249,7 @@ export function RequestPanel({
               onChange={(settings) => onChange({ ...request, settings })}
             />
           )}
-          {tab === 'Body' && <BodyPanel request={request} onChange={onChange} />}
+          {tab === 'Body' && <BodyPanel request={request} uploads={uploads} />}
           {tab === 'Docs' && (
             <>
               <label htmlFor={fieldId} className="flex flex-col gap-2">

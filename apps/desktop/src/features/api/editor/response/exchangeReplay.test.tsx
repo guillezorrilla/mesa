@@ -89,7 +89,10 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
       });
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+    bridge,
+  );
   await attached();
   const response = () => document.querySelector('section[aria-label="Response"]')?.textContent;
   await click(button('Send'));
@@ -144,4 +147,104 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   expect(new Set(attempts).size).toBe(2);
   expect(calls.some((args) => args.includes('save'))).toBe(false);
   expect(JSON.stringify(calls)).not.toContain('invented-secret');
+});
+
+test('exchange replay prompts once for inherited credentials and request overrides', async () => {
+  const request = {
+    id: 'r',
+    name: 'List',
+    folder: 'Shop/Orders',
+    description: '',
+    method: 'GET',
+    url: 'https://shop.invalid/orders',
+    headers: [],
+    auth: 'inherit',
+    body: '',
+    settings: {
+      timeoutMs: 30000,
+      httpVersion: 'Auto',
+      verifyTls: true,
+      followRedirects: false,
+      maxRedirects: 10,
+    },
+  };
+  const collection = {
+    id: 'c',
+    name: 'Demo',
+    description: '',
+    variables: [],
+    requests: [request],
+    authorization: { '': 'awsSigV4', Shop: 'basic' },
+  };
+  const workspace = {
+    id: 'w',
+    name: 'Local',
+    collections: [collection],
+    environments: [],
+    view: { current: 'r', tabs: ['r'] },
+  };
+  let saved = false;
+  const sent: string[] = [];
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api save': (_, input) => {
+      expect(input).not.toContain('invented-');
+      expect(input).not.toContain('credentials');
+      saved = true;
+      return envelope({ revision: 2, workspaces: [workspace] });
+    },
+    'api send': (_, input) => {
+      const { connection, ...definition } = JSON.parse(input ?? '{}');
+      expect(connection.origin).toBe('https://shop.invalid');
+      expect(JSON.stringify(definition)).not.toContain('invented-');
+      if (definition.request.auth === 'awsSigV4') {
+        expect(connection.credentials).toEqual({
+          accessKey: 'invented-value',
+          secretKey: 'invented-value',
+          service: 'invented-value',
+          region: 'invented-value',
+        });
+      } else {
+        expect(connection.credentials).toEqual({
+          username: 'invented-user',
+          password: 'invented-password',
+        });
+      }
+      sent.push(definition.request.auth);
+      return envelope({ status: 200, elapsedMs: 1, bytes: 0, headers: [], body: '' });
+    },
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  await click(tab('Authorization'));
+  expect(radio('Inherit')?.getAttribute('aria-checked')).toBe('true');
+  for (const method of ['Inherit', 'Basic', 'Digest', 'NTLM']) {
+    await click(radio(method));
+    await click(button('Send'));
+    const password = document.querySelector<HTMLInputElement>('#credential-password');
+    expect(password?.type).toBe('password');
+    expect(password?.value).toBe('');
+    await fill('credential-username', 'invented-user');
+    expect(button('Send request')?.disabled).toBe(true);
+    await fill('credential-password', 'invented-password');
+    await click(button('Send request'));
+    expect(document.body.textContent).not.toContain('invented-');
+  }
+  expect(sent).toEqual(['inherit', 'basic', 'digest', 'ntlm']);
+  await click(radio('AWS Signature V4'));
+  await click(button('Send'));
+  for (const name of ['accessKey', 'secretKey', 'service', 'region'])
+    await fill(`credential-${name}`, 'invented-value');
+  expect(button('Send request')?.disabled).toBe(false);
+  expect(document.querySelector<HTMLInputElement>('#credential-sessionToken')?.type).toBe(
+    'password',
+  );
+  await click(button('Send request'));
+  expect(sent.at(-1)).toBe('awsSigV4');
+  await click(button('Save all'));
+  expect(saved).toBe(true);
+  expect(JSON.stringify(calls)).not.toContain('invented-');
 });

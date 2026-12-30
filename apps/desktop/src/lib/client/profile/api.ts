@@ -1,12 +1,27 @@
 import type {
+  ApiAsk,
+  ApiAsked,
+  ApiAuthorization,
+  ApiCheck,
   ApiConnection,
   ApiImport,
   ApiLibrary,
+  ApiOutcome,
   ApiPair,
+  ApiProposal,
   ApiRequest,
   ApiResponse,
+  ApiSuggestion,
+  ApiUpload,
 } from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
+
+/** The code a question is about: none without a project. */
+type Code = { project?: string; checkout?: string };
+const codeArgs = ({ project, checkout }: Code) => [
+  ...(project ? [`--project=${project}`] : []),
+  ...(project && checkout ? [`--checkout=${checkout}`] : []),
+];
 
 export const apiCommands = {
   'api.list': command<ApiLibrary>('api', 'list'),
@@ -18,17 +33,42 @@ export const apiCommands = {
     () => ['api', 'import'],
     (source) => source,
   ),
+  'api.check': commandWithStdin<
+    { checks: ApiCheck[]; response: ApiResponse },
+    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[] }
+  >(
+    () => ['api', 'check'],
+    (data) => JSON.stringify(data),
+  ),
   'api.snippet': commandWithStdin<
     {
       request: ApiRequest;
       variables: ApiPair[];
       language?: string;
-      authorization?: Record<string, ApiPair>;
+      authorization?: ApiAuthorization;
     },
     { snippet: string; notes: string[] }
   >(
     () => ['api', 'snippet'],
     (data) => JSON.stringify(data),
+  ),
+  /** The sanitized message for an agent; nothing is sent. */
+  'api.investigate': commandWithStdin<Code & { ask: ApiAsk }, ApiAsked>(
+    (code) => ['api', 'investigate', ...codeArgs(code)],
+    ({ ask }) => JSON.stringify(ask),
+  ),
+  /** What an agent's reply proposes; nothing is applied. */
+  'api.proposal': commandWithStdin<
+    Code & { revision?: string; reply: string; request?: ApiRequest },
+    ApiProposal
+  >(
+    ({ revision, ...code }) => [
+      'api',
+      'proposal',
+      ...codeArgs(code),
+      ...(revision ? [`--revision=${revision}`] : []),
+    ],
+    ({ reply, request }) => JSON.stringify({ reply, request }),
   ),
   'api.cancel': commandWithStdin<{ cancel: string }, { cancelled: boolean }>(
     () => ['api', 'send'],
@@ -38,8 +78,9 @@ export const apiCommands = {
     {
       request: ApiRequest;
       variables: ApiPair[];
-      authorization?: Record<string, ApiPair>;
+      authorization?: ApiAuthorization;
       attempt: string;
+      files?: ApiUpload[];
       once?: ApiPair[];
       connection?: ApiConnection;
     },

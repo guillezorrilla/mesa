@@ -13,6 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { UploadField } from './body/UploadField';
+import type { Uploads } from './body/useUploads';
 
 type Row = ApiPair & { file?: boolean };
 const blank: Row = { key: '', value: '', description: '', enabled: true };
@@ -22,14 +24,14 @@ export function PairTable({
   rows,
   onChange,
   headers = false,
-  files = false,
+  files,
   generated,
   maskValues = false,
 }: {
   rows: Row[];
-  onChange: (rows: Row[]) => void;
+  onChange: (rows: Row[], file?: File, index?: number) => void;
   headers?: boolean;
-  files?: boolean;
+  files?: Uploads['picks'];
   generated?: ReactNode;
   maskValues?: boolean;
 }) {
@@ -99,10 +101,10 @@ export function PairTable({
         <TableBody>
           {generated}
           {[...rows, blank].map((row, i) => {
-            const update = (patch: Partial<Row>) => {
+            const update = (patch: Partial<Row>, file?: File) => {
               const next = rows.slice();
               next[i] = { ...row, ...patch };
-              onChange(next);
+              onChange(next, file, file ? i : undefined);
             };
             const existing = i < rows.length;
             return (
@@ -132,24 +134,22 @@ export function PairTable({
                         size="sm"
                         aria-label={`Field type ${i + 1}`}
                         value={row.file ? 'file' : 'text'}
-                        onChange={(e) => update({ file: e.target.value === 'file' })}
+                        onChange={(e) => update({ file: e.target.value === 'file', value: '' })}
                       >
                         <option value="text">Text</option>
                         <option value="file">File</option>
                       </NativeSelect>
                     )}
                     {files && field === 'value' && row.file ? (
-                      <>
-                        <Input
-                          type="file"
-                          aria-label={`File ${i + 1}`}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) update({ value: file.name });
-                          }}
+                      <div className="p-2">
+                        <UploadField
+                          label={`File ${i + 1}`}
+                          disabled={!row.enabled}
+                          name={row.value}
+                          file={files.find((pick) => pick.index === i)?.file}
+                          choose={(file) => update({ value: file.name }, file)}
                         />
-                        <span className="block truncate px-2 text-xs">{row.value}</span>
-                      </>
+                      </div>
                     ) : (
                       <Input
                         list={

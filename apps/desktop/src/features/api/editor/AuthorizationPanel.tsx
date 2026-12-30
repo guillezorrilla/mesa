@@ -1,4 +1,4 @@
-import type { ApiPair } from '@mesa/core/browser';
+import type { ApiAuthScheme, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { useId, useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -6,20 +6,27 @@ import { Input } from '@/components/ui/input';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 
-type Kind = 'none' | 'bearer' | 'basic' | 'key' | 'signed';
+export const schemeLabels = {
+  basic: 'Basic',
+  digest: 'Digest',
+  ntlm: 'NTLM',
+  awsSigV4: 'AWS Signature V4',
+} satisfies Record<ApiAuthScheme, string>;
+
+type Kind = 'none' | 'bearer' | 'encoded' | 'key' | 'signed';
 
 // Keep recognizing a custom API key header after the user renames X-API-Key.
 const KEY_NOTE = 'API key authorization';
 const start: Record<Exclude<Kind, 'none'>, Pick<ApiPair, 'key' | 'value' | 'description'>> = {
   signed: { key: 'Authorization', value: '{{signedHeader}}', description: 'Signed authorization' },
   bearer: { key: 'Authorization', value: 'Bearer {{token}}', description: '' },
-  basic: { key: 'Authorization', value: 'Basic {{basicAuth}}', description: '' },
+  encoded: { key: 'Authorization', value: 'Basic {{basicAuth}}', description: '' },
   key: { key: 'X-API-Key', value: '{{apiKey}}', description: KEY_NOTE },
 };
 const guides = {
   signed: 'the complete precomputed Authorization header value, including its scheme',
   bearer: 'the access token, including a JWT or OAuth 2 access token, without the word Bearer',
-  basic: 'username:password already encoded as Base64, without the word Basic',
+  encoded: 'username:password already encoded as Base64, without the word Basic',
   key: 'the API key',
 };
 
@@ -37,9 +44,11 @@ function read(row: ApiPair) {
   const kind =
     row.description === 'Signed authorization'
       ? 'signed'
-      : scheme === 'bearer' || scheme === 'basic'
-        ? scheme
-        : 'key';
+      : scheme === 'basic'
+        ? 'encoded'
+        : scheme === 'bearer'
+          ? scheme
+          : 'key';
   return { row, kind, variable: match[2].trim() } as const;
 }
 
@@ -72,7 +81,7 @@ function NameField({
       <Input
         id={id}
         size="sm"
-        className="font-mono"
+        className="font-mono focus-visible:transition-none"
         autoComplete="off"
         spellCheck={false}
         value={draft?.text ?? value}
@@ -111,35 +120,39 @@ export function AuthorizationPanel({
   onChange,
 }: {
   headers: ApiPair[];
-  auth?: 'inherit' | 'blocked';
+  auth?: ApiRequest['auth'];
   inherited?: string;
-  onChange: (headers: ApiPair[], inherit?: boolean) => void;
+  onChange: (headers: ApiPair[], scheme?: ApiAuthScheme | 'inherit') => void;
 }) {
   const id = useId();
   const rows = headers.filter(isAuth);
   const chosen = rows.length === 1 && rows[0] ? read(rows[0]) : undefined;
   const custom = rows.length > 0 && !chosen;
 
-  function put(next?: ApiPair, inherit = false) {
+  function put(next?: ApiPair, scheme?: ApiAuthScheme | 'inherit') {
     const others = headers.filter((row) => !isAuth(row));
     const at = headers.findIndex(isAuth);
     if (next) others.splice(at < 0 ? others.length : at, 0, next);
-    onChange(others, inherit);
+    onChange(others, scheme);
   }
 
   return (
     <SettingSection
       id={id}
       title="Authorization"
-      description="Sent as a request header. Other headers stay as they are."
+      description="Credentials are entered when you send and discarded afterwards."
       note={
-        chosen && (
-          <>
-            Enter <code className="font-mono text-foreground">{chosen.variable}</code> when
-            prompted. Use {guides[chosen.kind]}. The request saves only the variable's name, never
-            its value.
-          </>
-        )
+        auth === 'awsSigV4'
+          ? 'Enter the AWS keys, region and service when you send. Include a session token for temporary keys.'
+          : auth === 'basic' || auth === 'digest' || auth === 'ntlm'
+            ? 'Enter a username and password when you send. Support depends on the installed curl.'
+            : chosen && (
+                <>
+                  Enter <code className="font-mono text-foreground">{chosen.variable}</code> when
+                  prompted. Use {guides[chosen.kind]}. The request saves only the variable's name,
+                  never its value.
+                </>
+              )
       }
     >
       {auth === 'blocked' && (
@@ -153,21 +166,25 @@ export function AuthorizationPanel({
           'Custom authorization. Edit it in Headers or choose a type to replace all authorization headers.'
         }
       >
-        <SegmentedControl<Kind | 'custom' | 'inherit' | 'blocked'>
+        <SegmentedControl<Kind | 'custom' | 'inherit' | 'blocked' | ApiAuthScheme>
           label="Authorization type"
           className="w-fit max-w-full flex-wrap"
           value={auth ?? (custom ? 'custom' : (chosen?.kind ?? 'none'))}
           onChange={(kind) => {
-            if (kind === 'inherit') put(undefined, true);
-            else if (kind === 'none') put();
-            else if (kind !== 'custom' && kind !== 'blocked')
+            if (kind === 'none') put();
+            else if (kind === 'key' || kind === 'signed' || kind === 'bearer' || kind === 'encoded')
               put({ ...start[kind], enabled: true });
+            else if (kind !== 'custom' && kind !== 'blocked') put(undefined, kind);
           }}
           options={[
             ...(inherited ? [['inherit', 'Inherit'] as const] : []),
             ['none', 'No auth'],
             ['bearer', 'Bearer token'],
-            ['basic', 'Basic'],
+            ['basic', schemeLabels.basic],
+            ...(chosen?.kind === 'encoded' ? [['encoded', 'Basic (Base64)'] as const] : []),
+            ['digest', schemeLabels.digest],
+            ['ntlm', schemeLabels.ntlm],
+            ['awsSigV4', schemeLabels.awsSigV4],
             ['key', 'API key'],
             ['signed', 'Signed header'],
           ]}
@@ -192,7 +209,7 @@ export function AuthorizationPanel({
       {chosen && (
         <SettingRow
           title="Variable name"
-          description={chosen.kind === 'basic' && 'Holds the Base64 value'}
+          description={chosen.kind === 'encoded' && 'Holds the Base64 value'}
           htmlFor={`${id}variable`}
           control={
             <NameField
@@ -205,7 +222,7 @@ export function AuthorizationPanel({
               onChange={(name) =>
                 put({
                   ...chosen.row,
-                  value: `${chosen.kind === 'key' || chosen.kind === 'signed' ? '' : chosen.kind === 'basic' ? 'Basic ' : 'Bearer '}{{${name}}}`,
+                  value: `${chosen.kind === 'key' || chosen.kind === 'signed' ? '' : chosen.kind === 'encoded' ? 'Basic ' : 'Bearer '}{{${name}}}`,
                 })
               }
             />

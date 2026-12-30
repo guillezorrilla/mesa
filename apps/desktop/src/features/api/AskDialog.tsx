@@ -1,207 +1,222 @@
-import type { ProjectRow } from '@mesa/core';
-import { type ApiRequest, type ApiResponse, GENERAL_PROJECT } from '@mesa/core/browser';
-import { useState } from 'react';
+import { type ApiAskKind, type ApiRequest, agentLabel, GENERAL_PROJECT } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { warningOf } from '@/components/status/Toast';
-import { Checkbox } from '@/components/ui/checkbox';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { RetryAlert } from '@/components/status/RetryAlert';
+import { Working } from '@/components/status/Working';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useOpenFile } from '@/features/files/useOpenFile';
 import { ModelField } from '@/features/models/ModelField';
-import type { RunsWith } from '@/features/models/modelItems';
-import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
-import { useAct } from '@/lib/calls/useAct';
-import { useCall } from '@/lib/calls/useCommand';
-import { methods } from './editor/methodColor';
+import { AttachmentsField } from './ask/AttachmentsField';
+import { ConversationPanel } from './ask/ConversationPanel';
+import { CoveragePanel } from './ask/CoveragePanel';
+import { MessagePreview } from './ask/MessagePreview';
+import { changeTurn } from './ask/threads';
+import { type AskProps, useAsk } from './ask/useAsk';
+import type { OpenEvidence } from './ask/useEvidence';
 
-const prompts = {
-  ask: '',
-  explain: 'Explain what this HTTP exchange tells me and what to check next. Do not resend it.',
-  trace:
-    'Trace this request through the repository. Show the likely handler and relevant files without changing code or sending requests.',
-  tests:
-    'If a project is linked, find existing tests for this route and cite the files. Suggest missing cases with expected status, JSON pointers and timing where justified. Do not send requests or edit files.',
-};
+const kinds: [ApiAskKind, string][] = [
+  ['ask', 'Ask'],
+  ['investigate', 'Investigate'],
+  ['tests', 'Suggest tests'],
+];
 
-type Props = {
-  linkedProject?: string;
-  linkedCheckout?: string;
-  tests?: boolean;
-  projects: ProjectRow[];
-  request?: ApiRequest;
-  response?: ApiResponse;
-  onSession: (id: string) => void;
-  close: () => void;
-};
-
-// A path can contain a secret even when it looks like an ordinary word.
-function contextOf(request?: ApiRequest, response?: ApiResponse) {
-  const exchange = response?.exchange;
-  const method = exchange?.method ?? request?.method;
-  if (!method || !methods.includes(method)) return '';
-  const parts = [method];
-  const path =
-    exchange?.route ??
-    request?.url.match(/^(?:https?:\/\/[^/?#]+|\{\{[^{}?#/]+\}\})(\/[^?#]*)/i)?.[1];
-  if (path) {
-    const route = path
-      .split('/')
-      .filter(Boolean)
-      .slice(0, 8)
-      .map((part) => (['api', 'v1', 'v2', 'v3', 'graphql'].includes(part) ? part : ':segment'));
-    parts.push(`/${route.join('/')}`);
-  }
-  if (response && Number.isInteger(response.status) && Number.isSafeInteger(response.elapsedMs)) {
-    parts.push(`HTTP ${response.status}`, `${response.elapsedMs} ms`);
-  }
-  return parts.join(' ');
-}
-
-function useAskSession({ linkedProject, linkedCheckout, projects, onSession, close }: Props) {
-  const call = useCall();
-  const { act, acting } = useAct();
-  const [error, setError] = useState<string>();
-  const [project, setProject] = useState<string>(
-    projects.find((p) => p.name === linkedProject && !p.hidden)?.name ?? GENERAL_PROJECT,
-  );
-  const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
-  const [location, setLocation] = useState<'source' | 'main'>('source');
-  const available = projects.filter((p) => !p.hidden);
-  const selected = available.find((p) => p.name === project);
-  const sourceCheckout = project === linkedProject ? linkedCheckout : undefined;
-  const defaultAgent = useAgentOf(selected);
-  const general = project === GENERAL_PROJECT;
-  const start = (goal: string) =>
-    act(async () => {
-      setError(undefined);
-      const opened = await call('sessions.open', {
-        ...(general
-          ? { general: true }
-          : { project, checkout: location === 'source' ? sourceCheckout : undefined }),
-        agent: runsWith.agent || undefined,
-        model: runsWith.model || undefined,
-        goal,
-      });
-      if (!opened.ok) {
-        setError(opened.error.message);
-        return undefined;
-      }
-      close();
-      onSession(opened.data.id);
-      return warningOf(opened.data);
-    });
-  return {
-    acting,
-    error,
-    start,
-    general,
-    ready: general || selected?.exists,
-    checkout: sourceCheckout && {
-      value: location,
-      onChange: (next: typeof location) => {
-        setError(undefined);
-        setLocation(next);
-      },
-    },
-    project: { projects: available, value: project, onChange: setProject },
-    agent: { defaultAgent, value: runsWith, onChange: setRunsWith },
+/** Questions about the open exchange, each answered by a real Mesa session kept with it. */
+export function AskDialog(
+  props: AskProps & {
+    onRequest: (request: ApiRequest) => void;
+    onSession: (id: string) => void;
+    onFile: OpenEvidence;
+    close: () => void;
+  },
+) {
+  const { thread, change, sessions, request, close } = props;
+  const s = useAsk(props);
+  const openFile = useOpenFile();
+  // Closed first: the studio is kept hidden behind the session, and shows the exchange on return.
+  const leave = (go: () => void) => {
+    close();
+    go();
   };
-}
-
-export function AskDialog(props: Props) {
-  const session = useAskSession(props);
-  const [context] = useState(() => contextOf(props.request, props.response));
-  const [include, setInclude] = useState(true);
-  const [kind, setKind] = useState<keyof typeof prompts>(
-    props.tests ? 'tests' : context ? 'explain' : 'ask',
+  const earlier = thread.conversations.filter((each) => each !== s.active);
+  const removed = (['request', 'response'] as const).filter(
+    (part) => s.has[part] && !s.attached(part),
   );
-  const [drafts, setDrafts] = useState(prompts);
-  const edited = Object.entries(prompts).some(
-    ([key, initial]) => drafts[key as keyof typeof prompts] !== initial,
-  );
-  const goal = drafts[kind].trim();
-  const needsProject = kind === 'trace' && session.general;
-  const disabled = !goal || session.acting || !session.ready || needsProject;
   return (
     <ActionDialog
-      title="Ask AI"
-      description="Your first message starts a new Mesa session. Leave out secrets."
+      title={request ? `Ask AI about ${request.name}` : 'Ask AI'}
+      description="Your question goes to a Mesa session with only the context shown here and Mesa's standing instructions. Values are masked."
       testId="api-ask"
-      size="medium"
+      size="large"
       kept
-      dirty={!session.acting && edited}
-      error={session.error}
-      note={needsProject ? 'Choose a project to trace the request.' : undefined}
+      cancel="Close"
+      error={s.refused}
+      note={
+        (s.active || s.holder) && s.working
+          ? 'Wait for the answer or stop the agent to follow up.'
+          : undefined
+      }
+      aside={
+        s.active && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={s.acting}
+            onClick={() => change(() => ({ active: undefined }))}
+          >
+            New conversation
+          </Button>
+        )
+      }
       submit={{
         testId: 'api-ask-start',
-        label: session.acting ? 'Starting...' : 'Start session',
-        disabled,
+        label: s.acting
+          ? s.active
+            ? 'Sending...'
+            : 'Starting...'
+          : s.active
+            ? 'Send follow-up'
+            : s.holder
+              ? 'Ask in existing session'
+              : 'Start session',
+        disabled: !s.ready,
       }}
       onCancel={() => {
-        if (!session.acting) props.close();
+        if (!s.acting) close();
       }}
       onSubmit={() => {
-        if (!disabled) void session.start(include && context ? `${goal}\n\n${context}` : goal);
+        if (s.ready) void s.send();
       }}
     >
-      <SegmentedControl<keyof typeof prompts>
-        label="Question type"
-        options={[
-          ['ask', 'Ask'],
-          ['explain', 'Explain'],
-          ['trace', 'Trace in repo'],
-          ['tests', 'Suggest tests'],
-        ]}
-        value={kind}
-        onChange={setKind}
-        disabled={session.acting}
-        wide
-      />
+      {earlier.length > 0 && (
+        <FoldGroup name="Earlier conversations" count={earlier.length} folded={!!s.active}>
+          <ul className="grid gap-1">
+            {earlier.map((each) => (
+              <li key={each.session} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{each.turns[0]?.question}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={s.acting}
+                  onClick={() => change(() => ({ active: each.session }))}
+                >
+                  Continue
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </FoldGroup>
+      )}
+      {props.sent && (
+        <p className="text-muted-foreground text-xs">
+          The draft changed. This question uses the original exchange and excludes your edits.
+        </p>
+      )}
+      {s.active && (
+        <ConversationPanel
+          key={s.active.session}
+          conversation={s.active}
+          row={sessions.find((row) => row.id === s.active?.session)}
+          request={props.sent && !s.active.turns.at(-1)?.applied ? undefined : request}
+          onRequest={props.onRequest}
+          onTurn={(turn, patch) =>
+            change((now) => changeTurn(now, s.active?.session ?? '', turn, patch))
+          }
+          onSession={(id) => leave(() => props.onSession(id))}
+          onFile={(project, file) => leave(() => props.onFile(project, file))}
+        />
+      )}
+      {request && (
+        <SegmentedControl<ApiAskKind>
+          label="Question type"
+          options={kinds}
+          value={s.kind}
+          onChange={(kind) => change(() => ({ kind }))}
+          disabled={s.acting}
+          wide
+        />
+      )}
+      {s.kind === 'tests' && s.preview && (
+        <CoveragePanel
+          coverage={s.preview.coverage}
+          question={s.question}
+          write={s.write}
+          disabled={s.acting}
+          open={(path, line) =>
+            void openFile(
+              s.project.value,
+              { path, line, checkout: s.message.code.checkout },
+              {},
+              (file) => leave(() => props.onFile(s.project.value, file)),
+            )
+          }
+        />
+      )}
       <div className="grid gap-2">
-        <Label htmlFor="api-ask-goal">First message</Label>
+        <Label htmlFor="api-ask-goal">{s.active ? 'Follow-up' : 'Question'}</Label>
+        {s.kind !== 'ask' && s.preview?.finding && (
+          <p className="text-muted-foreground text-xs">{s.preview.finding.title}</p>
+        )}
         <Textarea
           id="api-ask-goal"
-          rows={4}
+          rows={3}
+          className="bg-background"
           placeholder="What would you like to know?"
-          value={drafts[kind]}
-          onChange={(event) => setDrafts({ ...drafts, [kind]: event.target.value })}
-          disabled={session.acting}
+          value={s.question}
+          onChange={(event) => s.write(event.target.value)}
+          disabled={s.acting}
         />
       </div>
-      {context && (
-        <div className="grid gap-2">
-          <Label htmlFor="api-ask-context">
-            <Checkbox
-              id="api-ask-context"
-              checked={include}
-              onCheckedChange={(checked) => setInclude(checked === true)}
-              disabled={session.acting}
-              aria-describedby="api-ask-preview"
+      {s.previewError ? (
+        <RetryAlert title="Cannot prepare the context" message={s.previewError} onRetry={s.retry} />
+      ) : s.preview ? (
+        <AttachmentsField
+          attachments={s.preview.attachments}
+          reused={s.reused}
+          removed={removed}
+          onToggle={s.toggle}
+          onRemoveProject={s.active ? undefined : () => s.project.onChange(GENERAL_PROJECT)}
+          disabled={s.acting}
+        />
+      ) : (
+        <Working>Masking values...</Working>
+      )}
+      <MessagePreview {...s.message} />
+      {!s.active && (
+        <div>
+          <ProjectField {...s.project} general disabled={s.acting} />
+          {s.checkout && (
+            <SegmentedControl
+              label="Session checkout"
+              options={[
+                ['source', 'Source checkout'],
+                ['main', 'Main checkout'],
+              ]}
+              {...s.checkout}
+              disabled={s.acting}
+              wide
             />
-            Include redacted context
-          </Label>
-          <code id="api-ask-preview" className="break-words pl-6 text-muted-foreground text-xs">
-            {context}
-          </code>
+          )}
+          {s.holder ? (
+            <p className="text-sm text-muted-foreground">
+              {s.holder.agent === 'terminal'
+                ? 'A terminal holds this checkout. Choose Main checkout to start a session.'
+                : `This checkout is in use. Your question will go to ${agentLabel(s.holder.agent)} in session ${s.holder.id}.`}
+            </p>
+          ) : (
+            <ModelField {...s.agent} label="Agent" agents="session" disabled={s.acting} />
+          )}
         </div>
       )}
-      <div>
-        <ProjectField {...session.project} general disabled={session.acting} />
-        {session.checkout && (
-          <SegmentedControl
-            label="Session checkout"
-            options={[
-              ['source', 'Source checkout'],
-              ['main', 'Main checkout'],
-            ]}
-            {...session.checkout}
-            disabled={session.acting}
-            wide
-          />
-        )}
-        <ModelField {...session.agent} label="Agent" agents="session" disabled={session.acting} />
-      </div>
+      {s.kind === 'investigate' && s.general && !s.active && (
+        <p className="text-muted-foreground text-xs">
+          Choose a project to trace the handler, validator and tests.
+        </p>
+      )}
     </ActionDialog>
   );
 }

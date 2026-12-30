@@ -1,4 +1,4 @@
-//! Optional composition state. Only the current URL, headers and body go on the wire.
+//! Body drafts store file labels. Only api send can supply their bytes.
 use super::Pair;
 use serde::{Deserialize, Serialize};
 
@@ -79,7 +79,7 @@ pub struct BodyDraft {
 }
 
 impl BodyDraft {
-    pub(super) fn requires_files(&self) -> bool {
+    pub(super) fn is_upload(&self) -> bool {
         matches!(self.mode, Mode::FormData | Mode::Binary)
     }
 }

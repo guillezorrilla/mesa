@@ -1,10 +1,13 @@
 import type {
+  ApiCheck,
   ApiCollection,
   ApiConnection,
   ApiEnvironment,
+  ApiOutcome,
   ApiPair,
   ApiRequest,
   ApiResponse,
+  ApiUpload,
 } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
@@ -16,6 +19,7 @@ type Attempt = {
   environment: string;
   method: string;
   response?: ApiResponse;
+  checked?: ApiCheck[];
   error?: string;
   pinned?: boolean;
   draft: WeakSet<object>;
@@ -53,7 +57,17 @@ export function useExchanges(
     if (response) results[row.id] = response;
   }
 
-  async function send(once?: ApiPair[], connection?: ApiConnection, confirmOrigin?: () => void) {
+  async function send({
+    once,
+    connection,
+    files,
+    confirmOrigin,
+  }: {
+    once?: ApiPair[];
+    connection?: ApiConnection;
+    files?: ApiUpload[];
+    confirmOrigin?: () => void;
+  } = {}) {
     if (!request || lock.current || !live || machine !== undefined) return;
     const id = crypto.randomUUID();
     lock.current = true;
@@ -61,6 +75,7 @@ export function useExchanges(
     const result = await call('api.send', {
       request,
       attempt: id,
+      files,
       variables: [...(collection?.variables ?? []), ...(active?.variables ?? [])],
       authorization: request.auth === 'inherit' ? collection?.authorization : undefined,
       once,
@@ -74,8 +89,10 @@ export function useExchanges(
       method: request.method,
       draft: new WeakSet(sources),
     };
-    if (result.ok) row.response = result.data;
-    else {
+    if (result.ok) {
+      row.response = result.data;
+      row.checked = request.checks;
+    } else {
       const details = result.error.details as { reason?: string } | undefined;
       if (details?.reason === 'confirm_origin' && confirmOrigin) {
         lock.current = false;
@@ -95,6 +112,30 @@ export function useExchanges(
     select(id);
     lock.current = false;
     setRunning(undefined);
+  }
+  // Preserve a send's identity across local check and documentation edits without retaining drafts.
+  function trackEdit(next: ApiRequest) {
+    if (!request) return;
+    const keys = Object.keys({ ...request, ...next }) as (keyof ApiRequest)[];
+    if (
+      keys.some(
+        (key) =>
+          key !== 'checks' && key !== 'description' && key !== 'name' && request[key] !== next[key],
+      )
+    )
+      return;
+    for (const row of entries) {
+      if (row.draft.has(request)) row.draft.add(next);
+    }
+  }
+  function rechecked(response: ApiResponse, checked: ApiCheck[], outcomes: ApiOutcome[]) {
+    setHistory((old) =>
+      old.map((item) =>
+        item.id === last?.id && item.response === response
+          ? { ...item, response: { ...response, outcomes }, checked }
+          : item,
+      ),
+    );
   }
   async function cancel() {
     if (!running || running.stopping) return;
@@ -120,6 +161,8 @@ export function useExchanges(
     baseline,
     stale,
     select,
+    trackEdit,
+    rechecked,
     pin,
     send,
     cancel,

@@ -56,21 +56,13 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                     "Skipped OpenAPI security settings, callbacks and response definitions.",
                 );
             }
-            let server = [op, item, doc]
-                .into_iter()
-                .find_map(|node| node["servers"].as_array().filter(|s| !s.is_empty()));
-            let base = match server {
-                Some(servers) => {
-                    if servers.len() > 1 || servers[0].get("variables").is_some() {
-                        warn(
-                            warnings,
-                            "Used the first server and omitted server variable defaults.",
-                        );
-                    }
-                    text(&servers[0]["url"])
-                }
-                None => "",
-            };
+            let (base, omitted) = server(doc, item, op);
+            if omitted {
+                warn(
+                    warnings,
+                    "Used the first server and omitted server variable defaults.",
+                );
+            }
             // Braces may double, and the fallback name repeats the path.
             budget.request(2 * base.len() + 3 * path.len() + 24)?;
             let base = if base.is_empty() || base.starts_with('/') {
@@ -79,7 +71,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             } else {
                 base.into()
             };
-            let url = format!("{}{path}", base.trim_end_matches('/'));
+            let url = join(&base, path);
             let url = address(&url.replace('{', "{{").replace('}', "}}"), warnings);
             if url.is_empty() {
                 continue;
@@ -118,4 +110,26 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         variables: vec![],
         requests,
     })
+}
+
+/// Operation and path servers take precedence over the document default.
+pub(in crate::api) fn server<'a>(
+    doc: &'a Value,
+    item: &'a Value,
+    op: &'a Value,
+) -> (&'a str, bool) {
+    let Some(servers) = [op, item, doc]
+        .into_iter()
+        .find_map(|node| node["servers"].as_array().filter(|s| !s.is_empty()))
+    else {
+        return ("", false);
+    };
+    (
+        text(&servers[0]["url"]),
+        servers.len() > 1 || servers[0].get("variables").is_some(),
+    )
+}
+
+pub(in crate::api) fn join(base: &str, path: &str) -> String {
+    format!("{}{path}", base.trim_end_matches('/'))
 }

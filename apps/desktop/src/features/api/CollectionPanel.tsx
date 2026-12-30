@@ -18,7 +18,7 @@ export function CollectionPanel({
   const [folder, setFolder] = useState('');
   const c = s.collection;
   if (!c) return null;
-  const header =
+  const rule =
     c.authorization && Object.hasOwn(c.authorization, folder) ? c.authorization[folder] : undefined;
   const folders = new Set(Object.keys(c.authorization ?? {}));
   if (s.collectionTab === 'authorization')
@@ -76,13 +76,15 @@ export function CollectionPanel({
             </p>
             <AuthorizationPanel
               key={folder}
-              headers={header ? [header] : []}
-              onChange={(rows) => {
+              headers={rule && typeof rule !== 'string' ? [rule] : []}
+              auth={typeof rule === 'string' ? rule : undefined}
+              onChange={(rows, scheme) => {
+                const next = scheme === 'inherit' ? undefined : (scheme ?? rows[0]);
                 const authorization = { ...c.authorization };
                 delete authorization[folder];
                 s.edit({
                   ...c,
-                  authorization: rows[0] ? { ...authorization, [folder]: rows[0] } : authorization,
+                  authorization: next ? { ...authorization, [folder]: next } : authorization,
                 });
               }}
             />

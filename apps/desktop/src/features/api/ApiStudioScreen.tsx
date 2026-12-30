@@ -1,5 +1,5 @@
-import type { ProjectRow } from '@mesa/core';
-import type { ApiLibrary } from '@mesa/core/browser';
+import type { ProjectRow, TreeRow } from '@mesa/core';
+import type { ApiAskKind, ApiLibrary, ApiRequest } from '@mesa/core/browser';
 import { Boxes, PanelLeft, Plus, RefreshCw, Save, Sparkles, Upload, X } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -7,6 +7,7 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { RetryState } from '@/components/status/RetryState';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -19,6 +20,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { AskDialog } from './AskDialog';
+import { useThreads } from './ask/threads';
+import type { OpenEvidence } from './ask/useEvidence';
 import { CollectionPanel } from './CollectionPanel';
 import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
@@ -34,7 +37,10 @@ type Props = {
   draft?: SessionDraft;
   clearDraft?: () => void;
   projects: ProjectRow[];
+  /** The board's sessions, for the state and answers of those asked from here. */
+  sessions: readonly TreeRow[];
   onSession: (id: string) => void;
+  onFile: OpenEvidence;
 };
 export function ApiStudioScreen(props: Props) {
   const read = useCommand('api.list');
@@ -47,17 +53,14 @@ export function ApiStudioScreen(props: Props) {
   return <Workbench {...props} initial={read.data} />;
 }
 
-type Dialog =
-  | 'tests'
-  | 'import'
-  | 'ask'
-  | 'reload'
-  | { kind: NewKind; folder?: string; duplicate?: boolean };
+type Dialog = 'import' | 'ask' | 'reload' | { kind: NewKind; folder?: string; duplicate?: boolean };
 function Workbench({
   initial,
   onDirtyChange,
   projects,
+  sessions,
   onSession,
+  onFile,
   draft,
   clearDraft,
 }: Props & { initial: ApiLibrary }) {
@@ -69,6 +72,22 @@ function Workbench({
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const [dialog, setDialog] = useState<Dialog>();
+  const { thread, change } = useThreads([
+    workspace.id,
+    s.source?.project,
+    s.source?.checkout,
+    request?.id,
+    s.activeEnv,
+    s.last?.id,
+  ]);
+  const editRequest = (next: ApiRequest) => {
+    s.exchanges.trackEdit(next);
+    s.change(next);
+  };
+  const ask = (kind: ApiAskKind) => {
+    change(() => ({ kind }));
+    setDialog('ask');
+  };
   const machine = usePlace().machine ?? 'This Mac';
   const close = () => setDialog(undefined);
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
@@ -79,7 +98,10 @@ function Workbench({
       className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
       <header className="flex shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b px-4 py-2.5">
-        <h1 className="mr-1 border-r pr-3 font-semibold text-base">API Studio</h1>
+        <div className="mr-1 flex items-center gap-2 border-r pr-3">
+          <h1 className="font-semibold text-base">API Studio</h1>
+          <Badge variant="secondary">Beta</Badge>
+        </div>
         <WorkspaceMenu
           workspace={workspace}
           workspaces={s.workspaces}
@@ -140,7 +162,12 @@ function Workbench({
           <Save />
           {s.pending ? 'Working...' : 'Save all'}
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setDialog('ask')}>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={s.exchanges.sending}
+          onClick={() => ask('ask')}
+        >
           <Sparkles />
           Ask AI
         </Button>
@@ -232,14 +259,14 @@ function Workbench({
                   placeholder="Folder"
                   className="h-8 max-w-40 border-transparent shadow-none dark:bg-transparent"
                   value={request.folder}
-                  onChange={(e) => s.change({ ...request, folder: e.target.value })}
+                  onChange={(e) => editRequest({ ...request, folder: e.target.value })}
                 />
                 <span>/</span>
                 <Input
                   aria-label="Request name"
                   className="h-8 min-w-28 border-transparent font-medium shadow-none dark:bg-transparent"
                   value={request.name}
-                  onChange={(e) => s.change({ ...request, name: e.target.value })}
+                  onChange={(e) => editRequest({ ...request, name: e.target.value })}
                 />
                 {s.source && (
                   <Button
@@ -271,15 +298,15 @@ function Workbench({
                     else if (s.active) s.select(s.active.id);
                   },
                 }}
-                onChange={s.change}
+                onChange={editRequest}
                 busy={s.busy}
                 exchanges={s.exchanges}
                 defaults={workspace.defaults}
                 setDefaults={s.setDefaults}
                 authorization={collection.authorization}
-                askResponse={() => setDialog('ask')}
+                askResponse={ask}
                 onSend={s.send}
-                askTests={() => setDialog('tests')}
+                askTests={() => ask('tests')}
                 response={s.last?.response}
                 error={s.last?.error}
               />
@@ -317,15 +344,28 @@ function Workbench({
         />
       )}
       {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
-      {(dialog === 'ask' || dialog === 'tests') && (
+      {dialog === 'ask' && (
         <AskDialog
-          linkedProject={s.source?.project}
-          linkedCheckout={s.source?.checkout}
-          tests={dialog === 'tests'}
+          thread={thread}
+          change={change}
+          source={s.source}
           projects={projects}
+          sessions={sessions}
           request={request}
+          sent={
+            s.exchanges.stale && s.last
+              ? {
+                  method: s.last.method,
+                  route: s.last.response?.exchange?.route,
+                  inputBytes: s.last.response?.exchange?.inputBytes,
+                }
+              : undefined
+          }
           response={s.last?.response}
+          error={s.last?.error}
+          onRequest={editRequest}
           onSession={onSession}
+          onFile={onFile}
           close={close}
         />
       )}

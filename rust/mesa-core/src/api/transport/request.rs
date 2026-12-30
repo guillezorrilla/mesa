@@ -1,22 +1,28 @@
 //! Resolve templates once and serialize each hop as curl configuration on stdin.
+use super::upload::{Selection, Upload};
 use super::{MAX_HEADERS, MAX_RESPONSE, Pair, Request, endpoint};
-use crate::api::model::token;
+use crate::api::{Mode, model::token};
 use crate::shared::net::http;
 use std::collections::HashMap;
 use url::Url;
 
-const MAX_BODY: usize = 1 << 20;
+pub(super) const MAX_BODY: usize = 1 << 20;
 
 pub(super) struct Resolved<'a> {
     pub url: Url,
     pub method: &'a str,
     pub body: String,
+    pub upload: Option<Upload>,
     pub(super) options: String,
     pub(super) private: Vec<String>,
 }
 
 impl<'a> Resolved<'a> {
-    pub fn new(request: &'a Request, variables: &[Pair]) -> Result<Self, String> {
+    pub fn new(
+        request: &'a Request,
+        variables: &[Pair],
+        files: &[Selection],
+    ) -> Result<Self, String> {
         let vars = variables
             .iter()
             .filter(|p| p.enabled && !p.key.trim().is_empty())
@@ -27,13 +33,31 @@ impl<'a> Resolved<'a> {
         if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
             return Err("Unsupported HTTP method.".into());
         }
-        let (mut config, body_type, mut private) =
-            headers(&request.headers, &vars, request.auth.is_some())?;
+        let draft = request.body_draft.as_ref().filter(|d| d.is_upload());
+        let (mut config, body_type, mut private) = headers(
+            &request.headers,
+            &vars,
+            request.auth.as_ref(),
+            draft.map(|d| &d.mode),
+        )?;
         private.extend(
             url.query_pairs()
                 .filter(|(k, _)| crate::api::sensitive(k))
                 .map(|(_, v)| v.into_owned()),
         );
+        let upload = if let Some(draft) = draft {
+            if !request.body.is_empty() {
+                return Err("Clear the raw body before sending an upload.".into());
+            }
+            Some(Upload::build(draft, files, &mut private, |text| {
+                expand(text, &vars, MAX_BODY, Field::Raw)
+            })?)
+        } else {
+            if !files.is_empty() {
+                return Err("Remove files from this request.".into());
+            }
+            None
+        };
         let body = expand(&request.body, &vars, MAX_BODY, body_type)?;
         if matches!(body_type, Field::Form) {
             private.extend(
@@ -42,7 +66,10 @@ impl<'a> Resolved<'a> {
                     .map(|(_, value)| value.into_owned()),
             );
         }
-        if method == "HEAD" && !body.is_empty() {
+        if body.trim_start().starts_with(['{', '[']) {
+            super::exchange::redaction::credentials(&body, &mut private);
+        }
+        if method == "HEAD" && (!body.is_empty() || upload.is_some()) {
             return Err("Remove the body from the HEAD request.".into());
         }
         let settings = &request.settings;
@@ -80,6 +107,7 @@ impl<'a> Resolved<'a> {
             url,
             method,
             body,
+            upload,
             options: config,
             private,
         })
@@ -102,7 +130,7 @@ impl<'a> Resolved<'a> {
             http::quoted(url.as_str()),
             http::quoted(method)
         );
-        input.push_str("write-out = \"%{stderr}%{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}\"\n");
+        input.push_str("write-out = \"%{stderr}%{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total} %{size_header}\"\n");
         if *method == "HEAD" {
             input.push_str("head\n");
         } else if !body.is_empty() {
@@ -171,7 +199,8 @@ fn expand(
 fn headers(
     rows: &[Pair],
     vars: &HashMap<&str, &str>,
-    inherited: bool,
+    auth: Option<&crate::api::Auth>,
+    upload: Option<&Mode>,
 ) -> Result<(String, Field, Vec<String>), String> {
     let mut private = vec![];
     let mut body_type = None;
@@ -181,7 +210,7 @@ fn headers(
             continue;
         }
         let key = expand(&h.key, vars, MAX_HEADERS, Field::Raw)?;
-        if inherited
+        if matches!(auth, Some(crate::api::Auth::Inherit))
             && index + 1 < rows.len()
             && (key.eq_ignore_ascii_case(&rows[rows.len() - 1].key)
                 || key.eq_ignore_ascii_case("authorization")
@@ -198,6 +227,12 @@ fn headers(
             "host" | "content-length" | "transfer-encoding"
         ) {
             return Err("Host, Content-Length and Transfer-Encoding are set automatically.".into());
+        }
+        if matches!(auth, Some(crate::api::Auth::Curl(_)))
+            && (crate::api::store::authorization_header(&key, &h.description)
+                || key.eq_ignore_ascii_case("x-amz-security-token"))
+        {
+            return Err("Remove conflicting authorization headers before sending.".into());
         }
         if key.eq_ignore_ascii_case("proxy-authorization") {
             return Err("Proxy credentials cannot be sent as request headers.".into());
@@ -224,6 +259,20 @@ fn headers(
                 );
             }
         }
+        if key.eq_ignore_ascii_case("content-type") && upload.is_some() {
+            if body_type.is_some() || value.trim().is_empty() {
+                return Err("Use one nonempty Content-Type for this upload.".into());
+            }
+            if matches!(upload, Some(Mode::FormData)) {
+                if !value.trim().eq_ignore_ascii_case("multipart/form-data") {
+                    return Err(
+                        "Remove the Content-Type header. Mesa sets the multipart boundary.".into(),
+                    );
+                }
+                body_type = Some(Field::Raw);
+                continue;
+            }
+        }
         if body_type.is_none() && key.eq_ignore_ascii_case("content-type") {
             let media = value.split(';').next().unwrap_or_default().trim();
             body_type = Some(
@@ -245,6 +294,9 @@ fn headers(
             return Err("Request headers are too large.".into());
         }
     }
+    if matches!(upload, Some(Mode::Binary)) && body_type.is_none() {
+        lines.push_str("header = \"Content-Type: application/octet-stream\"\n");
+    }
     Ok((lines, body_type.unwrap_or(Field::Raw), private))
 }
 
@@ -263,7 +315,7 @@ mod tests {
         let rows = [row];
         let mut vars = HashMap::from([("key", "X-Test"), ("value", "{{literal}}")]);
         assert_eq!(
-            headers(&rows, &vars, false).unwrap().0,
+            headers(&rows, &vars, None, None).unwrap().0,
             "header = \"X-Test: {{literal}}\"\n"
         );
         assert!(expand("{{missing}}", &vars, MAX_BODY, Field::Raw).is_err());
@@ -274,9 +326,13 @@ mod tests {
         assert!(expand("{{value}}", &vars, 12, Field::Form).is_err());
         vars.insert("key", "@file");
         vars.insert("value", "ok");
-        assert!(headers(&rows, &vars, false).is_err());
+        assert!(headers(&rows, &vars, None, None).is_err());
         vars.insert("key", "X-Test");
         vars.insert("value", "secret\r\nExtra: value");
-        assert!(!headers(&rows, &vars, false).unwrap_err().contains("secret"));
+        assert!(
+            !headers(&rows, &vars, None, None)
+                .unwrap_err()
+                .contains("secret")
+        );
     }
 }

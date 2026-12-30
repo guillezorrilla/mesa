@@ -3,7 +3,6 @@ import { WandSparkles } from 'lucide-react';
 import { useId, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,23 +10,19 @@ import { PairTable } from '../PairTable';
 import { prettyJson, prettyLimit } from '../prettyJson';
 import { decodePair, encodePair } from '../queryParams';
 import { bodyProblem, draftFor, mediaType, withBody } from './bodyDraft';
+import { UploadField } from './UploadField';
+import type { Uploads } from './useUploads';
 
 const modes = ['none', 'form-data', 'x-www-form-urlencoded', 'raw', 'binary', 'GraphQL'] as const;
 
-export function BodyPanel({
-  request,
-  onChange,
-}: {
-  request: ApiRequest;
-  onChange: (request: ApiRequest) => void;
-}) {
+export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: Uploads }) {
   const id = useId();
   const draft = draftFor(request);
   const { mode, format } = draft;
   const [error, setError] = useState('');
-  const update = (patch: Partial<ApiBodyDraft>) => {
+  const update = (patch: Partial<ApiBodyDraft>, file?: File, index?: number) => {
     setError('');
-    onChange(withBody(request, { ...draft, ...patch }));
+    uploads.change(withBody(request, { ...draft, ...patch }), file, index);
   };
   const raw = draft.raw ?? '';
   function beautify() {
@@ -104,7 +99,13 @@ export function BodyPanel({
       </div>
       {active.length > 1 ? (
         <ErrorLine>Multiple Content-Type headers are enabled. Keep one in Headers.</ErrorLine>
-      ) : mismatch ? (
+      ) : mode === 'form-data' &&
+        active.length > 0 &&
+        active[0]?.value.trim().toLowerCase() !== expected ? (
+        <ErrorLine>
+          Remove the Content-Type override in Headers so Mesa can set the multipart boundary.
+        </ErrorLine>
+      ) : mismatch && (active.length > 0 || (mode !== 'form-data' && mode !== 'binary')) ? (
         <p className="text-xs text-muted-foreground">
           {active.length
             ? `Content-Type in Headers overrides ${expected}.`
@@ -139,24 +140,24 @@ export function BodyPanel({
       {mode === 'form-data' && (
         <div>
           <PairTable
-            files
+            files={uploads.picks}
             rows={draft.multipart ?? []}
-            onChange={(multipart) => update({ multipart })}
+            onChange={(multipart, file, index) => update({ multipart }, file, index)}
           />
         </div>
       )}
       {mode === 'binary' && (
-        <>
-          <Input
-            type="file"
-            aria-label="Binary body"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) update({ file: file.name });
-            }}
-          />
-          <p className="break-all">{draft.file}</p>
-        </>
+        <UploadField
+          label="Binary body"
+          name={draft.file}
+          file={uploads.picks[0]?.file}
+          choose={(file) => update({ file: file.name }, file)}
+        />
+      )}
+      {(mode === 'binary' || mode === 'form-data') && (
+        <p className="text-xs text-muted-foreground">
+          Up to 1 MiB including form fields and boundaries. Only file names are saved.
+        </p>
       )}
       {mode === 'GraphQL' && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
@@ -184,7 +185,7 @@ export function BodyPanel({
           </label>
         </div>
       )}
-      <ErrorLine>{error || bodyProblem(draft)}</ErrorLine>
+      <ErrorLine>{error || uploads.problem || bodyProblem(draft)}</ErrorLine>
     </div>
   );
 }
