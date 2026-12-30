@@ -18,6 +18,14 @@ pub async fn download_save(app: AppHandle, name: String, text: String) -> Result
 
 /// A file already there is left alone: the new one gets a number, as a browser gives it.
 fn save(folder: &Path, name: &str, text: &str) -> Result<String, String> {
+    save_with(folder, name, |file| file.write_all(text.as_bytes()))
+}
+
+fn save_with(
+    folder: &Path,
+    name: &str,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> Result<String, String> {
     if Path::new(name).file_name() != Some(name.as_ref()) {
         return Err("the file name is not valid".into());
     }
@@ -27,13 +35,18 @@ fn save(folder: &Path, name: &str, text: &str) -> Result<String, String> {
             0 => name.to_string(),
             _ => format!("{stem} ({n}){extension}"),
         };
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(folder.join(&name))
-        {
+        let path = folder.join(&name);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(mut file) => {
-                file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+                if let Err(error) = write(&mut file) {
+                    drop(file);
+                    if let Err(cleanup) = std::fs::remove_file(&path) {
+                        return Err(format!(
+                            "{error}. Could not remove incomplete {name}: {cleanup}"
+                        ));
+                    }
+                    return Err(error.to_string());
+                }
                 return Ok(name);
             }
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
@@ -45,12 +58,18 @@ fn save(folder: &Path, name: &str, text: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::save;
+    use super::{save, save_with};
+    use std::io::Write;
 
     #[test]
     fn a_saved_file_never_replaces_another_or_leaves_its_folder() {
         let folder = std::env::temp_dir().join(format!("mesa-downloads-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
+        let failed = save_with(&folder, "request.sh", |file| {
+            file.write_all(b"partial")?;
+            Err(std::io::Error::other("out of space"))
+        });
+        assert_eq!(failed.unwrap_err(), "out of space");
         assert_eq!(save(&folder, "request.sh", "one").unwrap(), "request.sh");
         assert_eq!(
             save(&folder, "request.sh", "two").unwrap(),

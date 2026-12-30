@@ -2,6 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fakeBridge, renderWithMesa } from '@/lib/testing';
+import { CodeField } from './CodeField';
 import { MarkdownView } from './MarkdownView';
 import { CodeColoursContext, type ColourCode } from './markdown/codeColours';
 
@@ -126,4 +127,18 @@ test('Copy gives the text of its block', async () => {
   const view = await shown(<MarkdownView text={'```\nreef\n```'} onCopyCode={onCopyCode} />);
   await act(async () => view.querySelector<HTMLElement>('[aria-label="Copy code"]')?.click());
   expect(onCopyCode).toHaveBeenCalledWith('reef');
+});
+
+test('live code fields keep many short lines plain while colouring small inputs', async () => {
+  const colour = vi.fn<ColourCode>(async () => undefined);
+  const body = `[\n${'0,\n'.repeat(2000)}0]`;
+  const view = await shown(
+    <CodeColoursContext value={colour}>
+      <CodeField value={body} language="json" readOnly />
+      <CodeField value="[]" language="json" readOnly />
+    </CodeColoursContext>,
+  );
+  await arrive();
+  expect(colour.mock.calls).toEqual([['[]', 'json']]);
+  expect(view.querySelector('code')?.textContent).toBe(body);
 });

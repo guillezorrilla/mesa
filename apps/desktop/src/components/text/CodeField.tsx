@@ -5,7 +5,8 @@ import { LineNumbers } from './LineNumbers';
 import { ColouredCode } from './markdown/ColouredCode';
 
 /** shortcut: longer text stays plain while it is typed, as each key colours all of it; colour the lines on screen when one is missed. */
-const LIVE = 20_000;
+const LIVE_CHARS = 20_000;
+const LIVE_LINES = 100;
 
 /**
  * Code typed in a native text field, with line numbers and the editor's colours. The field keeps the
@@ -17,6 +18,7 @@ export function CodeField({
   className,
   ...props
 }: { value: string; language?: string } & Omit<ComponentProps<'textarea'>, 'value'>) {
+  const live = value.length <= LIVE_CHARS && value.split('\n', LIVE_LINES + 1).length <= LIVE_LINES;
   return (
     <div
       data-slot="code-field"
@@ -38,7 +40,7 @@ export function CodeField({
             aria-hidden
             className="pointer-events-none relative pr-3 whitespace-pre"
             code={value}
-            language={value.length > LIVE ? undefined : language}
+            language={live ? language : undefined}
           />
         </div>
       </div>
