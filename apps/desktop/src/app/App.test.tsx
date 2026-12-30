@@ -2047,6 +2047,26 @@ test('session close opens archive confirmation and archives only after confirmat
   expect(byTestId('terminal-bbbbbbbb')).toHaveLength(1);
 });
 
+test("a card's X asks about its session without opening it", async () => {
+  const { bridge } = fakeBridge({
+    projects: () => envelope(PROJECTS),
+    sessions: () =>
+      envelope([managedRow('aaaaaaaa'), managedRow('bbbbbbbb', { name: 'Tune the tide' })]),
+  });
+  const byTestId = await renderWithMesa(<App />, bridge);
+  await click(byTestId('sidebar-session')[0]);
+  const x = '[aria-label="Archive Tune the tide (bbbbbbbb)"]';
+  await click(document.querySelector<HTMLElement>(x) ?? undefined);
+  expect(byTestId('archive-dialog')[0]?.textContent).toContain('This stops "Tune the tide"');
+  expect(byTestId('selected-session')[0]?.textContent).toContain('aaaaaaaa');
+  // From a page that hides the Sessions screen too.
+  await click(byTestId('archive-dialog')[0]?.querySelector('button') ?? undefined);
+  await openProject(byTestId);
+  await click(document.querySelector<HTMLElement>(x) ?? undefined);
+  expect(byTestId('archive-dialog')).toHaveLength(1);
+  expect(byTestId('project-workspace')).toHaveLength(1);
+});
+
 test('Sessions offers restore or dismiss for saved runs whose terminal ended', async () => {
   const ended = (id: string, extra: Partial<ReturnType<typeof managedRow>> = {}) =>
     managedRow(id, {

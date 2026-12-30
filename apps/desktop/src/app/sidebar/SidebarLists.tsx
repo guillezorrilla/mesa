@@ -23,8 +23,7 @@ export function SidebarLists(
       <BotsGroup
         view={section.view}
         onView={section.onView}
-        // Asked where the person is: showing a sleeping session would wake it.
-        onArchiveSession={(id) => section.onArchiveSessions?.([id])}
+        onArchiveSession={section.onArchiveSession}
       />
       <SidebarGroup
         name="Projects"
