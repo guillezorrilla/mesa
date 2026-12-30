@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
 import { RunAccessPanel } from './RunAccessPanel';
 import { RunDataPanel } from './RunDataPanel';
+import { RunLoadPanel } from './RunLoadPanel';
 import { RunReportPanel } from './RunReportPanel';
 import { RunRequestsPanel } from './RunRequestsPanel';
 import { type RunTab, useCollectionRun } from './useCollectionRun';
@@ -25,6 +26,7 @@ const tabs: [RunTab, string][] = [
   ['requests', 'Requests'],
   ['data', 'Data'],
   ['access', 'Private values'],
+  ['load', 'Load'],
   ['results', 'Results'],
 ];
 
@@ -105,7 +107,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
         testId: 'api-run-submit',
         disabled: !s.canRun,
       }}
-      onSubmit={s.run}
+      onSubmit={() => s.run()}
     >
       <TabLine
         label="Collection runner"
@@ -118,7 +120,11 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
       <div role="tabpanel" aria-label={s.tab} className="grid min-w-0 gap-4 text-sm">
         {s.tab === 'results' ? (
           s.report ? (
-            <RunReportPanel report={s.report} collection={collection} />
+            <RunReportPanel
+              report={s.report}
+              collection={collection}
+              rerun={s.canRun ? s.run : undefined}
+            />
           ) : (
             <CenteredState
               icon={ListChecks}
@@ -132,6 +138,8 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
               <RunDataPanel data={s.data} />
             ) : s.tab === 'access' ? (
               <RunAccessPanel access={s.access} />
+            ) : s.tab === 'load' ? (
+              <RunLoadPanel load={s.load} />
             ) : (
               <RunRequestsPanel run={s} />
             )}

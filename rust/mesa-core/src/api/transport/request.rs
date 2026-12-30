@@ -186,6 +186,18 @@ impl<'a> Resolved<'a> {
     }
 
     // GraphQL adds variables after the request template has been expanded.
+    /// A header this client adds itself, from a value the peer gave.
+    pub fn header(&mut self, key: &str, value: &str) -> Result<(), String> {
+        if value.len() > 1024 || !value.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+            return Err("The peer gave an unusable header value.".into());
+        }
+        self.options.push_str(&format!(
+            "header = {}\n",
+            http::quoted(&format!("{key}: {value}"))
+        ));
+        Ok(())
+    }
+
     pub fn set_json_body(&mut self, body: String) {
         super::exchange::redaction::credentials(&body, &mut self.private);
         self.body = body;

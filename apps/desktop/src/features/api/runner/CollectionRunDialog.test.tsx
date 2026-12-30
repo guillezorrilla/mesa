@@ -101,7 +101,7 @@ test('collection run sends only the selected requests with rows from a file', as
   expect(document.body.textContent).toContain('Leave this setup?');
   await click(button('Stay'));
   await load(new File(['ship'], 'rows.txt'));
-  expect(document.body.textContent).toContain('Choose a .csv or .json file.');
+  expect(document.body.textContent).toContain('Choose a .csv, .json, .ndjson or .jsonl file.');
   const text = '[{"ship":"one"},{"ship":"two"}]';
   await load(new File([' \n\t'], 'blank.csv'));
   expect(document.body.textContent).toContain('The dataset is empty.');
@@ -120,7 +120,7 @@ test('collection run sends only the selected requests with rows from a file', as
   await load(slow);
   await load(new File([text], 'rows.json'));
   await act(async () => pending.resolve(undefined));
-  expect(document.body.textContent).not.toContain('Choose a .csv or .json file.');
+  expect(document.body.textContent).not.toContain('Choose a .csv, .json, .ndjson or .jsonl file.');
   expect(document.body.textContent).toContain('rows.json');
 
   await click(button('Run selection'));
@@ -418,4 +418,55 @@ test('hiding the library during a run keeps the run and its report open', async 
     pending.resolve(envelope({ state: 'passed', planned: 1, failed: 0, steps: [] })),
   );
   expect(document.querySelector('[data-testid="api-run-json"]')).toBeTruthy();
+});
+
+test('collection run asks for private values once and reruns only what failed', async () => {
+  const token = { key: 'Authorization', value: 'Bearer {{token}}', enabled: true, description: '' };
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [
+      { ...request('Ok', ''), url: 'https://harbor.invalid/ok' },
+      { ...request('Bad', ''), url: 'https://harbor.invalid/bad', headers: [token] },
+    ],
+  };
+  const runs: ApiRun[] = [];
+  const step = { elapsedMs: 1, outcomes: [] };
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      return envelope({
+        state: 'failed',
+        planned: 4,
+        failed: 1,
+        steps: [
+          { ...step, row: 1, requestIndex: 0, passed: true },
+          { ...step, row: 1, requestIndex: 1, passed: true },
+          { ...step, row: 2, requestIndex: 0, passed: true },
+          { ...step, row: 2, requestIndex: 1, passed: false },
+        ],
+      });
+    },
+  });
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    fakePlatform(),
+  );
+  await click(button('Run collection'));
+  await click(tab('Private values'));
+  expect(document.querySelector<HTMLInputElement>('#api-run-origin')?.value).toBe(
+    'https://harbor.invalid',
+  );
+  await fill('api-run-once-0', 'invented');
+  await click(button('Run selection'));
+  expect(runs[0]).toMatchObject({
+    once: [{ key: 'token', value: 'invented' }],
+    connection: { origin: 'https://harbor.invalid' },
+  });
+  expect(runs[0]?.rows).toBeUndefined();
+  await click(button('Rerun failed'));
+  expect(runs[1]).toMatchObject({ order: ['Bad'], rows: [2], once: [{ key: 'token' }] });
 });

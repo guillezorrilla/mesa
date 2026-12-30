@@ -92,7 +92,8 @@ export type ApiProtocol =
   | { kind: 'WebSocket'; binary?: boolean; expected: string }
   | { kind: 'gRPC'; expected?: string; schema: string; method: string }
   | { kind: 'GraphQL'; stream?: boolean; schema: string; operationName: string; variables: string }
-  | { kind: 'SOAP'; action: string }
+  | { kind: 'MCP'; method: string }
+  | { kind: 'SOAP'; action: string; version?: '1.1' | '1.2' }
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
 export type ApiEvent =
@@ -115,6 +116,15 @@ export type ApiEvent =
   | { type: 'status'; status: number; contentType: string }
   | { type: 'graphql'; sequence?: number; data: unknown; errors: unknown[] | null }
   | { type: 'soap'; xml: string; fault: boolean }
+  | {
+      type: 'mcp';
+      sequence: number;
+      method: string;
+      result: unknown;
+      failed?: boolean;
+      /** Sent by the server while it worked on the answer. */
+      notice?: boolean;
+    }
   | {
       type: 'event';
       name: string;

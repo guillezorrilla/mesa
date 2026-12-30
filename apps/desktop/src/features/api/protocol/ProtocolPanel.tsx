@@ -76,6 +76,7 @@ export function ProtocolPanel({
   const last = run.events.at(-1);
   const label = {
     GraphQL: 'Operation',
+    MCP: 'Call',
     SOAP: 'Envelope',
     gRPC: 'RPC',
     SSE: 'Stream',

@@ -9,9 +9,10 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { requestFolders } from '../requestFolders';
 import { useDataset } from './useDataset';
+import { useLoad } from './useLoad';
 import { useRunAccess } from './useRunAccess';
 
-export type RunTab = 'requests' | 'data' | 'access' | 'results';
+export type RunTab = 'requests' | 'data' | 'access' | 'load' | 'results';
 
 export function useCollectionRun(collection: ApiCollection, environment?: ApiEnvironment) {
   const call = useCall();
@@ -24,6 +25,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
   const [bail, setBail] = useState(false);
   const [error, setError] = useState('');
   const data = useDataset(setError);
+  const load = useLoad();
   // What the last finished run used: only typing since then is lost on leaving.
   const [ran, setRan] = useState({ text: '', captures, timeout });
   const [report, setReport] = useState<ApiRunReport>();
@@ -64,15 +66,20 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     setExcluded(on ? others : [...others, ...ids]);
   }
 
-  function run() {
+  // With a report, only what failed in it runs again.
+  function run(again?: ApiRunReport) {
     if (active.current || !canRun) return;
+    const failed = again?.steps.filter((step) => !step.passed);
+    const chosen = failed
+      ? selected.filter((r) => failed.some((s) => collection.requests[s.requestIndex]?.id === r.id))
+      : selected;
     const timeoutMs = Number(timeout);
     // The form checks this field only while its tab is open.
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
       setTab('requests');
       return setError('Use a run timeout of 1 to 300000 ms.');
     }
-    const requests = collection.requests.filter((r) => selected.includes(r));
+    const requests = collection.requests.filter((r) => chosen.includes(r));
     const runId = crypto.randomUUID();
     active.current = runId;
     setStopping(false);
@@ -84,9 +91,11 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
       bail,
       timeoutMs,
       variables: environment?.variables ?? [],
-      order: selected.map((r) => r.id),
+      order: chosen.map((r) => r.id),
+      rows: failed && [...new Set(failed.map((step) => step.row))],
+      load: again ? undefined : load.plan,
       captures: Object.fromEntries(
-        selected.flatMap(({ id }) => {
+        chosen.flatMap(({ id }) => {
           const pointer = Object.hasOwn(captures, id) && captures[id];
           return pointer ? [[id, pointer]] : [];
         }),
@@ -113,7 +122,14 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
         const request = requests[step.requestIndex];
         return request ? { ...step, requestIndex: collection.requests.indexOf(request) } : step;
       });
-      setReport({ ...result.data, steps });
+      const measured = result.data.load && {
+        ...result.data.load,
+        byRequest: result.data.load.byRequest.map((r) => {
+          const request = requests[r.requestIndex];
+          return request ? { ...r, requestIndex: collection.requests.indexOf(request) } : r;
+        }),
+      };
+      setReport({ ...result.data, steps, load: measured });
       setRan({ text: data.text, captures, timeout });
       setTab('results');
     });
@@ -145,6 +161,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     setCaptures,
     data,
     access,
+    load,
     dirty:
       access.typed ||
       data.text !== ran.text ||

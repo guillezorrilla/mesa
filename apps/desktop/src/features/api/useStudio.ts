@@ -270,7 +270,7 @@ export function useStudio(
         folder,
         url: '',
         ...(client && { client }),
-        method: client && ['GraphQL', 'SOAP', 'gRPC'].includes(client.kind) ? 'POST' : 'GET',
+        method: client && ['GraphQL', 'SOAP', 'gRPC', 'MCP'].includes(client.kind) ? 'POST' : 'GET',
         description: '',
         headers: [],
         body: '',

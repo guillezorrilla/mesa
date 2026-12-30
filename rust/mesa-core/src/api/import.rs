@@ -14,7 +14,7 @@ mod postman;
 #[cfg(test)]
 mod tests;
 
-const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
+const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, or an OpenAPI 2.0 or 3 document in JSON or YAML.";
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
@@ -104,10 +104,8 @@ fn definition(input: &str) -> Result<Import, String> {
     };
     let mut preview = Import::default();
     let warnings = &mut preview.warnings;
-    if doc.get("openapi").is_some() {
-        preview
-            .collections
-            .push(openapi::collection(doc, warnings, None)?);
+    if doc.get("openapi").is_some() || doc.get("swagger").is_some() {
+        preview.collections.push(openapi::import(doc, warnings)?);
     } else if is_json && doc["info"].is_object() && doc["item"].is_array() {
         if let Some(schema) = doc["info"].get("schema")
             && !["/v2.0.", "/v2.1."]

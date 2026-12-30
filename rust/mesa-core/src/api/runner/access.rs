@@ -56,7 +56,7 @@ fn signs(request: &Request, variables: &[Pair], name: &str) -> bool {
     })
 }
 
-fn origin(request: &Request, variables: &[Pair]) -> Option<String> {
+pub(super) fn origin(request: &Request, variables: &[Pair]) -> Option<String> {
     let origin = transport::origin(request, variables).ok()?;
     origin.is_tuple().then(|| origin.ascii_serialization())
 }

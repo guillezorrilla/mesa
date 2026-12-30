@@ -340,3 +340,81 @@ fn api_run_reports_and_line_data() {
     assert!(html.contains("1 of 2 steps ran, 1 failed.") && !html.contains("private"));
     assert_eq!(render("pdf").0, Some(2));
 }
+
+#[test]
+fn api_run_repeats_failed_rows_and_measures_load() {
+    let live = Live::new();
+    live.tool(
+        "curl",
+        r#"
+config=$(cat)
+printf 'x\n' >> sent
+case "$config" in *'/bad'*) status=500 ;; *) status=200 ;; esac
+printf 'HTTP/1.1 %s X\r\n\r\n{}' "$status"
+"#,
+    );
+    let library = |host: &str| {
+        import(
+            &live,
+            json!([{"name":"One","request":format!("{host}/{{{{path}}}}"),
+                "event":[{"listen":"test","script":{"exec":"pm.response.to.have.status(200);"}}]}]),
+            json!({}),
+        )["collections"][0]
+            .clone()
+    };
+    let run = |plan: Value, expected: i32| {
+        let (code, out, err) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+        assert_eq!(code, Some(expected), "{out} {err}");
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let here = library("http://127.0.0.1:9");
+    let data = json!({"format":"csv","text":"path\nok\nbad\nok\n"});
+    let report = run(json!({"collection":here,"dataset":data,"rows":[2]}), 1);
+    let steps = report["data"]["steps"].as_array().unwrap();
+    assert_eq!((steps.len(), &steps[0]["row"]), (1, &json!(2)));
+    for rows in [json!([]), json!([0]), json!([4]), json!([1, 1])] {
+        run(json!({"collection":here,"dataset":data,"rows":rows}), 2);
+    }
+
+    let load = |more: Value| {
+        let mut load = json!({"users":3,"durationMs":1500});
+        load.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        load
+    };
+    let ok = json!([{"key":"path","value":"ok","enabled":true,"description":""}]);
+    let report = run(
+        json!({"collection":here,"variables":ok,"load":load(json!({}))}),
+        0,
+    );
+    let figures = &report["data"]["load"];
+    assert!(figures["requests"].as_u64().unwrap() >= 3 && figures["failed"] == 0);
+    assert!(figures["p50Ms"].as_u64() <= figures["p95Ms"].as_u64());
+    assert_eq!(figures["byRequest"][0]["requests"], figures["requests"]);
+
+    let mixed = |more: Value, expected: i32| {
+        run(
+            json!({"collection":here,"dataset":data,"load":load(more)}),
+            expected,
+        )["data"]
+            .clone()
+    };
+    let report = mixed(json!({}), 1);
+    assert!(report["load"]["failures"]["HTTP 500 failed a check"].as_u64() > Some(0));
+    assert_eq!(report["load"]["broken"], json!(["More than 0% failed"]));
+    mixed(json!({"maxFailedPercent":100}), 0);
+
+    // Another machine never gets load, whatever the variables say.
+    std::fs::remove_file(live.cwd.join("sent")).unwrap();
+    let away = library("https://harbor.invalid");
+    run(
+        json!({"collection":away,"variables":ok,"load":load(json!({}))}),
+        2,
+    );
+    run(
+        json!({"collection":here,"variables":ok,"load":{"users":21,"durationMs":1500}}),
+        2,
+    );
+    assert!(!live.cwd.join("sent").exists());
+}

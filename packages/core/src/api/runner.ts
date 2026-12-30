@@ -10,12 +10,42 @@ export type ApiRun = {
   /** Private values for `connection.origin` only, never saved or reported. */
   once?: ApiPair[];
   connection?: ApiConnection;
+  /** Dataset rows to run, from 1. All when omitted. */
+  rows?: number[];
+  load?: ApiLoad;
   bail: boolean;
   timeoutMs: number;
   runId: string;
 };
 
+export type ApiLoad = {
+  users: number;
+  durationMs: number;
+  maxFailedPercent?: number;
+  maxP95Ms?: number;
+};
+
+type LoadFigures = {
+  requests: number;
+  failed: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+  maxMs: number | null;
+};
+
+export type ApiLoadReport = LoadFigures & {
+  users: number;
+  elapsedMs: number;
+  perSecond: number;
+  byRequest: (LoadFigures & { requestIndex: number })[];
+  failures: Record<string, number>;
+  /** The limits this run went over. */
+  broken: string[];
+};
+
 export type ApiRunReport = {
+  load?: ApiLoadReport;
   state: 'passed' | 'failed' | 'bailed' | 'timeout' | 'cancelled';
   planned: number;
   failed: number;

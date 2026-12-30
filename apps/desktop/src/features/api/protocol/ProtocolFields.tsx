@@ -6,12 +6,13 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { acceptsMessages } from './client';
 import { KafkaFields } from './KafkaFields';
+import { McpFields } from './McpFields';
 import { MqttFields } from './MqttFields';
 
-const envelope = `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
-  <s:Body>
-  </s:Body>
-</s:Envelope>`;
+const envelopes = {
+  '1.1': 'http://schemas.xmlsoap.org/soap/envelope/',
+  '1.2': 'http://www.w3.org/2003/05/soap-envelope',
+};
 
 export function ProtocolFields({
   client,
@@ -26,6 +27,11 @@ export function ProtocolFields({
 }) {
   const id = useId();
   const socket = acceptsMessages(client);
+  const version = (client.kind === 'SOAP' && client.version) || '1.1';
+  const envelope = `<s:Envelope xmlns:s="${envelopes[version]}">
+  <s:Body>
+  </s:Body>
+</s:Envelope>`;
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
   return (
     <>
@@ -60,6 +66,29 @@ export function ProtocolFields({
           >
             <option>JSON</option>
             <option value="Stream">Subscription over SSE</option>
+          </NativeSelect>
+        </label>
+      )}
+      {client.kind === 'MCP' && (
+        <McpFields
+          client={client}
+          body={request.body}
+          onChange={(client, body) => onChange({ ...request, client, body })}
+        />
+      )}
+      {client.kind === 'SOAP' && (
+        <label htmlFor={`${id}-soap-version`} className="grid gap-1">
+          SOAP version
+          <NativeSelect
+            id={`${id}-soap-version`}
+            aria-label="SOAP version"
+            value={version}
+            onChange={(e) =>
+              update({ ...client, version: e.target.value === '1.2' ? '1.2' : '1.1' })
+            }
+          >
+            <option>1.1</option>
+            <option>1.2</option>
           </NativeSelect>
         </label>
       )}
@@ -145,10 +174,10 @@ export function ProtocolFields({
           />
         </label>
       )}
-      {client.kind !== 'SSE' && client.kind !== 'Kafka' && (
+      {client.kind !== 'SSE' && client.kind !== 'Kafka' && client.kind !== 'MCP' && (
         <label htmlFor={`${id}-request-body`} className="grid gap-1">
           {client.kind === 'SOAP'
-            ? 'SOAP 1.1 envelope'
+            ? `SOAP ${version} envelope`
             : socket
               ? 'Send on connect (optional)'
               : client.kind === 'gRPC'

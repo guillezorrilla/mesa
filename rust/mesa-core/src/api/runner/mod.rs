@@ -1,6 +1,8 @@
 //! Replay in row-major order. Only structural coordinates and check outcomes leave the run.
 mod access;
 mod dataset;
+mod load;
+mod pass;
 mod plan;
 pub(super) mod report;
 mod step;
@@ -11,7 +13,8 @@ use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
 };
-use access::{Access, Captures};
+use access::Access;
+use pass::Pass;
 use plan::Plan;
 use serde::Deserialize;
 use serde_json::json;
@@ -63,7 +66,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         .as_deref()
         .map(|id| begin(call, id))
         .transpose()?;
-    let rows = dataset::rows(plan.dataset.take()).map_err(Failure::usage)?;
+    let rows = pass::rows(plan.dataset.take(), plan.rows.take())?;
     let steps = plan.steps()?;
     let planned = rows.len() * steps.len();
     let limit = plan.timeout_ms.unwrap_or(300_000);
@@ -111,14 +114,14 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             }
             names.push(&binding.name);
         }
-        for (row, data) in rows.iter().enumerate() {
+        for (row, data) in &rows {
             if let Some(reason) = stop_reason() {
                 return Ok(finish(call, reason, planned, 0, vec![]));
             }
             let mapped = step::mapped_input(request, data).map_err(|_| {
                 Failure::usage(format!(
                     "{path} - Missing mapped column in row {}. Nothing sent.",
-                    row + 1
+                    row
                 ))
             })?;
             let inputs: Vec<Pair> = variables
@@ -127,14 +130,17 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 .chain(&mapped)
                 .cloned()
                 .collect();
-            access.preflight(request, &inputs, &captured, &path, row + 1)?;
+            access.preflight(request, &inputs, &captured, &path, *row)?;
+            if plan.load.is_some() {
+                load::local(request, &inputs, &path)?;
+            }
         }
         captured.append(&mut names);
     }
     // A capture replaces a saved variable, as in Postman. Anything else of its name is a mistake.
     if rows
         .iter()
-        .flatten()
+        .flat_map(|(_, data)| data)
         .chain(&access.once)
         .any(|p| captured.contains(&p.key.trim()))
         || captured.contains(&"previous")
@@ -150,53 +156,29 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             "A capture name conflicts with a private value, column or input mapping.",
         ));
     }
-    let mut held = Captures::default();
-    let mut results = Vec::new();
-    let mut failed = 0;
-    let mut state = "passed";
-    'run: for (row, data) in rows.iter().enumerate() {
-        let mut inputs = variables.clone();
-        inputs.extend_from_slice(data);
-        let mut previous = None;
-        for (index, request) in &steps {
-            if let Some(reason) = stop_reason() {
-                state = reason;
-                break 'run;
-            }
-            let mut mapped: Vec<Pair> = step::mapped_input(request, data)
-                .map_err(Failure::usage)?
-                .into_iter()
-                .collect();
-            mapped.extend(previous.take());
-            let ready = held.send(request, &access, inputs.clone(), mapped);
-            held.renew(request);
-            let (response, origin) = match ready {
-                Ok((input, origin)) => (step::send(&input, &|| stop_reason().is_some()), origin),
-                Err(reason) => (Err(reason.into()), String::new()),
-            };
-            let stopped = stop_reason();
-            let capture = plan.captures.get(&request.id).map(String::as_str);
-            let (mut result, next, taken) = step::report(request, response, stopped, capture);
-            previous = next;
-            held.store(taken, &origin);
-            result["row"] = json!(row + 1);
-            result["requestIndex"] = json!(index);
-            let passed = result["passed"] == true;
-            results.push(result);
-            if !passed {
-                failed += 1;
-                if let Some(reason) = stopped {
-                    state = reason;
-                    break 'run;
-                }
-                if plan.bail {
-                    state = "bailed";
-                    break 'run;
-                }
-                state = "failed";
-            }
-        }
+    let pass = Pass {
+        steps,
+        rows,
+        variables,
+        access,
+        captures: plan.captures,
+        bail: plan.bail,
+    };
+    if let Some(load) = plan.load {
+        let report = load::run(&load, &pass, &stop_reason)?;
+        let summary = format!(
+            "Load run {}. {} requests, {} failed.",
+            report["state"].as_str().unwrap_or_default(),
+            report["planned"],
+            report["failed"]
+        );
+        let code = code(report["state"].as_str().unwrap_or_default());
+        let _ = say_data(call.json, &report, &summary);
+        return Ok(code);
     }
+    let mut results = Vec::new();
+    let state = pass.run(&stop_reason, &mut |result| results.push(result));
+    let failed = results.iter().filter(|r| r["passed"] != true).count();
     Ok(finish(call, state, planned, failed, results))
 }
 
@@ -216,6 +198,10 @@ fn finish(
         &json!({"state":state, "planned":planned, "failed":failed, "steps":results}),
         &summary,
     );
+    code(state)
+}
+
+fn code(state: &str) -> ExitCode {
     ExitCode::from(match state {
         "passed" => 0,
         "cancelled" => 130,
