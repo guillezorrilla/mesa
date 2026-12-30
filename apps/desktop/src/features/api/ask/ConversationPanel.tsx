@@ -77,7 +77,7 @@ export function ConversationPanel(props: Props) {
           key={turn.id}
           {...props}
           turn={turn}
-          answer={turn.reply}
+          answer={turn.stopped ? undefined : turn.reply}
           last={index === turns.length - 1}
           busy={!row || inTurn(row) || state === 'queued'}
         />
@@ -118,13 +118,13 @@ function TurnView({
         className="[&>div:first-child]:justify-end"
       >
         <ReusedContext parts={turn.reused} />
-        {turn.attachments.length ? (
+        {turn.attachments.length || turn.reused.length ? (
           <ul className="grid gap-1.5">
-            {turn.attachments.map((each) => (
+            {[...turn.attachments, ...turn.reused].map((each) => (
               <AttachmentPreview key={each.kind} attachment={each} />
             ))}
           </ul>
-        ) : turn.reused.length ? null : (
+        ) : (
           <p className="text-muted-foreground text-xs">Only the question was sent.</p>
         )}
         <FoldGroup name="Full message" folded>

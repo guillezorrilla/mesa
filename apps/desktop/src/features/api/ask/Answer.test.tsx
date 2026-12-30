@@ -229,6 +229,16 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   await seen('idle', ['Maybe.', 11], 12);
   expect(text()).toContain('Already in this conversation: request, response, project.');
   expect(labelled('Remove request')).toBeUndefined();
+  await click(labelled('Inspect request'));
+  expect(text()).toContain('POST /orders');
+  await fill(goal(), 'Explain without the project');
+  await click(labelled('New conversation without project'));
+  await attached();
+  expect(goal()?.value).toBe('Explain without the project');
+  expect(labelled('Remove project')).toBeUndefined();
+  expect(labelled('Remove request')).toBeDefined();
+  expect(button('Continue')).toBeDefined();
+  expect(prompts).toHaveLength(6);
 });
 
 test('investigate retest keeps removed context out of a new response and rechecks the code on Apply', async () => {

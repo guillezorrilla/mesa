@@ -81,7 +81,9 @@ function Workbench({
   const screen = useRef<HTMLDivElement>(null);
   const width = useElementWidth(screen, 1200);
   const [libraryOverride, setLibraryOverride] = useState<boolean>();
-  const panel = libraryOverride ?? width >= 820;
+  const [askLibrary, setAskLibrary] = useState(false);
+  const asking = dialog === 'ask';
+  const panel = asking ? askLibrary : (libraryOverride ?? width >= 820);
   const { machine } = usePlace();
   const threads = useThreads(
     [workspace.id, s.source?.project, s.source?.checkout, request?.id],
@@ -135,7 +137,11 @@ function Workbench({
         {/* The runner dialog must survive responsive sidebar changes. */}
         <StudioLibrary key={workspace.id} studio={s} create={create} visible={panel} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <StudioTabs studio={s} toggleLibrary={() => setLibraryOverride(!panel)} create={create} />
+          <StudioTabs
+            studio={s}
+            toggleLibrary={() => (asking ? setAskLibrary(!panel) : setLibraryOverride(!panel))}
+            create={create}
+          />
           {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
           {environment ? (
             <section className="space-y-4 overflow-auto p-5">

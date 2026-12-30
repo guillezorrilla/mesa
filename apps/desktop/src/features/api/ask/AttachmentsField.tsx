@@ -48,11 +48,14 @@ export function AttachmentsField(props: {
   /** The agent read a removed part earlier: how to ask without it. */
   remembered: string | false;
   onToggle: (part: 'request' | 'response') => void;
+  onStartWithout: (kind: ApiAttachment['kind']) => void;
+  held: boolean;
   /** Absent where the session already runs in its project. */
   onRemoveProject?: () => void;
   disabled: boolean;
 }) {
-  const { attachments, removed, disabled } = props;
+  const { removed, disabled } = props;
+  const attachments = [...props.attachments, ...props.reused];
   const [expanded, setExpanded] = useState<ApiAttachment['kind']>();
   const preview = attachments.find((part) => part.kind === expanded);
   const remove = ({ kind }: ApiAttachment) =>
@@ -70,7 +73,10 @@ export function AttachmentsField(props: {
                   : kind === 'project'
                     ? props.project
                     : text.split('\n')[0];
-              const onRemove = remove(each);
+              const fresh =
+                props.reused.includes(each) || (kind === 'project' && !props.onRemoveProject);
+              const onRemove = fresh ? () => props.onStartWithout(kind) : remove(each);
+              const destination = props.held && kind !== 'project' ? ' in Main checkout' : '';
               return (
                 <li
                   key={kind}
@@ -90,7 +96,9 @@ export function AttachmentsField(props: {
                   </Button>
                   {onRemove && (
                     <IconButton
-                      label={`Remove ${names[kind].toLowerCase()}`}
+                      label={
+                        fresh ? `New conversation${destination} without ${kind}` : `Remove ${kind}`
+                      }
                       icon={X}
                       size="icon-xs"
                       disabled={disabled}
@@ -103,7 +111,7 @@ export function AttachmentsField(props: {
           </ul>
           {preview && <MessageText>{preview.text}</MessageText>}
         </>
-      ) : props.reused.length ? null : (
+      ) : (
         <p className="text-muted-foreground text-xs">Only your question will be sent.</p>
       )}
       <ReusedContext parts={props.reused} />

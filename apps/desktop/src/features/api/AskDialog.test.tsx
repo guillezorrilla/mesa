@@ -57,7 +57,7 @@ const workspace = {
   ],
 };
 const ANSWER =
-  'Correct the request. See [orders.rs:42](src/orders.rs:42).\n\n```mesa-request\n[{"in":"body","at":"/quantity","value":1}]\n```';
+  'quantity must be an integer. You sent a string. Send 1 instead. See [orders.rs:42](src/orders.rs:42).\n\n```mesa-request\n[{"in":"body","at":"/quantity","value":1}]\n```';
 
 let show: (rows: TreeRow[]) => void = () => {};
 function Studio(props: { onSession: (id: string) => void; onFile: () => void }) {
@@ -219,6 +219,7 @@ test('investigate retest keeps the removed project out, the conversation with it
   await click(button('Investigate'));
   await attached();
   expect(goal()?.value).toBe('Why was this input refused?');
+  expect(labelled('Filter library')?.closest('aside')?.hidden).toBe(true);
 
   // The project goes on, then off, and stays off through a close and another request.
   await click(document.querySelector<HTMLElement>('[aria-label^="Project"]') ?? undefined);
@@ -275,6 +276,7 @@ test('investigate retest keeps the removed project out, the conversation with it
     ]),
   );
   await attached();
+  expect(dialog()).toContain('quantity must be an integer. You sent a string. Send 1 instead.');
   expect(button('orders.rs:42')).toBeDefined();
   expect(dialog()).not.toContain('"in":');
   await click(button('Apply to draft'));

@@ -7,6 +7,7 @@ export type ApiAsk = {
   question?: string;
   /** Previously sent in this conversation. Only exact sanitized matches are omitted. */
   known?: ApiAttachment[];
+  knownRevision?: string;
   /** The linked OpenAPI file inside the selected checkout. */
   contract?: string;
   request?: ApiRequest;

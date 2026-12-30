@@ -1696,12 +1696,27 @@ fn api_investigate_retest() {
     large["body"] = json!(
         json!({"data":page,"detail":[{"loc":["body","quantity"],"type":"int_type"}]}).to_string()
     );
+    let mut wide = request.clone();
+    let mut fields = json!({"quantity":"private-value"});
+    for i in 0..40 {
+        fields[format!("extra{i}")] = json!("private");
+    }
+    wide["body"] = json!(fields.to_string());
+    let prioritized = ask(
+        &[],
+        json!({"kind":"investigate","request":wide,"response":large}),
+    );
+    let input = prioritized["data"]["attachments"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(input.contains(r#""quantity":"<string>""#) && input.contains("(sample)"));
+    assert!(!input.contains("private"));
     let mut known = attachments.clone();
     known.push(json!({"kind":"unknown","text":"private-note"}));
     let follow = ask(
         &project,
         json!({
-            "kind":"investigate","question":"Which rule failed?", "known":known,
+            "kind":"investigate","question":"Which rule failed?", "known":known, "knownRevision":asked["data"]["revision"],
             "request":request, "response":large
         }),
     );
@@ -1710,6 +1725,7 @@ fn api_investigate_retest() {
     assert_eq!(follow["data"]["revision"], asked["data"]["revision"]);
     assert!(next_prompt.contains("Same masked context: request, project."));
     assert!(next_prompt.contains("int_type") && next_prompt.contains("(sample)"));
+    assert!(!next_prompt.contains(r#""data":"#));
     assert!(next_prompt.contains("mesa-request") && next_prompt.contains("mesa-fix"));
     assert!(!next_prompt.contains("private") && !next_prompt.contains("<request>"));
 
@@ -1746,9 +1762,35 @@ fn api_investigate_retest() {
         "{prompt}"
     );
 
+    // The failed type is outside the array sample. Never copy the raw actual value.
+    wrong["body"] = json!(json!({"data":page}).to_string());
+    wrong["outcomes"] = json!([{"label":"/data/99/name is number","passed":false,
+        "actual":"string: private-value"}]);
+    let mismatch = ask(
+        &[],
+        json!({"kind":"ask","question":"Why?","response":wrong}),
+    );
+    let message = mismatch["data"]["prompt"].as_str().unwrap();
+    assert!(message.contains("/data/99/name is number, received string"));
+    assert!(message.contains("expected and received types"));
+    assert!(!message.contains("private") && !message.contains("mesa-"));
+
+    let typed = ask(
+        &[],
+        json!({"kind":"investigate","question":"Why?",
+        "response":{"status":422,"elapsedMs":1,"bytes":120,"headers":[],
+        "body":r#"{"issues":[{"field":"quantity","expected":"integer","received":"string","input":"private-value"},{"expected":"private","received":"private"}]}"#}}),
+    );
+    let message = typed["data"]["prompt"].as_str().unwrap();
+    assert!(
+        message.contains(r#""expected":"integer""#) && message.contains(r#""received":"string""#)
+    );
+    assert!(message.contains("quantity") && !message.contains("private"));
+
     // A plain question and a coverage question need no proposal format.
     let plain = ask(&[], json!({"kind":"ask","question":"What is a 422?"}));
     let plain = plain["data"]["prompt"].as_str().unwrap();
+    assert!(plain.len() < 400 && plain.contains("Stop when answered"));
     assert!(plain.contains("No HTTP") && !plain.contains("mesa-"));
     let mut outcomes = vec![json!({"label":"Status equals 200","passed":true}); 31];
     outcomes.push(json!({"label":"JSON contains /meta/count","passed":false}));
@@ -1825,7 +1867,23 @@ fn api_investigate_retest() {
     let (commit, print) = version.split_once('+').unwrap();
     assert!(!dirty["data"]["prompt"].as_str().unwrap().contains(print));
     assert_eq!(propose(version, fix)["kind"], "fix");
+    let again = || {
+        ask(
+            &project,
+            json!({"kind":"investigate","question":"Still?",
+        "known":dirty["data"]["attachments"], "knownRevision":version}),
+        )
+    };
+    assert_eq!(again()["data"]["attachments"], json!([]));
     live.write(handler, "// after");
+    let refreshed = again();
+    assert_eq!(refreshed["data"]["attachments"][0]["kind"], "project");
+    assert!(
+        !refreshed["data"]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("Same masked context")
+    );
     assert_eq!(propose(version, fix)["kind"], "stale");
     assert_eq!(propose(commit, fix)["kind"], "fix");
 

@@ -117,7 +117,7 @@ pub(super) fn sent(sent: &super::Sent) -> String {
     format!("{verb} [host]{path}{bytes}\nOriginal exchange. The edited draft is excluded.")
 }
 
-pub fn request(request: &Request) -> String {
+pub fn request(request: &Request, response: Option<&Response>) -> String {
     let mut lines = vec![format!(
         "{} {}",
         method(&request.method),
@@ -144,9 +144,24 @@ pub fn request(request: &Request) -> String {
     {
         lines.push("Body: file or multipart form (contents omitted)".into());
     } else {
-        lines.push(body(&request.body, false, &[]));
+        // Give the rejected input priority over unrelated fields in a wide request.
+        let refusal = response
+            .filter(|r| matches!(r.status, 400 | 422))
+            .and_then(|r| serde_json::from_str::<serde_json::Value>(&r.body).ok());
+        let mut fields = Vec::new();
+        if let Some(value) = &refusal {
+            shape::rejected_fields(value, &mut fields);
+        }
+        lines.push(body(&request.body, false, &fields));
     }
     lines.join("\n")
+}
+
+fn json_type(text: &str) -> bool {
+    matches!(
+        text,
+        "array" | "object" | "string" | "number" | "boolean" | "null"
+    )
 }
 
 fn check(label: &str) -> &str {
@@ -163,13 +178,10 @@ fn check(label: &str) -> &str {
     {
         return target;
     }
-    if label.split_once(" is ").is_some_and(|(path, kind)| {
-        field(path)
-            && matches!(
-                kind,
-                "array" | "object" | "string" | "number" | "boolean" | "null"
-            )
-    }) || label.strip_suffix(" is present").is_some_and(header)
+    if label
+        .split_once(" is ")
+        .is_some_and(|(path, kind)| field(path) && json_type(kind))
+        || label.strip_suffix(" is present").is_some_and(header)
         || label.strip_prefix("Status equals ").is_some_and(number)
         || label
             .strip_prefix("Response within ")
@@ -202,10 +214,29 @@ pub fn response(response: &Response) -> String {
     let passed = response.outcomes.iter().filter(|o| o.passed).count();
     for outcome in response.outcomes.iter().filter(|o| !o.passed).take(32) {
         let label = check(&outcome.label);
-        if let Some(pointer) = label.strip_prefix("JSON contains /") {
+        let target = label.strip_prefix("JSON contains ").unwrap_or(label);
+        let path = target.split_once(" is ").map_or(target, |(path, _)| path);
+        if let Some(pointer) = path.strip_prefix('/') {
             failed_fields.extend(pointer.split('/').take(8));
         }
-        lines.push(format!("Test failed: {label}"));
+        // Type checks may target an array element outside the sample. Never copy the value.
+        let actual = outcome
+            .actual
+            .split_once(": ")
+            .map_or(outcome.actual.as_str(), |(kind, _)| kind);
+        if label
+            .split_once(" is ")
+            .is_some_and(|(_, kind)| json_type(kind))
+            && json_type(actual)
+        {
+            lines.push(format!("Test failed: {label}, received {actual}"));
+        } else {
+            lines.push(format!("Test failed: {label}"));
+        }
+    }
+    let failed = response.outcomes.len() - passed;
+    if failed > 32 {
+        lines.push(format!("Showing 32 of {failed} failed tests."));
     }
     if passed > 4 {
         lines.push(format!("Tests passed: {passed}"));
