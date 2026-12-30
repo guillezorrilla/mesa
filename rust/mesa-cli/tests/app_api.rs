@@ -1449,15 +1449,7 @@ fn api_exchange_replay_authentication() {
             echo.as_bytes().to_vec(),
         ))
     });
-    live.tool(
-        "curl",
-        r#"[ "$*" = "-q -K -" ] || exit 97
-input=$(cat)
-case "$input" in
-  *'url = "http://127.0.0.1:'*) printf '%s\n' "$input" | /usr/bin/curl -q --noproxy '*' -K - ;;
-  *) exit 98 ;;
-esac"#,
-    );
+    crate::common::http::exchange_curl(&live);
     let mut input = json!({
         "request":{"id":"r","name":"Check","folder":"A/B","description":"","method":"GET",
             "url":format!("{origin}/basic"),"headers":[],"body":"","auth":"inherit",

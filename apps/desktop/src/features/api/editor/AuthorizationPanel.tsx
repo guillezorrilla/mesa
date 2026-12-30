@@ -11,6 +11,13 @@ export const schemeLabels = {
   digest: 'Digest',
   ntlm: 'NTLM',
   awsSigV4: 'AWS Signature V4',
+  jwt: 'JWT (HS256)',
+  oauth1: 'OAuth 1.0 (HMAC-SHA1)',
+  oauth2: 'OAuth 2.0 access token',
+  oauth2Pkce: 'Local OAuth 2.0 (PKCE)',
+  hawk: 'Hawk (SHA-256)',
+  edgeGrid: 'Akamai EdgeGrid',
+  asap: 'ASAP (RS256)',
 } satisfies Record<ApiAuthScheme, string>;
 
 type Kind = 'none' | 'bearer' | 'encoded' | 'key' | 'signed';
@@ -157,6 +164,9 @@ export function AuthorizationPanel({
               )
       }
     >
+      {(auth === 'oauth1' || auth === 'hawk' || auth === 'edgeGrid') && (
+        <p className="px-4 pt-3">Signing is available for requests without a body.</p>
+      )}
       {auth === 'blocked' && (
         <ErrorLine>Imported authorization is unavailable. Choose a type before sending.</ErrorLine>
       )}
@@ -182,14 +192,7 @@ export function AuthorizationPanel({
             ...(inherited ? [['inherit', 'Inherit'] as const] : []),
             ['none', 'No auth'],
             ['bearer', 'Bearer token'],
-            ...(headersOnly
-              ? []
-              : ([
-                  ['basic', schemeLabels.basic],
-                  ['digest', schemeLabels.digest],
-                  ['ntlm', schemeLabels.ntlm],
-                  ['awsSigV4', schemeLabels.awsSigV4],
-                ] as const)),
+            ...(headersOnly ? [] : (Object.entries(schemeLabels) as [ApiAuthScheme, string][])),
             ...(headersOnly || chosen?.kind === 'encoded'
               ? [['encoded', 'Basic (Base64)'] as const]
               : []),
