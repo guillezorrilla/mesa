@@ -126,12 +126,7 @@ fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<Strin
             let value = value.trim_start();
             start = text.len() - value.len();
             pos = start + token::<IgnoredAny>(value)?.1;
-        } else if !decoded
-            .trim_start()
-            .to_ascii_lowercase()
-            .starts_with("bearer ")
-            && !unsafe_text(&decoded)
-        {
+        } else if !unsafe_text(&decoded) {
             continue;
         }
         output.push_str(&text[copied..start]);
@@ -149,6 +144,44 @@ fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<Strin
 #[cfg(test)]
 mod tests {
     use crate::api::transport::{exchange::redact, parse};
+
+    #[test]
+    fn a_live_check_uses_the_received_type_and_keeps_reflected_values_hidden() {
+        use crate::api::{Check, JsonType, transport};
+        let wire = b"HTTP/2 200\r\nSet-Cookie: session=example\r\n\r\n{\"token\":null,\"id\":7}";
+        let (mut response, _) = parse(wire, 0, None).unwrap();
+        let tests = [
+            Check::JsonType {
+                pointer: "/token".into(),
+                r#type: JsonType::String,
+            },
+            Check::JsonType {
+                pointer: "/token".into(),
+                r#type: JsonType::Null,
+            },
+            Check::JsonPointer("/id".into()),
+        ];
+        redact(&mut response, vec![], &tests);
+        assert!(!response.outcomes[0].passed);
+        assert!(response.outcomes[1].passed);
+        transport::recheck(&mut response, &tests);
+        assert!(response.outcomes[0].actual.contains("Unavailable"));
+        assert!(response.outcomes[1].actual.contains("Unavailable"));
+        assert!(response.outcomes[2].passed);
+
+        let secret = "long-private-value".repeat(20);
+        response.body = format!(r#"{{"id":"{secret}"}}"#);
+        redact(&mut response, vec![secret], &tests);
+        assert!(response.outcomes[2].passed);
+        assert_eq!(response.outcomes[2].actual, "Hidden");
+        assert!(
+            !serde_json::to_string(&response)
+                .unwrap()
+                .contains("long-private")
+        );
+        transport::recheck(&mut response, &tests);
+        assert!(response.outcomes[2].actual.contains("Unavailable"));
+    }
 
     fn body(mime: &str, text: &str) -> String {
         let wire = format!("HTTP/2 200\r\nContent-Type: {mime}\r\n\r\n{text}");

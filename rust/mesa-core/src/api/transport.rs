@@ -4,6 +4,7 @@ mod connection;
 mod exchange;
 mod request;
 mod upload;
+pub(super) use exchange::recheck;
 pub(super) use upload::Selection;
 
 pub(crate) use connection::Connection;

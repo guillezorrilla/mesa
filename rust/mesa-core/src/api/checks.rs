@@ -1,9 +1,11 @@
 //! Evaluate saved expectations against the final response. No scripts or shell commands.
+mod evidence;
 mod suggest;
 
-use super::{Check, JsonType, Outcome, Response, sensitive};
+use super::{Check, JsonType, MASK, Outcome, Response, credential_text, sensitive};
 use serde_json::Value;
 
+pub(super) use evidence::{Source, protect_display};
 pub(super) use suggest::suggest;
 
 const SHOWN: usize = 200;
@@ -18,7 +20,9 @@ impl Check {
             Self::Header { name, .. } if !super::model::token(name) => {
                 Err("Enter a valid header name.".into())
             }
-            Self::Header { name, equals } if !equals.is_empty() && sensitive(name) => {
+            Self::Header { name, equals }
+                if !equals.is_empty() && (sensitive(name) || credential_text(equals)) =>
+            {
                 Err("Leave the value of a private header empty to check that it is present.".into())
             }
             Self::JsonPointer(p) if p.is_empty() => {
@@ -32,6 +36,9 @@ impl Check {
                 )?;
                 if private(p, &expected) {
                     return Err("Check the type of a private field instead of its value.".into());
+                }
+                if imprecise(&expected) {
+                    return Err("This number exceeds the precision of an exact JSON check. Check its type instead.".into());
                 }
                 Ok(())
             }
@@ -53,8 +60,8 @@ fn pointer(p: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn evaluate(checks: &[Check], response: &Response) -> Vec<Outcome> {
-    let json = checks
+fn response_json(checks: &[Check], response: &Response) -> Option<Value> {
+    checks
         .iter()
         .any(|c| {
             matches!(
@@ -63,10 +70,20 @@ pub(super) fn evaluate(checks: &[Check], response: &Response) -> Vec<Outcome> {
             )
         })
         .then(|| serde_json::from_str::<Value>(&response.body).ok())
-        .flatten();
+        .flatten()
+}
+
+pub(super) fn evaluate(checks: &[Check], response: &Response, source: Source) -> Vec<Outcome> {
+    let json = response_json(checks, response);
     checks
         .iter()
-        .map(|check| outcome(check, response, json.as_ref()))
+        .map(|check| {
+            let mut result = outcome(check, response, json.as_ref());
+            if matches!(source, Source::Capture) {
+                source.protect(check, response, json.as_ref(), &mut result);
+            }
+            result
+        })
         .collect()
 }
 
@@ -143,8 +160,9 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
             format!("{} equals {}", place(p), clip(equals)),
             clip(equals),
             field(p).map_or_else(|| absent(p), |v| shown(p, v)),
-            // shortcut: integers past 64 bits compare as floats, use arbitrary_precision if they matter.
-            field(p).is_some_and(|v| serde_json::from_str::<Value>(equals).is_ok_and(|e| e == *v)),
+            field(p).is_some_and(|v| {
+                !imprecise(v) && serde_json::from_str::<Value>(equals).is_ok_and(|e| e == *v)
+            }),
         ),
     };
     Outcome {
@@ -169,20 +187,40 @@ fn clip(text: &str) -> String {
 fn shown(pointer: &str, value: &Value) -> String {
     if private(pointer, value) {
         "Hidden".into()
+    } else if imprecise(value) {
+        "Number exceeds exact precision".into()
     } else {
         clip(&value.to_string())
     }
 }
 
-fn private(pointer: &str, value: &Value) -> bool {
+// serde_json keeps i64 and u64 intact, but silently falls back to f64 outside that range.
+fn imprecise(value: &Value) -> bool {
+    match value {
+        Value::Number(n) if n.is_f64() => n
+            .as_f64()
+            .is_some_and(|n| n.abs() >= 9_007_199_254_740_992.0),
+        Value::Object(fields) => fields.values().any(imprecise),
+        Value::Array(items) => items.iter().any(imprecise),
+        _ => false,
+    }
+}
+
+pub(super) fn private(pointer: &str, value: &Value) -> bool {
     fn holds(value: &Value) -> bool {
         match value {
-            Value::Object(fields) => fields.iter().any(|(key, v)| sensitive(key) || holds(v)),
+            Value::Object(fields) => fields
+                .iter()
+                .any(|(key, v)| sensitive(key) || credential_text(key) || holds(v)),
             Value::Array(items) => items.iter().any(holds),
+            Value::String(text) => text == MASK || credential_text(text),
             _ => false,
         }
     }
-    pointer.split('/').any(sensitive) || holds(value)
+    pointer
+        .split('/')
+        .any(|part| sensitive(&part.replace("~1", "/").replace("~0", "~")))
+        || holds(value)
 }
 
 // Name the nearest parent that exists, so a typo and an empty list read differently.
@@ -205,6 +243,9 @@ fn missing(body: &Value, pointer: &str) -> String {
     }
     "Missing".into()
 }
+
+#[cfg(test)]
+mod regression;
 
 #[cfg(test)]
 mod tests {
@@ -239,7 +280,7 @@ mod tests {
         ]))
         .unwrap();
         assert!(checks.iter().all(|c| c.validate().is_ok()));
-        let results: Vec<(bool, String)> = evaluate(&checks, &response)
+        let results: Vec<(bool, String)> = evaluate(&checks, &response, Source::Live)
             .into_iter()
             .map(|r| (r.passed, r.actual))
             .collect();

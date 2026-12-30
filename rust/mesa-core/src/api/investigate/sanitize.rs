@@ -1,27 +1,11 @@
 //! What an agent may see of an exchange: names, types, statuses and codes, never a value.
-use serde_json::{Map, Value, json};
+mod shape;
+use shape::body;
 
 use super::{Request, Response, secret_in};
 use crate::api::model::token;
 use crate::api::snippet::header_value;
 use crate::api::store::{credential_header, sensitive};
-
-/// Fields of an error that name the input at fault or the rule it broke.
-const FAULT: [&str; 13] = [
-    "loc",
-    "field",
-    "param",
-    "parameter",
-    "path",
-    "pointer",
-    "property",
-    "instancepath",
-    "type",
-    "code",
-    "rule",
-    "keyword",
-    "constraint",
-];
 
 /// Whether `text` reads as an identifier rather than a value: no address, id or random token.
 fn identifier(text: &str) -> bool {
@@ -106,133 +90,14 @@ fn address(raw: &str) -> String {
     out
 }
 
-struct Shape<'a> {
-    /// Values still described, so a large body stays a short message.
-    left: usize,
-    refused: bool,
-    failed_fields: &'a [&'a str],
-    partial: bool,
-}
-
-impl Shape<'_> {
-    fn fault(text: &str) -> bool {
-        text.len() <= 128
-            && text
-                .split(['/', '.', '[', ']'])
-                .filter(|part| !part.is_empty())
-                .all(|part| {
-                    identifier(part)
-                        || (part.len() <= 3 && part.bytes().all(|b| b.is_ascii_digit()))
-                })
-    }
-
-    fn relevant(&self, name: &str) -> bool {
-        self.failed_fields.contains(&name)
-            || (self.refused
-                && (FAULT.contains(&name)
-                    || matches!(
-                        name,
-                        "error" | "errors" | "detail" | "details" | "violations"
-                    )))
-    }
-
-    fn of(&mut self, value: &Value, key: &str, depth: usize) -> Value {
-        if self.left == 0 || depth > 8 {
-            self.partial = true;
-            return json!("...");
-        }
-        self.left -= 1;
-        if sensitive(key) {
-            return json!("[redacted]");
-        }
-        let fault = self.refused && FAULT.contains(&key.to_ascii_lowercase().as_str());
-        match value {
-            Value::Null => Value::Null,
-            Value::Bool(_) => json!("<boolean>"),
-            Value::Number(n) if n.is_f64() => json!("<number>"),
-            Value::Number(_) => json!("<integer>"),
-            Value::String(text) if text.is_empty() => json!("<empty string>"),
-            // A plain `path` is often the request's own, with its values in it.
-            Value::String(text)
-                if fault && !key.eq_ignore_ascii_case("path") && Self::fault(text) =>
-            {
-                json!(text)
-            }
-            Value::String(_) => json!("<string>"),
-            Value::Array(items) if fault => {
-                self.partial |= items.len() > 12;
-                items
-                    .iter()
-                    .take(12)
-                    .map(|item| match item {
-                        Value::String(text) if Self::fault(text) => json!(text),
-                        Value::Number(n) if n.as_u64().is_some_and(|n| n < 1000) => item.clone(),
-                        _ => self.of(item, "", depth + 1),
-                    })
-                    .collect()
-            }
-            Value::Array(items) => {
-                let mut kinds: Vec<Value> = Vec::new();
-                self.partial |= items.len() > 1;
-                for item in items.iter().take(8) {
-                    if self.left == 0 || kinds.len() == 3 {
-                        self.partial = true;
-                        break;
-                    }
-                    let kind = self.of(item, "", depth + 1);
-                    if self.left == 0 && !kinds.is_empty() {
-                        break;
-                    }
-                    if !kinds.contains(&kind) {
-                        kinds.push(kind);
-                    }
-                }
-                Value::Array(kinds)
-            }
-            Value::Object(fields) => {
-                let mut shape = Map::new();
-                // A large data field must not crowd out an error or a failed check.
-                let mut ordered = Vec::new();
-                for priority in [true, false] {
-                    ordered.extend(
-                        fields
-                            .iter()
-                            .filter(|(name, _)| self.relevant(name) == priority)
-                            .take(24 - ordered.len()),
-                    );
-                }
-                self.partial |= ordered.len() < fields.len();
-                for (name, value) in ordered {
-                    if self.left == 0 {
-                        self.partial = true;
-                        break;
-                    }
-                    let kind = self.of(value, name, depth + 1);
-                    let name = if identifier(name) { name } else { "[name]" };
-                    shape.insert(name.to_owned(), kind);
-                }
-                Value::Object(shape)
-            }
-        }
-    }
-}
-
-fn body(text: &str, refused: bool, failed_fields: &[&str]) -> String {
-    if text.is_empty() {
-        return "Body: empty".into();
-    }
-    let Ok(value) = serde_json::from_str::<Value>(text) else {
-        return format!("Body: not JSON, {} bytes", text.len());
-    };
-    let mut shape = Shape {
-        left: 96,
-        refused,
-        failed_fields,
-        partial: false,
-    };
-    let shown = shape.of(&value, "", 0);
-    let sample = if shape.partial { " (sample)" } else { "" };
-    format!("Body shape{sample}: {shown}")
+fn fault(text: &str) -> bool {
+    text.len() <= 128
+        && text
+            .split(['/', '.', '[', ']'])
+            .filter(|part| !part.is_empty())
+            .all(|part| {
+                identifier(part) || (part.len() <= 3 && part.bytes().all(|b| b.is_ascii_digit()))
+            })
 }
 
 fn method(text: &str) -> &str {
@@ -288,7 +153,7 @@ fn check(label: &str) -> &str {
     let number =
         |text: &str| (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
     if label.split_once(" is ").is_some_and(|(path, kind)| {
-        path.strip_prefix('/').is_some_and(Shape::fault)
+        path.strip_prefix('/').is_some_and(fault)
             && matches!(
                 kind,
                 "array" | "object" | "string" | "number" | "boolean" | "null"
@@ -298,9 +163,7 @@ fn check(label: &str) -> &str {
             .strip_prefix("Response within ")
             .and_then(|rest| rest.strip_suffix(" ms"))
             .is_some_and(number)
-        || label
-            .strip_prefix("JSON contains /")
-            .is_some_and(Shape::fault)
+        || label.strip_prefix("JSON contains /").is_some_and(fault)
     {
         label
     } else {
@@ -394,5 +257,24 @@ mod tests {
         );
         assert!(!text.contains("ada"), "{text}");
         assert!(!body(r#"{"type":"ada"}"#, false, &[]).contains("ada"));
+    }
+
+    #[test]
+    fn diagnostics_never_promote_reflected_input_to_fault_metadata() {
+        let text = body(
+            r#"{
+            "data":{"error":{"code":"private-code"},"type":"private-type"},
+            "detail":[{"input":{"code":"private-value","loc":["private-name"]},
+                       "type":"invalid","loc":["body","quantity"],
+                       "context":{"field":"private-field","details":{"rule":"private-rule"}}}],
+            "errors":[{"field":"amount","code":"too_small","received":{"type":"private-copy"}}]
+        }"#,
+            true,
+            &[],
+        );
+        assert!(!text.contains("private"), "{text}");
+        for expected in ["invalid", "quantity", "amount", "too_small"] {
+            assert!(text.contains(expected), "{text}");
+        }
     }
 }

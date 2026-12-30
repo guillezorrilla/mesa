@@ -1,6 +1,6 @@
 //! Local leads only. A matching line is not proof a test passed or that a case is absent.
 use super::{Ask, Code, Kind};
-use crate::api::Check;
+use crate::api::{Check, import::openapi};
 use crate::decisions::guardrail::patterns::secret_in;
 use crate::projects::files::checked_file;
 use crate::shared::{formats::yaml, process};
@@ -64,12 +64,24 @@ fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>
     if !doc["openapi"].as_str()?.starts_with("3.") {
         return None;
     }
-    let (_, item) = doc["paths"]
+    let (_, responses) = doc["paths"]
         .as_object()?
         .iter()
-        .filter(|(key, _)| same_path(key, path))
-        .max_by_key(|(key, _)| key.as_str() == path)?;
-    let responses = item[method]["responses"].as_object()?;
+        .filter_map(|(key, item)| {
+            if !key.starts_with('/') || !item[method].is_object() {
+                return None;
+            }
+            let (base, _) = openapi::server(&doc, item, &item[method]);
+            // Bound expansion of a shared server URL across many operations.
+            if base.len() > 8192 || key.len() > 8192 {
+                return None;
+            }
+            let pattern = openapi::join(super::sanitize::parts(base).1, key);
+            let pattern = pattern.trim_end_matches('/');
+            same_path(pattern, path).then_some((pattern == path, &item[method]))
+        })
+        .max_by_key(|(exact, _)| *exact)?;
+    let responses = responses["responses"].as_object()?;
     Some(
         responses
             .keys()

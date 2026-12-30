@@ -3,7 +3,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Reply, Request};
-use crate::api::{Pair, model::token, store::sensitive};
+use crate::api::{Pair, checks::private, model::token, store::credential_header};
+
+const CREDENTIAL: &str = "The correction touches a credential. Change that field yourself.";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,8 +51,9 @@ pub fn read(reply: &Reply, stale: bool) -> Result<Value, String> {
         return Ok(json!({"kind": "stale"}));
     }
     if let (Some(text), Some(request)) = (block(&reply.reply, "mesa-request"), &reply.request) {
-        let changes: Vec<Change> = serde_json::from_str(&text)
-            .map_err(|_| "The reply's request correction could not be read. Ask for it again.")?;
+        let invalid = "The reply's request correction could not be read. Ask for it again.";
+        let changes: Vec<Change> =
+            serde_json::from_value(lossless(&text, invalid)?).map_err(|_| invalid)?;
         if changes.is_empty() || changes.len() > 20 {
             return Err("A correction holds 1 to 20 changes. Ask for a smaller one.".into());
         }
@@ -58,7 +61,7 @@ pub fn read(reply: &Reply, stale: bool) -> Result<Value, String> {
         let mut rows = Vec::new();
         for change in &changes {
             let (part, before) = apply(&mut next, change)?;
-            let after = (!change.remove).then(|| shown(&change.value));
+            let after = (!change.remove).then(|| shown(change));
             rows.push(json!({"in": part, "at": change.at, "before": before, "after": after}));
         }
         return Ok(json!({"kind": "request", "changes": rows, "request": next}));
@@ -69,24 +72,56 @@ pub fn read(reply: &Reply, stale: bool) -> Result<Value, String> {
     })
 }
 
-fn shown(value: &Value) -> String {
-    value
-        .as_str()
-        .map_or_else(|| value.to_string(), str::to_owned)
+// A Value can drop duplicate members or round a large number. Refuse any rewrite that
+// changes tokens outside the proposed edit, even if the resulting JSON still parses.
+fn lossless(text: &str, invalid: &str) -> Result<Value, String> {
+    let value: Value = serde_json::from_str(text).map_err(|_| invalid)?;
+    let mut quoted = false;
+    let mut escaped = false;
+    let compact = text.bytes().filter(|&byte| {
+        if escaped {
+            escaped = false;
+        } else if byte == b'\\' {
+            escaped = true;
+        } else if byte == b'"' {
+            quoted = !quoted;
+        }
+        quoted || !byte.is_ascii_whitespace()
+    });
+    if !compact.eq(value.to_string().bytes()) {
+        return Err(
+            "This JSON cannot be rewritten without changing other tokens. Correct it by hand."
+                .into(),
+        );
+    }
+    Ok(value)
+}
+
+fn shown(change: &Change) -> String {
+    match (&change.r#in, &change.value) {
+        (Part::Header | Part::Query, Value::String(text)) => text.clone(),
+        (_, value) => value.to_string(),
+    }
 }
 
 fn apply(request: &mut Request, change: &Change) -> Result<(&'static str, Option<String>), String> {
-    let name = change.at.rsplit('/').next().unwrap_or_default();
-    if sensitive(name) {
-        return Err("The correction sets a credential. Change that field yourself.".into());
+    if private(&change.at, &change.value) {
+        return Err(CREDENTIAL.into());
     }
-    let value = shown(&change.value);
+    let value = shown(change);
     match change.r#in {
         Part::Body => Ok(("body", in_body(request, change)?)),
-        Part::Query => Ok(("query", in_query(request, change, &value))),
+        Part::Query => Ok(("query", in_query(request, change, &value)?)),
         Part::Header => {
             if !token(&change.at) || value.chars().any(char::is_control) {
                 return Err("The correction holds an invalid header.".into());
+            }
+            if request.headers.iter().any(|row| {
+                row.key.eq_ignore_ascii_case(&change.at)
+                    && (credential_header(&row.key, &row.description)
+                        || private("", &Value::String(row.value.clone())))
+            }) {
+                return Err(CREDENTIAL.into());
             }
             let at = request
                 .headers
@@ -122,8 +157,7 @@ fn in_body(request: &mut Request, change: &Change) -> Result<Option<String>, Str
     let missing = "The correction names a body field this request does not have room for.";
     let mut body: Value = match request.body.trim() {
         "" => json!({}),
-        text => serde_json::from_str(text)
-            .map_err(|_| "The request body is not JSON, so correct it by hand.")?,
+        text => lossless(text, "The request body is not JSON, so correct it by hand.")?,
     };
     let (parent, name) = change.at.rsplit_once('/').ok_or(missing)?;
     let name = name.replace("~1", "/").replace("~0", "~");
@@ -150,11 +184,14 @@ fn in_body(request: &mut Request, change: &Change) -> Result<Option<String>, Str
         }
         _ => return Err(missing.into()),
     };
+    if before.as_ref().is_some_and(|old| private("", old)) {
+        return Err(CREDENTIAL.into());
+    }
     request.body = format!("{body:#}");
-    Ok(before.as_ref().map(shown))
+    Ok(before.map(|value| value.to_string()))
 }
 
-fn in_query(request: &mut Request, change: &Change, value: &str) -> Option<String> {
+fn in_query(request: &mut Request, change: &Change, value: &str) -> Result<Option<String>, String> {
     let encoded =
         |text: &str| url::form_urlencoded::byte_serialize(text.as_bytes()).collect::<String>();
     let (rest, hash) = match request.url.split_once('#') {
@@ -166,21 +203,113 @@ fn in_query(request: &mut Request, change: &Change, value: &str) -> Option<Strin
     let mut before = None;
     let mut parts = Vec::new();
     // The other parameters keep their exact text, variables included.
-    for part in query.split('&').filter(|part| !part.is_empty()) {
+    for part in query.split('&').filter(|_| !query.is_empty()) {
         match url::form_urlencoded::parse(part.as_bytes()).next() {
             Some((key, old)) if key == change.at.as_str() => {
-                if before.is_none() && !change.remove {
+                if before.is_some() {
+                    return Err(
+                        "This query parameter occurs more than once. Edit it in Params.".into(),
+                    );
+                }
+                if private("", &Value::String(old.to_string())) {
+                    return Err(CREDENTIAL.into());
+                }
+                if !change.remove {
                     parts.push(pair.clone());
                 }
-                before.get_or_insert(old.into_owned());
+                before = Some(old.into_owned());
             }
             _ => parts.push(part.to_owned()),
         }
     }
-    if before.is_none() && !change.remove {
+    if before.is_none() {
+        if change.remove {
+            return Ok(None);
+        }
         parts.push(pair);
     }
     let mark = if parts.is_empty() { "" } else { "?" };
     request.url = format!("{base}{mark}{}{hash}", parts.join("&"));
-    before
+    Ok(before)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn propose(body: &str, query: &str, changes: Value) -> Result<Value, String> {
+        let request = serde_json::from_value(json!({
+            "id":"r","name":"Add","folder":"","method":"POST","description":"",
+            "url":format!("https://shop.invalid/items?{query}#section"),
+            "headers":[{"key":"X-Account","value":"canary","enabled":true,
+                "description":"API key authorization"}],
+            "body":body,"settings":crate::api::Settings::default()
+        }))
+        .unwrap();
+        let reply = format!("```mesa-request\n{changes}\n```");
+        read(
+            &Reply {
+                reply,
+                request: Some(request),
+            },
+            false,
+        )
+    }
+
+    #[test]
+    fn refuses_credential_ancestors_subtrees_and_custom_auth_headers() {
+        let body =
+            r#"{"account":{"nested":[{"password":"canary"}]},"credentials":{"value":"canary"}}"#;
+        for change in [
+            json!({"in":"body","at":"/account","remove":true}),
+            json!({"in":"body","at":"/credentials/value","value":"other"}),
+            json!({"in":"body","at":"/new","value":[{"password":"other"}]}),
+            json!({"in":"header","at":"x-account","value":"other"}),
+            json!({"in":"query","at":"api_key","remove":true}),
+        ] {
+            assert_eq!(propose(body, "", json!([change])).unwrap_err(), CREDENTIAL);
+        }
+    }
+
+    #[test]
+    fn refuses_lossy_json_and_ambiguous_query_edits() {
+        for body in [
+            r#"{"quantity":0,"id":1,"id":2}"#,
+            r#"{"quantity":0,"id":123456789012345678901234567890}"#,
+        ] {
+            let changes = json!([{"in":"body","at":"/quantity","value":1}]);
+            assert!(propose(body, "", changes).is_err());
+        }
+        for change in [
+            json!({"in":"query","at":"tag","value":"green"}),
+            json!({"in":"query","at":"tag","remove":true}),
+        ] {
+            assert!(propose("{}", "tag=blue&t%61g=red", json!([change])).is_err());
+        }
+    }
+
+    #[test]
+    fn shows_json_types_and_preserves_unrelated_query_text() {
+        let proposal = propose(
+            r#"{ "quantity": "1", "note": "a b" }"#,
+            "tag=blue&&tag=red&limit=5",
+            json!([
+                {"in":"body","at":"/quantity","value":1},
+                {"in":"body","at":"/note","value":"true"},
+                {"in":"query","at":"limit","value":"10"},
+                {"in":"header","at":"X-Mode","value":"plain"}
+            ]),
+        )
+        .unwrap();
+        let changes = &proposal["changes"];
+        assert_eq!(changes[0]["before"], r#""1""#);
+        assert_eq!(changes[0]["after"], "1");
+        assert_eq!(changes[1]["after"], r#""true""#);
+        assert_eq!(changes[2]["after"], "10");
+        assert_eq!(changes[3]["after"], "plain");
+        assert_eq!(
+            proposal["request"]["url"],
+            "https://shop.invalid/items?tag=blue&&tag=red&limit=10#section"
+        );
+    }
 }

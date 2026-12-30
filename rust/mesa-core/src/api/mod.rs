@@ -25,6 +25,15 @@ use crate::cli::output::{Failure, say_data};
 use crate::cli::piped::read_stdin;
 use crate::profile::{config, context};
 
+const MASK: &str = "[redacted]";
+
+fn credential_text(text: &str) -> bool {
+    text.trim_start()
+        .get(..7)
+        .is_some_and(|start| start.eq_ignore_ascii_case("Bearer "))
+        || crate::decisions::guardrail::patterns::secret_in(text.as_bytes()).is_some()
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SendInput {
@@ -144,13 +153,15 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             )
         }
         "api check" => {
-            let CheckInput { checks, response } =
-                serde_json::from_str(&input()?).map_err(|_| {
-                    Failure::usage("Pipe JSON containing checks and a captured response on stdin.")
-                })?;
+            let CheckInput {
+                checks,
+                mut response,
+            } = serde_json::from_str(&input()?).map_err(|_| {
+                Failure::usage("Pipe JSON containing checks and a captured response on stdin.")
+            })?;
             model::valid_checks(&checks).map_err(Failure::usage)?;
-            let outcomes = checks::evaluate(&checks, &response);
-            let suggestions = checks::suggest(&checks, &response);
+            let suggestions = transport::recheck(&mut response, &checks);
+            let outcomes = response.outcomes;
             let passed = outcomes.iter().filter(|o| o.passed).count();
             let text = outcomes
                 .iter()

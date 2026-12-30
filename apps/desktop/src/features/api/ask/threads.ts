@@ -14,9 +14,9 @@ export type Turn = {
   reused: ApiAttachment[];
   agentSessionId?: string;
   revision?: string;
-  /** When the session's last reply before this question came, so an older one is not its answer. */
+  /** Transcript message just before a handoff or follow-up, to distinguish repeated questions. */
   after?: string;
-  /** Its answer, kept once a later question replaced it as the session's last. */
+  /** A completed answer from the same transcript turn as the submitted prompt. */
   reply?: string;
   /** A correction taken from its answer, and the draft before it. */
   applied?: { before: ApiRequest; after: ApiRequest };

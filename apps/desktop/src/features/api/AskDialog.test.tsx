@@ -17,6 +17,7 @@ import {
   PROJECTS,
   radio,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
 import { AskDialog } from './AskDialog';
@@ -75,6 +76,7 @@ const dialog = () => document.querySelector('[data-testid="api-ask"]')?.textCont
 test('investigate retest keeps the removed project out, the conversation with its exchange, and the correction reversible', async () => {
   const opened: string[][] = [];
   const prompts: string[] = [];
+  let checks = 0;
   const { bridge, calls } = fakeBridge({
     'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
     'api send': () =>
@@ -83,6 +85,7 @@ test('investigate retest keeps the removed project out, the conversation with it
       const { kind, question, request, sent, response, known = [] } = JSON.parse(input ?? '{}');
       const project = args.find((arg) => arg.startsWith('--project='));
       if (sent) expect(request).toBeUndefined();
+      if (kind === 'tests') checks = request?.checks?.length ?? 0;
       const attachments = [
         ...(sent ? [{ kind: 'request', text: `${sent.method} original exchange` }] : []),
         ...(request
@@ -121,6 +124,21 @@ test('investigate retest keeps the removed project out, the conversation with it
       opened.push(args);
       return envelope({ id: 'reef' });
     },
+    chat: () =>
+      envelope({
+        messages: [
+          {
+            id: 'prompt',
+            from: 'you',
+            turnId: 't1',
+            at: null,
+            text: opened[0]?.find((arg) => arg.startsWith('--goal='))?.slice(7),
+          },
+          { id: 'answer', from: 'agent', turnId: 't1', at: null, text: ANSWER },
+        ],
+        count: 1,
+        more: false,
+      }),
     send: (args) => {
       prompts.push(args.at(-1) ?? '');
       return envelope({ id: 'reef' });
@@ -131,6 +149,12 @@ test('investigate retest keeps the removed project out, the conversation with it
   await attached();
   await row('Add order');
   await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
+  await click(tab('Tests'));
+  await click(button('Add test'));
+  await click(button('Find project tests'));
+  await attached();
+  expect(checks).toBe(1);
+  await click(button('Close'));
   await click(button('Investigate'));
   await attached();
   expect(goal()?.value).toBe('Why was this input refused?');
@@ -227,6 +251,7 @@ test('investigate retest keeps the removed project out, the conversation with it
 });
 
 test('a missing source checkout waits for an explicit retry in main', async () => {
+  let revision = 'r1';
   function Draft() {
     const threads = useThreads(['draft']);
     return (
@@ -247,7 +272,12 @@ test('a missing source checkout waits for an explicit retry in main', async () =
     'api investigate': (args, input) =>
       args.includes('--checkout=/work/gone')
         ? failure('Worktree removed')
-        : envelope({ attachments: [], suggestion: '', prompt: JSON.parse(input ?? '{}').question }),
+        : envelope({
+            revision,
+            attachments: [],
+            suggestion: '',
+            prompt: JSON.parse(input ?? '{}').question,
+          }),
     open: () => envelope({ id: 'main' }),
   });
   await renderWithMesa(<Draft />, bridge);
@@ -257,6 +287,11 @@ test('a missing source checkout waits for an explicit retry in main', async () =
   expect(button('Start session')?.disabled).toBe(true);
   await click(radio('Main checkout'));
   await attached();
+  revision = 'r2';
+  await click(button('Start session'));
+  await attached();
+  expect(calls.some((args) => args[1] === 'open')).toBe(false);
+  expect(dialog()).toContain('local evidence changed');
   await click(button('Start session'));
   await attached();
   const opens = calls.filter((args) => args[1] === 'open');

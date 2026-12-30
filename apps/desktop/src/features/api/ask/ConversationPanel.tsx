@@ -14,7 +14,6 @@ import { AttachmentPreview, ReusedContext } from './AttachmentsField';
 import { MessageText } from './MessagePreview';
 import { ProposalPanel } from './ProposalPanel';
 import type { Conversation, Turn } from './threads';
-import { answerOf } from './useAsk';
 import { type OpenEvidence, useEvidence } from './useEvidence';
 import { useProposal } from './useProposal';
 
@@ -69,7 +68,7 @@ export function ConversationPanel(props: Props) {
           key={turn.id}
           {...props}
           turn={turn}
-          answer={index === turns.length - 1 ? answerOf(turn, row) : turn.reply}
+          answer={turn.reply}
           last={index === turns.length - 1}
           busy={!row || state === 'working' || state === 'queued'}
         />

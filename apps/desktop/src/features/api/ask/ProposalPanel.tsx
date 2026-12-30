@@ -142,9 +142,19 @@ function FixTask(props: {
     act(async () => {
       setError(undefined);
       const { project, checkout, runsWith } = conversation;
+      // A linked checkout is already held by this session. Hand the approved task back to it.
+      if (checkout) {
+        const sent = await call('sessions.send', { id: conversation.session, prompt: task });
+        if (!sent.ok) {
+          setError(sent.error.message);
+          return undefined;
+        }
+        props.onTurn({ fix: conversation.session });
+        return warningOf(sent.data);
+      }
       const opened = await call('sessions.open', {
         project,
-        ...(checkout ? { checkout } : { worktree: true }),
+        worktree: true,
         agent: runsWith.agent || undefined,
         model: runsWith.model || undefined,
         goal: task,
@@ -169,11 +179,17 @@ function FixTask(props: {
       <ErrorLine>{error}</ErrorLine>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" size="sm" disabled={acting || !task.trim()} onClick={start}>
-          {acting ? 'Starting...' : 'Start fix session'}
+          {conversation.checkout
+            ? acting
+              ? 'Sending...'
+              : 'Send fix to this session'
+            : acting
+              ? 'Starting...'
+              : 'Start fix session'}
         </Button>
         <span className="text-muted-foreground text-xs">
           {conversation.checkout
-            ? "Runs in this collection's worktree."
+            ? 'The investigation session will work in this checkout.'
             : 'Runs in a new worktree.'}
         </span>
       </div>

@@ -1,0 +1,71 @@
+import type { ChatItem, TreeRow } from '@mesa/core';
+import { useEffect, useEffectEvent } from 'react';
+import { useCall } from '@/lib/calls/useCommand';
+import { type Change, type Conversation, changeTurn, type Turn } from './threads';
+
+/** Rows are oldest first. Older transcripts have prompt boundaries but no turn ids. */
+function answerOf(turn: Turn, messages: ChatItem[]) {
+  const after = turn.after ? messages.findIndex((item) => item.id === turn.after) : -1;
+  if (turn.after && after < 0) return;
+  let promptId: string | undefined;
+  let answer: string | undefined;
+  for (const item of messages.slice(after + 1)) {
+    if (item.from === 'steps') continue;
+    if (item.from !== 'agent') {
+      if (promptId) break;
+      // The initial goal may follow Mesa's standing instructions.
+      const text = item.text.trim();
+      if (
+        item.from === 'you' &&
+        (text === turn.prompt.trim() || text.endsWith(`\n${turn.prompt.trim()}`))
+      )
+        promptId = item.turnId ?? item.id;
+    } else if (promptId && (!item.turnId || item.turnId === promptId)) {
+      answer = item.streaming || item.error || item.footer?.error ? undefined : item.text;
+    }
+  }
+  return answer;
+}
+
+/** The board is a refresh signal. Only the matching transcript turn can supply a proposal. */
+export function useAnswer(
+  active: Conversation | undefined,
+  row: TreeRow | undefined,
+  change: Change,
+) {
+  const call = useCall();
+  const latest = active?.turns.at(-1);
+  const pending = latest?.reply ? undefined : latest;
+  const session = active?.session;
+  const agentSessionId = row?.agentSessionId;
+  const state = row?.lastState.state;
+  const signal =
+    row?.managed &&
+    row.agent === active?.runsWith.agent &&
+    (!pending?.agentSessionId || pending.agentSessionId === agentSessionId) &&
+    state !== 'working' &&
+    state !== 'queued'
+      ? (row.lastReply?.at ?? row.lastState.at)
+      : undefined;
+  const keep = useEffectEvent((session: string, turn: string, reply: string) => {
+    change((now) => changeTurn(now, session, turn, { reply, agentSessionId }));
+  });
+  useEffect(() => {
+    if (!session || !pending || !signal) return;
+    let current = true;
+    void call('sessions.chat', { id: session, count: 20 }).then(async (read) => {
+      if (!current || !read.ok) return;
+      let messages = read.data.messages;
+      if (read.data.more && !messages.some((item) => item.id === pending.after)) {
+        const all = await call('sessions.chat', { id: session, count: 'all' });
+        if (!current || !all.ok) return;
+        messages = all.data.messages;
+      }
+      const reply = answerOf(pending, messages);
+      if (reply) keep(session, pending.id, reply);
+    });
+    return () => {
+      current = false;
+    };
+  }, [call, session, pending, signal]);
+}

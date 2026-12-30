@@ -1,5 +1,5 @@
 //! Checks a captured response already passes. Suggestions are never saved or run by themselves.
-use super::{Check, JsonType, evaluate};
+use super::{Check, JsonType, MASK, Source, evaluate};
 use crate::api::{Response, Suggestion};
 use serde_json::Value;
 
@@ -13,7 +13,7 @@ pub(in crate::api) fn suggest(checks: &[Check], response: &Response) -> Vec<Sugg
     if let Some(header) = response
         .headers
         .iter()
-        .find(|h| h.key.eq_ignore_ascii_case("content-type"))
+        .find(|h| h.key.eq_ignore_ascii_case("content-type") && !h.value.contains(MASK))
     {
         found.push(Check::Header {
             name: header.key.clone(),
@@ -25,10 +25,11 @@ pub(in crate::api) fn suggest(checks: &[Check], response: &Response) -> Vec<Sugg
     }
     found.retain(|new| new.validate().is_ok() && !checks.iter().any(|old| covers(old, new)));
     found.truncate(LIMIT);
-    let outcomes = evaluate(&found, response);
+    let outcomes = evaluate(&found, response, Source::Capture);
     found
         .into_iter()
         .zip(outcomes)
+        .filter(|(_, outcome)| outcome.passed)
         .map(|(check, outcome)| Suggestion { check, outcome })
         .collect()
 }
@@ -39,7 +40,12 @@ fn covers(old: &Check, new: &Check) -> bool {
         (Check::Header { name: a, .. }, Check::Header { name: b, .. }) => a.eq_ignore_ascii_case(b),
         (Check::JsonPointer(a), Check::JsonPointer(b)) => a == b,
         (Check::JsonType { pointer: a, .. }, Check::JsonType { pointer: b, .. })
+        | (Check::JsonEquals { pointer: a, .. }, Check::JsonType { pointer: b, .. })
         | (Check::JsonEquals { pointer: a, .. }, Check::JsonEquals { pointer: b, .. }) => a == b,
+        (Check::JsonType { pointer: a, r#type }, Check::JsonEquals { pointer: b, equals }) => {
+            a == b
+                && serde_json::from_str(equals).is_ok_and(|value| JsonType::of(&value) != *r#type)
+        }
         _ => false,
     }
 }
@@ -47,7 +53,7 @@ fn covers(old: &Check, new: &Check) -> bool {
 // The first item stands for its list.
 fn fields(pointer: String, value: &Value, depth: usize, found: &mut Vec<Check>) {
     // Some of what is found is dropped later, so look a little past the limit.
-    if found.len() > LIMIT * 4 {
+    if found.len() > LIMIT * 4 || value == MASK {
         return;
     }
     if value.is_null() {

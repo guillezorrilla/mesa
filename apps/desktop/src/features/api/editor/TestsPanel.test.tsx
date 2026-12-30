@@ -82,6 +82,10 @@ function Harness({ onFile }: { onFile: () => void }) {
 test('test coverage keeps a failure, adds picked suggestions and rechecks without sending', async () => {
   const outcome = (label: string) => ({ label, passed: true, expected: 'x', actual: 'x' });
   const { bridge, calls } = fakeBridge({
+    'files open': (args) => {
+      expect(args).toContain('--decide');
+      return envelope({ in: 'mesa' });
+    },
     'api investigate': (args, input) => {
       expect(args).toContain('--checkout=/work/review');
       expect(JSON.parse(input ?? '{}').contract).toBe('openapi.json');
@@ -153,5 +157,6 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     'api check',
     'api investigate',
     'config',
+    'files open',
   ]);
 });

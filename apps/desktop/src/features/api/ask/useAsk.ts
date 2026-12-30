@@ -12,7 +12,8 @@ import { warningOf } from '@/components/status/Toast';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import { type Change, changeTurn, type Thread } from './threads';
+import type { Change, Thread, Turn } from './threads';
+import { useAnswer } from './useAnswer';
 
 // Upload labels, multipart values and inactive body editors never belong to an investigation.
 function investigationRequest(request?: ApiRequest): ApiRequest | undefined {
@@ -41,12 +42,18 @@ export type AskProps = {
   error?: string;
 };
 
-/** The newest answer to `turn`: the kept one, else the session's last reply once it is a new one. */
-export const answerOf = (turn: Thread['conversations'][number]['turns'][number], row?: TreeRow) => {
-  if (turn.reply) return turn.reply;
-  const last = row?.managed ? row.lastReply : undefined;
-  return last && last.at !== turn.after ? last.text : undefined;
-};
+/** A linked checkout can belong to an unfinished session even while its agent is idle. */
+function checkoutHolder(sessions: readonly TreeRow[], project: string, checkout: string) {
+  const holds = (path?: string) => path === checkout || path?.startsWith(`${checkout}/`);
+  const holder = sessions.find(
+    (row) =>
+      row.managed &&
+      !row.endedAt &&
+      ((row.project === project && holds(row.worktree?.path ?? row.cwd)) ||
+        row.additional?.some((extra) => extra.project === project && holds(extra.worktree.path))),
+  );
+  return holder?.managed ? holder : undefined;
+}
 
 /** The question being written: its exact sanitized context, and the session it goes to. */
 export function useAsk(props: AskProps) {
@@ -67,18 +74,23 @@ export function useAsk(props: AskProps) {
   const checkout = active ? active.checkout : location === 'source' ? sourceCheckout : undefined;
   const defaultAgent = useAgentOf(selected);
   const runsWith = active?.runsWith ?? thread.runsWith;
-  const agent = runsWith.agent || defaultAgent;
+  const holder = !active && checkout ? checkoutHolder(sessions, project, checkout) : undefined;
+  const agent = holder
+    ? holder.agent === 'terminal'
+      ? undefined
+      : holder.agent
+    : runsWith.agent || defaultAgent;
 
   const kind = request ? thread.kind : 'ask';
   const has = { request: !!request, response: !!(response || error) };
   const attached = (part: 'request' | 'response') => has[part] && !thread.detached.includes(part);
-  const row = active && sessions.find((each) => each.id === active.session);
+  const row = active ? sessions.find((each) => each.id === active.session) : holder;
+  useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
-  const reply = previous && answerOf(previous, row);
   const known =
-    previous &&
-    reply &&
+    previous?.reply &&
     row?.managed &&
+    row.lastReply?.text === previous.reply &&
     row.alive &&
     row.agent === active?.runsWith.agent &&
     (!previous.agentSessionId || previous.agentSessionId === row.agentSessionId)
@@ -125,12 +137,27 @@ export function useAsk(props: AskProps) {
     !!question.trim() &&
     !!preview?.data &&
     !acting &&
-    (active ? !working : !!agent) &&
+    !working &&
+    (active ? !!row?.managed && row.agent === agent : !!agent) &&
     (general || !!selected?.exists);
 
   const send = () =>
     act(async () => {
       setRefused(undefined);
+      let after: string | undefined;
+      const existing = active?.session ?? holder?.id;
+      if (existing) {
+        const before = await call('sessions.chat', { id: existing, count: 1 });
+        if (!before.ok) {
+          setRefused(before.error.message);
+          return undefined;
+        }
+        if (before.data.unavailable) {
+          setRefused(before.data.unavailable);
+          return undefined;
+        }
+        after = before.data.messages.findLast((item) => item.from !== 'steps')?.id;
+      }
       const asked = await call('api.investigate', { ...code, ask: { ...ask, question } });
       if (!asked.ok || !asked.data.prompt) {
         setRefused(asked.ok ? 'The message is empty.' : asked.error.message);
@@ -138,16 +165,16 @@ export function useAsk(props: AskProps) {
       }
       const { prompt, attachments, revision } = asked.data;
       if (
-        kind === 'tests' &&
+        revision !== preview?.data?.revision ||
         JSON.stringify(attachments) !== JSON.stringify(preview?.data?.attachments)
       ) {
         retry({ key, count: count + 1 });
         setRefused('The local evidence changed. Review it before asking again.');
         return undefined;
       }
-      const last = row?.managed ? row.lastReply : undefined;
-      const turn = {
+      const turn: Turn = {
         id: crypto.randomUUID(),
+        after,
         kind,
         question: question.trim(),
         prompt,
@@ -155,26 +182,32 @@ export function useAsk(props: AskProps) {
         reused: reused(attachments),
         agentSessionId: row?.agentSessionId,
         revision: revision ?? undefined,
-        after: last?.at,
       };
       const drafts = { ...thread.drafts, [kind]: '' };
-      if (active) {
-        const sent = await call('sessions.send', { id: active.session, prompt });
+      if (existing) {
+        const sent = await call('sessions.send', { id: existing, prompt });
         if (!sent.ok) {
           setRefused(sent.error.message);
           return undefined;
         }
-        change((now) => {
-          const { conversations } = previous
-            ? changeTurn(now, active.session, previous.id, { reply })
-            : now;
-          return {
-            drafts,
-            conversations: conversations.map((each) =>
-              each.session === active.session ? { ...each, turns: [...each.turns, turn] } : each,
-            ),
-          };
-        });
+        change(({ conversations }) => ({
+          drafts,
+          active: existing,
+          conversations: conversations.some((each) => each.session === existing)
+            ? conversations.map((each) =>
+                each.session === existing ? { ...each, turns: [...each.turns, turn] } : each,
+              )
+            : [
+                ...conversations,
+                {
+                  session: existing,
+                  project,
+                  checkout,
+                  runsWith: { agent: agent ?? '', model: '' },
+                  turns: [turn],
+                },
+              ],
+        }));
         return warningOf(sent.data);
       }
       const opened = await call('sessions.open', {
@@ -223,6 +256,7 @@ export function useAsk(props: AskProps) {
     question,
     write: (text: string) => change((now) => ({ drafts: { ...now.drafts, [kind]: text } })),
     active,
+    holder,
     working,
     acting,
     ready,

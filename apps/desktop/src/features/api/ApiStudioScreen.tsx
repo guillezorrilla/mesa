@@ -1,5 +1,5 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
-import type { ApiAskKind, ApiLibrary } from '@mesa/core/browser';
+import type { ApiAskKind, ApiLibrary, ApiRequest } from '@mesa/core/browser';
 import { Boxes, PanelLeft, Plus, RefreshCw, Save, Sparkles, Upload, X } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -7,6 +7,7 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { RetryState } from '@/components/status/RetryState';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -79,6 +80,10 @@ function Workbench({
     s.activeEnv,
     s.last?.id,
   ]);
+  const editRequest = (next: ApiRequest) => {
+    s.exchanges.trackEdit(next);
+    s.change(next);
+  };
   const ask = (kind: ApiAskKind) => {
     change(() => ({ kind }));
     setDialog('ask');
@@ -93,7 +98,10 @@ function Workbench({
       className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
       <header className="flex shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b px-4 py-2.5">
-        <h1 className="mr-1 border-r pr-3 font-semibold text-base">API Studio</h1>
+        <div className="mr-1 flex items-center gap-2 border-r pr-3">
+          <h1 className="font-semibold text-base">API Studio</h1>
+          <Badge variant="secondary">Beta</Badge>
+        </div>
         <WorkspaceMenu
           workspace={workspace}
           workspaces={s.workspaces}
@@ -251,14 +259,14 @@ function Workbench({
                   placeholder="Folder"
                   className="h-8 max-w-40 border-transparent shadow-none dark:bg-transparent"
                   value={request.folder}
-                  onChange={(e) => s.change({ ...request, folder: e.target.value })}
+                  onChange={(e) => editRequest({ ...request, folder: e.target.value })}
                 />
                 <span>/</span>
                 <Input
                   aria-label="Request name"
                   className="h-8 min-w-28 border-transparent font-medium shadow-none dark:bg-transparent"
                   value={request.name}
-                  onChange={(e) => s.change({ ...request, name: e.target.value })}
+                  onChange={(e) => editRequest({ ...request, name: e.target.value })}
                 />
                 {s.source && (
                   <Button
@@ -290,7 +298,7 @@ function Workbench({
                     else if (s.active) s.select(s.active.id);
                   },
                 }}
-                onChange={s.change}
+                onChange={editRequest}
                 busy={s.busy}
                 exchanges={s.exchanges}
                 defaults={workspace.defaults}
@@ -355,7 +363,7 @@ function Workbench({
           }
           response={s.last?.response}
           error={s.last?.error}
-          onRequest={s.change}
+          onRequest={editRequest}
           onSession={onSession}
           onFile={onFile}
           close={close}

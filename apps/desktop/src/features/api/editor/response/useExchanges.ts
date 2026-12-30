@@ -113,6 +113,21 @@ export function useExchanges(
     lock.current = false;
     setRunning(undefined);
   }
+  // Preserve a send's identity across local check and documentation edits without retaining drafts.
+  function trackEdit(next: ApiRequest) {
+    if (!request) return;
+    const keys = Object.keys({ ...request, ...next }) as (keyof ApiRequest)[];
+    if (
+      keys.some(
+        (key) =>
+          key !== 'checks' && key !== 'description' && key !== 'name' && request[key] !== next[key],
+      )
+    )
+      return;
+    for (const row of entries) {
+      if (row.draft.has(request)) row.draft.add(next);
+    }
+  }
   function rechecked(response: ApiResponse, checked: ApiCheck[], outcomes: ApiOutcome[]) {
     setHistory((old) =>
       old.map((item) =>
@@ -146,6 +161,7 @@ export function useExchanges(
     baseline,
     stale,
     select,
+    trackEdit,
     rechecked,
     pin,
     send,

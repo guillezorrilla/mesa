@@ -1,4 +1,4 @@
-import { type ApiAskKind, type ApiRequest, GENERAL_PROJECT } from '@mesa/core/browser';
+import { type ApiAskKind, type ApiRequest, agentLabel, GENERAL_PROJECT } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { FoldGroup } from '@/components/lists/FoldGroup';
@@ -7,6 +7,7 @@ import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useOpenFile } from '@/features/files/useOpenFile';
 import { ModelField } from '@/features/models/ModelField';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { AttachmentsField } from './ask/AttachmentsField';
@@ -34,6 +35,7 @@ export function AskDialog(
 ) {
   const { thread, change, sessions, request, close } = props;
   const s = useAsk(props);
+  const openFile = useOpenFile();
   // Closed first: the studio is kept hidden behind the session, and shows the exchange on return.
   const leave = (go: () => void) => {
     close();
@@ -53,7 +55,9 @@ export function AskDialog(
       cancel="Close"
       error={s.refused}
       note={
-        s.active && s.working ? 'Wait for the answer or stop the agent to follow up.' : undefined
+        (s.active || s.holder) && s.working
+          ? 'Wait for the answer or stop the agent to follow up.'
+          : undefined
       }
       aside={
         s.active && (
@@ -75,7 +79,9 @@ export function AskDialog(
             : 'Starting...'
           : s.active
             ? 'Send follow-up'
-            : 'Start session',
+            : s.holder
+              ? 'Ask in existing session'
+              : 'Start session',
         disabled: !s.ready,
       }}
       onCancel={() => {
@@ -141,8 +147,11 @@ export function AskDialog(
           write={s.write}
           disabled={s.acting}
           open={(path, line) =>
-            leave(() =>
-              props.onFile(s.project.value, { path, line, checkout: s.message.code.checkout }),
+            void openFile(
+              s.project.value,
+              { path, line, checkout: s.message.code.checkout },
+              {},
+              (file) => leave(() => props.onFile(s.project.value, file)),
             )
           }
         />
@@ -192,7 +201,15 @@ export function AskDialog(
               wide
             />
           )}
-          <ModelField {...s.agent} label="Agent" agents="session" disabled={s.acting} />
+          {s.holder ? (
+            <p className="text-sm text-muted-foreground">
+              {s.holder.agent === 'terminal'
+                ? 'A terminal holds this checkout. Choose Main checkout to start a session.'
+                : `This checkout is in use. Your question will go to ${agentLabel(s.holder.agent)} in session ${s.holder.id}.`}
+            </p>
+          ) : (
+            <ModelField {...s.agent} label="Agent" agents="session" disabled={s.acting} />
+          )}
         </div>
       )}
       {s.kind === 'investigate' && s.general && !s.active && (

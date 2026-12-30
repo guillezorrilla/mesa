@@ -893,19 +893,28 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
     live.write(
         "review/tests/orders.test.js",
         r#"throw Error("private-code");
-api.get('/orders').expect(422);
-api.post('/orders').expect(201);
-api.post('/orders/bulk').expect(422);"#,
+api.get('/v1/orders').expect(422);
+api.post('/v1/orders').expect(201);
+api.post('/v1/orders/bulk').expect(422);"#,
     );
-    live.write("review/src/latest.ts", "api.post('/orders').expect(422);");
+    live.write(
+        "review/src/latest.ts",
+        "api.post('/v1/orders').expect(422);",
+    );
     live.write(
         "review/openapi.json",
-        r#"{"openapi":"3.0.3","paths":{"/orders":{"post":{"responses":{"201":{},"422":{}}}}}}"#,
+        r#"{"openapi":"3.0.3","servers":[{"url":"/default"}],"paths":{
+            "/orders":{"servers":[{"url":"/other"}],"post":{
+                "servers":[{"url":"https://example.invalid/v1/"}],
+                "responses":{"201":{},"422":{}}
+            }},
+            "/v1/orders":{"post":{"responses":{"409":{}}}}
+        }}"#,
     );
     let input = json!({
         "kind":"tests", "question":"Which cases are missing?", "contract":"openapi.json",
         "request":{"id":"r","name":"Orders","folder":"","method":"POST","description":"",
-            "url":"https://example.invalid/orders?key=private-query","headers":[],"body":"",
+            "url":"https://example.invalid/v1/orders?key=private-query","headers":[],"body":"",
             "checks":[failing],"settings":{"timeoutMs":1000,"followRedirects":false,
             "maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}},
         "response":{"status":422,"elapsedMs":32,"bytes":2,"headers":[],"body":"{}",
