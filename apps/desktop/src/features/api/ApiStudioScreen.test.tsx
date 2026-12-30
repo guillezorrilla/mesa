@@ -39,6 +39,9 @@ test('the last HTTP result follows the request back to its folder without saving
   });
   await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
   await attached();
+  expect(document.querySelector('[data-api-studio] h1 + [data-slot="badge"]')?.textContent).toBe(
+    'Beta',
+  );
   const row = () =>
     document.querySelector<HTMLElement>('[data-group="Fleet"] li button') ?? undefined;
   expect(row()?.textContent).toContain('/ships');

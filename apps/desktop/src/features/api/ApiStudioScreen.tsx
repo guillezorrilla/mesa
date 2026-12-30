@@ -18,6 +18,7 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { RetryState } from '@/components/status/RetryState';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -97,7 +98,10 @@ function Workbench({
       className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
       <header className="flex shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b px-4 py-2.5">
-        <h1 className="mr-1 border-r pr-3 font-semibold text-base">API Studio</h1>
+        <div className="mr-1 flex items-center gap-2 border-r pr-3">
+          <h1 className="font-semibold text-base">API Studio</h1>
+          <Badge variant="secondary">Beta</Badge>
+        </div>
         <WorkspaceMenu
           workspace={workspace}
           workspaces={s.workspaces}
