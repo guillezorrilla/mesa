@@ -243,6 +243,7 @@ export function AskDialog(
       {active && s.waits && s.row?.managed ? (
         <div className="max-h-[65%] shrink-0 overflow-auto">
           <PromptCard
+            quiet
             row={s.row}
             className="m-3 min-w-0 grid-cols-[minmax(0,1fr)]"
             onTerminal={() => leave(() => props.onSession(active.session))}

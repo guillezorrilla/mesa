@@ -209,7 +209,12 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
 
   // A permission prompt pauses the turn: its words so far are no answer, and no follow-up goes in.
   await fill(goal(), 'And now?');
+  const outside = document.createElement('input');
+  document.body.append(outside);
+  outside.focus();
   await seen('waiting-permission');
+  expect(document.activeElement).toBe(outside);
+  outside.remove();
   expect(text()).not.toContain('Let me look.');
   expect(goal()).toBeNull();
   expect(text()).toContain('Read the test file');

@@ -277,6 +277,7 @@ export function useAsk(props: AskProps) {
     active,
     holder,
     row,
+    working,
     waits,
     acting,
     ready,

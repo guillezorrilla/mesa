@@ -119,7 +119,7 @@ export function PendingPromptCard(props: {
         <>
           <header className="flex items-center gap-2">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <p className="break-words font-semibold">
+            <p className="max-h-32 overflow-auto break-words font-semibold">
               {question ? prompt.summary : promptTitle(prompt)}
             </p>
           </header>
