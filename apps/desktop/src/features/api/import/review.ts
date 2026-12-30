@@ -173,9 +173,9 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       status: !keepsMarkers && status === 'Preserved inertly' ? 'Skipped' : status,
     }));
     details.push(
-      [file, error, ...rows.map((r) => `${r.outcome} ${r.name}`), ...omissions, ...warnings]
+      [file, error, ...rows.map((r) => `${r.outcome} ${r.name}`), ...omissions, warnings.join(' ')]
         .filter(Boolean)
-        .join(', '),
+        .join('\n'),
     );
     return {
       file,
@@ -207,7 +207,7 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     `${unsupported} unsupported`,
     `${failed} failed`,
     ...(missing ? [`${missing} missing`] : []),
-    ...(access ? [`${access} require access`] : []),
+    ...(access ? [`${access} require${access === 1 ? 's' : ''} access`] : []),
   ].join(', ');
   // File paths, labels and error details stay in the local review only.
   const entries = groups.map(
