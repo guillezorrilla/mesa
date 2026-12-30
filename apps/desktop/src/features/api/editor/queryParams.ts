@@ -11,6 +11,10 @@ export function queryParams(url: string) {
     const [key = '', value = ''] = new URLSearchParams(`?${part}`).entries().next().value ?? [];
     return { key, value, description: '', enabled: true };
   });
+  function withParts(fields: string[]) {
+    const base = at < 0 ? path : path.slice(0, at);
+    return base + (fields.length ? `?${fields.join('&')}` : '') + url.slice(path.length);
+  }
   function replace(next: ApiPair[]) {
     const source = new Map(rows.map((row, i) => [row, parts[i]]));
     const params = next.map((row) => {
@@ -21,8 +25,7 @@ export function queryParams(url: string) {
         .replaceAll('%7B', '{')
         .replaceAll('%7D', '}');
     });
-    const base = at < 0 ? path : path.slice(0, at);
-    return base + (params.length ? `?${params.join('&')}` : '') + url.slice(path.length);
+    return withParts(params);
   }
-  return { rows, replace };
+  return { rows, replace, parts, withParts };
 }

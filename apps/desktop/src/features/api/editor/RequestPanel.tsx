@@ -5,12 +5,12 @@ import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
 import { AuthorizationPanel } from './AuthorizationPanel';
-import { methodColor, methods } from './methodColor';
+import { BodyPanel } from './body/BodyPanel';
+import { MethodMenu } from './MethodMenu';
 import { PairTable } from './PairTable';
+import { BulkEditDialog } from './pairs/BulkEditDialog';
 import { queryParams } from './queryParams';
 import { ResponsePanel } from './ResponsePanel';
 import { missingNames, SendDialog } from './SendDialog';
@@ -38,7 +38,7 @@ export function RequestPanel({
   response?: ApiResponse;
   error?: string;
 }) {
-  const [dialog, setDialog] = useState<'send' | 'snippet'>();
+  const [dialog, setDialog] = useState<'send' | 'snippet' | 'params' | 'headers'>();
   const names = missingNames(request, variables);
   const onSend = () => {
     if (names.length) setDialog('send');
@@ -60,21 +60,10 @@ export function RequestPanel({
         }}
       >
         <div className="flex min-w-0 flex-1 items-center rounded-lg border border-input bg-card focus-within:border-state-working">
-          <div className="w-28 shrink-0">
-            <NativeSelect
-              aria-label="HTTP method"
-              className={cn(
-                'h-10 truncate border-none font-semibold shadow-none dark:bg-transparent',
-                methodColor(request.method),
-              )}
-              value={request.method}
-              onChange={(e) => onChange({ ...request, method: e.target.value })}
-            >
-              {[...new Set([...methods, request.method])].map((method) => (
-                <option key={method}>{method}</option>
-              ))}
-            </NativeSelect>
-          </div>
+          <MethodMenu
+            value={request.method}
+            onChange={(method) => onChange({ ...request, method })}
+          />
           <UrlField url={request.url} variables={variables} onChange={changeUrl} />
         </div>
         <Button
@@ -127,23 +116,41 @@ export function RequestPanel({
         aria-label={`Request ${tab}`}
         className="min-h-40 flex-1 overflow-auto px-5 py-3 text-[13px]"
       >
-        {tab === 'Params' && (
+        {(tab === 'Params' || tab === 'Headers') && (
           <>
-            <h3 className="mb-3 font-medium">Query params</h3>
-            <PairTable
-              query
-              rows={params.rows}
-              onChange={(next) => changeUrl(params.replace(next))}
-            />
-          </>
-        )}
-        {tab === 'Headers' && (
-          <>
-            <h3 className="mb-3 font-medium">Request headers</h3>
-            <PairTable
-              rows={request.headers}
-              onChange={(headers) => onChange({ ...request, headers })}
-            />
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="font-medium">
+                {tab === 'Params' ? 'Query params' : 'Request headers'}
+              </h3>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setDialog(tab === 'Params' ? 'params' : 'headers')}
+              >
+                Bulk edit
+              </Button>
+            </div>
+            {tab === 'Params' ? (
+              <PairTable
+                query
+                rows={params.rows}
+                onChange={(next) => changeUrl(params.replace(next))}
+              />
+            ) : (
+              <PairTable
+                rows={request.headers}
+                onChange={(headers) => onChange({ ...request, headers })}
+              />
+            )}
+            {(dialog === 'params' || dialog === 'headers') && (
+              <BulkEditDialog
+                kind={dialog}
+                request={request}
+                onChange={onChange}
+                close={() => setDialog(undefined)}
+              />
+            )}
           </>
         )}
         {tab === 'Authorization' && (
@@ -166,19 +173,7 @@ export function RequestPanel({
             onChange={(settings) => onChange({ ...request, settings })}
           />
         )}
-        {tab === 'Body' && (
-          <label htmlFor={fieldId} className="flex h-full flex-col gap-2">
-            Raw body
-            <Textarea
-              id={fieldId}
-              className="min-h-24 flex-1 resize-none font-mono"
-              value={request.body}
-              spellCheck={false}
-              placeholder="Enter the request body"
-              onChange={(e) => onChange({ ...request, body: e.target.value })}
-            />
-          </label>
-        )}
+        {tab === 'Body' && <BodyPanel request={request} onChange={onChange} />}
         {tab === 'Docs' && (
           <label htmlFor={fieldId} className="flex h-full flex-col gap-2">
             Request description

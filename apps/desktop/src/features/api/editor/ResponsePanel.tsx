@@ -10,30 +10,7 @@ import { WorkingState } from '@/components/status/WorkingState';
 import { ColouredCode } from '@/components/text/markdown/ColouredCode';
 import { useCopyText } from '@/lib/calls/useCopyText';
 import { cn } from '@/lib/utils';
-
-// Format only whitespace. Parsing numbers into JS values would round large identifiers.
-function prettyJson(text: string) {
-  // shortcut: show large responses raw until formatting can run off the UI thread.
-  if (!text || text.length > 256 * 1024) return;
-  try {
-    JSON.parse(text);
-  } catch {
-    return;
-  }
-  let depth = 0;
-  return text.replace(/"(?:[^"\\]|\\.)*"|\s+|\{\s*\}|\[\s*\]|[{}[\],:]/g, (token) => {
-    if (token.startsWith('"')) return token;
-    if (!token.trim()) return '';
-    if (token.length > 1) return token.trim().replace(/\s/g, '');
-    if (token === ':') return ': ';
-    if (token === ']' || token === '}') {
-      depth--;
-      return `\n${'  '.repeat(Math.min(depth, 32))}${token}`;
-    }
-    if (token !== ',') depth++;
-    return `${token}\n${'  '.repeat(Math.min(depth, 32))}`;
-  });
-}
+import { prettyJson } from './prettyJson';
 
 export function ResponsePanel({
   busy,
