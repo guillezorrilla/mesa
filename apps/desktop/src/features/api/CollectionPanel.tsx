@@ -1,6 +1,9 @@
 import { Boxes } from 'lucide-react';
+import { useState } from 'react';
 import { TabLine } from '@/components/controls/TabLine';
+import { NativeSelect } from '@/components/ui/native-select';
 import { CollectionOverview } from './CollectionOverview';
+import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
 import type { Studio } from './useStudio';
 
@@ -11,8 +14,16 @@ export function CollectionPanel({
   studio: Studio;
   add: (folder: string) => void;
 }) {
+  const [folder, setFolder] = useState('');
   const c = s.collection;
   if (!c) return null;
+  const header =
+    c.authorization && Object.hasOwn(c.authorization, folder) ? c.authorization[folder] : undefined;
+  const folders = new Set(Object.keys(c.authorization ?? {}));
+  for (const request of c.requests) {
+    const parts = request.folder.split('/');
+    for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
+  }
   return (
     <>
       <div className="space-y-3 border-b px-5 pt-5 pb-1">
@@ -29,6 +40,7 @@ export function CollectionPanel({
           tabs={[
             ['overview', 'Overview'],
             ['variables', 'Variables'],
+            ['authorization', 'Authorization'],
           ]}
           value={s.collectionTab}
           onChange={(tab) => s.select(c.id, tab)}
@@ -43,6 +55,36 @@ export function CollectionPanel({
             onOpen={s.open}
             onDescription={(description) => s.edit({ ...c, description })}
           />
+        ) : s.collectionTab === 'authorization' ? (
+          <section className="space-y-3 p-5">
+            <NativeSelect
+              aria-label="Authorization scope"
+              value={folder}
+              onChange={(event) => setFolder(event.target.value)}
+            >
+              <option value="">Collection</option>
+              {[...folders].filter(Boolean).map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </NativeSelect>
+            <p className="text-muted-foreground">
+              Requests set to Inherit use the closest configured folder, then the collection.
+            </p>
+            <AuthorizationPanel
+              key={folder}
+              headers={header ? [header] : []}
+              onChange={(rows) => {
+                const authorization = { ...c.authorization };
+                delete authorization[folder];
+                s.edit({
+                  ...c,
+                  authorization: rows[0] ? { ...authorization, [folder]: rows[0] } : authorization,
+                });
+              }}
+            />
+          </section>
         ) : (
           <section className="space-y-3 p-5">
             <p className="text-muted-foreground">

@@ -15,6 +15,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         &mut requests,
         warnings,
         &mut Budget::default(),
+        false,
     )?;
     let names = credential_names(&requests);
     let mut variables = pairs(&doc["variable"], warnings);
@@ -28,6 +29,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
     Ok(Collection {
         id: id()?,
         source: None,
+        authorization: Default::default(),
         name: doc["info"]["name"]
             .as_str()
             .unwrap_or("Imported collection")
@@ -97,7 +99,10 @@ fn omitted(node: &Value, warnings: &mut Vec<String>) {
         warn(warnings, "Skipped Postman scripts and tests.");
     }
     if node.get("auth").is_some() {
-        warn(warnings, "Skipped Postman authentication settings.");
+        warn(
+            warnings,
+            "Choose authorization for requests with Postman authentication before sending.",
+        );
     }
     if node.get("protocolProfileBehavior").is_some() {
         warn(warnings, "Used default request settings.");
@@ -110,7 +115,16 @@ fn items(
     requests: &mut Vec<Request>,
     warnings: &mut Vec<String>,
     budget: &mut Budget,
+    inherited: bool,
 ) -> Result<(), String> {
+    let needs_auth = |node: &Value, inherited| match node["auth"]["type"].as_str() {
+        Some("noauth") => false,
+        None | Some("inherit") if node["auth"].is_null() || node["auth"]["type"] == "inherit" => {
+            inherited
+        }
+        _ => true,
+    };
+    let inherited = needs_auth(node, inherited);
     omitted(node, warnings);
     for item in node["item"].as_array().into_iter().flatten() {
         let name = item["name"].as_str().unwrap_or("Untitled");
@@ -123,7 +137,7 @@ fn items(
             if item.get("variable").is_some() {
                 warn(warnings, "Skipped folder variables.");
             }
-            items(item, folder, requests, warnings, budget)?;
+            items(item, folder, requests, warnings, budget, inherited)?;
             folder.truncate(start);
             continue;
         }
@@ -179,7 +193,11 @@ fn items(
             body,
             description: text(description).into(),
             settings: Settings::default(),
+            auth: needs_auth(request, needs_auth(item, inherited))
+                .then_some(crate::api::Auth::Blocked),
             checks: vec![],
+            params: vec![],
+            body_draft: None,
         });
     }
     Ok(())

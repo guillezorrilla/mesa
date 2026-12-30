@@ -1,6 +1,12 @@
-import type { ApiPair, ApiRequest, ApiResponse } from '@mesa/core/browser';
+import type {
+  ApiConnection,
+  ApiPair,
+  ApiRequest,
+  ApiResponse,
+  ApiSettings,
+} from '@mesa/core/browser';
 import { CodeXml, SendHorizontal } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Spinner } from '@/components/status/Spinner';
@@ -8,14 +14,15 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { AuthorizationPanel } from './AuthorizationPanel';
 import { BodyPanel } from './body/BodyPanel';
+import { bodyProblem } from './body/bodyDraft';
 import { MethodMenu } from './MethodMenu';
-import { PairTable } from './PairTable';
-import { BulkEditDialog } from './pairs/BulkEditDialog';
-import { queryParams } from './queryParams';
+import { PairsPanel, type Presets } from './pairs/PairsPanel';
+import { queryParams, withUrl } from './queryParams';
 import { ResponsePanel } from './ResponsePanel';
+import type { Exchanges } from './response/useExchanges';
 import { missingNames, SendDialog } from './SendDialog';
 import { SettingsPanel } from './SettingsPanel';
-import { SnippetDialog } from './SnippetDialog';
+import { SnippetPanel } from './SnippetPanel';
 import { TestsPanel } from './TestsPanel';
 import { UrlField } from './UrlField';
 import type { VariableScope } from './variables/scope';
@@ -23,180 +30,249 @@ import type { VariableScope } from './variables/scope';
 export function RequestPanel({
   request,
   variables,
+  presets,
+  savePreset,
   scope,
   onChange,
   onSend: submit,
   askTests,
+  askResponse,
+  exchanges,
+  defaults,
+  setDefaults,
+  authorization,
   busy,
   response,
   error,
-}: {
+}: Presets & {
   request: ApiRequest;
   variables: ApiPair[];
   scope: VariableScope;
   onChange: (request: ApiRequest) => void;
-  onSend: (extra?: ApiPair[]) => void;
+  onSend: (extra?: ApiPair[], connection?: ApiConnection) => void;
+  askResponse?: () => void;
+  exchanges?: Exchanges;
+  defaults?: ApiSettings;
+  setDefaults?: (settings: ApiSettings) => void;
+  authorization?: Record<string, ApiPair>;
   askTests: () => void;
   busy: boolean;
   response?: ApiResponse;
   error?: string;
 }) {
-  const [dialog, setDialog] = useState<'send' | 'snippet' | 'params' | 'headers'>();
-  const names = missingNames(request, variables);
+  const [dialog, setDialog] = useState<'send' | 'snippet'>();
+  const [expanded, expand] = useState(false);
+  const problem = bodyProblem(request.bodyDraft);
+  const inherited = Object.entries(authorization ?? {})
+    .filter(
+      ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
+    )
+    .sort(([a], [b]) => b.length - a.length)[0];
+  const effective =
+    request.auth === 'inherit' && inherited
+      ? { ...request, headers: [...request.headers, inherited[1]] }
+      : request;
+  const names = missingNames(effective, variables);
+  const { proxy, privateCa, clientCert, cookies } = request.settings;
+  const pinned = exchanges?.entries.find((row) => row.pinned);
+  const privateHeader =
+    /[?&](?:token|key|api[-_]?key|secret|signature|password)=/i.test(request.url) ||
+    effective.headers.some(
+      (h) =>
+        h.enabled &&
+        (/authorization|cookie|api[-_]?key|secret|token/i.test(h.key) ||
+          h.description === 'API key authorization'),
+    );
   const onSend = () => {
-    if (names.length) setDialog('send');
+    if (problem) return;
+    if (names.length || privateHeader || proxy || privateCa || clientCert || cookies)
+      setDialog('send');
     else submit();
   };
+  const codeButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
   const [tab, setTab] = useState('Params');
-  const params = queryParams(request.url);
+  const params = queryParams(request).filter((row) => row.enabled).length;
   const headers = request.headers.filter((row) => row.enabled && row.key).length;
-  const disabled = busy || !request.url.trim();
-  const changeUrl = (url: string) => onChange({ ...request, url });
+  const disabled = busy || !!problem || !request.url.trim() || exchanges?.available === false;
+  const changeUrl = (url: string) => onChange(withUrl(request, url));
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <form
-        className="flex shrink-0 gap-2 px-5 pb-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!disabled) onSend();
-        }}
-      >
-        <div className="flex min-w-0 flex-1 items-center rounded-lg border border-input bg-card focus-within:border-state-working">
-          <MethodMenu
-            value={request.method}
-            onChange={(method) => onChange({ ...request, method })}
-          />
-          <UrlField scope={scope} url={request.url} variables={variables} onChange={changeUrl} />
-        </div>
-        <Button
-          type="submit"
-          size="lg"
-          className="h-11 rounded-lg has-[>svg]:px-5"
-          disabled={disabled}
-        >
-          {busy ? <Spinner /> : <SendHorizontal aria-hidden />} Send
-        </Button>
-        <IconButton
-          label="Export cURL"
-          icon={CodeXml}
-          disabled={!request.url.trim()}
-          className="self-center"
-          onClick={() => setDialog('snippet')}
-        />
-      </form>
-      {dialog === 'send' && (
-        <SendDialog
-          request={request}
-          variables={variables}
-          names={names}
-          send={submit}
-          close={() => setDialog(undefined)}
-        />
-      )}
-      {dialog === 'snippet' && (
-        <SnippetDialog request={request} variables={variables} close={() => setDialog(undefined)} />
-      )}
-      <TabLine
-        label="Request"
-        look="pill"
-        className="shrink-0 overflow-x-auto border-b px-5 py-1 [&_button]:text-[13px]"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ['Params', params.rows.length ? `Params ${params.rows.length}` : 'Params'],
-          ['Authorization', 'Authorization'],
-          ['Headers', headers ? `Headers ${headers}` : 'Headers'],
-          ['Body', 'Body'],
-          ['Tests', request.checks?.length ? `Tests ${request.checks.length}` : 'Tests'],
-          ['Settings', 'Settings'],
-          ['Docs', 'Docs'],
-        ]}
-      />
+    <div className="@container flex min-h-0 flex-1 flex-wrap">
       <div
-        key={tab}
-        role="tabpanel"
-        aria-label={`Request ${tab}`}
-        className="min-h-40 flex-1 overflow-auto px-5 py-3 text-[13px]"
+        className={
+          expanded
+            ? 'flex min-h-0 flex-1 flex-col [&>:not(section)]:hidden'
+            : `flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-auto ${dialog === 'snippet' ? '@max-[50rem]:h-[52%] @max-[50rem]:basis-full' : ''}`
+        }
       >
-        {(tab === 'Params' || tab === 'Headers') && (
-          <>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="font-medium">
-                {tab === 'Params' ? 'Query params' : 'Request headers'}
-              </h3>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setDialog(tab === 'Params' ? 'params' : 'headers')}
-              >
-                Bulk edit
-              </Button>
-            </div>
-            {tab === 'Params' ? (
-              <PairTable
-                query
-                rows={params.rows}
-                onChange={(next) => changeUrl(params.replace(next))}
-              />
-            ) : (
-              <PairTable
-                rows={request.headers}
-                onChange={(headers) => onChange({ ...request, headers })}
-              />
-            )}
-            {(dialog === 'params' || dialog === 'headers') && (
-              <BulkEditDialog
-                kind={dialog}
-                request={request}
-                onChange={onChange}
-                close={() => setDialog(undefined)}
-              />
-            )}
-          </>
-        )}
-        {tab === 'Authorization' && (
-          <AuthorizationPanel
-            headers={request.headers}
-            onChange={(headers) => onChange({ ...request, headers })}
-          />
-        )}
-        {tab === 'Tests' && (
-          <TestsPanel
-            checks={request.checks ?? []}
-            change={(checks) => onChange({ ...request, checks })}
-            ask={askTests}
-            response={response}
-          />
-        )}
-        {tab === 'Settings' && (
-          <SettingsPanel
-            settings={request.settings}
-            onChange={(settings) => onChange({ ...request, settings })}
-          />
-        )}
-        {tab === 'Body' && <BodyPanel request={request} onChange={onChange} />}
-        {tab === 'Docs' && (
-          <label htmlFor={fieldId} className="flex h-full flex-col gap-2">
-            Request description
-            <Textarea
-              id={fieldId}
-              className="min-h-24 flex-1 resize-none"
-              value={request.description}
-              placeholder="Describe this request"
-              onChange={(e) => onChange({ ...request, description: e.target.value })}
+        <form
+          className="flex shrink-0 gap-2 px-5 pb-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!disabled) onSend();
+          }}
+        >
+          <div className="flex min-w-0 flex-1 items-center rounded-lg border border-input bg-background focus-within:border-state-working">
+            <MethodMenu
+              value={request.method}
+              onChange={(method) => onChange({ ...request, method })}
             />
-          </label>
+            <UrlField scope={scope} url={request.url} variables={variables} onChange={changeUrl} />
+          </div>
+          {exchanges?.sending ? (
+            <Button
+              type="button"
+              size="lg"
+              disabled={exchanges.stopping}
+              onClick={exchanges.cancel}
+            >
+              <Spinner />
+              {exchanges.stopping ? 'Cancelling...' : 'Cancel'}
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="lg"
+              className="h-11 rounded-lg has-[>svg]:px-5"
+              disabled={disabled}
+              title={problem}
+            >
+              {busy ? <Spinner /> : <SendHorizontal aria-hidden />} Send
+            </Button>
+          )}
+          <IconButton
+            ref={codeButton}
+            label="Code snippet"
+            active={dialog === 'snippet'}
+            icon={CodeXml}
+            disabled={!request.url.trim()}
+            className="self-center"
+            onClick={() => setDialog(dialog === 'snippet' ? undefined : 'snippet')}
+          />
+        </form>
+        {exchanges?.available === false && (
+          <p className="px-5 text-muted-foreground">Send is available on This Mac only.</p>
         )}
+        {dialog === 'send' && (
+          <SendDialog
+            request={request}
+            variables={variables}
+            names={names}
+            send={submit}
+            close={() => setDialog(undefined)}
+          />
+        )}
+
+        <TabLine
+          label="Request"
+          look="pill"
+          className="shrink-0 overflow-x-auto border-b px-5 py-1 [&_button]:text-[13px]"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            ['Docs', 'Docs'],
+            ['Params', params ? `Params ${params}` : 'Params'],
+            ['Authorization', 'Authorization'],
+            ['Headers', headers ? `Headers ${headers}` : 'Headers'],
+            ['Body', 'Body'],
+            ['Tests', request.checks?.length ? `Tests ${request.checks.length}` : 'Tests'],
+            ['Settings', 'Settings'],
+          ]}
+        />
+        <div
+          key={tab}
+          role="tabpanel"
+          aria-label={`Request ${tab}`}
+          className="min-h-40 flex-1 overflow-auto px-5 py-3 text-[13px]"
+        >
+          {(tab === 'Params' || tab === 'Headers') && (
+            <PairsPanel
+              kind={tab === 'Params' ? 'params' : 'headers'}
+              request={request}
+              onChange={onChange}
+              openTab={setTab}
+              presets={presets}
+              savePreset={savePreset}
+            />
+          )}
+          {tab === 'Authorization' && (
+            <AuthorizationPanel
+              headers={request.headers}
+              auth={request.auth}
+              inherited={
+                inherited
+                  ? `Using ${inherited[0] || scope.collection.name}`
+                  : 'Set authorization on the collection or folder before sending.'
+              }
+              onChange={(headers, inherit) =>
+                onChange({ ...request, headers, auth: inherit ? 'inherit' : undefined })
+              }
+            />
+          )}
+          {tab === 'Tests' && (
+            <TestsPanel
+              checks={request.checks ?? []}
+              change={(checks) => onChange({ ...request, checks })}
+              ask={askTests}
+              response={response}
+            />
+          )}
+          {tab === 'Settings' && (
+            <SettingsPanel
+              defaults={defaults}
+              setDefaults={setDefaults}
+              settings={request.settings}
+              onChange={(settings) => onChange({ ...request, settings })}
+            />
+          )}
+          {tab === 'Body' && <BodyPanel request={request} onChange={onChange} />}
+          {tab === 'Docs' && (
+            <>
+              <label htmlFor={fieldId} className="flex flex-col gap-2">
+                Request description
+                <Textarea
+                  id={fieldId}
+                  className="min-h-24 flex-1 resize-none"
+                  value={request.description}
+                  placeholder="Describe this request"
+                  onChange={(e) => onChange({ ...request, description: e.target.value })}
+                />
+              </label>
+              <h4 className="my-2 font-medium">Saved examples</h4>
+              {pinned && exchanges ? (
+                <Button variant="outline" size="sm" onClick={() => exchanges.select(pinned.id)}>
+                  {pinned.method} / HTTP {pinned.response?.status} / {pinned.environment}
+                </Button>
+              ) : (
+                <p>Bookmark a response to keep an example until reload.</p>
+              )}
+            </>
+          )}
+        </div>
+        <ResponsePanel
+          expanded={expanded}
+          expand={expand}
+          exchanges={exchanges}
+          ask={askResponse}
+          showTests={() => {
+            expand(false);
+            setTab('Tests');
+          }}
+          busy={exchanges?.sending ?? busy}
+          error={error}
+          response={response}
+        />
       </div>
-      <ResponsePanel
-        showTests={() => setTab('Tests')}
-        busy={busy}
-        error={error}
-        response={response}
-        onRetry={onSend}
-      />
+      {!expanded && dialog === 'snippet' && (
+        <SnippetPanel
+          authorization={request.auth === 'inherit' ? authorization : undefined}
+          request={request}
+          close={() => {
+            setDialog(undefined);
+            codeButton.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

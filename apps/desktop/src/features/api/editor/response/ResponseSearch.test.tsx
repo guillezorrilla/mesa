@@ -5,7 +5,10 @@ import { ResponseSearch } from './ResponseSearch';
 
 test('dense response search wraps across every literal match with bounded highlights', async () => {
   const body = `${'k.'.repeat(2 ** 21 - 3)}kxK.`;
-  await renderWithMesa(<ResponseSearch body={body} json={false} />, fakeBridge().bridge);
+  await renderWithMesa(
+    <ResponseSearch body={body} json={false} find search={() => {}} />,
+    fakeBridge().bridge,
+  );
   const field = document.querySelector<HTMLInputElement>('[aria-label="Find in response"]');
   const status = () => document.querySelector('search [role="status"]')?.textContent;
   const current = () => document.querySelector('mark[aria-current="true"]')?.textContent;

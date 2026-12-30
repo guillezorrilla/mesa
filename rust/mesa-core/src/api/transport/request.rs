@@ -11,7 +11,8 @@ pub(super) struct Resolved<'a> {
     pub url: Url,
     pub method: &'a str,
     pub body: String,
-    options: String,
+    pub(super) options: String,
+    pub(super) private: Vec<String>,
 }
 
 impl<'a> Resolved<'a> {
@@ -26,7 +27,12 @@ impl<'a> Resolved<'a> {
         if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
             return Err("Unsupported HTTP method.".into());
         }
-        let (mut config, body_type) = headers(&request.headers, &vars)?;
+        let (mut config, body_type, mut private) = headers(&request.headers, &vars)?;
+        private.extend(
+            url.query_pairs()
+                .filter(|(k, _)| crate::api::sensitive(k))
+                .map(|(_, v)| v.into_owned()),
+        );
         let body = expand(&request.body, &vars, MAX_BODY, body_type)?;
         if method == "HEAD" && !body.is_empty() {
             return Err("Remove the body from the HEAD request.".into());
@@ -34,6 +40,27 @@ impl<'a> Resolved<'a> {
         let settings = &request.settings;
         if !settings.verify_tls {
             config.push_str("insecure\n");
+        }
+        if let Some(ms) = settings.connect_ms {
+            config.push_str(&format!(
+                "connect-timeout = {}.{:03}\n",
+                ms / 1000,
+                ms % 1000
+            ));
+        }
+        if let Some(version) = &settings.tls {
+            config.push_str(&format!("tlsv{version}\ntls-max = {version}\n"));
+        }
+        if settings.compression {
+            config.push_str("compressed\n");
+        }
+        if settings.no_cache
+            && !request
+                .headers
+                .iter()
+                .any(|h| h.enabled && h.key.eq_ignore_ascii_case("cache-control"))
+        {
+            config.push_str("header = \"Cache-Control: no-cache\"\n");
         }
         match settings.http_version.as_str() {
             "HTTP/1.1" => config.push_str("http1.1\n"),
@@ -46,6 +73,7 @@ impl<'a> Resolved<'a> {
             method,
             body,
             options: config,
+            private,
         })
     }
 
@@ -55,6 +83,7 @@ impl<'a> Resolved<'a> {
             method,
             body,
             options,
+            ..
         } = self;
         let mut input = format!(
             "silent\ninclude\ngloboff\nno-location\nproto = \"=http,https\"\n\
@@ -65,6 +94,7 @@ impl<'a> Resolved<'a> {
             http::quoted(url.as_str()),
             http::quoted(method)
         );
+        input.push_str("write-out = \"%{stderr}%{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}\"\n");
         if *method == "HEAD" {
             input.push_str("head\n");
         } else if !body.is_empty() {
@@ -130,7 +160,11 @@ fn expand(
     Ok(out)
 }
 
-fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<(String, Field), String> {
+fn headers(
+    rows: &[Pair],
+    vars: &HashMap<&str, &str>,
+) -> Result<(String, Field, Vec<String>), String> {
+    let mut private = vec![];
     let mut body_type = None;
     let mut lines = String::new();
     for h in rows.iter().filter(|h| h.enabled) {
@@ -147,6 +181,31 @@ fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<(String, Field),
             "host" | "content-length" | "transfer-encoding"
         ) {
             return Err("Host, Content-Length and Transfer-Encoding are set automatically.".into());
+        }
+        if key.eq_ignore_ascii_case("proxy-authorization") {
+            return Err("Proxy credentials cannot be sent as request headers.".into());
+        }
+        if crate::api::store::credential_header(&key, &h.description) {
+            if value.trim().is_empty()
+                || matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "bearer" | "basic"
+                )
+                || value.contains("{{")
+            {
+                return Err("Supply the missing credential before sending.".into());
+            }
+            private.push(value.clone());
+            if let Some((_, credential)) = value.split_once(' ') {
+                private.push(credential.trim().to_owned());
+            }
+            if key.eq_ignore_ascii_case("cookie") {
+                private.extend(
+                    value
+                        .split(';')
+                        .filter_map(|c| c.split_once('=').map(|(_, v)| v.trim().to_owned())),
+                );
+            }
         }
         if body_type.is_none() && key.eq_ignore_ascii_case("content-type") {
             let media = value.split(';').next().unwrap_or_default().trim();
@@ -169,7 +228,7 @@ fn headers(rows: &[Pair], vars: &HashMap<&str, &str>) -> Result<(String, Field),
             return Err("Request headers are too large.".into());
         }
     }
-    Ok((lines, body_type.unwrap_or(Field::Raw)))
+    Ok((lines, body_type.unwrap_or(Field::Raw), private))
 }
 
 #[cfg(test)]

@@ -37,9 +37,13 @@ type Props = {
 
 // A path can contain a secret even when it looks like an ordinary word.
 function contextOf(request?: ApiRequest, response?: ApiResponse) {
-  if (!request || !methods.includes(request.method)) return '';
-  const parts = [request.method];
-  const path = request.url.match(/^(?:https?:\/\/[^/?#]+|\{\{[^{}?#/]+\}\})(\/[^?#]*)/i)?.[1];
+  const exchange = response?.exchange;
+  const method = exchange?.method ?? request?.method;
+  if (!method || !methods.includes(method)) return '';
+  const parts = [method];
+  const path =
+    exchange?.route ??
+    request?.url.match(/^(?:https?:\/\/[^/?#]+|\{\{[^{}?#/]+\}\})(\/[^?#]*)/i)?.[1];
   if (path) {
     const route = path
       .split('/')

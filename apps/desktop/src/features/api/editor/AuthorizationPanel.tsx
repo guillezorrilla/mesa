@@ -6,23 +6,25 @@ import { Input } from '@/components/ui/input';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
 
-type Kind = 'none' | 'bearer' | 'basic' | 'key';
+type Kind = 'none' | 'bearer' | 'basic' | 'key' | 'signed';
 
 // Keep recognizing a custom API key header after the user renames X-API-Key.
 const KEY_NOTE = 'API key authorization';
 const start: Record<Exclude<Kind, 'none'>, Pick<ApiPair, 'key' | 'value' | 'description'>> = {
+  signed: { key: 'Authorization', value: '{{signedHeader}}', description: 'Signed authorization' },
   bearer: { key: 'Authorization', value: 'Bearer {{token}}', description: '' },
   basic: { key: 'Authorization', value: 'Basic {{basicAuth}}', description: '' },
   key: { key: 'X-API-Key', value: '{{apiKey}}', description: KEY_NOTE },
 };
 const guides = {
-  bearer: 'the token alone, without the word Bearer',
+  signed: 'the complete precomputed Authorization header value, including its scheme',
+  bearer: 'the access token, including a JWT or OAuth 2 access token, without the word Bearer',
   basic: 'username:password already encoded as Base64, without the word Basic',
   key: 'the API key',
 };
 
 const namesAuthorization = (row: ApiPair) => row.key.trim().toLowerCase() === 'authorization';
-const isAuth = (row: ApiPair) =>
+export const isAuth = (row: ApiPair) =>
   row.enabled &&
   (namesAuthorization(row) ||
     row.key.trim().toLowerCase() === 'x-api-key' ||
@@ -32,7 +34,12 @@ function read(row: ApiPair) {
   const match = /^(?:(bearer|basic)\s+)?\{\{\s*([^{}\s][^{}]*)\}\}$/i.exec(row.value.trim());
   if (!match?.[2] || (match[1] && !namesAuthorization(row))) return;
   const scheme = match[1]?.toLowerCase();
-  const kind = scheme === 'bearer' || scheme === 'basic' ? scheme : 'key';
+  const kind =
+    row.description === 'Signed authorization'
+      ? 'signed'
+      : scheme === 'bearer' || scheme === 'basic'
+        ? scheme
+        : 'key';
   return { row, kind, variable: match[2].trim() } as const;
 }
 
@@ -99,21 +106,25 @@ function NameField({
 
 export function AuthorizationPanel({
   headers,
+  auth,
+  inherited,
   onChange,
 }: {
   headers: ApiPair[];
-  onChange: (headers: ApiPair[]) => void;
+  auth?: 'inherit' | 'blocked';
+  inherited?: string;
+  onChange: (headers: ApiPair[], inherit?: boolean) => void;
 }) {
   const id = useId();
   const rows = headers.filter(isAuth);
-  const auth = rows.length === 1 && rows[0] ? read(rows[0]) : undefined;
-  const custom = rows.length > 0 && !auth;
+  const chosen = rows.length === 1 && rows[0] ? read(rows[0]) : undefined;
+  const custom = rows.length > 0 && !chosen;
 
-  function put(next?: ApiPair) {
+  function put(next?: ApiPair, inherit = false) {
     const others = headers.filter((row) => !isAuth(row));
     const at = headers.findIndex(isAuth);
     if (next) others.splice(at < 0 ? others.length : at, 0, next);
-    onChange(others);
+    onChange(others, inherit);
   }
 
   return (
@@ -122,14 +133,19 @@ export function AuthorizationPanel({
       title="Authorization"
       description="Sent as a request header. Other headers stay as they are."
       note={
-        auth && (
+        chosen && (
           <>
-            Enter <code className="font-mono text-foreground">{auth.variable}</code> when prompted.
-            Use {guides[auth.kind]}. The request saves only the variable's name, never its value.
+            Enter <code className="font-mono text-foreground">{chosen.variable}</code> when
+            prompted. Use {guides[chosen.kind]}. The request saves only the variable's name, never
+            its value.
           </>
         )
       }
     >
+      {auth === 'blocked' && (
+        <ErrorLine>Imported authorization is unavailable. Choose a type before sending.</ErrorLine>
+      )}
+      {auth === 'inherit' && <p className="px-4 pt-3">{inherited}</p>}
       <SettingRow
         title="Type"
         description={
@@ -137,55 +153,59 @@ export function AuthorizationPanel({
           'Custom authorization. Edit it in Headers or choose a type to replace all authorization headers.'
         }
       >
-        <SegmentedControl<Kind | 'custom'>
+        <SegmentedControl<Kind | 'custom' | 'inherit' | 'blocked'>
           label="Authorization type"
           className="w-fit max-w-full flex-wrap"
-          value={custom ? 'custom' : (auth?.kind ?? 'none')}
+          value={auth ?? (custom ? 'custom' : (chosen?.kind ?? 'none'))}
           onChange={(kind) => {
-            if (kind === 'none') put();
-            else if (kind !== 'custom') put({ ...start[kind], enabled: true });
+            if (kind === 'inherit') put(undefined, true);
+            else if (kind === 'none') put();
+            else if (kind !== 'custom' && kind !== 'blocked')
+              put({ ...start[kind], enabled: true });
           }}
           options={[
+            ...(inherited ? [['inherit', 'Inherit'] as const] : []),
             ['none', 'No auth'],
             ['bearer', 'Bearer token'],
             ['basic', 'Basic'],
             ['key', 'API key'],
+            ['signed', 'Signed header'],
           ]}
         />
       </SettingRow>
-      {auth?.kind === 'key' && (
+      {chosen?.kind === 'key' && (
         <SettingRow
           title="Header name"
           htmlFor={`${id}header`}
           control={
             <NameField
               id={`${id}header`}
-              value={auth.row.key}
+              value={chosen.row.key}
               clean={(text) => text.trim()}
               valid={isHeader}
               problem="Use a valid header name, such as X-API-Key."
-              onChange={(key) => put({ ...auth.row, key, description: KEY_NOTE })}
+              onChange={(key) => put({ ...chosen.row, key, description: KEY_NOTE })}
             />
           }
         />
       )}
-      {auth && (
+      {chosen && (
         <SettingRow
           title="Variable name"
-          description={auth.kind === 'basic' && 'Holds the Base64 value'}
+          description={chosen.kind === 'basic' && 'Holds the Base64 value'}
           htmlFor={`${id}variable`}
           control={
             <NameField
-              key={auth.kind}
+              key={chosen.kind}
               id={`${id}variable`}
-              value={auth.variable}
+              value={chosen.variable}
               clean={bare}
               valid={isVariable}
               problem="Use a variable name up to 32 characters, starting with a letter or underscore."
               onChange={(name) =>
                 put({
-                  ...auth.row,
-                  value: `${auth.kind === 'key' ? '' : auth.kind === 'basic' ? 'Basic ' : 'Bearer '}{{${name}}}`,
+                  ...chosen.row,
+                  value: `${chosen.kind === 'key' || chosen.kind === 'signed' ? '' : chosen.kind === 'basic' ? 'Basic ' : 'Bearer '}{{${name}}}`,
                 })
               }
             />

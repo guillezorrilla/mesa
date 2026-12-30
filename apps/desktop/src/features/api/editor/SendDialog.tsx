@@ -1,7 +1,10 @@
-import type { ApiPair, ApiRequest } from '@mesa/core/browser';
+import type { ApiConnection, ApiCookie, ApiPair, ApiRequest } from '@mesa/core/browser';
+import { X } from 'lucide-react';
 import { useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { effectiveVariables, needsValue } from './variables/scope';
 
@@ -38,8 +41,17 @@ export function SendDialog({
   variables: ApiPair[];
   names: string[];
   close: () => void;
-  send: (extra: ApiPair[]) => void;
+  send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
+  const [cookies, edit] = useState<ApiCookie[]>([]);
+  const [material, update] = useState<Partial<ApiConnection>>({});
+  const fields = (
+    [
+      ['proxy', 'HTTP proxy origin'],
+      ['privateCa', 'Private CA file'],
+      ['clientCert', 'Client certificate with key'],
+    ] as const
+  ).filter(([key]) => request.settings[key]);
   const [inputs, set] = useState<string[]>([]);
   const extra = names.map((key, i) => ({
     key,
@@ -68,11 +80,15 @@ export function SendDialog({
       submit={{
         testId: 'api-send-now',
         label: 'Send request',
-        disabled: !destination || extra.some((v) => needsValue(v.value)),
+        disabled:
+          !destination ||
+          extra.some((v) => needsValue(v.value)) ||
+          fields.some(([key]) => !material[key]) ||
+          cookies.some((c) => !c.key || !c.path.startsWith('/')),
       }}
       onSubmit={() => {
         close();
-        send(extra);
+        send(extra, { ...material, origin: destination, cookies });
       }}
       onCancel={close}
     >
@@ -103,6 +119,69 @@ export function SendDialog({
             )}
           </label>
         ))}
+        {fields.map(([key, label]) => (
+          <label key={key} htmlFor={`connection-${key}`} className="grid gap-1 text-sm">
+            {label}
+            <Input
+              id={`connection-${key}`}
+              autoComplete="off"
+              required
+              spellCheck={false}
+              placeholder={
+                key === 'proxy' ? 'http://proxy.example:8080' : 'Absolute path on This Mac'
+              }
+              value={material[key] ?? ''}
+              onChange={(event) => update({ ...material, [key]: event.target.value })}
+            />
+          </label>
+        ))}
+        {request.settings.cookies && (
+          <div className="space-y-2">
+            <h4 className="font-medium">Cookies for this origin</h4>
+            {cookies.map((row, i) => {
+              const patch = (change: Partial<ApiCookie>) =>
+                edit(cookies.map((c) => (c === row ? { ...c, ...change } : c)));
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: Names and paths are editable.
+                <div className="flex items-center gap-2" key={i}>
+                  <Input
+                    aria-label="Cookie name"
+                    placeholder="Name"
+                    required
+                    value={row.key}
+                    onChange={(event) => patch({ key: event.target.value })}
+                  />
+                  <Input
+                    aria-label="Cookie value"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Value"
+                    value={row.value}
+                    onChange={(event) => patch({ value: event.target.value })}
+                  />
+                  <Input
+                    aria-label="Cookie path"
+                    value={row.path}
+                    onChange={(event) => patch({ path: event.target.value })}
+                  />
+                  <IconButton
+                    label="Remove cookie"
+                    icon={X}
+                    onClick={() => edit(cookies.filter((c) => c !== row))}
+                  />
+                </div>
+              );
+            })}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => edit([...cookies, { key: '', value: '', path: '/', enabled: true }])}
+            >
+              Add cookie
+            </Button>
+          </div>
+        )}
         {!request.settings.verifyTls && (
           <ErrorLine>TLS verification is off for this request.</ErrorLine>
         )}

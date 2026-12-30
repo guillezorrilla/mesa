@@ -1,15 +1,18 @@
-import type { ApiRequest } from '@mesa/core/browser';
-import { Braces } from 'lucide-react';
-import { useState } from 'react';
-import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import type { ApiBodyDraft, ApiRequest } from '@mesa/core/browser';
+import { WandSparkles } from 'lucide-react';
+import { useId, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { PairTable } from '../PairTable';
 import { prettyJson, prettyLimit } from '../prettyJson';
-import { queryParams } from '../queryParams';
+import { decodePair, encodePair } from '../queryParams';
+import { bodyProblem, draftFor, mediaType, withBody } from './bodyDraft';
 
-const types = { JSON: 'application/json', Form: 'application/x-www-form-urlencoded', Raw: '' };
+const modes = ['none', 'form-data', 'x-www-form-urlencoded', 'raw', 'binary', 'GraphQL'] as const;
 
 export function BodyPanel({
   request,
@@ -18,111 +21,170 @@ export function BodyPanel({
   request: ApiRequest;
   onChange: (request: ApiRequest) => void;
 }) {
-  const { headers, body } = request;
-  const active = headers.filter((h) => h.enabled && h.key.trim().toLowerCase() === 'content-type');
-  const media = active[0]?.value.split(';')[0]?.trim().toLowerCase();
-  const json = media === types.JSON || media?.endsWith('+json');
-  const [mode, choose] = useState<keyof typeof types>(() =>
-    media === types.Form ? 'Form' : json || (!media && /^\s*[[{]/.test(body)) ? 'JSON' : 'Raw',
-  );
+  const id = useId();
+  const draft = draftFor(request);
+  const { mode, format } = draft;
   const [error, setError] = useState('');
-  const change = (text: string) => {
+  const update = (patch: Partial<ApiBodyDraft>) => {
     setError('');
-    onChange({ ...request, body: text });
+    onChange(withBody(request, { ...draft, ...patch }));
   };
-  function format() {
-    const result = prettyJson(body, true);
+  const raw = draft.raw ?? '';
+  function beautify() {
+    const result = prettyJson(raw, true);
     if (!result) {
       setError(
-        body.length > prettyLimit
+        raw.length > prettyLimit
           ? 'Format JSON supports up to 256K characters.'
           : 'Invalid JSON. Check quotes, commas and variable braces.',
       );
-    } else if (result !== body) change(result);
+    } else if (result !== raw) update({ raw: result });
   }
-  const expected = types[mode];
-  const mismatch = expected && (mode === 'JSON' ? !json : media !== expected);
-  function setType() {
-    const header = { key: 'Content-Type', value: expected, description: '', enabled: true };
-    onChange({
-      ...request,
-      headers: active.length
-        ? headers.map((h) => (h === active[0] ? { ...h, value: expected } : h))
-        : [...headers, header],
-    });
-  }
+  const active = request.headers.filter(
+    (row) => row.enabled && row.key.trim().toLowerCase() === 'content-type',
+  );
+  const media = active[0]?.value.split(';')[0]?.trim().toLowerCase();
+  const expected = mediaType(draft);
+  const mismatch =
+    expected &&
+    media !== expected &&
+    !(expected === 'application/json' && media?.endsWith('+json'));
   return (
-    <div className="flex h-full flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl<keyof typeof types>
-          label="Body editor"
-          options={[
-            ['Raw', 'Raw'],
-            ['JSON', 'JSON'],
-            ['Form', 'URL encoded'],
-          ]}
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
+        <RadioGroup
+          aria-label="Body type"
+          className="flex flex-wrap gap-3"
           value={mode}
-          onChange={(next) => {
-            setError('');
-            choose(next);
-          }}
-        />
-        {mode === 'JSON' && (
+          onValueChange={(mode) => update({ mode: mode as ApiBodyDraft['mode'] })}
+        >
+          {modes.map((value) => (
+            <label
+              htmlFor={id + value}
+              key={value}
+              className="flex cursor-pointer items-center gap-1 whitespace-nowrap text-muted-foreground hover:text-foreground has-[[aria-checked=true]]:text-foreground"
+            >
+              <RadioGroupItem
+                id={id + value}
+                aria-label={value}
+                value={value}
+                className="size-3.5"
+              />
+              {value}
+            </label>
+          ))}
+        </RadioGroup>
+        {mode === 'raw' && (
+          <div className="w-28">
+            <NativeSelect
+              size="sm"
+              aria-label="Raw format"
+              className="border-0 text-state-working shadow-none"
+              value={format}
+              onChange={(e) => update({ format: e.target.value as ApiBodyDraft['format'] })}
+            >
+              {['JSON', 'Text', 'JavaScript', 'HTML', 'XML'].map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+        {mode === 'raw' && format === 'JSON' && (
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="ml-auto"
-            disabled={!body.trim()}
-            onClick={format}
+            className="ml-auto text-state-working"
+            disabled={!raw.trim()}
+            onClick={beautify}
           >
-            <Braces aria-hidden /> Format JSON
+            <WandSparkles aria-hidden /> Beautify
           </Button>
         )}
       </div>
       {active.length > 1 ? (
         <ErrorLine>Multiple Content-Type headers are enabled. Keep one in Headers.</ErrorLine>
       ) : mismatch ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>{active.length ? 'Different Content-Type in Headers' : 'No Content-Type set'}</span>
-          <Button type="button" size="xs" variant="outline" onClick={setType}>
-            Set {expected}
-          </Button>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          {active.length
+            ? `Content-Type in Headers overrides ${expected}.`
+            : 'No Content-Type set.'}
+          {!active.length && (
+            <Button type="button" variant="ghost" size="xs" onClick={() => update({})}>
+              Set {expected}
+            </Button>
+          )}
+        </p>
       ) : null}
-      {mode === 'Form' ? (
-        <FormFields body={body} change={change} />
-      ) : (
+      {mode === 'none' && <p className="text-muted-foreground">This request has no body.</p>}
+      {mode === 'raw' && (
         <Textarea
-          aria-label={mode === 'JSON' ? 'JSON body' : 'Raw body'}
+          aria-label={format === 'JSON' ? 'JSON body' : 'Raw body'}
           aria-invalid={!!error}
-          className="min-h-24 flex-1 resize-none font-mono leading-relaxed md:text-[13px]"
-          placeholder={mode === 'JSON' ? '{"enabled": true}' : 'Enter the request body'}
-          value={body}
+          className="min-h-28 flex-1 resize-none bg-background font-mono leading-relaxed md:text-[13px]"
+          placeholder={format === 'JSON' ? '{"enabled": true}' : 'Enter the request body'}
+          value={raw}
           spellCheck={false}
-          onChange={(event) => change(event.target.value)}
+          onChange={(event) => update({ raw: event.target.value })}
         />
       )}
-      <ErrorLine>{error}</ErrorLine>
-    </div>
-  );
-}
-
-function FormFields({ body, change }: { body: string; change: (text: string) => void }) {
-  if (/[#\r\n]/.test(body) || body.split('&', 501).length > 500)
-    return (
-      <ErrorLine>
-        Use Raw for more than 500 fields, line breaks or unescaped # characters.
-      </ErrorLine>
-    );
-  const params = queryParams(`?${body}`);
-  return (
-    <div>
-      <PairTable
-        query
-        rows={params.rows}
-        onChange={(next) => change(params.replace(next).slice(1))}
-      />
+      {mode === 'x-www-form-urlencoded' && (
+        <div>
+          <PairTable
+            rows={(draft.form ?? []).map(decodePair)}
+            onChange={(rows) => update({ form: rows.map(encodePair) })}
+          />
+        </div>
+      )}
+      {mode === 'form-data' && (
+        <div>
+          <PairTable
+            files
+            rows={draft.multipart ?? []}
+            onChange={(multipart) => update({ multipart })}
+          />
+        </div>
+      )}
+      {mode === 'binary' && (
+        <>
+          <Input
+            type="file"
+            aria-label="Binary body"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) update({ file: file.name });
+            }}
+          />
+          <p className="break-all">{draft.file}</p>
+        </>
+      )}
+      {mode === 'GraphQL' && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+          <label htmlFor={`${id}query`}>
+            Query
+            <Textarea
+              id={`${id}query`}
+              aria-label="Query"
+              className="mt-2 min-h-28 font-mono"
+              value={draft.query ?? ''}
+              placeholder="query { shop { id } }"
+              onChange={(e) => update({ query: e.target.value })}
+            />
+          </label>
+          <label htmlFor={`${id}variables`}>
+            Variables
+            <Textarea
+              id={`${id}variables`}
+              aria-label="Variables"
+              className="mt-2 min-h-28 font-mono"
+              value={draft.variables ?? ''}
+              placeholder="{}"
+              onChange={(e) => update({ variables: e.target.value })}
+            />
+          </label>
+        </div>
+      )}
+      <ErrorLine>{error || bodyProblem(draft)}</ErrorLine>
     </div>
   );
 }

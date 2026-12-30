@@ -1,9 +1,10 @@
 import type { ApiPair } from '@mesa/core/browser';
 import { Eye, EyeOff, X } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
   Table,
   TableBody,
@@ -13,32 +14,69 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
-const blank: ApiPair = { key: '', value: '', description: '', enabled: true };
+type Row = ApiPair & { file?: boolean };
+const blank: Row = { key: '', value: '', description: '', enabled: true };
 const fields = { key: 'Key', value: 'Value', description: 'Description' };
 
 export function PairTable({
   rows,
   onChange,
-  query = false,
+  headers = false,
+  files = false,
+  generated,
   maskValues = false,
 }: {
-  rows: ApiPair[];
-  onChange: (rows: ApiPair[]) => void;
-  query?: boolean;
+  rows: Row[];
+  onChange: (rows: Row[]) => void;
+  headers?: boolean;
+  files?: boolean;
+  generated?: ReactNode;
   maskValues?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
-  const columns = query ? (['key', 'value'] as const) : (['key', 'value', 'description'] as const);
+  const columns = ['key', 'value', 'description'] as const;
+  const id = useId();
   return (
     <div className="overflow-hidden rounded-lg border">
+      {headers && (
+        <>
+          <datalist id={`${id}names`}>
+            {[
+              'Accept',
+              'Authorization',
+              'Cache-Control',
+              'Content-Type',
+              'Content-Encoding',
+              'If-None-Match',
+              'User-Agent',
+              'Origin',
+              'X-Request-ID',
+            ].map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <datalist id={`${id}types`}>
+            {[
+              'application/json',
+              'application/vnd.api+json',
+              'text/plain',
+              'text/html',
+              'application/xml',
+              'multipart/form-data',
+              'application/x-www-form-urlencoded',
+            ].map((type) => (
+              <option key={type} value={type} />
+            ))}
+          </datalist>
+        </>
+      )}
       <Table className="table-fixed text-[13px]">
         <TableHeader className="bg-panel">
           <TableRow>
-            {!query && (
-              <TableHead className="w-9">
-                <span className="sr-only">Enabled</span>
-              </TableHead>
-            )}
+            <TableHead className="w-9">
+              <span className="sr-only">Enabled</span>
+            </TableHead>
+
             {columns.map((field) => (
               <TableHead key={field} className="h-8 text-muted-foreground">
                 {fields[field]}
@@ -59,8 +97,9 @@ export function PairTable({
           </TableRow>
         </TableHeader>
         <TableBody>
+          {generated}
           {[...rows, blank].map((row, i) => {
-            const update = (patch: Partial<ApiPair>) => {
+            const update = (patch: Partial<Row>) => {
               const next = rows.slice();
               next[i] = { ...row, ...patch };
               onChange(next);
@@ -76,29 +115,62 @@ export function PairTable({
                     : 'text-muted-foreground focus-within:bg-panel'
                 }
               >
-                {!query && (
-                  <TableCell className="p-0 text-center">
-                    {existing && (
-                      <Checkbox
-                        aria-label={`Enable ${row.key || 'row'} ${i + 1}`}
-                        checked={row.enabled}
-                        onCheckedChange={(checked) => update({ enabled: checked === true })}
-                      />
-                    )}
-                  </TableCell>
-                )}
+                <TableCell className="p-0 text-center">
+                  {existing && (
+                    <Checkbox
+                      aria-label={`Enable ${row.key || 'row'} ${i + 1}`}
+                      checked={row.enabled}
+                      onCheckedChange={(checked) => update({ enabled: checked === true })}
+                    />
+                  )}
+                </TableCell>
+
                 {columns.map((field) => (
                   <TableCell key={field} className="p-0 [&+td:not(:last-child)]:border-l">
-                    <Input
-                      type={maskValues && field === 'value' && !visible ? 'password' : 'text'}
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-label={`${fields[field]} ${i + 1}`}
-                      placeholder={fields[field]}
-                      value={row[field]}
-                      onChange={(e) => update({ [field]: e.target.value })}
-                      className="h-9 rounded-none border-0 px-2 shadow-none focus-visible:ring-2 focus-visible:ring-inset md:text-[13px] dark:bg-transparent"
-                    />
+                    {files && field === 'key' && (
+                      <NativeSelect
+                        size="sm"
+                        aria-label={`Field type ${i + 1}`}
+                        value={row.file ? 'file' : 'text'}
+                        onChange={(e) => update({ file: e.target.value === 'file' })}
+                      >
+                        <option value="text">Text</option>
+                        <option value="file">File</option>
+                      </NativeSelect>
+                    )}
+                    {files && field === 'value' && row.file ? (
+                      <>
+                        <Input
+                          type="file"
+                          aria-label={`File ${i + 1}`}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) update({ value: file.name });
+                          }}
+                        />
+                        <span className="block truncate px-2 text-xs">{row.value}</span>
+                      </>
+                    ) : (
+                      <Input
+                        list={
+                          headers
+                            ? field === 'key'
+                              ? `${id}names`
+                              : field === 'value' && /^(content-type|accept)$/i.test(row.key)
+                                ? `${id}types`
+                                : undefined
+                            : undefined
+                        }
+                        type={maskValues && field === 'value' && !visible ? 'password' : 'text'}
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-label={`${fields[field]} ${i + 1}`}
+                        placeholder={fields[field]}
+                        value={row[field]}
+                        onChange={(e) => update({ [field]: e.target.value })}
+                        className="h-9 rounded-none border-0 px-2 shadow-none focus-visible:ring-2 focus-visible:ring-inset md:text-[13px] dark:bg-transparent"
+                      />
+                    )}
                   </TableCell>
                 ))}
                 <TableCell className="p-0 text-center">

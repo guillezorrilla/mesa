@@ -1,13 +1,19 @@
 // @vitest-environment happy-dom
-import type { ApiRequest } from '@mesa/core/browser';
+import type { ApiPreset, ApiRequest } from '@mesa/core/browser';
 import { act, useState } from 'react';
 import { assert, expect, test } from 'vitest';
 import {
+  attached,
   button,
+  choose,
   click,
+  envelope,
   fakeBridge,
   fill,
   focusBack,
+  labelled,
+  menuItems,
+  press,
   radio,
   renderWithMesa,
   tab,
@@ -38,13 +44,17 @@ async function editor(
   { collection, environment }: Pick<VariableScope, 'collection' | 'environment'> = {
     collection: { name: 'Demo', variables: [] },
   },
+  fake = fakeBridge(),
 ) {
   let latest = initial;
   function Editor() {
+    const [presets, save] = useState<ApiPreset[]>([]);
     const [row, set] = useState(initial);
     return (
       <RequestPanel
         request={row}
+        presets={presets}
+        savePreset={(preset) => save([...presets, preset])}
         variables={[...collection.variables, ...(environment?.variables ?? [])]}
         scope={{ collection, environment, change: () => {}, jump: () => {} }}
         busy={false}
@@ -59,7 +69,7 @@ async function editor(
       />
     );
   }
-  await renderWithMesa(<Editor />, fakeBridge().bridge);
+  await renderWithMesa(<Editor />, fake.bridge);
   return () => latest;
 }
 
@@ -134,4 +144,125 @@ test('an invalid connection limit restores the original value on blur instead of
   await fill(timeout, '120000');
   await act(async () => timeout.blur());
   expect(current().settings.timeoutMs).toBe(120000);
+});
+
+test('request editor composes and exports one draft without sending', async () => {
+  const exports: string[] = [];
+  const fake = fakeBridge({
+    'api snippet': (_, input) => {
+      exports.push(input ?? '');
+      return envelope({ snippet: 'redacted {{body}}', notes: ['Review headers'] });
+    },
+  });
+  const vars = ['api-host', 'api-path'].map((key) => ({
+    key,
+    value: 'private',
+    enabled: true,
+    description: '',
+  }));
+  const url = '{{api-host}}{{api-path}}?t%61g=a%20b&tag=&flag&token={{token}}#here';
+  const current = await editor(
+    {
+      ...request,
+      url,
+      body: '{"id":9007199254740993,"id":{{order-id}}}',
+      headers: [{ key: 'X-Trace', value: 'private', enabled: false, description: 'disabled' }],
+    },
+    { collection: { name: 'Demo', variables: vars } },
+    fake,
+  );
+  const field = (name: string) =>
+    document.querySelector<HTMLInputElement>(`[aria-label="${name}"]`);
+  await click(labelled('HTTP method'));
+  const method = field('New HTTP method');
+  await fill(method, 'PROPFIND');
+  await press(method, 'Enter');
+  await focusBack();
+  expect(current().method).toBe('PROPFIND');
+  const address = field('Request URL');
+  await fill(address, '{{api-host}}{{api-');
+  await press(address, 'ArrowDown');
+  await press(address, 'Tab');
+  expect(current().url).toBe('{{api-host}}{{api-path}}');
+  await fill(address, '{{api-');
+  await press(address, 'Escape');
+  expect(address?.getAttribute('aria-expanded')).toBe('false');
+  await fill(address, url);
+  await fill(field('Description 1'), 'first');
+  await fill(field('Description 2'), 'second');
+  await click(labelled('Enable tag 1'));
+  expect(current().url).toBe(url.replace('t%61g=a%20b&', ''));
+  await fill(address, current().url.replace('tag=', 'tag=b%2Bc'));
+  expect(field('Value 2')?.value).toBe('b+c');
+  await click(button('Bulk Edit'));
+  const bulk = field('Edit query params');
+  expect(bulk?.value).toContain('#t%61g=a%20b\ntag=b%2Bc');
+  await fill(bulk, '#t%61g=a%20b\ntag=\nflag\ntoken={{token}}');
+  await click(button('Apply'));
+  await focusBack();
+  await click(labelled('Enable tag 1'));
+  expect(current().url).toBe(url);
+  expect(field('Description 2')?.value).toBe('second');
+  await fill(field('Value 1'), 'one + two');
+  expect(current().url).toBe(url.replace('a%20b', 'one+%2B+two'));
+  await click(tab('Headers'));
+  const preset = async (name: string) => {
+    await click(button('Presets'));
+    await click(menuItems().find((item) => item.textContent === name));
+    await focusBack();
+  };
+  await preset('No cache');
+  expect(current().headers[1]?.value).toBe('no-cache');
+  await preset('Save current as preset');
+  await fill(field('Preset name'), 'Mine');
+  await click(button('Save preset'));
+  await click(labelled('Remove Cache-Control 2'));
+  await preset('Mine');
+  expect(current().headers[1]?.value).toBe('no-cache');
+  expect(current().headers[0]?.enabled).toBe(false);
+  await click(tab('Body'));
+  await click(button('Beautify'));
+  const formatted = '{\n  "id": 9007199254740993,\n  "id": {{order-id}}\n}';
+  expect(current().body).toBe(formatted);
+  await click(tab('Headers'));
+  await click(
+    [...document.querySelectorAll('button')].find((item) => item.textContent?.endsWith('hidden')),
+  );
+  expect(document.body.textContent).toContain('application/json');
+  await fill(field('Key 3'), 'content-type');
+  await fill(field('Value 3'), 'application/custom');
+  expect(document.body.textContent).toContain('Overridden');
+  await click(labelled('Remove content-type 3'));
+  await click(tab('Body'));
+  await click(labelled('x-www-form-urlencoded'));
+  await fill(field('Key 1'), 'tag');
+  await fill(field('Value 1'), 'a+b');
+  await click(labelled('form-data'));
+  await fill(field('Key 1'), 'image');
+  await click(labelled('binary'));
+  expect(button('Send')?.disabled).toBe(true);
+  await click(labelled('GraphQL'));
+  await fill(field('Query'), 'query { shop { id } }');
+  await fill(field('Variables'), '{"id":9007199254740993}');
+  expect(current().body).toContain('"variables":{"id":9007199254740993}');
+  await click(labelled('none'));
+  expect(current().body).toBe('');
+  await click(tab('Params'));
+  await click(tab('Body'));
+  await click(labelled('x-www-form-urlencoded'));
+  expect(current().body).toBe('tag=a%2Bb');
+  await click(labelled('raw'));
+  expect(current().body).toBe(formatted);
+  await click(labelled('Code snippet'));
+  await act(() => new Promise<void>((done) => setTimeout(done, 160)));
+  expect(labelled('Download snippet')?.getAttribute('download')).toBe('request.sh');
+  await choose(labelled('Language'), 'fetch');
+  expect(button('Copy')).toBeUndefined();
+  await act(() => new Promise<void>((done) => setTimeout(done, 160)));
+  await click(button('Copy'));
+  await attached();
+  expect(exports.map((input) => JSON.parse(input).language)).toEqual(['curl', 'fetch']);
+  expect(exports.join('')).not.toMatch(/private|9007199254740993/);
+  expect(fake.calls.some((args) => args.includes('send'))).toBe(false);
+  expect(document.querySelector('[data-testid="api-send-once"]')).toBeNull();
 });

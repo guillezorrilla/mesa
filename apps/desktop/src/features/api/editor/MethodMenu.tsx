@@ -1,10 +1,10 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { MenuRow } from '@/components/controls/MenuRow';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
-import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { substringFilter } from '@/lib/text/substringFilter';
 import { cn } from '@/lib/utils';
 import { methodColor, methods } from './methodColor';
 
@@ -27,10 +27,6 @@ export function MethodMenu({
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const error = problem(typed);
-  const choices = new Set(methods);
-  if (value && !problem(value)) choices.add(value);
-  const custom = typed && !error && !choices.has(typed.toUpperCase()) && !choices.has(typed);
-
   function pick(method: string) {
     onChange(method);
     setOpen(false);
@@ -56,40 +52,48 @@ export function MethodMenu({
           <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Choose HTTP method" className="w-52 p-0">
-        <Command label="HTTP method" defaultValue={value} filter={substringFilter} loop>
-          <CommandInput
+      <PopoverContent
+        align="start"
+        aria-label="Choose HTTP method"
+        className="w-48 max-h-(--radix-popover-content-available-height) overflow-auto rounded-lg p-1.5"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button,input'));
+          const pos = items.indexOf(e.target as HTMLElement);
+          items[(pos + items.length + (e.key === 'ArrowUp' ? -1 : 1)) % items.length]?.focus();
+        }}
+      >
+        {methods.map((method) => (
+          <MenuRow
+            key={method}
+            aria-current={value === method}
+            className="h-9 aria-[current=true]:bg-accent focus-visible:bg-accent"
+            onClick={() => pick(method)}
+          >
+            <span className={cn('font-semibold', methodColor(method))}>{method}</span>
+            {value === method && <Check aria-hidden className="ml-auto size-3.5" />}
+          </MenuRow>
+        ))}
+        <div className="mt-1 border-t pt-1">
+          <Input
+            aria-label="New HTTP method"
             value={typed}
-            onValueChange={setTyped}
+            placeholder="Type a new method"
+            autoComplete="off"
             spellCheck={false}
-            placeholder="Find or type a method"
             aria-invalid={!!error}
-            className="text-[13px]"
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typed && !error) pick(typed);
+              }
+            }}
           />
-          <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-2.5rem))] p-1">
-            {[...choices].map((method) => (
-              <CommandItem
-                key={method}
-                value={method}
-                aria-checked={value === method}
-                title={method}
-                onSelect={() => pick(method)}
-              >
-                <span className={cn('truncate font-semibold', methodColor(method))}>{method}</span>
-                {value === method && <Check aria-hidden className="ml-auto size-3.5" />}
-              </CommandItem>
-            ))}
-            {custom && (
-              <CommandItem key={typed} value={typed} onSelect={() => pick(typed)}>
-                Use{' '}
-                <span className="truncate font-mono" title={typed}>
-                  {typed}
-                </span>
-              </CommandItem>
-            )}
-          </CommandList>
-          <ErrorLine className="px-3 pb-2 text-xs">{error}</ErrorLine>
-        </Command>
+          <ErrorLine className="text-xs">{error}</ErrorLine>
+        </div>
       </PopoverContent>
     </Popover>
   );

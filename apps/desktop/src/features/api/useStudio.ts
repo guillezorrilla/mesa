@@ -4,12 +4,15 @@ import type {
   ApiImport,
   ApiLibrary,
   ApiPair,
+  ApiPreset,
   ApiRequest,
-  ApiResponse,
+  ApiSettings,
   ApiWorkspace,
 } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import { useExchanges } from './editor/response/useExchanges';
+import { applyDefaults, initialSettings } from './editor/settings';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
 
@@ -26,15 +29,11 @@ export type Studio = ReturnType<typeof useStudio>;
 
 export function useStudio(initial: ApiLibrary) {
   const call = useCall();
-  const [variablesFor, setVariablesFor] = useState<string>();
+  const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
   const [saved, setSaved] = useState(initial);
   const [library, setLibrary] = useState(initial);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
-  const [sending, setSending] = useState('');
-  const [history, setHistory] = useState<
-    Record<string, { response?: ApiResponse; error?: string }>
-  >({});
   const workspaces = library.workspaces.length ? library.workspaces : [first];
   const workspace =
     workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
@@ -51,6 +50,8 @@ export function useStudio(initial: ApiLibrary) {
       !old ||
       old.name !== w.name ||
       !!old.archived !== !!w.archived ||
+      old.presets !== w.presets ||
+      old.defaults !== w.defaults ||
       old.collections !== w.collections ||
       old.environments !== w.environments
     );
@@ -64,13 +65,7 @@ export function useStudio(initial: ApiLibrary) {
     : (collections.find((c) => c.id === current || c.requests.some((r) => r.id === current)) ??
       collections[0]);
   const variables = [...(collection?.variables ?? []), ...(active?.variables ?? [])];
-  const key = (id: string) => JSON.stringify([id, activeEnv]);
-  const last = request ? history[key(request.id)] : undefined;
-  const results: Record<string, ApiResponse> = {};
-  for (const row of collection?.requests ?? []) {
-    const response = history[key(row.id)]?.response;
-    if (response) results[row.id] = response;
-  }
+  const exchanges = useExchanges(workspace.id, collection, request, active);
   function switchWorkspace(id: string) {
     if (workspaces.some((w) => !w.archived && w.id === id)) {
       setLibrary({ ...library, activeWorkspace: id });
@@ -98,6 +93,22 @@ export function useStudio(initial: ApiLibrary) {
         activeWorkspace: id,
         workspaces: replace(workspaces, { ...item, archived: false }),
       });
+  }
+  function setDefaults(defaults: ApiSettings) {
+    update({
+      defaults,
+      collections: collections.map((c) => ({
+        ...c,
+        requests: c.requests.map((row) => {
+          const settings = applyDefaults(
+            row.settings,
+            workspace.defaults ?? initialSettings,
+            defaults,
+          );
+          return settings === row.settings ? row : { ...row, settings };
+        }),
+      })),
+    });
   }
   function edit(item: ApiCollection) {
     update({ collections: replace(collections, item) });
@@ -153,13 +164,7 @@ export function useStudio(initial: ApiLibrary) {
         description: '',
         headers: [],
         body: '',
-        settings: {
-          timeoutMs: 30000,
-          verifyTls: true,
-          followRedirects: false,
-          maxRedirects: 10,
-          httpVersion: 'Auto',
-        },
+        settings: workspace.defaults ?? initialSettings,
       };
       update({
         collections: replace(collections, {
@@ -172,13 +177,13 @@ export function useStudio(initial: ApiLibrary) {
   }
   const dirty = workspaces.some(changed);
   const newer = initial.revision > saved.revision;
-  if (newer && !dirty && !pending && !sending) adopt(initial);
+  if (newer && !dirty && !pending && !exchanges.busy) adopt(initial);
 
   function adopt(data: ApiLibrary) {
     setSaved(data);
     setLibrary(data);
-    setHistory({});
-    setVariablesFor(undefined);
+    exchanges.clear();
+    setCollectionView(undefined);
     setError('');
   }
   function save() {
@@ -188,8 +193,10 @@ export function useStudio(initial: ApiLibrary) {
         setError(result.error.message);
         return;
       }
-      setSaved(result.data);
-      setLibrary(result.data);
+      // Saving changes only the revision. Preserve draft identities used for exchange comparisons.
+      const saved = { ...library, revision: result.data.revision };
+      setSaved(saved);
+      setLibrary(saved);
       setError('');
     });
   }
@@ -203,20 +210,10 @@ export function useStudio(initial: ApiLibrary) {
       adopt(result.data);
     });
   }
-  async function send(extra: ApiPair[] = []) {
-    if (!request || sending) return;
-    const id = key(request.id);
-    setSending(id);
-    const result = await call('api.send', { request, variables: [...variables, ...extra] });
-    setHistory((old) => ({
-      ...old,
-      [id]: result.ok ? { response: result.data } : { error: result.error.message },
-    }));
-    setSending('');
-  }
   return {
     workspaces,
     workspace,
+    savePreset: (preset: ApiPreset) => update({ presets: [...(workspace.presets ?? []), preset] }),
     collection,
     source: collection?.source,
     environment,
@@ -229,9 +226,9 @@ export function useStudio(initial: ApiLibrary) {
     archive,
     restore,
     request,
-    collectionTab: variablesFor === current ? 'variables' : 'overview',
+    collectionTab: collectionView?.id === current ? collectionView.tab : 'overview',
     select: (id: string, tab = 'overview') => {
-      setVariablesFor(tab === 'variables' ? id : undefined);
+      setCollectionView({ id, tab });
       if (id !== current) update({ view: { ...view, current: id } });
     },
     open: (row: ApiRequest) => update({ view: openView(row.id) }),
@@ -241,16 +238,18 @@ export function useStudio(initial: ApiLibrary) {
     edit,
     save,
     reload,
-    send,
-    results,
-    last,
+    exchanges,
+    setDefaults,
+    send: exchanges.send,
+    results: exchanges.results,
+    last: exchanges.last,
     variables,
     error:
       newer && dirty
         ? 'The API library changed elsewhere. Your edits are still here. Reload to discard them.'
         : error,
     pending,
-    busy: !!sending,
+    busy: exchanges.busy,
     dirty,
     workspaceDirty: changed(workspace),
     canSave: saved !== library,

@@ -59,7 +59,7 @@ pub fn program(path: &str) -> String {
 const SIGKILL: i32 = 9;
 
 /// How a launched program ended: never started, killed at its timeout, or exited.
-enum Launched {
+pub(crate) enum Launched {
     NoStart(std::io::Error),
     /// Its stderr so far, or the combined check output for a private process group.
     TimedOut(Vec<u8>),
@@ -333,14 +333,32 @@ pub fn run_bytes_bare(
     bytes_of(command.args(args).env_clear(), seconds, input, u64::MAX)
 }
 
+/// A bounded binary reply with separate diagnostics and cooperative cancellation.
+pub(crate) fn capture_until(
+    command: &mut Command,
+    seconds: u64,
+    input: Option<&str>,
+    most: u64,
+    stopped: &dyn Fn() -> bool,
+) -> Option<Launched> {
+    launch_reading(
+        command,
+        seconds,
+        input.map(str::as_bytes),
+        SIGKILL,
+        most,
+        stopped,
+        false,
+    )
+}
+
 pub(crate) fn bytes_of(
     command: &mut Command,
     seconds: u64,
     input: Option<&str>,
     most: u64,
 ) -> Option<Option<(bool, Vec<u8>)>> {
-    let input = input.map(str::as_bytes);
-    match launch_reading(command, seconds, input, SIGKILL, most, &|| false, false)? {
+    match capture_until(command, seconds, input, most, &|| false)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
         Launched::TimedOut(_) => Some(None),
         Launched::NoStart(_) => None,
