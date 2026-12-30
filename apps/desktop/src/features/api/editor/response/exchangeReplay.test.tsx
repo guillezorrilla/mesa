@@ -214,7 +214,10 @@ test('exchange replay prompts once for inherited credentials and request overrid
       return envelope({ status: 200, elapsedMs: 1, bytes: 0, headers: [], body: '' });
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
   await attached();
   await click(tab('Authorization'));
   expect(radio('Inherit')?.getAttribute('aria-checked')).toBe('true');

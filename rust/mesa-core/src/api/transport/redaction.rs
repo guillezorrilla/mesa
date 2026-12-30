@@ -74,6 +74,38 @@ fn token<'a, T: Deserialize<'a>>(text: &'a str) -> Result<(T, usize), ()> {
     Ok((value, read.byte_offset()))
 }
 
+// Record resolved JSON and GraphQL credentials before a server can echo them under another key.
+// Scan each value span separately so repeated keys cannot hide an earlier credential.
+pub(in crate::api::transport) fn credentials(mut text: &str, private: &mut Vec<String>) {
+    while let Some(start) = text.find('"') {
+        text = &text[start..];
+        let Ok((key, len)) = token::<String>(text) else {
+            break;
+        };
+        text = &text[len..];
+        if sensitive(&key)
+            && let Some(rest) = text.trim_start().strip_prefix(':')
+            && let Ok((value, size)) = token::<serde_json::Value>(rest)
+        {
+            collect(value, private);
+            text = &rest[size..];
+        }
+    }
+
+    fn collect(value: serde_json::Value, private: &mut Vec<String>) {
+        use serde_json::Value;
+        match value {
+            Value::Object(fields) => fields
+                .into_iter()
+                .for_each(|(_, child)| collect(child, private)),
+            Value::Array(items) => items.into_iter().for_each(|child| collect(child, private)),
+            Value::String(text) => private.push(text),
+            Value::Number(n) => private.push(n.to_string()),
+            _ => {}
+        }
+    }
+}
+
 fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<String>, ()> {
     // Validate without building a map or converting numbers. Only keys can precede a colon.
     serde_json::from_str::<IgnoredAny>(text).map_err(|_| ())?;
@@ -85,6 +117,9 @@ fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<Strin
         let (decoded, len) = token::<String>(&text[start..])?;
         pos = start + len;
         if let Some(value) = text[pos..].trim_start().strip_prefix(':') {
+            if unsafe_text(&decoded) {
+                return Ok(Some(MASK.into()));
+            }
             if !sensitive(&decoded) {
                 continue;
             }
@@ -117,7 +152,7 @@ mod tests {
 
     fn body(mime: &str, text: &str) -> String {
         let wire = format!("HTTP/2 200\r\nContent-Type: {mime}\r\n\r\n{text}");
-        let (mut response, _) = parse(wire.as_bytes(), 0).unwrap();
+        let (mut response, _) = parse(wire.as_bytes(), 0, None).unwrap();
         redact(&mut response, vec!["invented-only".into()], &[]);
         response.body
     }

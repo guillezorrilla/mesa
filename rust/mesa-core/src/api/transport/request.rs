@@ -66,6 +66,9 @@ impl<'a> Resolved<'a> {
                     .map(|(_, value)| value.into_owned()),
             );
         }
+        if body.trim_start().starts_with(['{', '[']) {
+            super::exchange::redaction::credentials(&body, &mut private);
+        }
         if method == "HEAD" && (!body.is_empty() || upload.is_some()) {
             return Err("Remove the body from the HEAD request.".into());
         }

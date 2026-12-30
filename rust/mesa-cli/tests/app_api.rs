@@ -518,7 +518,11 @@ fn api_uploads() {
     std::fs::write(&second, b"@literal").unwrap();
     let (sent, received) = std::sync::mpsc::channel();
     let origin = http::serve(&live, move |request| {
-        let echo = request.body.clone();
+        let echo = if request.body.windows(10).any(|part| part == b"secretname") {
+            br#"{"code":"secretname"}"#.to_vec()
+        } else {
+            request.body.clone()
+        };
         sent.send(request).unwrap();
         Some((200, String::new(), echo))
     });
@@ -561,6 +565,26 @@ esac"#
         json!({"origin":origin,"credentials":{"username":"alice","password":"example"}});
     let reply = send(&draft);
     assert_eq!(reply["data"]["body"], "[redacted]", "{reply}");
+    let investigate = |draft: &serde_json::Value, response: &serde_json::Value| {
+        let input = json!({"kind":"investigate","question":"What happened?",
+            "request": draft["request"],"response":response["data"]});
+        let answer = live.said(&["api", "investigate", "--json"], &input.to_string(), &[]);
+        let prompt = answer["data"]["prompt"].as_str().unwrap();
+        assert!(prompt.contains("POST [host]/upload") && prompt.contains("HTTP "));
+        for private in [
+            "alice",
+            "YWxpY2U6ZXhhbXBsZQ==",
+            "buoy.bin",
+            "tag.txt",
+            "@literal",
+            "hiddenlabel",
+            "secretname",
+            &base64(&bytes),
+        ] {
+            assert!(!answer.to_string().contains(private), "{answer}");
+        }
+    };
+    investigate(&draft, &reply);
     let binary = received.try_recv().unwrap();
     assert_eq!(binary.body, bytes);
     assert_eq!(
@@ -599,6 +623,7 @@ esac"#
     draft["files"][0]["index"] = json!(3);
     let reply = send(&draft);
     assert_eq!(reply["data"]["body"], "[redacted]", "{reply}");
+    investigate(&draft, &reply);
     let form = received.try_recv().unwrap();
     let boundary = form
         .header("content-type")
@@ -624,6 +649,22 @@ esac"#
     draft["files"] = json!([]);
     assert_eq!(send(&draft)["data"]["status"], 200);
     assert!(received.try_recv().unwrap().body.starts_with(b"--"));
+    // Neutral field names do not make a one-time value safe to echo.
+    draft["once"] = json!([{"key":"tag","value":"hiddenlabel","enabled":true,"description":""}]);
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]");
+    investigate(&draft, &reply);
+    assert!(received.try_recv().unwrap().body.starts_with(b"--"));
+    draft["once"] = json!([]);
+    draft["request"]
+        .as_object_mut()
+        .unwrap()
+        .remove("bodyDraft");
+    draft["request"]["body"] = json!(r#"{"variables":{"password":"secretname"}}"#);
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]");
+    investigate(&draft, &reply);
+    received.try_recv().unwrap();
     assert!(received.try_recv().is_err());
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }

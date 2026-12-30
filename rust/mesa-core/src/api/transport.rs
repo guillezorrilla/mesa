@@ -65,10 +65,11 @@ pub(super) fn send(
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
         {
             hop.private.extend(
-                send.once
+                send.variables
                     .iter()
-                    .chain(&send.variables)
-                    .filter(|v| v.enabled && super::sensitive(&v.key))
+                    .filter(|v| super::sensitive(&v.key))
+                    .chain(&send.once)
+                    .filter(|v| v.enabled)
                     .map(|v| v.value.clone()),
             );
             hop.private

@@ -5,7 +5,7 @@ use crate::decisions::guardrail::patterns::secret_in;
 use serde::{Deserialize, Serialize};
 
 #[path = "redaction.rs"]
-mod redaction;
+pub(super) mod redaction;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

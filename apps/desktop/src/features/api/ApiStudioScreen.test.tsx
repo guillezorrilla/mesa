@@ -92,6 +92,7 @@ test('file selections belong to one send and cannot follow a changed form row', 
   const request = {
     id: 'r',
     name: 'Upload',
+    auth: 'basic',
     method: 'POST',
     headers: [],
     body: '',
@@ -126,6 +127,7 @@ test('file selections belong to one send and cannot follow a changed form row', 
     view: { current: 'r', tabs: ['r'] },
   };
   const attempts: string[] = [];
+  let preview = '';
   let saved = '';
   const { bridge } = fakeBridge({
     'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
@@ -135,10 +137,23 @@ test('file selections belong to one send and cannot follow a changed form row', 
     },
     'api send': (_, input) => {
       attempts.push(input ?? '');
-      return envelope({ status: 200, elapsedMs: 2, bytes: 2, headers: [], body: '{}' });
+      return envelope({ status: 422, elapsedMs: 2, bytes: 2, headers: [], body: '{}' });
+    },
+    'api investigate': (_, input) => {
+      preview = input ?? '';
+      return envelope({
+        attachments: [],
+        finding: null,
+        suggestion: 'Why?',
+        revision: null,
+        prompt: null,
+      });
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
   await attached();
   await click(tab('Body'));
   expect(button('Send')?.disabled).toBe(true);
@@ -164,11 +179,16 @@ test('file selections belong to one send and cannot follow a changed form row', 
   await click(button('Send'));
   expect(document.querySelector('[role=dialog]')?.textContent).toContain('sample.bin (3 bytes)');
   await fill('api-once-0', 'blue');
+  await fill('credential-username', 'invented-user');
+  await fill('credential-password', 'invented-password');
   await click(button('Send request'));
   expect(button('Send')?.disabled).toBe(true);
   await click(labelled('binary'));
   await pick('Binary body');
   await click(button('Send'));
+  expect(button('Send request')?.disabled).toBe(true);
+  await fill('credential-username', 'invented-user');
+  await fill('credential-password', 'invented-password');
   await click(button('Send request'));
   expect(attempts).toHaveLength(2);
   const form = JSON.parse(attempts[0] ?? '');
@@ -176,4 +196,8 @@ test('file selections belong to one send and cannot follow a changed form row', 
   expect(form.files).toEqual([{ index: 1, key: 'tag', name: 'sample.bin', base64: 'AP8B' }]);
   expect(binary.files).toEqual([{ name: 'sample.bin', base64: 'AP8B' }]);
   expect(JSON.stringify([form.request, binary.request])).not.toContain('AP8B');
+  expect(binary.connection.credentials.password).toBe('invented-password');
+  await click(button('Investigate'));
+  expect(JSON.parse(preview)).toMatchObject({ kind: 'investigate', response: { status: 422 } });
+  expect(preview).not.toMatch(/AP8B|sample.bin|invented-|blue|base64|credentials/);
 });

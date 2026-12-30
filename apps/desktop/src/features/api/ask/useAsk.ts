@@ -14,6 +14,20 @@ import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import { type Change, changeTurn, type Thread } from './threads';
 
+// Upload labels, multipart values and inactive body editors never belong to an investigation.
+function investigationRequest(request?: ApiRequest): ApiRequest | undefined {
+  if (!request) return;
+  const draft = request.bodyDraft;
+  const upload = draft?.mode === 'binary' || draft?.mode === 'form-data';
+  return {
+    ...request,
+    description: '',
+    params: undefined,
+    body: upload ? '' : request.body,
+    bodyDraft: upload ? { mode: draft.mode, format: draft.format } : undefined,
+  };
+}
+
 export type AskProps = {
   thread: Thread;
   change: Change;
@@ -81,7 +95,11 @@ export function useAsk(props: AskProps) {
         ? source.file
         : undefined,
     kind,
-    ...(attached('request') ? (props.sent ? { sent: props.sent } : { request }) : {}),
+    ...(attached('request')
+      ? props.sent
+        ? { sent: props.sent }
+        : { request: investigationRequest(request) }
+      : {}),
     ...(attached('response') ? { response, error: response ? undefined : error } : {}),
   };
   const code = general ? {} : { project, checkout };

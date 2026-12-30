@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 use super::{Request, Response, secret_in};
 use crate::api::model::token;
 use crate::api::snippet::header_value;
-use crate::api::store::sensitive;
+use crate::api::store::{credential_header, sensitive};
 
 /// Fields of an error that name the input at fault or the rule it broke.
 const FAULT: [&str; 13] = [
@@ -142,6 +142,9 @@ impl Shape<'_> {
             return json!("...");
         }
         self.left -= 1;
+        if sensitive(key) {
+            return json!("[redacted]");
+        }
         let fault = self.refused && FAULT.contains(&key.to_ascii_lowercase().as_str());
         match value {
             Value::Null => Value::Null,
@@ -258,7 +261,9 @@ pub fn request(request: &Request) -> String {
     for row in request
         .headers
         .iter()
-        .filter(|row| row.enabled && !row.key.is_empty())
+        .filter(|row| {
+            row.enabled && !row.key.is_empty() && !credential_header(&row.key, &row.description)
+        })
         .take(40)
     {
         lines.push(if identifier(&row.key) {
@@ -267,7 +272,15 @@ pub fn request(request: &Request) -> String {
             "[name]: {{value}}".into()
         });
     }
-    lines.push(body(&request.body, false, &[]));
+    if request
+        .body_draft
+        .as_ref()
+        .is_some_and(|draft| draft.is_upload())
+    {
+        lines.push("Body: file or multipart form (contents omitted)".into());
+    } else {
+        lines.push(body(&request.body, false, &[]));
+    }
     lines.join("\n")
 }
 
