@@ -348,6 +348,7 @@ test('automation run reports missed checks, pauses a running check and mends unm
       requests: 2,
       unmatched: 1,
       lastCompletedPassed: false,
+      transitionAt: 0,
       history: [
         {
           id: 'run-1',
@@ -368,6 +369,17 @@ test('automation run reports missed checks, pauses a running check and mends unm
               input: 'true',
               status: 404,
               unmatched: true,
+              canAddExample: true,
+              value: null,
+              branch: null,
+            },
+            {
+              method: 'GET',
+              path: `${'/orders'.repeat(16)}/processing`,
+              input: 'processing',
+              status: 404,
+              unmatched: true,
+              canAddExample: false,
               value: null,
               branch: null,
             },
@@ -379,8 +391,8 @@ test('automation run reports missed checks, pauses a running check and mends unm
           },
           cancelled: false,
           passed: false,
-          transition: 'failed',
-          notification: 'failed',
+          transition: null,
+          notification: null,
         },
       ],
     },
@@ -413,6 +425,7 @@ test('automation run reports missed checks, pauses a running check and mends unm
   await click(button('Inspect flow'));
   expect(document.body.textContent).toContain('Missed checks');
   await click(button('Open Mock'));
+  expect(document.body.textContent).toContain('This path cannot be saved as an example.');
   await click(labelled('Add example for GET /orders'));
   expect((labelled('Example 1 path') as HTMLInputElement).value).toBe('/orders');
   expect(labelled('Add example for GET /orders')).toBeFalsy();

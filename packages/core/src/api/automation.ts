@@ -58,6 +58,7 @@ export type ApiMonitorRun = Omit<ApiMonitorSettings, 'seconds' | 'examples' | 'k
     input: string;
     status: number | null;
     unmatched: boolean;
+    canAddExample?: boolean;
     value: string | null;
     branch: StepBranch | null;
   })[];
@@ -78,6 +79,7 @@ export type ApiAutomation = {
     requests: number;
     unmatched: number;
     lastCompletedPassed?: boolean | null;
+    transitionAt?: number | null;
     history: ApiMonitorRun[];
   };
   webhook:

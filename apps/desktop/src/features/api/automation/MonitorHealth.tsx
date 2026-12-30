@@ -12,9 +12,8 @@ export function MonitorHealth({
   monitor: ApiAutomation['monitor'];
   inspect: () => void;
 }) {
-  const { history, lastCompletedPassed: healthy } = monitor;
+  const { history, lastCompletedPassed: healthy, transitionAt } = monitor;
   const latest = history[0];
-  const change = history.find((run) => run.transition);
   const gap = monitor.gap ?? history.find((run) => run.gap)?.gap;
   return (
     <>
@@ -35,11 +34,11 @@ export function MonitorHealth({
             {latest.cancelled ? 'Cancelled' : latest.passed ? 'Passed' : 'Failed'}
           </strong>
           <span>GET {latest.route}</span>
-          {change?.transition === 'failed' && healthy === false && (
-            <span className="text-muted-foreground">Failing since {at(change.at)}</span>
+          {transitionAt != null && healthy === false && (
+            <span className="text-muted-foreground">Failing since {at(transitionAt)}</span>
           )}
-          {change?.transition === 'recovered' && healthy && (
-            <span className="text-muted-foreground">Recovered {at(change.at)}</span>
+          {transitionAt != null && healthy && (
+            <span className="text-muted-foreground">Recovered {at(transitionAt)}</span>
           )}
           <Button className="ml-auto" size="sm" variant="ghost" onClick={inspect}>
             Inspect flow

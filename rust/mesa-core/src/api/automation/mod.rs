@@ -124,6 +124,7 @@ struct Monitor {
     requests: u64,
     unmatched: u64,
     last_completed_passed: Option<bool>,
+    transition_at: Option<i64>,
     history: Vec<Run>,
 }
 
@@ -154,6 +155,7 @@ impl Monitor {
                 requests: 0,
                 unmatched: 0,
                 last_completed_passed: None,
+                transition_at: None,
                 history: vec![],
             });
         };
@@ -186,10 +188,10 @@ impl Monitor {
         i64::from(self.seconds) * 1000
     }
 
-    /// Counts what was missed since the last check. The next run keeps when it began.
-    fn count_missed(&mut self, now: i64) {
+    /// Count deadlines strictly before a schedule change or the slot being executed.
+    fn count_missed(&mut self, before: i64) {
         let Some(due) = self.next_at else { return };
-        let runs = (now.saturating_sub(due).max(0) / self.interval()) as u64;
+        let runs = (before.saturating_sub(due).max(0) as u64).div_ceil(self.interval() as u64);
         if runs == 0 {
             return;
         }
@@ -251,9 +253,9 @@ impl Monitor {
         };
         if due <= now {
             // Consume only the latest due slot after sleep. Never replay the backlog.
-            let late = now.saturating_sub(due);
-            self.count_missed(now);
-            self.next_at = Some(now + self.interval() - late % self.interval());
+            let slot = now - now.saturating_sub(due) % self.interval();
+            self.count_missed(slot);
+            self.next_at = Some(slot + self.interval());
         } else if !matches!(action, Control::Run { .. }) {
             return Ok(None);
         }

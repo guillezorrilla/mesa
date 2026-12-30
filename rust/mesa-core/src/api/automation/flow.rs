@@ -102,6 +102,12 @@ impl Monitor {
             if run.transition.is_none() {
                 run.transition = run.notification.take();
             }
+            if run.transition.is_some() {
+                self.transition_at.get_or_insert(run.at);
+            }
+            for step in &mut run.steps {
+                step.check_example_path();
+            }
         }
     }
 
@@ -180,6 +186,9 @@ impl Monitor {
                 _ => None,
             }
         };
+        if transition.is_some() {
+            self.transition_at = Some(now);
+        }
         self.history.insert(
             0,
             Run {
