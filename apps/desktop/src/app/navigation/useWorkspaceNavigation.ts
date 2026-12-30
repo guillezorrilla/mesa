@@ -42,6 +42,18 @@ export function useWorkspaceNavigation(studio: Pick<StudioWindow, 'side' | 'focu
   const [reviewsProject, setReviewsProject] = useProjectFilter(
     view.kind === 'reviews' ? view : undefined,
   );
+  const go = useCallback(
+    (next: WorkspaceView) => {
+      if (
+        filesDirty &&
+        view.kind === 'project' &&
+        (next.kind !== 'project' || next.name !== view.name || next.tab)
+      )
+        holdBack(() => setView(next));
+      else setView(next);
+    },
+    [filesDirty, holdBack, view],
+  );
   // API Studio leaves for its own window to what was open before it, and comes back into view.
   const [besideApi, setBesideApi] = useState<WorkspaceView>({ kind: 'sessions' });
   const [apart, setApart] = useState(false);
@@ -49,8 +61,7 @@ export function useWorkspaceNavigation(studio: Pick<StudioWindow, 'side' | 'focu
   if (!!studio.side !== apart) {
     setApart(!!studio.side);
     if (studio.side) setView(besideApi);
-    else if (filesDirty && view.kind === 'project') holdBack(() => setView({ kind: 'api' }));
-    else setView({ kind: 'api' });
+    else go({ kind: 'api' });
   }
   const [overlay, setOverlay] = useState<Overlay>();
   const [settings, setSettings] = useState<{ category: SettingsCategory; project?: string }>();
@@ -74,15 +85,9 @@ export function useWorkspaceNavigation(studio: Pick<StudioWindow, 'side' | 'focu
         studio.focus();
         return;
       }
-      if (
-        filesDirty &&
-        view.kind === 'project' &&
-        (next.kind !== 'project' || next.name !== view.name || next.tab)
-      )
-        holdBack(() => setView(next));
-      else setView(next);
+      go(next);
     },
-    [filesDirty, holdBack, overlay, studio, view],
+    [go, overlay, studio, view],
   );
   // Another place is another tree, which would drop every open file's edits too.
   const holds = apiDirty || unsaved || (filesDirty && view.kind === 'project');

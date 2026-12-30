@@ -14,7 +14,7 @@ export function SideWindow({ window: side, children }: { window?: Window; childr
   const place = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const parent = side?.document.body ?? place.current;
-    pane.className = side ? 'fixed inset-0' : 'h-full';
+    pane.setAttribute('class', side ? 'fixed inset-0' : 'h-full');
     if (parent) moveInto(pane, parent);
     moveInto(layer, side?.document.body ?? document.body);
   }, [side, pane, layer]);

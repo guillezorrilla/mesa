@@ -11,6 +11,7 @@ import {
   fakePlatform,
   fakeStudioWindow,
   fill,
+  labelled,
   managedRow,
   PROJECTS,
   press,
@@ -115,17 +116,13 @@ async function setup({ refuse = false } = {}) {
   await attached();
   /** Where Studio is drawn now. */
   const page = () => studio.page() ?? document;
-  const find = (label: string) =>
-    page().querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
-  const words = (text: string) =>
-    [...page().querySelectorAll('button')].find((each) => each.textContent?.trim() === text);
-  const openRequest = () =>
-    click(
-      [...page().querySelectorAll<HTMLElement>('aside li button')].find((each) =>
-        each.textContent?.includes('List ships'),
-      ),
-    );
-  await openRequest();
+  const find = (label: string) => labelled(label, page());
+  const words = (text: string) => button(text, page());
+  await click(
+    [...page().querySelectorAll<HTMLElement>('aside li button')].find((each) =>
+      each.textContent?.includes('List ships'),
+    ),
+  );
   const detach = async () => {
     await click(find('Open in separate window'));
     await attached();
@@ -140,7 +137,6 @@ async function setup({ refuse = false } = {}) {
     find,
     words,
     detach,
-    openRequest,
     quit: () => act(async () => requestClose?.({ preventDefault: () => {} })),
     closes: () => closes,
     sends: () => calls.filter((args) => args[1] === 'api' && args[2] === 'send').length,

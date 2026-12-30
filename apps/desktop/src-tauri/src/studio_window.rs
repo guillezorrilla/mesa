@@ -5,13 +5,13 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::{main_only::MAIN, quit::to_front};
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, Url, WebviewUrl, WebviewWindowBuilder, Window,
     WindowEvent,
 };
 
-const MAIN: &str = "main";
 pub const LABEL: &str = "api-studio";
 const BLANK: &str = "about:blank";
 /// How long the main page has to take Studio back before its window closes anyway.
@@ -91,6 +91,5 @@ pub fn studio_window_focus<R: Runtime>(app: AppHandle<R>, main: bool) -> Result<
     let window = app
         .get_window(if main { MAIN } else { LABEL })
         .ok_or("the window is closed")?;
-    let _ = window.unminimize();
-    window.set_focus().map_err(|error| error.to_string())
+    to_front(&window).map_err(|error| error.to_string())
 }

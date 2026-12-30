@@ -148,9 +148,9 @@ export const cells = (row: HTMLElement | undefined) =>
 /** Lets a terminal attach: the fake pty's open and ready settle. */
 export const attached = () => act(async () => new Promise((done) => setTimeout(done, 20)));
 
-/** A button by its words. */
-export const button = (words: string) =>
-  [...document.querySelectorAll('button')].find((each) => each.textContent?.trim() === words);
+/** A button by its words, in `page`. */
+export const button = (words: string, page = document) =>
+  [...page.querySelectorAll('button')].find((each) => each.textContent?.trim() === words);
 
 /** A segmented control's option by its words. */
 export const radio = (words: string) =>
@@ -165,5 +165,5 @@ export const tab = (name: string) =>
   );
 
 /** The first element with that aria-label. */
-export const labelled = (label: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;
+export const labelled = (label: string, page = document) =>
+  page.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

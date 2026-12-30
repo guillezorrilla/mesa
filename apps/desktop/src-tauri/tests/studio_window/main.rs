@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// What the page must say, in its order.
-const EXPECTED: [&str; 12] = [
+const EXPECTED: [&str; 11] = [
     "web window refused",
     "studio opened",
     "second refused",
@@ -19,7 +19,6 @@ const EXPECTED: [&str; 12] = [
     "going away stayed",
     "back edited 1 true",
     "again opened",
-    "closes with main",
     "end",
 ];
 
@@ -65,9 +64,7 @@ fn check(app: &tauri::AppHandle) -> Result<(), String> {
     until("Studio outlived the main window", || {
         app.get_webview_window(studio_window::LABEL).is_none()
     })?;
-    let mut said = SAID.lock().unwrap();
-    let end = said.len() - 1;
-    said.insert(end, "closes with main".into());
+    let said = SAID.lock().unwrap();
     if *said != EXPECTED {
         return Err(format!("the page said {said:#?}"));
     }

@@ -1,8 +1,10 @@
 import { type RefObject, useEffect, useState } from 'react';
+import { useOwnWindow } from './side/SideContext';
 
 /** Whether `element` has come within `margin` pixels of what its scroller shows, and stays so once it has. */
 export function useNear(element: RefObject<Element | null>, margin: number, start = false) {
   const [near, setNear] = useState(start);
+  const { IntersectionObserver } = useOwnWindow();
   useEffect(() => {
     const seen = element.current;
     if (near || !seen) return;
@@ -13,6 +15,6 @@ export function useNear(element: RefObject<Element | null>, margin: number, star
     );
     observer.observe(seen);
     return () => observer.disconnect();
-  }, [element, margin, near]);
+  }, [element, margin, near, IntersectionObserver]);
   return near;
 }

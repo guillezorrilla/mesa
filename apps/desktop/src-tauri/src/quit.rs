@@ -5,10 +5,10 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, State, Window, WindowEvent};
+use crate::main_only::MAIN;
+use tauri::{AppHandle, Manager, Runtime, State, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-const MAIN: &str = "main";
 /// How long the page has to say it heard the close.
 const HEARS_WITHIN: Duration = Duration::from_secs(3);
 
@@ -46,11 +46,15 @@ pub fn ask(app: &AppHandle) {
     let Some(window) = app.get_window(MAIN) else {
         return app.exit(0);
     };
-    let _ = window.unminimize();
-    let _ = window.set_focus();
+    let _ = to_front(&window);
     if window.close().is_err() {
         app.exit(0);
     }
+}
+
+pub(crate) fn to_front<R: Runtime>(window: &Window<R>) -> tauri::Result<()> {
+    let _ = window.unminimize();
+    window.set_focus()
 }
 
 /// Hears every close of the window: one the page does not answer asks here instead.

@@ -1,4 +1,4 @@
-import { hasModal } from '../useModalOpen';
+import { hasModal, LOCK } from '../useModalOpen';
 import { mirrorLook } from './mirrorLook';
 
 /** On the root of both pages while they are joined (style.css). */
@@ -33,7 +33,7 @@ export async function joinWindow(side: Window): Promise<() => void> {
   // A dialog in the side window neither holds this page's scroll nor takes its focus back.
   const root = document.documentElement;
   const apart = (event: Event) => {
-    if (!hasModal()) event.stopPropagation();
+    if (document.body.hasAttribute(LOCK) && !hasModal()) event.stopPropagation();
   };
   for (const name of HEARD) root.addEventListener(name, apart);
 
