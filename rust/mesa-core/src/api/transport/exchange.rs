@@ -82,14 +82,36 @@ impl Exchange {
 
 const MASK: &str = "[redacted]";
 
+// Prepare both forms once per exchange, including for a long-lived stream.
+fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'static str> {
+    private.retain(|v| !v.is_empty());
+    private.sort_unstable();
+    private.dedup();
+    if private.len() > 64 {
+        return Err("Use at most 64 private values.");
+    }
+    for index in 0..private.len() {
+        let encoded = crate::shared::net::http::form_encode(&private[index]);
+        if !private.contains(&encoded) {
+            private.push(encoded);
+        }
+    }
+    Ok(move |text: &str| {
+        private.iter().any(|v| text.contains(v)) || secret_in(text.as_bytes()).is_some()
+    })
+}
+
 // Protocol messages can be objects or JSON embedded in text frames.
-pub(in crate::api) fn scrub(value: &mut Value, private: &[String]) {
-    let hidden =
-        |s: &str| private.iter().any(|v| s.contains(v)) || secret_in(s.as_bytes()).is_some();
+pub(in crate::api) fn scrub(private: Vec<String>) -> Result<impl Fn(&mut Value), &'static str> {
+    let hidden = private_text(private)?;
+    Ok(move |value: &mut Value| scrub_value(value, &hidden))
+}
+
+fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
     match value {
         Value::Array(list) => {
             for child in list {
-                scrub(child, private);
+                scrub_value(child, hidden);
             }
         }
         Value::Object(fields) => {
@@ -101,7 +123,7 @@ pub(in crate::api) fn scrub(value: &mut Value, private: &[String]) {
                 if sensitive(key) {
                     *child = Value::String(MASK.into());
                 } else {
-                    scrub(child, private);
+                    scrub_value(child, hidden);
                 }
             }
         }
@@ -115,7 +137,7 @@ pub(in crate::api) fn scrub(value: &mut Value, private: &[String]) {
             *text = MASK.into()
         }
         Value::String(text) if text.trim_start().starts_with(['{', '[']) => {
-            match redaction::scrub(text, &hidden) {
+            match redaction::scrub(text, hidden) {
                 Ok(Some(safe)) => *text = safe,
                 Ok(None) => {}
                 Err(()) => *text = MASK.into(),
@@ -138,21 +160,8 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
             private.push(value.trim().to_owned());
         }
     }
-    private.retain(|v| !v.is_empty());
-    let encoded = private
-        .iter()
-        .take(64)
-        .filter(|v| v.len() <= 4096)
-        .map(|v| crate::shared::net::http::form_encode(v))
-        .collect::<Vec<_>>();
-    private.extend(encoded);
-    private.sort_unstable();
-    private.dedup();
-    let unsafe_text = |text: &str| {
-        private.len() > 64
-            || private.iter().any(|v| text.contains(v))
-            || secret_in(text.as_bytes()).is_some()
-    };
+    let private = private_text(private);
+    let unsafe_text = |text: &str| private.as_ref().map_or(true, |hidden| hidden(text));
     if let Some(body) = redaction::body(response, &unsafe_text) {
         response.body = body;
     }

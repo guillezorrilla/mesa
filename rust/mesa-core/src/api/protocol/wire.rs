@@ -9,7 +9,11 @@ use std::process::{Command, Stdio};
 const LIMIT: u64 = 4 << 20;
 const FAILED: &str = "Local request failed. Check the peer and request timeout.";
 
-pub(super) fn validate(request: &Resolved<'_>, origin: Option<&str>) -> Result<SocketAddr, String> {
+pub(super) fn validate(
+    request: &Resolved<'_>,
+    origin: Option<&str>,
+    confirm: bool,
+) -> Result<SocketAddr, String> {
     let url = &request.url;
     let ip = url
         .host_str()
@@ -17,14 +21,14 @@ pub(super) fn validate(request: &Resolved<'_>, origin: Option<&str>) -> Result<S
         .filter(IpAddr::is_loopback)
         .ok_or("Use a loopback IP address such as 127.0.0.1 or [::1].")?;
     let port = url.port_or_known_default().unwrap_or(1883);
-    if let Some(origin) = origin {
+    if confirm || origin.is_some() {
         let actual = if url.scheme() == "mqtt" {
             url[..url::Position::BeforePath].to_owned()
         } else {
             url.origin().ascii_serialization()
         };
-        if origin != actual {
-            return Err("Confirm the resolved origin for this send.".into());
+        if origin != Some(actual.as_str()) {
+            return Err(super::CONFIRM_ORIGIN.into());
         }
     }
     if request.body.len() > 1 << 20 {

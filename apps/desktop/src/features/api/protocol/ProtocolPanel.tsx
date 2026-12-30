@@ -34,18 +34,14 @@ export function ProtocolPanel({
   variables: ApiPair[];
   onChange: (request: ApiRequest) => void;
 }) {
-  const run = useProtocol();
   const remote = usePlace().machine;
   const [tab, setTab] = useState('request');
   const [prompt, setPrompt] = useState(false);
+  const run = useProtocol(() => setPrompt(true));
   const socket = 'expected' in client;
   const streaming = client.kind === 'SSE' || socket;
   const busy = run.state === 'Running';
-  const { names, privateHeader, inherited } = sendDetails(
-    request,
-    variables,
-    collection.authorization,
-  );
+  const { names, inherited } = sendDetails(request, variables, collection.authorization);
   const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
     void run.send(request, variables, extra, collection.authorization, connection);
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
@@ -97,7 +93,7 @@ export function ProtocolPanel({
           <Button
             size="lg"
             disabled={!request.url.trim()}
-            onClick={() => (names.length || privateHeader ? setPrompt(true) : submit())}
+            onClick={() => (names.length ? setPrompt(true) : submit())}
           >
             <SendHorizontal />
             {streaming ? 'Connect' : 'Send'}
@@ -170,7 +166,7 @@ export function ProtocolPanel({
           <ProtocolFields client={client} request={request} onChange={onChange} last={last} />
         )}
       </div>
-      {socket && busy && run.events[0]?.type === 'connected' && (
+      {socket && busy && run.connected && (
         <form
           className="flex gap-2 px-5 pb-3"
           action={async (form) => {

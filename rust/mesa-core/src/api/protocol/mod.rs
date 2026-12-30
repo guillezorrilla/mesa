@@ -9,7 +9,10 @@ mod sse;
 mod websocket;
 mod wire;
 
-use super::{Pair, SendInput, input, transport::Resolved};
+use super::{
+    Pair, SendInput, input,
+    transport::{CONFIRM_ORIGIN, Resolved},
+};
 use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
@@ -88,7 +91,11 @@ pub(super) fn run(call: &Call) -> Result<ExitCode, Failure> {
             }
             exchange(&source, true, &mut line)
         });
-        line(json!({"type":"end","ok":result.is_ok(),"reason":result.as_ref().err()}))
+        let reason = result.as_ref().err().map(|message| match message.as_str() {
+            CONFIRM_ORIGIN => "confirm_origin",
+            reason => reason,
+        });
+        line(json!({"type":"end","ok":result.is_ok(),"reason":reason}))
             .map_err(Failure::internal)?;
         return Ok(if result.is_ok() {
             ExitCode::SUCCESS
@@ -102,7 +109,9 @@ pub(super) fn run(call: &Call) -> Result<ExitCode, Failure> {
         Ok(())
     })
     .map_err(|message| {
-        if events.is_empty() {
+        if message == CONFIRM_ORIGIN {
+            Failure::usage(message).with(json!({"reason":"confirm_origin"}))
+        } else if events.is_empty() {
             Failure::usage(message)
         } else {
             Failure::internal(message).with(json!({"events":events}))
@@ -124,9 +133,6 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         ..
     } = serde_json::from_str(source)
         .map_err(|_| "Pipe JSON containing a client request and variables.")?;
-    request
-        .authorize(&authorization)
-        .map_err(|err| err.message)?;
     variables.extend_from_slice(&once);
     request.validate()?;
     let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
@@ -184,23 +190,24 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     }
     .into();
     request.settings.verify_tls = true;
+    // The transport checks all preceding headers against the inherited one.
+    request
+        .authorize(&authorization)
+        .map_err(|err| err.message)?;
+    let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
     let mut resolved = Resolved::new(&request, &variables)?;
+    let confirm = !resolved.private.is_empty() || !once.is_empty();
     let mut private = std::mem::take(&mut resolved.private);
     private.extend(
         once.iter()
             .chain(variables.iter().filter(|v| super::sensitive(&v.key)))
             .map(|v| v.value.clone()),
     );
-    private.retain(|v| !v.is_empty());
-    private.sort_unstable();
-    private.dedup();
-    if private.len() > 64 {
-        return Err("Use at most 64 private values.".into());
-    }
+    let scrub = super::transport::scrub(private)?;
     let emit = &mut |mut event: Value| {
         for (key, value) in event.as_object_mut().unwrap() {
             if !matches!(key.as_str(), "type" | "direction") {
-                super::transport::scrub(value, &private);
+                scrub(value);
             }
         }
         emit(event)
@@ -220,7 +227,7 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         Client::Sse { .. } => resolved.body.clear(),
         _ => {}
     }
-    let addr = wire::validate(&resolved, connection.origin.as_deref())?;
+    let addr = wire::validate(&resolved, connection.origin.as_deref(), confirm)?;
     match client {
         Client::WebSocket { expected } => {
             websocket::send(resolved, addr, timeout, expected, None, follow, emit)

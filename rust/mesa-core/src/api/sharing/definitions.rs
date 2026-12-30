@@ -80,16 +80,35 @@ fn needs_auth(request: &api::Request) -> bool {
 }
 
 // Never carry an origin, query value or fragment. Even path literals need explicit review.
-fn route(raw: &str, paths: bool) -> String {
-    let raw = raw.split('#').next().unwrap_or_default();
-    let (raw, query) = raw
+fn route(raw: &str, paths: bool, enabled_params: usize) -> String {
+    let raw = raw.trim().split('#').next().unwrap_or_default();
+    let (raw, filters) = raw
         .split_once('?')
-        .map_or((raw, false), |(path, _)| (path, true));
+        .filter(|(_, query)| !query.is_empty())
+        .map_or((raw, enabled_params), |(path, query)| {
+            (
+                path,
+                query.split('&').filter(|part| !part.is_empty()).count(),
+            )
+        });
+    // HTTP accepts missing and extra authority slashes. Normalize those URLs with
+    // the transport's parser before a host can be mistaken for a literal path.
+    let normalized;
+    let raw = if let Some((scheme, rest)) = raw.split_once(':')
+        && (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+        && (!rest.starts_with("//") || rest.starts_with("///") || rest.contains('\\'))
+    {
+        normalized = url::Url::parse(raw).ok();
+        normalized.as_ref().map_or("", url::Url::as_str)
+    } else {
+        raw
+    };
     let absolute = raw
         .split_once("://")
         .filter(|(scheme, _)| !scheme.contains('/'))
         .map(|(_, rest)| rest)
-        .or_else(|| raw.strip_prefix("//"));
+        .or_else(|| raw.strip_prefix("//"))
+        .map(|rest| rest.trim_start_matches('/'));
     let mut parts = absolute.unwrap_or(raw).split('/');
     let origin = parts.next().unwrap_or_default();
     let mut url = if absolute.is_none() && reference(origin) {
@@ -108,10 +127,21 @@ fn route(raw: &str, paths: bool) -> String {
             url.push_str(&format!("{{{{path{}}}}}", i + 1));
         }
     }
-    if query {
-        url.push_str("?{{query}}");
+    // Expansion form-encodes each variable. Only the separators must stay literal.
+    for i in 1..=filters {
+        url.push(if i == 1 { '?' } else { '&' });
+        url.push_str(&format!("{{{{queryName{i}}}}}={{{{queryValue{i}}}}}"));
     }
     url
+}
+
+fn valid_route(url: &str) -> bool {
+    // A legacy marker is allowed only in place of the entire query.
+    let template = url
+        .strip_suffix("?{{query}}")
+        .filter(|path| !path.contains('?'))
+        .unwrap_or(url);
+    template == route(template, true, 0)
 }
 
 fn pair(key: String, value: String) -> Pair {
@@ -147,44 +177,38 @@ impl Collection {
             requests: item
                 .requests
                 .into_iter()
-                .map(|r| Request {
-                    needs_auth: needs_auth(&r),
-                    // Contract-generated labels repeat the path, even when the URL is masked.
-                    name: if !paths && r.name.contains('/') {
-                        format!(
-                            "{} {}",
-                            r.method,
-                            route(&r.url, false).split('?').next().unwrap_or_default()
-                        )
-                    } else {
-                        r.name
-                    },
-                    method: r.method,
-                    url: {
-                        let mut url = route(&r.url, paths);
-                        if !url.contains('?') && r.params.iter().any(|p| p.enabled) {
-                            url.push_str("?{{query}}");
-                        }
-                        url
-                    },
-                    headers: r
-                        .headers
-                        .into_iter()
-                        .filter(|h| h.enabled && token(&h.key))
-                        .map(|h| Header {
-                            key: h.key,
-                            reference: if header_reference(&h.value) {
-                                h.value
-                            } else {
-                                String::new()
-                            },
-                        })
-                        .collect(),
-                    body: if r.body.is_empty() || reference(&r.body) {
-                        r.body
-                    } else {
-                        "{{body}}".into()
-                    },
+                .map(|r| {
+                    let enabled = r.params.iter().filter(|p| p.enabled).count();
+                    let url = route(&r.url, paths, enabled);
+                    Request {
+                        needs_auth: needs_auth(&r),
+                        // Contract-generated labels repeat the path, even when the URL is masked.
+                        name: if r.name.contains(":/") || (!paths && r.name.contains('/')) {
+                            format!("{} {}", r.method, url.split('?').next().unwrap_or_default())
+                        } else {
+                            r.name
+                        },
+                        method: r.method,
+                        url,
+                        headers: r
+                            .headers
+                            .into_iter()
+                            .filter(|h| h.enabled && token(&h.key))
+                            .map(|h| Header {
+                                key: h.key,
+                                reference: if header_reference(&h.value) {
+                                    h.value
+                                } else {
+                                    String::new()
+                                },
+                            })
+                            .collect(),
+                        body: if r.body.is_empty() || reference(&r.body) {
+                            r.body
+                        } else {
+                            "{{body}}".into()
+                        },
+                    }
                 })
                 .collect(),
         })
@@ -197,7 +221,7 @@ impl Collection {
         for r in &self.requests {
             if !safe_name(&r.name)
                 || !token(&r.method)
-                || r.url != route(&r.url, true)
+                || !valid_route(&r.url)
                 || (!r.body.is_empty() && !reference(&r.body))
                 || r.headers.iter().any(|h| {
                     !token(&h.key) || (!h.reference.is_empty() && !header_reference(&h.reference))
@@ -225,7 +249,8 @@ impl Collection {
                 id: id()?,
                 name: r.name,
                 method: r.method,
-                url: r.url,
+                // Earlier handoffs stored no filter count. Offer one editable pair.
+                url: route(&r.url, true, 0),
                 body: r.body,
                 headers: r
                     .headers
@@ -255,4 +280,32 @@ impl Collection {
             requests,
         })
     }
+}
+
+#[test]
+fn restored_query_filters_keep_separators_when_send_values_are_encoded() {
+    let request: api::Request = serde_json::from_value(serde_json::json!({
+        "id":"r","name":"List","folder":"","description":"","method":"GET",
+        "url":route("https:/private.test/ships?page=1&name=test", true, 0),
+        "headers":[],"body":"","settings":Settings::default()
+    }))
+    .unwrap();
+    let vars = [
+        ("baseUrl", "https://example.test"),
+        ("queryName1", "page"),
+        ("queryValue1", "2"),
+        ("queryName2", "name"),
+        ("queryValue2", "a&b=c"),
+    ]
+    .map(|(key, value)| Pair {
+        key: key.into(),
+        value: value.into(),
+        enabled: true,
+        description: String::new(),
+    });
+    let resolved = api::transport::Resolved::new(&request, &vars).unwrap();
+    assert_eq!(
+        resolved.url.as_str(),
+        "https://example.test/ships?page=2&name=a%26b%3Dc"
+    );
 }

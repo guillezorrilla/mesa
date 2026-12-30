@@ -109,6 +109,29 @@ x-unknown: private-canary
     params["target"] = json!("change");
     assert_eq!(call(&params)["data"]["docs"], docs);
     params["target"] = Value::Null;
+    let mut composed = old.clone();
+    let get = &mut composed["fleet"]["get"];
+    get["responses"]["default"] = json!({"$ref":"response.json"});
+    get["requestBody"] = json!({"content":{"application/json":{"schema":{
+        "allOf":[{"$ref":"shape.json"}], "default":{"$ref":"ignored-example.json"}
+    }}}});
+    fs::write(&routes, composed.to_string()).unwrap();
+    let shape = live.cwd.join("shape.json");
+    fs::write(&shape, r#"{"required":["region"]}"#).unwrap();
+    assert_eq!(call(&params)["error"]["code"], "usage");
+    fs::write(
+        live.cwd.join("response.json"),
+        r#"{"description":"fallback"}"#,
+    )
+    .unwrap();
+    let updated = call(&params);
+    assert_eq!(updated["data"]["files"], 4, "{updated}");
+    assert_eq!(
+        updated["data"]["breaking"],
+        json!(["GET /ships now requires additional JSON fields"])
+    );
+    fs::write(&shape, r#"{"allOf":[{"$ref":"shape.json"}]}"#).unwrap();
+    assert_eq!(call(&params)["error"]["code"], "usage");
     std::os::unix::fs::symlink(&routes, live.cwd.join("alias.json")).unwrap();
     for reference in [
         "alias.json#/fleet",

@@ -54,7 +54,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   const request = {
     name: 'GET {{baseUrl}}/{{path1}}',
     method: 'GET',
-    url: '{{baseUrl}}/{{path1}}?{{query}}',
+    url: '{{baseUrl}}/{{path1}}?{{queryName1}}={{queryValue1}}&{{queryName2}}={{queryValue2}}',
     headers: [],
     body: '',
   };

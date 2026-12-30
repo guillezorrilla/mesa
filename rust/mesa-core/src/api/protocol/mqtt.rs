@@ -7,6 +7,15 @@ use serde_json::json;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+fn poll_wait(remaining: Duration, watch_input: bool, publishing: bool) -> Duration {
+    // A short stdin poll can interrupt a flush after rumqttc has queued Publish.
+    if watch_input && !publishing {
+        remaining.min(Duration::from_millis(50))
+    } else {
+        remaining
+    }
+}
+
 pub(super) fn send(
     request: Resolved<'_>,
     addr: SocketAddr,
@@ -50,10 +59,8 @@ pub(super) fn send(
                 .map_err(|_| FAILED)?;
             pending = Some(text);
         }
-        let mut wait = deadline.saturating_duration_since(Instant::now());
-        if subscribed && follow {
-            wait = wait.min(Duration::from_millis(50));
-        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let wait = poll_wait(remaining, subscribed && follow, pending.is_some());
         let event = match connection.recv_timeout(wait) {
             Ok(Ok(event)) => event,
             Err(RecvTimeoutError::Timeout) => continue,
@@ -86,4 +93,13 @@ pub(super) fn send(
         }
     }
     Err("MQTT session timed out.".into())
+}
+
+#[test]
+fn pending_publish_keeps_the_request_deadline_during_follow() {
+    let remaining = Duration::from_secs(3);
+    assert_eq!(poll_wait(remaining, true, true), remaining);
+    assert_eq!(poll_wait(remaining, true, false), Duration::from_millis(50));
+    let short = Duration::from_millis(9);
+    assert_eq!(poll_wait(short, true, false), short);
 }

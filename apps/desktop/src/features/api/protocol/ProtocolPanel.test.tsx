@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import type { ApiLibrary, ApiProtocol } from '@mesa/core/browser';
-import { act } from 'react';
+import type { ApiLibrary, ApiProtocol, ApiRequest } from '@mesa/core/browser';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
+import { KeptScreen } from '@/components/layout/KeptScreen';
 import {
   attached,
   button,
@@ -17,6 +18,26 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
+import { initialSettings } from '../editor/settings';
+import { ProtocolPanel } from './ProtocolPanel';
+
+function protocolHost() {
+  const follows = fakeFollows();
+  const sent: string[] = [];
+  const platform = fakePlatform({
+    follow: {
+      ...follows.host,
+      write: async (_, line) => {
+        sent.push(line);
+      },
+    },
+  });
+  const push = (...lines: object[]) =>
+    act(async () => {
+      for (const line of lines) follows.push(line);
+    });
+  return { follows, sent, platform, push };
+}
 
 test('protocol clients reopen a schema query, preserve partial data and close each stream once', async () => {
   let library: ApiLibrary = {
@@ -39,26 +60,13 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
       return envelope(library);
     },
   });
-  const follows = fakeFollows();
-  const sent: string[] = [];
-  const platform = fakePlatform({
-    follow: {
-      ...follows.host,
-      write: async (_, line) => {
-        sent.push(line);
-      },
-    },
-  });
+  const { follows, sent, platform, push } = protocolHost();
   const open = async () => {
     await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge, platform);
     await attached();
   };
   const field = (label: string) =>
     document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`);
-  const push = (...lines: object[]) =>
-    act(async () => {
-      for (const line of lines) follows.push(line);
-    });
   const output = () => labelled('Protocol events')?.textContent;
   const create = async (kind: ApiProtocol['kind']) => {
     await click(labelled('Add request'));
@@ -211,11 +219,93 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     await open();
     expect((labelled(label) as HTMLInputElement).value).toBe(value);
     await click(button('Connect'));
-    await push({ type: 'ready' }, { type: 'connected' });
+    await push({ type: 'ready' });
+    if (kind === 'MQTT') {
+      await push({
+        type: 'message',
+        sequence: 1,
+        direction: 'Received',
+        matches: true,
+        data: 'retained',
+      });
+      expect(output()).toContain('retained');
+      expect(labelled('Live message')).toBeUndefined();
+    }
+    await push({ type: 'connected' });
     expect(JSON.parse(sent.at(-1) ?? '').request.client.kind).toBe(kind);
     expect(labelled('Live message')).toBeTruthy();
+    if (kind === 'MQTT') {
+      await fill(labelled('Live message') as HTMLInputElement, 'publish');
+      await click(button('Send message'));
+      expect(JSON.parse(sent.at(-1) ?? '')).toEqual({ message: 'publish' });
+    }
     await click(button('Disconnect'));
     expect(output()).toContain('Cancelled');
   }
   expect(JSON.stringify(library)).not.toMatch(/arrived|offshore|where\?|Buoy/);
+});
+
+test('protocol clients confirm the resolved origin before retry and cancel on hide', async () => {
+  const client = { kind: 'GraphQL', schema: '', operationName: '', variables: '{}' } as const;
+  const request: ApiRequest = {
+    id: 'query',
+    name: 'Ships',
+    folder: '',
+    method: 'POST',
+    client,
+    description: '',
+    settings: initialSettings,
+    body: '{ ships }',
+    url: 'http://127.0.0.1:8081/graphql',
+    headers: [{ key: 'X-Password', enabled: true, value: '{{pin}}', description: '' }],
+  };
+  const collection = {
+    id: 'c',
+    name: 'Fleet',
+    description: '',
+    requests: [request],
+    variables: [{ key: 'pin', value: 'fixture-only', enabled: true, description: '' }],
+  };
+  let show: (shown: boolean) => void;
+  function Screen() {
+    const [shown, setShown] = useState(true);
+    show = setShown;
+    return (
+      <KeptScreen shown={shown}>
+        <ProtocolPanel
+          request={request}
+          client={client}
+          collection={collection}
+          variables={collection.variables}
+          onChange={() => {}}
+        />
+      </KeptScreen>
+    );
+  }
+  const { follows, sent, platform, push } = protocolHost();
+  await renderWithMesa(<Screen />, fakeBridge().bridge, platform);
+  await click(button('Send'));
+  await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'confirm_origin' });
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0] ?? '').connection).toBeUndefined();
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.textContent).toContain('http://127.0.0.1:8081');
+  expect(dialog?.textContent).not.toContain('fixture-only');
+  await click(button('Send request'));
+  await push({ type: 'ready' });
+  expect(JSON.parse(sent[1] ?? '').connection.origin).toBe('http://127.0.0.1:8081');
+  expect(button('Cancel')).toBeDefined();
+  await act(async () => show(false));
+  await act(async () => show(true));
+  await attached();
+  expect(labelled('Protocol events')?.textContent).toContain('Cancelled');
+  expect(follows.calls.filter(([key]) => key === 'close')).toEqual([
+    ['close', 'f1'],
+    ['close', 'f2'],
+  ]);
+  await click(button('Send'));
+  await push({ type: 'ready' });
+  expect(sent).toHaveLength(3);
+  expect(JSON.parse(sent[2] ?? '').connection).toBeUndefined();
+  await click(button('Cancel'));
 });

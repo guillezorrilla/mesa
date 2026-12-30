@@ -6,7 +6,7 @@ type Line = ApiEvent | { type: 'ready' } | { type: 'end'; ok: boolean; reason?: 
 type Run = { closing?: boolean; id?: string; unsubscribe?: () => void };
 const lost = 'Lost the local connection. Check the peer before sending again.';
 
-export function useProtocol() {
+export function useProtocol(confirmOrigin: () => void) {
   const { follow } = usePlatform();
   const current = useRef<Run | undefined>(undefined);
   const [events, setEvents] = useState<ApiEvent[]>([]);
@@ -18,14 +18,17 @@ export function useProtocol() {
   useEffect(
     () => () => {
       const run = current.current;
+      if (!run) return;
       current.current = undefined;
-      run?.unsubscribe?.();
-      if (run?.id && !run.closing) void follow.close(run.id).catch(() => {});
+      // KeptScreen stops effects while hidden but retains the visible run status.
+      setState('Cancelled');
+      run.unsubscribe?.();
+      if (run.id && !run.closing) void follow.close(run.id).catch(() => {});
     },
     [follow],
   );
 
-  function finish(run: Run, next: 'Cancelled' | 'Finished' | 'Failed', reason = '') {
+  function finish(run: Run, next: 'Ready' | 'Cancelled' | 'Finished' | 'Failed', reason = '') {
     if (current.current !== run || run.closing) return;
     run.closing = true;
     run.unsubscribe?.();
@@ -34,6 +37,7 @@ export function useProtocol() {
       current.current = undefined;
       setState(ok ? next : 'Failed');
       setError(ok ? reason : 'Could not confirm disconnection.');
+      if (ok && next === 'Ready') confirmOrigin();
     }
     if (run.id)
       void follow.close(run.id).then(
@@ -92,6 +96,7 @@ export function useProtocol() {
             .catch(fail);
         } else if (line.type === 'end') {
           if (line.ok) finish(run, 'Finished');
+          else if (line.reason === 'confirm_origin') finish(run, 'Ready');
           else finish(run, 'Failed', line.reason && line.reason !== 'lost' ? line.reason : lost);
         } else {
           setEvents((previous) => [...previous, line]);
@@ -104,7 +109,13 @@ export function useProtocol() {
       fail();
     }
   }
+  let connected = false;
+  for (const event of events) {
+    if (event.type === 'connected' || event.type === 'closed')
+      connected = event.type === 'connected';
+  }
   return {
+    connected,
     state,
     events,
     error,

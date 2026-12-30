@@ -46,6 +46,17 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
     input["request"]["url"] = json!(format!("ws://{}/ship", listener.local_addr().unwrap()));
     input["request"]["client"] = json!({"kind":"WebSocket","expected":"dock"});
     input["request"]["body"] = json!("hello");
+    let mut unconfirmed = input.clone();
+    unconfirmed["request"]["headers"] = json!([{
+        "key":"X-Password","value":"{{token}}","enabled":true,"description":""
+    }]);
+    follow(live, unconfirmed, |next, _| {
+        assert_eq!(
+            next(),
+            json!({"type":"end","ok":false,"reason":"confirm_origin"})
+        );
+    });
+    input["connection"]["origin"] = json!(format!("ws://{}", listener.local_addr().unwrap()));
     let peer = std::thread::spawn(move || {
         for _ in 0..2 {
             let (tcp, _) = listener.accept().unwrap();
@@ -117,6 +128,7 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     input["request"]["url"] = json!(format!("http://{}", listener.local_addr().unwrap()));
+    input["connection"]["origin"] = input["request"]["url"].clone();
     input["request"]["client"] =
         json!({"kind":"gRPC","schema":CONTRACT,"method":"grpc.health.v1.Health/Check"});
     input["request"]["body"] = json!("{}");
@@ -200,6 +212,7 @@ pub(super) fn mqtt(live: &Live, mut input: Value) {
     request["client"] = json!({"kind":"MQTT","topic":"port","expected":"new"});
     request["body"] = json!("dock");
     request["settings"]["timeoutMs"] = json!(5000);
+    input["connection"]["origin"] = input["request"]["url"].clone();
     let peer = std::thread::spawn(move || {
         let (mut tcp, _) = listener.accept().unwrap();
         tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -212,6 +225,8 @@ pub(super) fn mqtt(live: &Live, mut input: Value) {
         tcp.write_all(&[0x90, 3, sub[0], sub[1], 0]).unwrap();
         assert_eq!(packet(&mut tcp, 0x30), b"\x00\x04portdock");
         tcp.write_all(b"\x30\x09\x00\x04portnew").unwrap();
+        // Let the client drain the final publish before the broker closes.
+        assert_eq!(tcp.read(&mut [0]).unwrap(), 0);
     });
     let result = live.said(&["api", "protocol", "--json"], &input.to_string(), &[]);
     assert_eq!(result["ok"], true, "{result}");

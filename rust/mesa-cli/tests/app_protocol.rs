@@ -17,7 +17,7 @@ fn api_protocol_clients() {
         assert_eq!(req.header("authorization"), Some("Bearer invented-once"));
         assert_eq!(req.header("x-fleet"), Some("blue"));
         let (code, mime, body) = match req.line.as_str() {
-            "POST /graphql HTTP/1.1" => {
+            "POST /graphql?token=invented%2Bquery HTTP/1.1" => {
                 let data: Value = serde_json::from_slice(&req.body).unwrap();
                 assert_eq!(data["variables"]["id"], 42);
                 assert_eq!(data["operationName"], "ship");
@@ -25,7 +25,7 @@ fn api_protocol_clients() {
                 (
                     200,
                     "application/json",
-                    r#"{"data":{"ship":"Buoy","echo":["invented-once","Bearer invented-once"]},"errors":[{"message":"No speed"}]}"#,
+                    r#"{"data":{"ship":"Buoy","echo":["invented-once","Bearer invented-once","/graphql?token=invented%2Bquery"]},"errors":[{"message":"No speed"}]}"#,
                 )
             }
             "POST /soap HTTP/1.1" => {
@@ -79,18 +79,39 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
     let saved = call("list", &Value::Null);
     let mut request = saved["data"]["workspaces"][0]["collections"][0]["requests"][0].clone();
     assert_eq!(request, query);
-    let input = |req: &Value| json!({"request":req,"variables":[pair("token","invented-once")]});
+    let input = |req: &Value| {
+        json!({
+            "request":req,
+            "authorization":{"":pair("Authorization","Bearer {{token}}")},
+            "variables":[pair("token","invented-once"),pair("echo","invented+query")]
+        })
+    };
     let send = |req: &Value| {
-        let result = call("protocol", &input(req));
+        let mut draft = input(req);
+        if req["auth"] == "inherit" {
+            draft["connection"] = json!({"origin":base});
+        }
+        let result = call("protocol", &draft);
         assert!(!result.to_string().contains("invented-"));
         result
     };
+    request["auth"] = json!("inherit");
+    assert!(
+        send(&request)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting")
+    );
+    request["headers"] = json!([pair("X-Fleet", "blue")]);
+    request["url"] = json!(format!("{base}/graphql?token={{{{echo}}}}"));
+    let denied = call("protocol", &input(&request));
+    assert_eq!(denied["error"]["details"]["reason"], "confirm_origin");
     let gql = send(&request);
     assert_eq!(gql["data"]["events"][1]["data"]["ship"], "Buoy", "{gql}");
     assert_eq!(gql["data"]["events"][1]["errors"][0]["message"], "No speed");
     assert_eq!(
         gql["data"]["events"][1]["data"]["echo"],
-        json!(["[redacted]", "[redacted]"])
+        json!(["[redacted]", "[redacted]", "[redacted]"])
     );
     request["client"]["variables"] = json!("[]");
     assert_eq!(send(&request)["ok"], false);
@@ -140,6 +161,7 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
         assert_eq!(call(action, &input(&query))["ok"], false);
     }
     request["headers"] = json!([]);
+    request["auth"] = Value::Null;
     request["url"] = json!("mqtt://127.0.0.1:1");
     request["client"] = json!({"kind":"MQTT","topic":"fleet/#","expected":""});
     assert!(
@@ -163,7 +185,10 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
     // Cancel the whole follow as the desktop does. The delayed peer must see EOF promptly.
     for mut delayed in [query, stream_request] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        delayed["url"] = json!(format!("http://{}/slow", listener.local_addr().unwrap()));
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        delayed["url"] = json!(format!("{origin}/slow"));
+        let mut draft = input(&delayed);
+        draft["connection"] = json!({"origin":origin});
         let mut child = live
             .command(&["api", "protocol", "--follow", "--json"])
             .stdin(Stdio::piped())
@@ -173,7 +198,7 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
             .unwrap();
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
         assert_eq!(lines.next().unwrap().unwrap(), r#"{"type":"ready"}"#);
-        writeln!(child.stdin.as_mut().unwrap(), "{}", input(&delayed)).unwrap();
+        writeln!(child.stdin.as_mut().unwrap(), "{draft}").unwrap();
         listener.set_nonblocking(true).unwrap();
         let started = std::time::Instant::now();
         let mut peer = loop {

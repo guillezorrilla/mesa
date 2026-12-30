@@ -37,22 +37,27 @@ fn target<'a>(from: &str, reference: &'a str) -> Result<(String, &'a str), Failu
     Ok((name, pointer))
 }
 
-fn references<'a>(node: &'a Value, refs: &mut Vec<&'a str>) -> Result<(), Failure> {
+fn references<'a>(
+    node: &'a Value,
+    responses: bool,
+    refs: &mut Vec<&'a str>,
+) -> Result<(), Failure> {
     match node {
         Value::Object(map) => {
             for (key, value) in map {
                 if key == "$ref" {
                     refs.push(value.as_str().ok_or_else(|| Failure::usage(BAD_REF))?);
                 } else if !key.starts_with("x-")
-                    && !matches!(key.as_str(), "example" | "examples" | "default" | "enum")
+                    && (key != "default" || responses)
+                    && !matches!(key.as_str(), "example" | "examples" | "enum")
                 {
-                    references(value, refs)?;
+                    references(value, key == "responses", refs)?;
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                references(item, refs)?;
+                references(item, false, refs)?;
             }
         }
         _ => (),
@@ -102,7 +107,7 @@ impl Snapshot {
                 Failure::usage("Cannot parse a specification file. Check the JSON or YAML syntax.")
             })?;
             let mut refs = Vec::new();
-            references(&doc, &mut refs)?;
+            references(&doc, false, &mut refs)?;
             if refs.len() + pointers.len() > 4096 {
                 return Err(Failure::usage("Review up to 4096 references."));
             }

@@ -74,6 +74,43 @@ fn parameters(
     Ok(())
 }
 
+// Only allOf unconditionally adds constraints. Do not descend into optional properties.
+fn required_fields(
+    snapshot: &Snapshot,
+    file: &str,
+    schema: &Value,
+    fields: &mut BTreeSet<String>,
+) -> Result<(), Failure> {
+    let mut pending = vec![(file.to_owned(), schema)];
+    let mut visited = 0;
+    while let Some((file, node)) = pending.pop() {
+        visited += 1;
+        let (origin, node) = snapshot.resolve(&file, node)?;
+        if let Some(names) = node.get("required") {
+            for field in names
+                .as_array()
+                .filter(|list| list.len() <= 256)
+                .ok_or_else(invalid)?
+            {
+                fields.insert(name(field)?);
+            }
+            if fields.len() > 256 {
+                return Err(invalid());
+            }
+        }
+        if let Some(parts) = node.get("allOf") {
+            let parts = parts.as_array().ok_or_else(invalid)?;
+            if visited + pending.len() + parts.len() > 256 {
+                return Err(Failure::usage(
+                    "Check for cyclic or oversized allOf schemas.",
+                ));
+            }
+            pending.extend(parts.iter().map(|part| (origin.clone(), part)));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn operations(
     snapshot: &Snapshot,
     spec: &str,
@@ -120,16 +157,12 @@ pub(super) fn operations(
             if let Some(body) = node.get("requestBody") {
                 let (origin, body) = snapshot.resolve(&file, body)?;
                 op.body = body["required"] == true;
-                let (_, schema) =
-                    snapshot.resolve(&origin, &body["content"]["application/json"]["schema"])?;
-                if let Some(fields) = schema["required"].as_array() {
-                    if fields.len() > 256 {
-                        return Err(invalid());
-                    }
-                    for field in fields {
-                        op.fields.insert(name(field)?);
-                    }
-                }
+                required_fields(
+                    snapshot,
+                    &origin,
+                    &body["content"]["application/json"]["schema"],
+                    &mut op.fields,
+                )?;
             }
             if let Some(responses) = node["responses"].as_object() {
                 for status in responses.keys() {

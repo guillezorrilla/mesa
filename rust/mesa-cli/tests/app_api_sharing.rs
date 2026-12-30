@@ -14,8 +14,9 @@ fn api_workspace_sharing() {
         "collections":[{"id":"fleet","name":"Fleet","variables":[pair],"description":private,
             "source":{"project":private,"session":private,"file":"local.json"},
             "requests":[{"id":"list","name":"POST /ships","folder":private,"method":"GET",
-                "url":format!("{{{{host}}}}/ships?region={private}"),"description":private,"body":private,
-                "params":[{"part":format!("region={private}"),"description":private,"enabled":true}],
+                "url":format!("{{{{host}}}}/ships?page={private}&limit=10"),"description":private,"body":private,
+                "params":[{"part":format!("page={private}"),"description":private,"enabled":true},
+                    {"part":"limit=10","description":"","enabled":true}],
                 "bodyDraft":{"mode":"raw","format":"Text","raw":private},
                 "headers":[pair,{"key":"Authorization","value":"Bearer {{token}}","enabled":true,"description":private}],
                 "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
@@ -35,6 +36,14 @@ fn api_workspace_sharing() {
         json!([{"part":"access%5Ftoken={{access}}","enabled":true,"description":private}]);
     by_query["headers"] = json!([]);
     requests.push(by_query);
+    for (index, scheme) in ["https:/", "HTTP:////"].iter().enumerate() {
+        let mut unusual = requests[0].clone();
+        unusual["id"] = json!(format!("unusual-{index}"));
+        unusual["url"] = json!(format!("{scheme}{private}.invalid/ships"));
+        unusual["name"] = unusual["url"].clone();
+        unusual["params"] = json!([]);
+        requests.push(unusual);
+    }
     assert_eq!(
         live.said(&["api", "save", "--json"], &library.to_string(), &[])["ok"],
         true
@@ -52,17 +61,30 @@ fn api_workspace_sharing() {
     let request = &original["data"]["collections"][0]["requests"][0];
     assert_eq!(request["needs_auth"], true);
     assert_eq!(request["headers"][1]["reference"], "Bearer {{token}}");
-    assert_eq!(request["url"], "{{host}}/{{path1}}?{{query}}");
+    let filters = "{{queryName1}}={{queryValue1}}&{{queryName2}}={{queryValue2}}";
+    assert_eq!(
+        request["url"],
+        format!("{{{{host}}}}/{{{{path1}}}}?{filters}")
+    );
+    assert!(!original.to_string().contains("limit=10"));
     assert!(!original.to_string().contains("/ships"));
     assert_eq!(request["body"], "{{body}}");
     let by_query = &original["data"]["collections"][0]["requests"][1];
-    assert_eq!(by_query["url"], "{{baseUrl}}/{{path1}}?{{query}}");
+    assert_eq!(
+        by_query["url"],
+        "{{baseUrl}}/{{path1}}?{{queryName1}}={{queryValue1}}"
+    );
     assert_eq!(by_query["needs_auth"], true);
     assert!(!original.to_string().contains("{{access}}"));
-    assert_eq!(
-        export(1, true)["data"]["collections"][0]["requests"][0]["url"],
-        "{{host}}/ships?{{query}}"
-    );
+    let literal = export(1, true);
+    let routes = &literal["data"]["collections"][0]["requests"];
+    assert_eq!(routes[0]["url"], format!("{{{{host}}}}/ships?{filters}"));
+    for index in 1..=3 {
+        assert_eq!(
+            routes[index]["url"].as_str().unwrap().split('?').next(),
+            Some("{{baseUrl}}/ships")
+        );
+    }
     let west = live.cwd.join("west");
     let east = live.cwd.join("east");
     let name = "fleet.mesa-api.json";
@@ -149,10 +171,16 @@ fn api_workspace_sharing() {
         .as_object_mut()
         .unwrap()
         .remove("needs_auth");
+    legacy["collections"][0]["requests"][0]["url"] = json!("{{host}}/ships?{{query}}");
+    let old = import(&legacy);
+    let restored = &old["data"]["collections"][0]["requests"][0];
+    assert_eq!(restored["auth"], "blocked");
     assert_eq!(
-        import(&legacy)["data"]["collections"][0]["requests"][0]["auth"],
-        "blocked"
+        restored["url"],
+        "{{host}}/ships?{{queryName1}}={{queryValue1}}"
     );
+    legacy["collections"][0]["requests"][0]["url"] = json!("{{host}}/ships?page=2&limit=10");
+    assert_eq!(import(&legacy)["error"]["code"], "usage");
     assert!(collection.get("source").is_none());
     let mut unsafe_file = original["data"].clone();
     unsafe_file["collections"][0]["requests"][0]["headers"][1]["reference"] = json!(private);

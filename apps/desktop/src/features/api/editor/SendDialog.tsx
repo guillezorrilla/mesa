@@ -44,16 +44,7 @@ export function sendDetails(
     request.auth === 'inherit' && inherited
       ? { ...request, headers: [...request.headers, inherited[1]] }
       : request;
-  const names = missingNames(effective, variables);
-  const privateHeader =
-    /[?&](?:token|key|api[-_]?key|secret|signature|password)=/i.test(request.url) ||
-    effective.headers.some(
-      (h) =>
-        h.enabled &&
-        (/authorization|cookie|api[-_]?key|secret|token/i.test(h.key) ||
-          h.description === 'API key authorization'),
-    );
-  return { inherited, names, privateHeader };
+  return { inherited, names: missingNames(effective, variables) };
 }
 
 export function SendDialog({
@@ -69,6 +60,7 @@ export function SendDialog({
   close: () => void;
   send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
+  const confirmOrigin = request.client && !names.length;
   const [cookies, edit] = useState<ApiCookie[]>([]);
   const [material, update] = useState<Partial<ApiConnection>>({});
   const fields = (
@@ -105,10 +97,14 @@ export function SendDialog({
   }
   return (
     <ActionDialog
-      title="Values for this send"
+      title={confirmOrigin ? 'Confirm destination' : 'Values for this send'}
       testId="api-send-once"
       kept
-      description="These values are used once. They are never added to the saved request."
+      description={
+        confirmOrigin
+          ? 'This request includes credentials. Confirm the destination before sending.'
+          : 'These values are used once. They are never added to the saved request.'
+      }
       submit={{
         testId: 'api-send-now',
         label: 'Send request',
