@@ -1,5 +1,5 @@
 //! Local leads only. A matching line is not proof a test passed or that a case is absent.
-use super::{Ask, Code, Kind};
+use super::{Ask, Code, Kind, source};
 use crate::api::{
     Check,
     contract::{operation, same_path},
@@ -11,6 +11,10 @@ use crate::shared::{formats::yaml, process};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
+
+const SECONDS: u64 = 4;
+const LARGEST: u64 = 1 << 20;
 
 #[derive(Serialize)]
 pub(super) struct Coverage {
@@ -26,17 +30,22 @@ struct Case {
     name: &'static str,
     /// A repository test that asserts it. Mesa found it and did not run it.
     test: Option<Reference>,
+    /// A test that would assert it, but is skipped or expected to fail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped: Option<Reference>,
     /// Whether its status check passed on the captured response; none when it did not run there.
     check: Option<bool>,
     /// The behavior to verify when no test asserts it.
     gap: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 struct Reference {
     path: String,
     line: usize,
     status: Option<u16>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    skipped: bool,
 }
 
 impl Coverage {
@@ -44,15 +53,19 @@ impl Coverage {
         let mut lines = vec!["Local test references (not run, coverage unverified):".to_owned()];
         for hit in &self.matches {
             let status = hit.status.map_or(String::new(), |n| format!(" HTTP {n}"));
-            lines.push(format!("{}:{}{status}", hit.path, hit.line));
+            let skipped = if hit.skipped { " (skipped)" } else { "" };
+            lines.push(format!("{}:{}{status}{skipped}", hit.path, hit.line));
         }
         let gaps: Vec<_> = self
             .cases
             .iter()
-            .filter_map(|case| case.gap.as_ref())
+            .filter_map(|case| Some((case.gap.as_ref()?, case.skipped.as_ref())))
             .collect();
-        for gap in gaps.iter().take(8) {
-            lines.push(format!("No matching assertion found: {gap}"));
+        for (gap, skipped) in gaps.iter().take(8) {
+            lines.push(match skipped {
+                Some(hit) => format!("Only skipped at {}:{}: {gap}", hit.path, hit.line),
+                None => format!("No matching assertion found: {gap}"),
+            });
         }
         if gaps.len() > 8 {
             lines.push(format!("{} more gaps in API Studio.", gaps.len() - 8));
@@ -89,97 +102,48 @@ fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>
     )
 }
 
-fn source_line(raw: &[u8]) -> Option<(&str, usize, &str)> {
-    if raw.len() > 4096 {
-        return None;
-    }
-    let mut fields = std::str::from_utf8(raw).ok()?.splitn(3, '\0');
-    let file = fields.next()?;
-    let line = fields.next()?.parse().ok()?;
-    Some((file, line, fields.next()?.trim()))
-}
-
-fn unquoted(separator: char) -> impl FnMut(char) -> bool {
-    let mut quote = None;
-    let mut escaped = false;
-    move |ch| {
-        if escaped {
-            escaped = false;
-        } else if let Some(end) = quote {
-            if ch == end {
-                quote = None;
-            } else if ch == '\\' {
-                escaped = true;
-            }
-        } else if matches!(ch, '\'' | '"' | '`') {
-            quote = Some(ch);
-        } else {
-            return ch == separator;
-        }
-        false
-    }
-}
-
-fn reference(
-    file: &str,
-    line: usize,
-    text: &str,
-    method: &str,
-    path: &str,
-) -> Option<(Reference, bool)> {
-    if file.len() > 180
-        || !file
+/// A test file whose name can be shown.
+fn candidate(file: &str) -> bool {
+    file.len() <= 180
+        && file
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b))
-        || file.split('/').any(|s| s.starts_with('.'))
-        || !test_file(file)
-        || sensitive_path(file)
-        || ["//", "#", "*"]
-            .iter()
-            .any(|prefix| text.starts_with(prefix))
-    {
-        return None;
-    }
-    // A route can match without an HTTP assertion in the same statement.
-    text.split_inclusive(unquoted(';')).find_map(|statement| {
-        let tokens: Vec<_> = statement
-            .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
-            .filter(|s| !s.is_empty())
-            .collect();
-        let operation = tokens.windows(2).position(|pair| {
-            pair[0].eq_ignore_ascii_case(method)
-                && (same_path(path, pair[1]) || same_path(pair[1], path))
-        })?;
-        let tail = &tokens[operation + 2..];
-        let status = tail.windows(2).enumerate().find_map(|(i, pair)| {
-            let status = match pair[0] {
-                "expect" | "assertStatus" | "status" | "status_code" => pair[1],
-                "toBe" if i > 0 && tail[i - 1] == "status" => pair[1],
-                _ => return None,
-            };
-            status
-                .parse()
-                .ok()
-                .filter(|code| (100..=599).contains(code))
-        });
-        let hit = Reference {
-            path: file.to_owned(),
-            line,
-            status,
-        };
-        // A terminated statement still includes its semicolon.
-        Some((hit, status.is_none() && statement.ends_with(')')))
-    })
+        && !file.split('/').any(|s| s.starts_with('.'))
+        && test_file(file)
+        && !sensitive_path(file)
 }
 
-fn chained_status(statement: &str) -> Option<u16> {
-    statement.split(unquoted('.')).skip(1).find_map(|call| {
-        let (arg, _) = call.strip_prefix("expect(")?.split_once(')')?;
-        arg.trim()
-            .parse()
-            .ok()
-            .filter(|code| (100..=599).contains(code))
-    })
+/// Whether a test's route is the request's. Two record numbers in one place name one operation.
+fn same_route(path: &str, route: &str) -> bool {
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let mut parts = path.split('/');
+    let route: Vec<_> = route
+        .split('/')
+        .map(|part| match parts.next() {
+            Some(own) if number(own) && number(part) => own,
+            _ => part,
+        })
+        .collect();
+    let route = route.join("/");
+    same_path(path, &route) || same_path(&route, path)
+}
+
+/// The requests of one test file. A file that cannot be read whole proves nothing.
+fn requests(root: &str, file: &str, method: &str, path: &str) -> Vec<Reference> {
+    let text = checked_file(root, file)
+        .and_then(Result::ok)
+        .filter(|at| std::fs::metadata(at).is_ok_and(|meta| meta.len() <= LARGEST))
+        .and_then(|at| std::fs::read_to_string(at).ok())
+        .unwrap_or_default();
+    source::scan(file, &text, method, &|route| same_route(path, route))
+        .into_iter()
+        .map(|found| Reference {
+            path: file.to_owned(),
+            line: found.line,
+            status: found.status,
+            skipped: found.skipped,
+        })
+        .collect()
 }
 
 fn sensitive_path(path: &str) -> bool {
@@ -233,8 +197,9 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
     missing.extend(observed);
     let mut matches = vec![];
     let mut covered = BTreeMap::new();
+    let mut skipped = BTreeMap::new();
     // The path stays in this process. Only a standard HTTP method goes into argv.
-    let args = [
+    let mut args = vec![
         "-C",
         &code.root,
         "-c",
@@ -244,66 +209,55 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         "--no-recurse-submodules",
         "--no-textconv",
         "--no-color",
-        "-A2",
         "-I",
-        "-n",
-        "-z",
+        "-l",
         "-i",
         "-F",
         "-e",
         &method,
-        "--",
-        "*test*",
-        "*spec*",
-        "*Test.*",
-        "*Tests.*",
-        "*Spec.*",
     ];
-    let mut record = |hit: Reference| {
-        if let Some(status) = hit.status.filter(|status| missing.remove(status)) {
-            covered.insert(status, hit.clone());
-            matches.insert(0, hit);
-            matches.truncate(6);
-        } else if matches.len() < 6 {
-            matches.push(hit);
+    if method == "get" {
+        // These clients send a GET without naming it.
+        for client in ["fetch", "request", "inject", "axios"] {
+            args.extend(["-e", client]);
         }
-    };
-    // Follow only contiguous chained calls. Keep the link on the route line.
-    let mut pending: Option<(Reference, usize)> = None;
-    let ended = process::run_lines("git", &args, 4, &|| false, &mut |raw| {
-        let Some((file, line, text)) = source_line(raw) else {
-            return;
-        };
-        if let Some((mut hit, next)) = pending.take() {
-            let setup = text.starts_with(".send(") || text.starts_with(".set(");
-            if hit.path == file && line == next && (setup || text.starts_with(".expect(")) {
-                let statement = text
-                    .split_inclusive(unquoted(';'))
-                    .next()
-                    .unwrap_or_default();
-                hit.status = chained_status(statement);
-                if hit.status.is_none() && setup && line == hit.line + 1 && statement.ends_with(')')
-                {
-                    pending = Some((hit, line + 1));
-                    return;
-                }
-            }
-            record(hit);
-        }
-        if let Some((hit, continues)) = reference(file, line, text, &method, path) {
-            if continues {
-                pending = Some((hit, line + 1));
-            } else {
-                record(hit);
-            }
-        }
+    }
+    args.extend(["--", "*test*", "*spec*", "*Test.*", "*Tests.*", "*Spec.*"]);
+    let start = Instant::now();
+    let mut files = vec![];
+    let ended = process::run_lines("git", &args, SECONDS, &|| false, &mut |raw| {
+        files.extend(
+            std::str::from_utf8(raw)
+                .ok()
+                .filter(|file| candidate(file))
+                .map(str::to_owned),
+        );
     })
     .ok()?;
-    if let Some((hit, _)) = pending {
-        record(hit);
-    }
     if !matches!(ended, process::Lines::Ended(Some(0 | 1), _)) {
         return None;
+    }
+    for file in &files {
+        // Half a search would name gaps that a later file covers.
+        if start.elapsed() > Duration::from_secs(SECONDS) {
+            return None;
+        }
+        for hit in requests(&code.root, file, &method, path) {
+            let status = hit.status.filter(|status| missing.contains(status));
+            if let Some(status) = status.filter(|_| !hit.skipped) {
+                missing.remove(&status);
+                covered.insert(status, hit.clone());
+                matches.insert(0, hit);
+                matches.truncate(6);
+                continue;
+            }
+            if let Some(status) = status {
+                skipped.entry(status).or_insert_with(|| hit.clone());
+            }
+            if matches.len() < 6 && !matches.contains(&hit) {
+                matches.push(hit);
+            }
+        }
     }
     let ran = |status: u16| {
         let label = format!("Status equals {status}");
@@ -326,6 +280,7 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
             Case {
                 status,
                 name,
+                skipped: skipped.remove(&status).filter(|_| test.is_none()),
                 test,
                 check: ran(status),
                 gap,

@@ -27,11 +27,14 @@ A suggestion can be edited before it is added. One that repeats a test of the re
 | Field | Meaning |
 | --- | --- |
 | `test` | Matched: the file and line of a test that asserts the status. Mesa did not run it |
+| `skipped` | Unknown: the only test that asserts the status is skipped or expected to fail |
 | `test: null` | Unknown: no matching assertion found. `gap` names the behavior and expected status to verify |
 | `check: true` | Executed: the request's own status test passed on the captured response |
 | `check: false` | Failed: that status test ran on the captured response and failed |
 
-Matching is textual and follows one statement and its chained calls. A route built from variables, or a status asserted elsewhere, stays unknown.
+Mesa reads each test file as text and follows a request to the assertion on its own response: a chained `.expect(422)`, or a later line that checks the variable, such as Jest `expect(res.status)`, pytest `assert r.status_code` and Go `w.Code` or `resp.StatusCode`. It knows client methods (`api.post`), `fetch` and other calls with a `method`, and Go `NewRequest`. Two record numbers in the same place of a route match. Comments count for nothing.
+
+A status stays unknown when Mesa cannot tie it to the request: a route or status built from variables, an assertion in another function (such as a `beforeEach` request or a shared helper), several allowed statuses, Ruby's implicit `response`, or a test switched off by a condition Mesa does not evaluate, which counts as active. Files over 1 MB are not read, and a search over four seconds reports no coverage at all.
 
 The agent is asked not to run repository code. It gets the masked request and response, failing tests, matched references and gaps. When cases are missing it can answer with a task, which you can edit. Repository tests are written and run only by the session that gets the task after **Start test session** or **Send tests to this session**. Their results stay in that session: Mesa does not read them back into the coverage rows.
 
@@ -40,6 +43,7 @@ The agent is asked not to run repository code. It gets the masked request and re
 | Check | Kind |
 | --- | --- |
 | CLI cases `api_test_coverage`: rechecks, suggestions, contract proposals, route matching, gaps | Real CLI, Git and files in a fixture home. The captured responses are invented and nothing is sent |
-| Desktop cases `test coverage`: editing, duplicates, stale replies, contract fallback, coverage rows, approval of a test task | Simulated DOM and bridge: all Mesa answers are invented |
+| Unit cases in `investigate/source/tests.rs`: Jest, `fetch`, pytest and Go assertions, scoping to the request, comments, skipped tests | Text only |
+| Desktop cases `test coverage`: editing, duplicates, stale replies, contract fallback, coverage rows, approval of a test task in this session and in a new one | Simulated DOM and bridge: all Mesa answers are invented |
 
 Not exercised: a signed-in agent writing or running tests, and the native app window.

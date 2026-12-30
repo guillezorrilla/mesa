@@ -118,6 +118,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
               status: 422,
               name: 'Invalid input',
               test: null,
+              skipped: { path: 'tests/bad.test.js', line: 7, status: 422, skipped: true },
               check: null,
               gap: 'Invalid input, expect HTTP 422.',
             },
@@ -161,7 +162,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   await attached();
   expect(document.body.textContent).toContain('No repository tests ran');
   for (const state of [
-    'HTTP 422, invalid inputUnknown. No matching assertion found.',
+    'HTTP 422, invalid inputUnknown. The matching test is skipped or expected to fail: tests/bad.test.js:7',
     'HTTP 201, valid requestMatched, not run: tests/orders.test.js:3',
     'Status check executed on the captured response: failed',
   ])
@@ -339,6 +340,73 @@ test('test coverage edits a contract proposal, adds it once and works without th
   await click(button('Generate tests'));
   expect(document.body.textContent).toContain('Contract not used. The worktree is gone.');
   expect(calls.some((args) => args[1] === 'api' && args[2] !== 'check')).toBe(false);
+});
+
+test('test coverage starts a test session only on approval, and not once the code moved', async () => {
+  const opened: string[][] = [];
+  const { bridge, calls } = fakeBridge({
+    open: (args) => {
+      opened.push(args);
+      return envelope({ id: 'cove' });
+    },
+  });
+  let moved = true;
+  const onSession = vi.fn();
+  function Answered() {
+    const [turn, setTurn] = useState<Turn>({
+      id: 't',
+      kind: 'tests',
+      question: 'What is missing?',
+      prompt: '',
+      attachments: [],
+      reused: [],
+    });
+    return (
+      <ProposalPanel
+        conversation={{
+          session: 'reef',
+          project: 'lantern-cove',
+          runsWith: { agent: 'claude', model: '' },
+          turns: [turn],
+        }}
+        turn={turn}
+        read={{
+          key: 'k',
+          data: { kind: 'fix', task: 'Add the 422 case' },
+          confirm: async () => !moved,
+        }}
+        onRequest={() => {}}
+        onTurn={(patch) => setTurn({ ...turn, ...patch })}
+        onSession={onSession}
+      />
+    );
+  }
+  await renderWithMesa(<Answered />, bridge);
+  const ran = () => calls.filter((args) => args[1] === 'open' || args[1] === 'send');
+  expect(document.body.textContent).toContain('Runs in a new worktree.');
+  const task = document.querySelector<HTMLTextAreaElement>('#api-fix-t');
+  if (!task) throw new Error('no task');
+  await fill(task, ' ');
+  expect(button('Start test session')?.disabled).toBe(true);
+  await fill(task, 'Add and run the 422 case');
+  expect(ran()).toEqual([]);
+
+  // The code moved since the answer: a click starts nothing.
+  await click(button('Start test session'));
+  await attached();
+  expect(ran()).toEqual([]);
+
+  moved = false;
+  await click(button('Start test session'));
+  await attached();
+  expect(opened).toHaveLength(1);
+  expect(opened[0]).toContain('--worktree');
+  expect(opened[0]?.join(' ')).toContain('Add and run the 422 case');
+  // Approved once: only the way to its session is left.
+  expect(button('Start test session')).toBeUndefined();
+  await click(button('Open test session'));
+  expect(onSession).toHaveBeenCalledWith('cove');
+  expect(ran()).toHaveLength(1);
 });
 
 test('test coverage runs repository tests only once their task is approved', async () => {

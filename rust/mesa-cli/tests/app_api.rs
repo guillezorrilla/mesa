@@ -2021,6 +2021,85 @@ api.post('/v1/orders')
 }
 
 #[test]
+fn api_test_coverage_follows_each_response_to_its_assertion() {
+    let live = Live::new();
+    let covered = |method: &str, file: &str, text: &str| {
+        let path = format!("code/lantern-cove/{file}");
+        live.write(&path, text);
+        let input = json!({"kind":"tests","question":"Which cases are missing?",
+            "request":{"id":"r","name":"Orders","folder":"","method":method,"description":"",
+                "url":"https://example.invalid/v1/orders/7","headers":[],"body":"",
+                "checks":[],"settings":{"timeoutMs":1000,"followRedirects":false,
+                "maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}},
+            "response":{"status":422,"elapsedMs":3,"bytes":2,"headers":[],"body":"{}"}});
+        let args = ["api", "investigate", "--project", "lantern-cove", "--json"];
+        let asked = live.said(&args, &input.to_string(), &[]);
+        std::fs::remove_file(live.home.join(&path)).unwrap();
+        assert!(!asked.to_string().contains("private-"), "{asked}");
+        let prompt = asked["data"]["prompt"].as_str().unwrap().to_owned();
+        (asked["data"]["coverage"]["cases"][0].clone(), prompt)
+    };
+    // Another record of the same operation, asserted on a later line.
+    let jest = "it('refuses', async () => {
+  const res = await api.post('/v1/orders/42').send({ note: 'private-note' });
+  expect(res.status).toBe(422);
+});";
+    let fetch = "it('refuses', async () => {
+  const res = await fetch(`${base}/v1/orders/${id}`, { method: 'POST' });
+  expect(res.status).toBe(422);
+});";
+    let pytest = "def test_refuses(client):
+    r = client.post('/v1/orders/42', json={})
+    assert r.status_code == 422
+";
+    let go = "func TestRefuses(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, \"/v1/orders/42\", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+}";
+    for (file, text) in [
+        ("tests/orders.test.js", jest),
+        ("tests/orders.test.ts", fetch),
+        ("tests/test_orders.py", pytest),
+        ("orders_test.go", go),
+    ] {
+        let (case, prompt) = covered("POST", file, text);
+        let test = json!({"path":file,"line":2,"status":422});
+        assert_eq!(case["test"], test, "{case}");
+        assert!(case["gap"].is_null() && !prompt.contains("No matching assertion found"));
+    }
+    let get = "test('refuses', async () => {
+  const { status } = await fetch('/v1/orders/7');
+  expect(status).toBe(422);
+});";
+    assert_eq!(covered("GET", "tests/a.test.js", get).0["test"]["line"], 2);
+
+    // A test that does not run covers nothing, and is named so it is not written twice.
+    let (case, prompt) = covered("POST", "tests/a.test.js", &jest.replace("it(", "it.skip("));
+    assert!(case["test"].is_null() && case["gap"].is_string(), "{case}");
+    assert_eq!(
+        case["skipped"],
+        json!({"path":"tests/a.test.js","line":2,"status":422,"skipped":true})
+    );
+    assert!(
+        prompt.contains("Only skipped at tests/a.test.js:2: "),
+        "{prompt}"
+    );
+    for text in [
+        "setup(); // api.post('/v1/orders/7').expect(422)",
+        "const res = await api.post('/v1/orders/7');\nconst other = await api.post('/v1/carts');\nexpect(other.status).toBe(422);",
+    ] {
+        let (case, prompt) = covered("POST", "tests/a.test.js", text);
+        assert!(
+            case["test"].is_null() && case["skipped"].is_null(),
+            "{case}"
+        );
+        assert!(prompt.contains("No matching assertion found"), "{prompt}");
+    }
+}
+
+#[test]
 fn api_test_coverage_proposes_what_the_contract_promises() {
     let live = Live::new();
     live.write(

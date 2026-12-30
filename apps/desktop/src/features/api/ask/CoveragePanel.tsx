@@ -22,7 +22,11 @@ export function CoveragePanel({
     </TextLink>
   );
   const at = ({ path, line }: ApiTestReference) => `${path}:${line}`;
-  const shown = new Set(coverage?.cases.flatMap(({ test }) => (test ? [at(test)] : [])));
+  const shown = new Set(
+    coverage?.cases.flatMap(({ test, skipped }) =>
+      [test, skipped].flatMap((t) => (t ? [at(t)] : [])),
+    ),
+  );
   const others = coverage?.matches.filter((match) => !shown.has(at(match))) ?? [];
   return (
     <section aria-label="Project tests" className="grid gap-2 text-sm">
@@ -56,9 +60,10 @@ export function CoveragePanel({
           <h4 className="font-medium">Other tests on this route</h4>
           <ul className="grid gap-1 [overflow-wrap:anywhere]">
             {others.map((match) => (
-              <li key={at(match)}>
+              <li key={`${at(match)} ${match.status}`}>
                 {link(match)}
                 {match.status ? ` (HTTP ${match.status})` : ' (no status found)'}
+                {match.skipped && ', skipped or expected to fail'}
               </li>
             ))}
           </ul>
