@@ -903,8 +903,10 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
         "review/tests/orders.test.js",
         r#"throw Error("private-code");
 api.get('/v1/orders').expect(422);
-api.post('/v1/orders').expect(201);
-api.post('/v1/orders/bulk').expect(422);"#,
+api.post('/v1/orders').set('Content-Type', 'application/json; charset=utf-8').expect(201);
+api.post('/v1/orders/bulk').expect(422);
+api.post('/v1/orders'); api.post('/other')
+  .expect(422);"#,
     );
     live.write(
         "review/src/latest.ts",
@@ -948,7 +950,10 @@ api.post('/v1/orders/bulk').expect(422);"#,
     let data = &asked["data"];
     assert_eq!(
         data["coverage"]["matches"],
-        json!([{"path":"tests/orders.test.js","line":3,"status":201}]),
+        json!([
+            {"path":"tests/orders.test.js","line":3,"status":201},
+            {"path":"tests/orders.test.js","line":5,"status":null}
+        ]),
         "{asked}"
     );
     assert_eq!(data["coverage"]["gaps"].as_array().unwrap().len(), 1);
@@ -993,7 +998,13 @@ api.post('/v1/orders/bulk').expect(422);"#,
     // The assertion belongs to the chained route, not to the next request.
     live.write(
         "review/tests/boundary.test.js",
-        "api.post('/v1/orders')\n  .send({ quantity: 0 })\n  .expect(422);",
+        r#"api.post('/v1/orders')
+  .send({ quantity: 0 })
+  .expect(422);
+api.post('/v1/orders')
+  .send(payload).expect(422);
+api.post('/v1/orders')
+  .set("Note", "escaped \"; .expect(403)").expect(422)"#,
     );
     let covered = investigate(&input);
     assert_eq!(covered["data"]["coverage"]["gaps"], json!([]), "{covered}");
@@ -1001,7 +1012,10 @@ api.post('/v1/orders/bulk').expect(422);"#,
         covered["data"]["coverage"]["matches"],
         json!([
             {"path":"tests/orders.test.js","line":3,"status":201},
-            {"path":"tests/boundary.test.js","line":1,"status":422}
+            {"path":"tests/boundary.test.js","line":1,"status":422},
+            {"path":"tests/boundary.test.js","line":4,"status":422},
+            {"path":"tests/boundary.test.js","line":6,"status":422},
+            {"path":"tests/orders.test.js","line":5,"status":null}
         ])
     );
     assert!(!covered.to_string().contains("quantity"));

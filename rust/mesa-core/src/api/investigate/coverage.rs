@@ -137,7 +137,34 @@ fn source_line(raw: &[u8]) -> Option<(&str, usize, &str)> {
     Some((file, line, fields.next()?.trim()))
 }
 
-fn reference(file: &str, line: usize, text: &str, method: &str, path: &str) -> Option<Reference> {
+fn unquoted(separator: char) -> impl FnMut(char) -> bool {
+    let mut quote = None;
+    let mut escaped = false;
+    move |ch| {
+        if escaped {
+            escaped = false;
+        } else if let Some(end) = quote {
+            if ch == end {
+                quote = None;
+            } else if ch == '\\' {
+                escaped = true;
+            }
+        } else if matches!(ch, '\'' | '"' | '`') {
+            quote = Some(ch);
+        } else {
+            return ch == separator;
+        }
+        false
+    }
+}
+
+fn reference(
+    file: &str,
+    line: usize,
+    text: &str,
+    method: &str,
+    path: &str,
+) -> Option<(Reference, bool)> {
     if file.len() > 180
         || !file
             .bytes()
@@ -152,7 +179,7 @@ fn reference(file: &str, line: usize, text: &str, method: &str, path: &str) -> O
         return None;
     }
     // A route can match without an HTTP assertion in the same statement.
-    text.split(';').find_map(|statement| {
+    text.split_inclusive(unquoted(';')).find_map(|statement| {
         let tokens: Vec<_> = statement
             .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
             .filter(|s| !s.is_empty())
@@ -173,11 +200,23 @@ fn reference(file: &str, line: usize, text: &str, method: &str, path: &str) -> O
                 .ok()
                 .filter(|code| (100..=599).contains(code))
         });
-        Some(Reference {
+        let hit = Reference {
             path: file.to_owned(),
             line,
             status,
-        })
+        };
+        // A terminated statement still includes its semicolon.
+        Some((hit, status.is_none() && statement.ends_with(')')))
+    })
+}
+
+fn chained_status(statement: &str) -> Option<u16> {
+    statement.split(unquoted('.')).skip(1).find_map(|call| {
+        let (arg, _) = call.strip_prefix("expect(")?.split_once(')')?;
+        arg.trim()
+            .parse()
+            .ok()
+            .filter(|code| (100..=599).contains(code))
     })
 }
 
@@ -258,25 +297,23 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
             return;
         };
         if let Some((mut hit, next)) = pending.take() {
-            if hit.path == file && line == next {
-                if line == hit.line + 1
-                    && text.ends_with(')')
-                    && (text.starts_with(".send(") || text.starts_with(".set("))
+            let setup = text.starts_with(".send(") || text.starts_with(".set(");
+            if hit.path == file && line == next && (setup || text.starts_with(".expect(")) {
+                let statement = text
+                    .split_inclusive(unquoted(';'))
+                    .next()
+                    .unwrap_or_default();
+                hit.status = chained_status(statement);
+                if hit.status.is_none() && setup && line == hit.line + 1 && statement.ends_with(')')
                 {
                     pending = Some((hit, line + 1));
                     return;
                 }
-                if let Some(rest) = text.strip_prefix(".expect(") {
-                    hit.status = rest
-                        .split_once(')')
-                        .and_then(|(arg, _)| arg.trim().parse().ok())
-                        .filter(|code| (100..=599).contains(code));
-                }
             }
             record(hit);
         }
-        if let Some(hit) = reference(file, line, text, &method, path) {
-            if hit.status.is_none() && text.ends_with(')') {
+        if let Some((hit, continues)) = reference(file, line, text, &method, path) {
+            if continues {
                 pending = Some((hit, line + 1));
             } else {
                 record(hit);
