@@ -74,7 +74,14 @@ export function RunReportPanel({
                 {step.waitMs && <p className="text-muted-foreground">Waited {step.waitMs} ms</p>}
               </TableCell>
               <TableCell>
-                {step.error && <ErrorLine>{errors[step.error]}</ErrorLine>}
+                {step.error && (
+                  <ErrorLine>
+                    {errors[step.error]}
+                    {step.status != null &&
+                      (step.error === 'cancelled' || step.error === 'timeout') &&
+                      ' after response'}
+                  </ErrorLine>
+                )}
                 {!step.error && !step.outcomes.length && 'No checks'}
                 {step.outcomes.map((check, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: The immutable report can contain identical checks.

@@ -44,6 +44,11 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
         ));
     }
     let mut plan = Plan::parse(input)?;
+    let active = plan
+        .run_id
+        .as_deref()
+        .map(|id| begin(call, id))
+        .transpose()?;
     let rows = dataset::rows(plan.dataset.take()).map_err(Failure::usage)?;
     let steps = plan.steps()?;
     let planned = rows.len() * steps.len();
@@ -53,6 +58,16 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
             "Use at most 1000 steps and a run timeout of 1 to 300000 ms.",
         ));
     }
+    let started = Instant::now();
+    let stop_reason = || {
+        if active.as_ref().is_some_and(Named::cancelled) {
+            Some("cancelled")
+        } else if started.elapsed() >= Duration::from_millis(limit) {
+            Some("timeout")
+        } else {
+            None
+        }
+    };
     let mut variables = plan.collection.variables.clone();
     variables.extend_from_slice(&plan.variables);
     let mut reserved = std::collections::HashSet::new();
@@ -69,6 +84,9 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
             reserved.insert(&binding.name);
         }
         for (row, data) in rows.iter().enumerate() {
+            if let Some(reason) = stop_reason() {
+                return Ok(finish(call, reason, planned, 0, vec![]));
+            }
             let mapped = step::mapped_input(request, data).map_err(|_| {
                 Failure::usage(format!(
                     "/collection/requests/{index} - Missing mapped column in row {}. Nothing sent.",
@@ -97,21 +115,6 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
             "A capture name conflicts with a variable, column or input mapping.",
         ));
     }
-    let active = plan
-        .run_id
-        .as_deref()
-        .map(|id| begin(call, id))
-        .transpose()?;
-    let started = Instant::now();
-    let stop_reason = || {
-        if active.as_ref().is_some_and(Named::cancelled) {
-            Some("cancelled")
-        } else if started.elapsed() >= Duration::from_millis(limit) {
-            Some("timeout")
-        } else {
-            None
-        }
-    };
     let base = variables.len();
     let mut results = Vec::new();
     let mut failed = 0;
@@ -150,6 +153,16 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
             }
         }
     }
+    Ok(finish(call, state, planned, failed, results))
+}
+
+fn finish(
+    call: &Call,
+    state: &str,
+    planned: usize,
+    failed: usize,
+    results: Vec<serde_json::Value>,
+) -> ExitCode {
     let summary = format!(
         "Run {state}. {} of {planned} steps, {failed} failed.",
         results.len()
@@ -159,10 +172,10 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
         &json!({"state":state, "planned":planned, "failed":failed, "steps":results}),
         &summary,
     );
-    Ok(ExitCode::from(match state {
+    ExitCode::from(match state {
         "passed" => 0,
         "cancelled" => 130,
         "timeout" => 9,
         _ => 1,
-    }))
+    })
 }
