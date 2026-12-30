@@ -11,10 +11,13 @@ import { TabLine } from '@/components/controls/TabLine';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SettingSection } from '@/features/settings/SettingSection';
 import { usePlace } from '@/lib/place/usePlace';
 import { AuthorizationPanel } from '../editor/AuthorizationPanel';
+import { DescriptionField } from '../editor/DescriptionField';
 import { PairTable } from '../editor/PairTable';
 import { SendDialog, sendDetails } from '../editor/SendDialog';
+import { TimeoutRow } from '../editor/TimeoutRow';
 import { UrlField } from '../editor/UrlField';
 import { acceptsMessages, protocolScheme } from './client';
 import { EventPanel } from './EventPanel';
@@ -66,6 +69,7 @@ export function ProtocolPanel({
             : undefined;
   const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
     void run.send(outgoing, variables, extra, collection.authorization, connection);
+  const disabled = !!problem || !request.url.trim();
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
   const headers = (headers: ApiPair[]) => onChange({ ...request, headers });
   const last = run.events.at(-1);
@@ -79,13 +83,17 @@ export function ProtocolPanel({
     MQTT: 'Messages',
     Kafka: 'Records',
   };
-  const tabs: [string, string][] = [['request', label[client.kind]]];
+  const tabs: [string, string][] = [
+    ['docs', 'Docs'],
+    ['request', label[client.kind]],
+  ];
   if (client.kind === 'GraphQL') tabs.push(['schema', 'Schema']);
   if (!broker || request.auth || request.headers.length || tab === 'auth' || tab === 'headers')
     tabs.push(
       ['auth', 'Authorization'],
       ['headers', client.kind === 'gRPC' ? 'Metadata' : 'Headers'],
     );
+  tabs.push(['settings', 'Settings']);
 
   if (remote)
     return (
@@ -95,10 +103,18 @@ export function ProtocolPanel({
     );
   return (
     <div className="@container/protocol flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-      <div className="flex shrink-0 flex-col gap-2 px-5 pb-2 @sm/protocol:flex-row">
+      <form
+        className="flex shrink-0 flex-col gap-2 px-5 pb-2 @sm/protocol:flex-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy || disabled) return;
+          if (names.length) setPrompt(true);
+          else submit();
+        }}
+      >
         <div
           inert={busy}
-          className="flex min-w-0 items-center @sm/protocol:flex-1 rounded-lg border border-input focus-within:border-state-working"
+          className="flex min-w-0 items-center @sm/protocol:flex-1 rounded-lg border border-input bg-background focus-within:border-state-working"
         >
           <span className="px-3 font-medium">{client.kind}</span>
           <UrlField
@@ -108,21 +124,24 @@ export function ProtocolPanel({
           />
         </div>
         {busy ? (
-          <Button variant="outline" size="lg" disabled={stopping} onClick={run.cancel}>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-11 rounded-lg"
+            disabled={stopping}
+            onClick={run.cancel}
+          >
             <Square />
             {stopping ? 'Stopping...' : streaming ? 'Disconnect' : 'Cancel'}
           </Button>
         ) : (
-          <Button
-            size="lg"
-            disabled={!!problem || !request.url.trim()}
-            onClick={() => (names.length ? setPrompt(true) : submit())}
-          >
+          <Button type="submit" size="lg" className="h-11 rounded-lg" disabled={disabled}>
             <SendHorizontal />
             {client.kind === 'Kafka' ? client.operation : streaming ? 'Connect' : 'Send'}
           </Button>
         )}
-      </div>
+      </form>
       <div className="px-5 pb-2 text-xs text-muted-foreground">
         {protocol
           ? `Use ${protocol}// with a loopback IP.`
@@ -183,6 +202,30 @@ export function ProtocolPanel({
               setTab('request');
             }}
           />
+        )}
+        {tab === 'docs' && (
+          <DescriptionField
+            value={request.description}
+            onChange={(description) => onChange({ ...request, description })}
+          />
+        )}
+        {tab === 'settings' && (
+          <SettingSection
+            id="protocol"
+            title="Connection"
+            description=""
+            note="Redirects, proxies, certificates and cookies apply to HTTP requests only."
+          >
+            <TimeoutRow
+              settings={request.settings}
+              description={
+                streaming
+                  ? 'Covers connecting and the whole session. Mesa disconnects when it runs out.'
+                  : 'Covers connecting and the whole reply.'
+              }
+              onChange={(settings) => onChange({ ...request, settings })}
+            />
+          </SettingSection>
         )}
         {tab === 'request' && (
           <ProtocolFields client={client} request={request} onChange={onChange} last={last} />

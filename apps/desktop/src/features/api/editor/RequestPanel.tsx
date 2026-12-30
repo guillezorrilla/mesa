@@ -6,18 +6,18 @@ import type {
   ApiSettings,
 } from '@mesa/core/browser';
 import { CodeXml, SendHorizontal } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { AuthorizationPanel } from './AuthorizationPanel';
 import { BodyPanel } from './body/BodyPanel';
 import { bodyProblem } from './body/bodyDraft';
 import { useUploads } from './body/useUploads';
 import { contractOf, type Source } from './checks/useChecks';
 import type { Repository } from './checks/useRepositoryTests';
+import { DescriptionField } from './DescriptionField';
 import { MethodMenu } from './MethodMenu';
 import { PairsPanel, type Presets } from './pairs/PairsPanel';
 import { queryParams, withUrl } from './queryParams';
@@ -96,7 +96,6 @@ export function RequestPanel({
     else void submit({ confirmOrigin: () => setDialog('send') });
   };
   const codeButton = useRef<HTMLButtonElement>(null);
-  const fieldId = useId();
   const needsAuth = request.auth === 'blocked' || (request.auth === 'inherit' && !inherited);
   const [tab, setTab] = useState(needsAuth ? 'Authorization' : 'Params');
   const params = queryParams(request).filter((row) => row.enabled).length;
@@ -258,16 +257,10 @@ export function RequestPanel({
           {tab === 'Body' && <BodyPanel request={request} uploads={uploads} />}
           {tab === 'Docs' && (
             <>
-              <label htmlFor={fieldId} className="flex flex-col gap-2">
-                Request description
-                <Textarea
-                  id={fieldId}
-                  className="min-h-24 flex-1 resize-none"
-                  value={request.description}
-                  placeholder="Describe this request"
-                  onChange={(e) => onChange({ ...request, description: e.target.value })}
-                />
-              </label>
+              <DescriptionField
+                value={request.description}
+                onChange={(description) => onChange({ ...request, description })}
+              />
               <h4 className="my-2 font-medium">Saved examples</h4>
               {pinned && exchanges ? (
                 <Button variant="outline" size="sm" onClick={() => exchanges.select(pinned.id)}>

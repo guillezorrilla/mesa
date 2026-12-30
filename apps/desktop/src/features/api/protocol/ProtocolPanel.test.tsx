@@ -455,3 +455,69 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   await act(async () => opened('hidden'));
   expect(labelled('Protocol events')?.textContent).toContain('Could not confirm disconnection.');
 });
+
+test('protocol clients connect from the keyboard with an edited timeout and sum up failed checks', async () => {
+  let request: ApiRequest = {
+    id: 'socket',
+    name: 'Ships',
+    folder: '',
+    method: 'GET',
+    client: { kind: 'WebSocket', expected: 'dock' },
+    description: '',
+    settings: initialSettings,
+    body: '',
+    url: 'ws://127.0.0.1:8081/ships',
+    headers: [],
+  };
+  const collection = { id: 'c', name: 'Fleet', description: '', requests: [], variables: [] };
+  function Screen() {
+    const [draft, change] = useState(request);
+    request = draft;
+    return (
+      draft.client && (
+        <ProtocolPanel
+          request={draft}
+          client={draft.client}
+          collection={collection}
+          variables={[]}
+          onChange={change}
+        />
+      )
+    );
+  }
+  const { follows, sent, platform, push } = protocolHost();
+  await renderWithMesa(<Screen />, fakeBridge().bridge, platform);
+  await click(tab('Docs'));
+  await fill(document.querySelector<HTMLTextAreaElement>('textarea'), 'Harbor feed');
+  await click(tab('Settings'));
+  const timeout = document.querySelector<HTMLInputElement>('input[id$="timeout"]');
+  await act(async () => timeout?.focus());
+  await fill(timeout, '90000');
+  await act(async () => timeout?.blur());
+  expect(request.description).toBe('Harbor feed');
+  expect(document.body.textContent).toContain('Timeout 90 s.');
+
+  const submit = () =>
+    act(async () => (labelled('Request URL') as HTMLInputElement).form?.requestSubmit());
+  await submit();
+  await push({ type: 'ready' }, { type: 'connected' });
+  expect(JSON.parse(sent[0] ?? '').request.settings.timeoutMs).toBe(90000);
+  await submit();
+  expect(sent).toHaveLength(1);
+  const message = (sequence: number, direction: string, data: string) => ({
+    type: 'message',
+    sequence,
+    direction,
+    data,
+    matches: direction === 'Sent' || data === 'dock',
+  });
+  await push(message(1, 'Sent', 'where?'), message(2, 'Received', 'dock'));
+  await push(message(3, 'Received', 'away'));
+  await click(button('Disconnect'));
+  expect(labelled('Protocol events')?.textContent).toContain('1 of 2 replies did not match');
+  expect(follows.calls.filter(([key]) => key === 'close')).toHaveLength(1);
+
+  await fill(labelled('Request URL') as HTMLInputElement, ' ');
+  await submit();
+  expect(sent).toHaveLength(1);
+});
