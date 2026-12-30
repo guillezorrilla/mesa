@@ -344,7 +344,8 @@ fn cloud_log_launches() {
     ] {
         assert!(codex.contains(flag), "{flag}");
     }
-    assert!(agy.contains("--mode plan --sandbox --settings"));
+    let flags = ["--mode", "plan", "--sandbox", "--settings"];
+    assert!(agy.contains(&flags.map(shell_word).join(" ")), "{agy}");
     for action in [
         "command",
         "read_file",
