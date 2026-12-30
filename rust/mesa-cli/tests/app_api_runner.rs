@@ -471,3 +471,62 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     assert!(!live.home.join(".mesa/default/asks/mapped.api-run").exists());
     assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 5);
 }
+
+#[test]
+fn api_collection_run_feature_flags() {
+    let live = Live::new();
+    live.tool(
+        "curl",
+        r#"
+cat >/dev/null
+echo called >> calls
+printf 'HTTP/1.1 201 Created\r\n\r\n'
+cat response
+"#,
+    );
+    let run = |expr: &str, expected| {
+        let source =
+            format!("pm.test('private-label', () => {{ pm.expect(pm.response.json().{expr}); }});");
+        let doc = json!({"info":{"name":"Shop"},
+            "event":[{"listen":"test","script":{"exec":"pm.test('created', () => { pm.response.to.have.status(201); });"}}],
+            "item":[{"name":"Feature","request":{"method":"POST","url":"https://example.invalid/features","body":{"mode":"raw","raw":"{\"enabled\":true}"}},
+            "event":[{"listen":"test","script":{"exec":source}}]}]});
+        let preview = live.said(&["api", "import", "--json"], &doc.to_string(), &[]);
+        assert!(
+            !preview.to_string().contains("private-label") && !preview.to_string().contains("pm.")
+        );
+        let plan = json!({"collection":preview["data"]["collections"][0],"runId":"feature"});
+        let (code, out, err) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+        assert_eq!(code, Some(expected), "{out} {err}");
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    for invalid in [
+        "token).to.eql(true",
+        "data..flag).to.eql(false",
+        "id * 2).to.eql(246",
+        "flag).to.equal(true || false",
+        "flag).to.eql(true); unknown(",
+    ] {
+        assert_eq!(run(invalid, 2)["error"]["details"]["operation"], "script");
+    }
+    assert!(!live.cwd.join("calls").exists());
+    let checks = "enabled).to.eql(true); pm.expect(pm.response.json().flags.deleted).to.equal(false); pm.expect(pm.response.json().error).to.eql(null";
+    for (body, code) in [
+        (
+            json!({"enabled":true,"flags":{"deleted":false},"error":null}),
+            0,
+        ),
+        (json!({"enabled":"true","flags":{"deleted":true}}), 1),
+    ] {
+        fs::write(live.cwd.join("response"), body.to_string()).unwrap();
+        let report = run(checks, code);
+        let outcomes = report["data"]["steps"][0]["outcomes"].as_array().unwrap();
+        assert_eq!(outcomes.len(), 4);
+        assert_eq!(outcomes[0]["label"], "Status equals 201");
+        assert!(
+            outcomes[1..]
+                .iter()
+                .all(|check| check["passed"] == (code == 0))
+        );
+    }
+}

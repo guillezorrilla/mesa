@@ -50,9 +50,13 @@ fn key(value: &str) -> bool {
         && crate::decisions::guardrail::patterns::secret_in(value.as_bytes()).is_none()
 }
 
+pub(super) fn valid_path(path: &str) -> bool {
+    path.len() <= 128 && path.split('.').all(key)
+}
+
 impl Binding {
     pub(super) fn valid_output(&self) -> bool {
-        key(&self.name) && self.source.len() <= 128 && self.source.split('.').all(key)
+        key(&self.name) && valid_path(&self.source)
     }
 }
 
