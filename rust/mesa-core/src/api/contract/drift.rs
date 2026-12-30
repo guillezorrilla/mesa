@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::snapshot::Snapshot;
+use super::{response::Shapes, snapshot::Snapshot};
 use crate::api::{import::openapi, model::openapi_method};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
@@ -15,6 +15,7 @@ pub(super) struct Operation {
     required: BTreeSet<(String, String)>,
     body: bool,
     fields: BTreeSet<String>,
+    shapes: Shapes,
 }
 
 pub(super) type Routes = BTreeMap<String, Operation>;
@@ -178,7 +179,7 @@ pub(super) fn operations(
                 )?;
             }
             if let Some(responses) = node["responses"].as_object() {
-                for status in responses.keys() {
+                for (status, answer) in responses {
                     if status == "default"
                         || (status.len() == 3
                             && matches!(status.as_bytes()[0], b'1'..=b'5')
@@ -186,11 +187,15 @@ pub(super) fn operations(
                                 || status.ends_with("XX")))
                     {
                         op.responses.insert(status.clone());
+                        op.shapes.add(snapshot, &file, status, answer);
                     }
                 }
             }
             if op.responses.is_empty() {
                 lint.push(format!("{label} has no valid response codes."));
+            }
+            if op.shapes.partial {
+                lint.push(format!("{label} has response types checked only in part."));
             }
             if routes.insert(label, op).is_some() {
                 return Err(Failure::usage("Two operations resolve to the same route."));
@@ -224,6 +229,9 @@ pub(super) fn breaking(before: &Routes, after: &Routes) -> Vec<String> {
         }
         for status in old.responses.difference(&new.responses) {
             changes.push(format!("{label} removed response {status}"));
+        }
+        for status in old.shapes.widened(&new.shapes) {
+            changes.push(format!("{label} response {status} changed JSON types"));
         }
     }
     changes

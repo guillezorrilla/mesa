@@ -4,6 +4,7 @@ mod drift;
 mod edit;
 mod expect;
 mod native;
+mod response;
 mod snapshot;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -81,11 +82,16 @@ fn compare<'a>(existing: &[Endpoint], routes: &'a drift::Routes) -> Comparison<'
                     .map_or("/", |start| &host[start..])
                     .to_owned()
             };
-            Some(format!(
-                "{} {}",
-                row.method.to_ascii_uppercase(),
-                path.replace("{{", "{").replace("}}", "}")
-            ))
+            // Postman writes a path variable as :name or {{name}}, OpenAPI as {name}.
+            let path = path
+                .split('/')
+                .map(|part| match part.strip_prefix(':') {
+                    Some(name) => format!("{{{name}}}"),
+                    None => part.replace("{{", "{").replace("}}", "}"),
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            Some(format!("{} {path}", row.method.to_ascii_uppercase()))
         })
         .collect::<BTreeSet<_>>();
     let missing = routes

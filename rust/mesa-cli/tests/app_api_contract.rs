@@ -271,3 +271,139 @@ x-unknown: private-canary
     );
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
+
+#[test]
+fn api_contract_drift_response_types() {
+    let live = Live::new();
+    let git = |args: &[&str]| live.git(&live.cwd, args);
+    let field = |schema: Value| json!({"type":"object","properties":{"private-canary":schema}});
+    let text = || json!({"type":"string"});
+    let int = || json!({"type":"integer"});
+    let tree = json!({"$ref":"#/components/schemas/Tree"});
+    // Each case is a route: its schema before and after, and whether that breaks a caller.
+    let cases = [
+        (field(text()), field(int()), true),
+        (text(), json!({"type":"array","items":text()}), true),
+        (
+            json!({"type":"array","items":field(text())}),
+            json!({"type":"array","items":field(int())}),
+            true,
+        ),
+        (
+            json!({"additionalProperties":text(),"type":"object"}),
+            json!({"additionalProperties":int(),"type":"object"}),
+            true,
+        ),
+        (
+            json!({"allOf":[field(text())]}),
+            json!({"allOf":[field(int())]}),
+            true,
+        ),
+        (text(), json!({"type":"string","nullable":true}), true),
+        (int(), json!({"type":"number"}), true),
+        (json!({"type":"number"}), int(), false),
+        (json!({"type":["string","null"]}), text(), false),
+        (field(json!({})), field(text()), false),
+        (
+            field(text()),
+            json!({"type":"object","properties":{"private-canary":text(),"more":int()}}),
+            false,
+        ),
+        (
+            field(json!({"type":"string","writeOnly":true})),
+            field(json!({"type":"integer","writeOnly":true})),
+            false,
+        ),
+        (tree.clone(), tree.clone(), true),
+    ];
+    let spec = |after: bool| {
+        let mut paths = serde_json::Map::new();
+        for (at, (old, new, _)) in cases.iter().enumerate() {
+            let schema = if after { new } else { old };
+            paths.insert(
+                format!("/case{at:02}"),
+                json!({"get":{"operationId":format!("case{at}"),"responses":{"200":{"content":{
+                    "application/json; charset=utf-8":{"schema":schema}
+                }}}}}),
+            );
+        }
+        let leaf = if after { int() } else { text() };
+        json!({"openapi":"3.0.3","paths":paths,"components":{"schemas":{"Tree":{
+            "type":"object","properties":{"leaf":leaf,"next":tree}
+        }}}})
+        .to_string()
+    };
+    let api = live.cwd.join("api.json");
+    git(&["init", "-q", "-b", "main"]);
+    fs::write(&api, spec(false)).unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "Initial contract"]);
+    fs::write(&api, spec(true)).unwrap();
+    let params = json!({"repository":live.cwd,"base":"main","spec":"api.json"});
+    let call = || live.said(&["api", "contract", "--json"], &params.to_string(), &[]);
+    let review = call();
+    let broken = cases
+        .iter()
+        .enumerate()
+        .filter(|(_, case)| case.2)
+        .map(|(at, _)| format!("GET /case{at:02} response 200 changed JSON types"))
+        .collect::<Vec<_>>();
+    assert_eq!(review["data"]["breaking"], json!(broken), "{review}");
+    assert_eq!(review["data"]["lint"], json!([]));
+    assert!(!review.to_string().contains("private-canary"));
+
+    // A schema this review cannot follow is named, never a reason to refuse the rest.
+    let beside = json!({"openapi":"3.0.3","paths":{"/ships":{"get":{"operationId":"ships","responses":{
+        "200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Ship","nullable":true}}}}
+    }}}},"components":{"schemas":{"Ship":{"type":"object"}}}});
+    fs::write(&api, beside.to_string()).unwrap();
+    assert_eq!(
+        call()["data"]["lint"],
+        json!(["GET /ships has response types checked only in part."])
+    );
+}
+
+#[test]
+fn api_contract_drift_matches_postman_path_variables() {
+    let live = Live::new();
+    let git = |args: &[&str]| live.git(&live.cwd, args);
+    git(&["init", "-q", "-b", "main"]);
+    let answers = json!({"responses":{"200":{}}});
+    let spec = json!({"openapi":"3.0.3","servers":[{"url":"/v2"}],"paths":{
+        "/ships/{shipId}":{"get":answers,"delete":answers},
+        "/ships/{shipId}/crew/{crewId}":{"get":answers}
+    }});
+    fs::write(live.cwd.join("api.json"), spec.to_string()).unwrap();
+    let folder = live.cwd.join("Fleet");
+    fs::create_dir(&folder).unwrap();
+    for (file, url) in [
+        ("one", "{{baseUrl}}/v2/ships/:shipId?full=:shipId"),
+        (
+            "crew",
+            "https://example.invalid:8443/v2/ships/:shipId/crew/{{crewId}}",
+        ),
+        ("other", "{{baseUrl}}/v2/ships/shipId"),
+    ] {
+        fs::write(
+            folder.join(format!("{file}.request.yaml")),
+            format!("$kind: http-request\nmethod: GET\nurl: '{url}'\n"),
+        )
+        .unwrap();
+    }
+    git(&["add", "."]);
+    git(&["commit", "-qm", "Fleet"]);
+    let mut params =
+        json!({"repository":live.cwd,"base":"main","spec":"api.json","native":"Fleet"});
+    let call = |params: &Value| live.said(&["api", "contract", "--json"], &params.to_string(), &[]);
+    let review = call(&params);
+    assert_eq!(
+        review["data"]["comparison"],
+        json!({"missing":["DELETE /v2/ships/{shipId}"],"unmatched":1}),
+        "{review}"
+    );
+    // The matched route cannot be added a second time.
+    params["action"] = json!("createRequest");
+    params["operation"] = json!("GET /v2/ships/{shipId}");
+    params["snapshot"] = review["data"]["snapshot"].clone();
+    assert_eq!(call(&params)["error"]["code"], "usage");
+}
