@@ -1,35 +1,17 @@
 //! Bounded, offline reads for API contracts and workspace handoffs.
 use crate::cli::output::Failure;
+use crate::git::command::{MOST, offline};
 use crate::projects::files::checked_file;
-use crate::shared::process::bytes_of;
-use std::{io::Read, path::Path, process::Command};
+use std::{io::Read, path::Path};
 
-pub(super) const LIMIT: u64 = 8 << 20;
+pub(super) const LIMIT: u64 = MOST;
 pub(super) const INVALID: &str = "Choose JSON or YAML files within this repository. Remote references and symlinks are unsupported.";
 const MISSING: &str =
     "Cannot read the local revision or file. Check the repository, paths and commit.";
-// Partial clones can otherwise fetch missing objects even on a read.
 fn git(root: &str, args: &[&str]) -> Result<String, Failure> {
-    let mut cmd = Command::new("git");
-    cmd.args([
-        "-C",
-        root,
-        "--no-replace-objects",
-        "--literal-pathspecs",
-        "-c",
-        "core.fsmonitor=false",
-    ])
-    .args(args)
-    .env_remove("GIT_DIR")
-    .env_remove("GIT_WORK_TREE")
-    .env_remove("GIT_INDEX_FILE")
-    .env("GIT_NO_LAZY_FETCH", "1")
-    .env("GIT_ALLOW_PROTOCOL", "")
-    .env("GIT_TERMINAL_PROMPT", "0");
-    bytes_of(&mut cmd, 5, None, LIMIT + 1)
-        .flatten()
-        .filter(|(ok, bytes)| *ok && bytes.len() <= LIMIT as usize)
-        .and_then(|(_, bytes)| String::from_utf8(bytes).ok())
+    offline(root, &[&["--literal-pathspecs"], args].concat(), 5)
+        .filter(|ran| ran.ok)
+        .map(|ran| ran.stdout)
         .ok_or_else(|| Failure::usage(MISSING))
 }
 

@@ -2,6 +2,7 @@
 use super::{Ask, Code, Kind};
 use crate::api::{Check, import::openapi};
 use crate::decisions::guardrail::patterns::secret_in;
+use crate::git::test_file::test_file;
 use crate::projects::files::checked_file;
 use crate::shared::{formats::yaml, process};
 use serde::Serialize;
@@ -86,40 +87,6 @@ fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>
             .take(8)
             .collect(),
     )
-}
-
-fn test_file(file: &str) -> bool {
-    let name = file.rsplit('/').next().unwrap_or_default();
-    let Some((stem, extension)) = name.rsplit_once('.') else {
-        return false;
-    };
-    if !matches!(
-        extension,
-        "js" | "jsx"
-            | "ts"
-            | "tsx"
-            | "mts"
-            | "mjs"
-            | "py"
-            | "rb"
-            | "go"
-            | "rs"
-            | "php"
-            | "java"
-            | "cs"
-            | "kt"
-            | "swift"
-            | "exs"
-            | "scala"
-    ) {
-        return false;
-    }
-    file.split('/')
-        .any(|dir| matches!(dir, "test" | "tests" | "spec" | "specs" | "__tests__"))
-        || stem.starts_with("test_")
-        || [".test", ".spec", "_test", "_spec", "Test", "Tests", "Spec"]
-            .iter()
-            .any(|end| stem.ends_with(end))
 }
 
 fn source_line(raw: &[u8]) -> Option<(&str, usize, &str)> {

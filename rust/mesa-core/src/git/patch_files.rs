@@ -66,6 +66,22 @@ pub(crate) fn diff_lines(lines: &[String]) -> (Vec<Value>, Value) {
     (rows, next)
 }
 
+/// The numbers of the lines that `hunk` has on `side`, `old` or `new`.
+pub(crate) fn side_lines<S: AsRef<str>>(hunk: &[S], side: &str) -> Vec<u64> {
+    let lines: Vec<String> = hunk.iter().map(|l| l.as_ref().to_owned()).collect();
+    let rows = diff_lines(&lines).0;
+    rows.iter().filter_map(|row| row[side].as_u64()).collect()
+}
+
+/// `patchHunks`: a file's lines split at its `@@` ones, the header before the first and each hunk.
+pub(crate) fn patch_hunks<S: AsRef<str>>(lines: &[S]) -> (&[S], Vec<&[S]>) {
+    let starts = |line: &S| line.as_ref().starts_with("@@");
+    let first = lines.iter().position(starts).unwrap_or(lines.len());
+    let (header, hunks) = lines.split_at(first);
+    let hunks = hunks.chunk_by(|_, next| !starts(next)).collect();
+    (header, hunks)
+}
+
 /// patch-files.ts `pathOf`: the new path, the old one when deleted, else the header's.
 fn path_of(lines: &[String]) -> String {
     let hunk = lines

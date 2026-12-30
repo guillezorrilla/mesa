@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::shared::process::{Launched, Ran, capture_until, command_failed};
+
 /// `gitCommand`: `Some(Ok(stdout))`, `Some(Err(()))` when git ran and failed.
 pub fn git(cwd: &str, args: &[&str]) -> Option<Result<String, ()>> {
     git_within(cwd, args, 5)
@@ -16,6 +18,44 @@ pub fn git_within(cwd: &str, args: &[&str], seconds: u64) -> Option<Result<Strin
     let args = [&["-C", cwd], args].concat();
     let ran = crate::shared::process::run("git", &args, seconds)?;
     Some(if ran.ok { Ok(ran.stdout) } else { Err(()) })
+}
+
+/// The most bytes `offline` reads.
+pub(crate) const MOST: u64 = 8 << 20;
+
+/// Git that reads what is here and asks nothing of the network or the person: a partial clone would
+/// otherwise fetch a missing object even on a read. `None` for no answer within `seconds`, or one
+/// that is not UTF-8 or is over `MOST`.
+pub(crate) fn offline(cwd: &str, args: &[&str], seconds: u64) -> Option<Ran> {
+    let mut git = std::process::Command::new("git");
+    git.args([
+        "-C",
+        cwd,
+        "--no-replace-objects",
+        "-c",
+        "core.fsmonitor=false",
+    ])
+    .args(args)
+    .env_remove("GIT_DIR")
+    .env_remove("GIT_WORK_TREE")
+    .env_remove("GIT_INDEX_FILE")
+    .env("GIT_NO_LAZY_FETCH", "1")
+    .env("GIT_ALLOW_PROTOCOL", "")
+    .env("GIT_TERMINAL_PROMPT", "0");
+    let ran = capture_until(&mut git, seconds, None, MOST + 1, &|| false)?;
+    let Launched::Done(status, out, err) = ran else {
+        return None;
+    };
+    if out.len() as u64 > MOST {
+        return None;
+    }
+    Some(Ran {
+        ok: status.success(),
+        code: status.code(),
+        stdout: String::from_utf8(out).ok()?,
+        stderr: String::from_utf8_lossy(&err).into_owned(),
+        failed: command_failed("git", args),
+    })
 }
 
 /// `gitCommand` with core's errors: the run, failed or not, or a git that does not answer.

@@ -1760,7 +1760,7 @@
 <h3 id="mesa-logs-views-import"><code>mesa logs views import &lt;file&gt;</code></h3>
 <p>Add the views a YAML file holds to the saved views; one of a kept name replaces it</p>
 <p>Example: <code>mesa logs views import views.yaml</code></p>
-<h3 id="mesa-logs-ask"><code>mesa logs ask &lt;question&gt; [--agent &lt;string&gt;] [--env &lt;string&gt;] [--service &lt;string&gt;] [--trace &lt;string&gt;] [--field &lt;string&gt;] [--filter &lt;string&gt;] [--project &lt;string&gt;] [--all] [--severity &lt;string&gt;] [--text &lt;string&gt;] [--since &lt;string&gt;] [--limit &lt;string&gt;] [--conversation &lt;string&gt;] [--code &lt;string&gt;] [--stream &lt;string&gt;] [--allow-prod]</code></h3>
+<h3 id="mesa-logs-ask"><code>mesa logs ask &lt;question&gt; [--agent &lt;string&gt;] [--env &lt;string&gt;] [--service &lt;string&gt;] [--trace &lt;string&gt;] [--field &lt;string&gt;] [--filter &lt;string&gt;] [--project &lt;string&gt;] [--all] [--severity &lt;string&gt;] [--text &lt;string&gt;] [--since &lt;string&gt;] [--limit &lt;string&gt;] [--conversation &lt;string&gt;] [--entry &lt;string&gt;] [--group &lt;string&gt;] [--code &lt;string&gt;] [--stream &lt;string&gt;] [--allow-prod]</code></h3>
 <p>Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first</p>
 <ul>
 <li><code>--agent &lt;string&gt;</code>: Use claude, codex or antigravity (agy) for this run</li>
@@ -1776,6 +1776,8 @@
 <li><code>--since &lt;string&gt;</code>: Since an ISO time or an age (30m, 1h, 1d); default 1h</li>
 <li><code>--limit &lt;string&gt;</code>: The newest N entries, 1 to 1000 (default 200)</li>
 <li><code>--conversation &lt;string&gt;</code>: The conversation to follow up (mesa logs asks)</li>
+<li><code>--entry &lt;string&gt;</code>: Ask about this entry, as &lt;project&gt;/&lt;id&gt; or &lt;project&gt;/&lt;id&gt;@&lt;time&gt;, with what surrounds it instead of the newest entries (repeat for more)</li>
+<li><code>--group &lt;string&gt;</code>: Ask about this error group of mesa logs errors, as &lt;project&gt;/&lt;id&gt;, with its variants, values and related groups</li>
 <li><code>--code &lt;string&gt;</code>: The registered project whose code it reads, or general for none; else the one the services map to (logs.fixProjects); a person only</li>
 <li><code>--stream &lt;string&gt;</code>: A token of your own (8 to 64 letters, digits, _ or -) that mesa logs asking reads its answer by while it runs</li>
 <li><code>--allow-prod</code>: Confirm, once for these GCP projects, that Ask sends prod entries to the model</li>
@@ -2140,7 +2142,7 @@
 <h3 id="mesa-prs-discard"><code>mesa prs discard &lt;project&gt; &lt;number&gt; &lt;id&gt;</code></h3>
 <p>Delete one of your pending draft comments on a pull request, or an agent's finding</p>
 <p>Example: <code>mesa prs discard lantern-cove 482 PRRC_kwDOA1</code></p>
-<h3 id="mesa-prs-ask"><code>mesa prs ask &lt;project&gt; &lt;number&gt; [--text &lt;string&gt;] [--path &lt;string&gt;] [--line &lt;string&gt;] [--from &lt;string&gt;] [--side &lt;string&gt;] [--summary] [--id &lt;string&gt;] [--cancel &lt;string&gt;]</code></h3>
+<h3 id="mesa-prs-ask"><code>mesa prs ask &lt;project&gt; &lt;number&gt; [--text &lt;string&gt;] [--path &lt;string&gt;] [--line &lt;string&gt;] [--from &lt;string&gt;] [--side &lt;string&gt;] [--summary] [--agent &lt;string&gt;] [--follow-up] [--id &lt;string&gt;] [--cancel &lt;string&gt;]</code></h3>
 <p>Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it</p>
 <ul>
 <li><code>--text &lt;string&gt;</code>: Your question, with --path and --line</li>
@@ -2149,6 +2151,8 @@
 <li><code>--from &lt;string&gt;</code>: The first line of a range that ends at --line</li>
 <li><code>--side &lt;string&gt;</code>: The version the lines are of, new (default) or old, for a removed line</li>
 <li><code>--summary</code>: Write the review's summary from your drafts instead</li>
+<li><code>--agent &lt;string&gt;</code>: Ask claude, codex or antigravity (agy) (default: the project's agent)</li>
+<li><code>--follow-up</code>: Carry on from earlier turns, read on stdin as [{&quot;question&quot;, &quot;answer&quot;}]</li>
 <li><code>--id &lt;string&gt;</code>: A name of yours for the question, for --cancel</li>
 <li><code>--cancel &lt;string&gt;</code>: End the question asked with this --id, and its agent with it</li>
 </ul>

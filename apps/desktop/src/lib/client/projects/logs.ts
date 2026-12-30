@@ -58,6 +58,15 @@ export type CloudAsked = Omit<CloudRead, 'envs'> & {
   code?: string;
 };
 
+/** What a question is about, past the filters. */
+export type AskAbout = {
+  /** Entries, as `askedEntry` names them. */
+  entries?: string[];
+  /** An error group, as `<project>/<id>`. */
+  group?: string;
+};
+export const askedEntry = ({ project, id, time }: CloudLogEntry) => `${project}/${id}@${time}`;
+
 /** `mesa logs gcp`'s, `errors`'s and `ask`'s flags for `filters`; `=` so a value starting with - stays one. */
 export const cloudFlags = (filters: CloudFilters) => [
   ...(filters.env ? [`--env=${filters.env}`] : []),
@@ -217,25 +226,40 @@ export const logsCommands = {
     file,
   ]),
   'logs.ask': commandWith<
-    CloudFilters & {
-      agent: Agent;
-      question: string;
-      conversation?: string;
-      allowProd?: boolean;
-      stream?: string;
-    },
+    CloudFilters &
+      AskAbout & {
+        agent: Agent;
+        question: string;
+        conversation?: string;
+        allowProd?: boolean;
+        stream?: string;
+      },
     CloudAsked
-  >(({ agent, question, conversation, allowProd, stream, metric: _, ...filters }) => [
-    'logs',
-    'ask',
-    `--agent=${agent}`,
-    ...cloudFlags(filters),
-    ...(conversation ? [`--conversation=${conversation}`] : []),
-    ...(stream ? [`--stream=${stream}`] : []),
-    ...(allowProd ? ['--allow-prod'] : []),
-    '--',
-    question,
-  ]),
+  >(
+    ({
+      agent,
+      question,
+      conversation,
+      allowProd,
+      stream,
+      entries,
+      group,
+      metric: _,
+      ...filters
+    }) => [
+      'logs',
+      'ask',
+      `--agent=${agent}`,
+      ...cloudFlags(filters),
+      ...(conversation ? [`--conversation=${conversation}`] : []),
+      ...(entries ?? []).map((entry) => `--entry=${entry}`),
+      ...(group ? [`--group=${group}`] : []),
+      ...(stream ? [`--stream=${stream}`] : []),
+      ...(allowProd ? ['--allow-prod'] : []),
+      '--',
+      question,
+    ],
+  ),
   'logs.queries': commandWithStdin<
     readonly CloudFilters[],
     {

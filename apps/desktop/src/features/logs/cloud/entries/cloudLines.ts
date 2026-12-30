@@ -45,19 +45,11 @@ export function spanBuckets(entries: readonly CloudLogEntry[], bars = 40) {
   return { buckets, stepMs, from, to: from + count * stepMs };
 }
 
-/** An answer split into its text and the cited entry ids in `[id]` it holds. */
-export function citedParts(
-  answer: string,
-  cited: ReadonlySet<string>,
-): ({ id: string } | { text: string })[] {
-  return answer
-    .split(/(\[[^\]\s]+\])/)
-    .filter(Boolean)
-    .map((part) => {
-      const id = part.slice(1, -1);
-      return part.startsWith('[') && cited.has(id) ? { id } : { text: part };
-    });
-}
+/** An answer as Markdown, each cited entry's `[id]` a link to `#id` that says its start. */
+export const citedMarkdown = (answer: string, cited: ReadonlySet<string>) =>
+  answer.replace(/`?\[([^\]\s]+)\]`?/g, (said, id: string) =>
+    cited.has(id) ? `[${id.slice(0, 8)}](<#${id}>)` : said,
+  );
 
 /** What the toolbar button says: the one project's id, else how many. */
 export const projectsLabel = (projects: readonly string[]) =>

@@ -8,15 +8,15 @@ Open **Cloud logs** in the sidebar. Choose your Google Cloud projects on first u
 
 - **What broke after a deploy?** In **Error Reporting**, compare the first occurrence of a group with the deploy markers on its chart. Check the service and revision before drawing conclusions. **New** and **Back again** reflect Google's history across environments.
 - **Which request failed?** In **Logs Explorer**, enter a request ID or customer name. Choose **ERROR+** for errors and more severe entries. Select a result to inspect its **Payload**.
-- **Why did it fail?** Ask a question in the error group or in the Explorer search box. In **Auto**, check whether the button says **Search** or **Ask** followed by the agent name before pressing Enter. **Search only** always looks for the words you typed. The selected agent reads a fresh sample of recent logs matching your filters. Your question includes the IDs of selected entries. Older entries may fall outside the sample.
+- **Why did it fail?** Ask a question in the error group or in the Explorer search box. In **Auto**, check whether the button says **Search** or **Ask** followed by the agent name before pressing Enter. **Search only** always looks for the words you typed. The agent reads a fresh sample of recent logs matching your filters. Select entries to ask about them: the agent gets those entries whole, however old, with their trace, what their service logged around them and what else failed then. A question in an error group sends its message variants, context values and related groups.
 
 ## Choose an agent
 
-The menu beside **Query library** shows the agent for both tabs. **Mesa default** follows your profile. Pick Claude Code, Codex or Antigravity CLI to override it for Cloud logs on this Mac. Choose **Mesa default** again to follow changes to your profile.
+The menu beside **Query library** shows the agent for both tabs, and the arrow on each **Ask** button changes the same choice. **Mesa default** follows your profile. Pick Claude Code, Codex or Antigravity CLI to override it for Cloud logs on this Mac. Choose **Mesa default** again to follow changes to your profile.
 
 The choice applies to the next question, summary, query draft or session you start here. A follow-up includes earlier turns, even if you switch agents. Start a new conversation to keep the previous exchange separate. Claude streams its answer and can read mapped project code and run additional read-only log queries. Codex and Antigravity answer from the supplied log context and conversation when the run finishes. If Antigravity skips the workspace hook that guards log access, Mesa withholds the logs and rejects the answer. Choose another agent in the menu. To investigate the code with any agent, choose **Fix in session**.
 
-On the command line, pass `--agent codex`, `--agent antigravity` (also `agy`) or `--agent claude` to `mesa logs ask`, `mesa logs query` or `mesa logs session`. The menu only changes the desktop preference.
+On the command line, pass `--agent codex`, `--agent antigravity` (also `agy`) or `--agent claude` to `mesa logs ask`, `mesa logs query` or `mesa logs session`. The menu only changes the desktop preference. Add `--entry <project>/<id>` to `mesa logs ask` for each entry you ask about, or `--group <project>/<id>` for an error group of `mesa logs errors`.
 
 ## Start a fix
 

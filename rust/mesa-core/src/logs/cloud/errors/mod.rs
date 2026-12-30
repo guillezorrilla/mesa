@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::logs::cloud::errors::groups::{grouped, labelled, with_reported};
+use crate::logs::cloud::errors::groups::{grouped, labelled, name_of, with_reported};
 use crate::logs::cloud::errors::incidents::{Linked, group_stats, incidents_of};
 use crate::logs::cloud::gcloud::Error;
 use crate::logs::cloud::query::Query;
@@ -231,24 +231,20 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value
     })?;
     let mut all: Vec<(Value, Vec<Value>)> = Vec::new();
     let mut notes = Vec::new();
-    for (_, (groups, note)) in done {
+    let mut read_from: Option<String> = None;
+    for (_, (groups, note, oldest)) in done {
         all.extend(groups);
         notes.extend(note);
+        read_from = read_from.max(oldest);
     }
     profile_paths::js::sort(&mut all, |a, b| {
         b.0["count"].as_f64().unwrap_or(f64::NAN) - a.0["count"].as_f64().unwrap_or(f64::NAN)
     });
     // The groups made here: project, id and message strings, services a list.
-    let text = |g: &Value, k: &str| g[k].as_str().unwrap_or_default().to_owned();
-    let keys: Vec<String> = all
-        .iter()
-        .map(|(g, _)| format!("{} {}", text(g, "project"), text(g, "id")))
-        .collect();
     let linked: Vec<Linked> = all
         .iter()
-        .zip(keys)
-        .map(|((g, entries), key)| Linked {
-            key,
+        .map(|(g, entries)| Linked {
+            key: name_of(g),
             message: g["message"].as_str().unwrap_or_default(),
             services: g["services"].as_array().map_or(&[], Vec::as_slice),
             entries,
@@ -257,10 +253,19 @@ pub(crate) fn cloud_errors(gcp: &Value, query: &Query, now: i64) -> Result<Value
     let incidents = incidents_of(&linked, from, now);
     notes.extend(warnings);
     let groups: Vec<&Value> = all.iter().map(|(g, _)| g).collect();
-    Ok(json!({"env": env, "groups": groups, "incidents": incidents, "warnings": notes}))
+    let mut found =
+        json!({"env": env, "groups": groups, "incidents": incidents, "warnings": notes});
+    if let Some(time) = read_from {
+        found["readFrom"] = json!(time);
+    }
+    Ok(found)
 }
 
-type ProjectErrors = (Vec<(Value, Vec<Value>)>, Option<Value>);
+/// The most errors read of a project.
+const READ: u64 = 1000;
+
+/// Its groups, a note, and the time of the oldest error read when older ones were left.
+type ProjectErrors = (Vec<(Value, Vec<Value>)>, Option<Value>, Option<String>);
 
 /// One project's part of `cloudErrors`: its groups with their own entries and stats, and a note when
 /// Error Reporting could not be read.
@@ -277,7 +282,7 @@ fn project_errors(
     read.projects = Some(vec![project.to_owned()]);
     read.severity = Some("error".into());
     read.since = Some(since.to_owned());
-    read.limit = Some(1000);
+    read.limit = Some(READ);
     let (reading, reported) = std::thread::scope(|s| {
         let reading = s.spawn(|| q::cloud_logs(gcp, &read, now));
         let reported = match token {
@@ -299,6 +304,9 @@ fn project_errors(
         Err(e) if env || reported.is_empty() => return Err(e),
         Err(_) => Vec::new(),
     };
+    let cut = entries.len() as u64 >= READ;
+    let oldest = entries.last().filter(|_| cut);
+    let oldest = oldest.and_then(|e| e["time"].as_str()).map(str::to_owned);
     let made = grouped(project, &entries);
     let from_logs: Vec<Value> = made.iter().map(|(g, _)| g.clone()).collect();
     let listed = if env || reported.is_empty() {
@@ -330,7 +338,7 @@ fn project_errors(
         }
         groups.push((group, own));
     }
-    Ok((groups, note))
+    Ok((groups, note, oldest))
 }
 
 /// errors.ts `reportedGroups`: one project's Error Reporting groups over the range, most first; a

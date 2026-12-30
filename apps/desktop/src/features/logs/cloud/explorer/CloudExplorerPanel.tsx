@@ -6,7 +6,7 @@ import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { ReadingBar } from '@/components/status/ReadingBar';
 import { Button } from '@/components/ui/button';
 import { useOptional } from '@/lib/calls/useCommand';
-import type { CloudAsked, CloudFilters } from '@/lib/client/projects/logs';
+import { askedEntry, type CloudAsked, type CloudFilters } from '@/lib/client/projects/logs';
 import { useLatest } from '@/lib/useLatest';
 import { clampWidth, type WidthBounds } from '@/lib/window/useKeptWidth';
 import { useWindowWidth } from '@/lib/window/useWindowWidth';
@@ -91,7 +91,7 @@ export function CloudExplorerPanel(props: {
   const fields = queryFields(older.entries, (ref) => kinds.get(ref) ?? undefined, { service });
   const lastCited = props.conversation?.turns.at(-1)?.cited;
   const cited = new Set(lastCited ?? []);
-  const picked = older.entries.filter((entry) => selected.has(entry.id)).map((entry) => entry.id);
+  const picked = older.entries.filter((entry) => selected.has(entry.id));
   const shown = [...new Set((entries ?? []).map(serviceRefOf))];
   const ask = useLogAsk(
     props.filters,
@@ -104,11 +104,7 @@ export function CloudExplorerPanel(props: {
   );
   const onQuestion = (question: string) => {
     setPanelOpen(true);
-    return ask.ask(
-      picked.length
-        ? `About the selected entries ${picked.map((id) => `[${id}]`).join(' ')}: ${question}`
-        : question,
-    );
+    return ask.ask(question, picked.length ? { entries: picked.map(askedEntry) } : undefined);
   };
   // The rows keep one actions object; what it calls is read from here at the time of the click.
   const latest = useLatest({ add, fix: cloudSession.fix, copy, copyText });
@@ -266,7 +262,7 @@ export function CloudExplorerPanel(props: {
             <AskPanel
               filters={props.filters}
               conversation={props.conversation}
-              selected={picked}
+              selected={picked.length}
               ask={ask}
               onQuestion={onQuestion}
               entry={entries?.find((e) => selected.has(e.id))}

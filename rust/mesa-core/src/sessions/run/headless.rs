@@ -84,17 +84,14 @@ pub(super) fn headless(
             )
         }
         "antigravity" => {
-            let limits = if log_input {
-                format!(
-                    "--no-server --disable-slash-commands --mode plan --sandbox --settings {} ",
-                    shell_word(crate::agents::ask::ANTIGRAVITY_SETTINGS)
-                )
-            } else {
-                String::new()
-            };
+            let log = format!("{}/{id}.agy.log", ctx.logs);
+            if log_input {
+                let args = crate::agents::antigravity::guarded::args(prompt, &log);
+                return format!("{env}agy {}", args.map(shell_word).join(" "));
+            }
             format!(
-                "{env}agy {limits}--log-file {} --print {prompt_word} --output-format json",
-                shell_word(&format!("{}/{id}.agy.log", ctx.logs))
+                "{env}agy --log-file {} --print {prompt_word} --output-format json",
+                shell_word(&log)
             )
         }
         _ => {

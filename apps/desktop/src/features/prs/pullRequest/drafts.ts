@@ -1,5 +1,5 @@
 import type { PrDetail, PrDraft, PrFinding } from '@mesa/core';
-import { agentWord } from './asking/agentWord';
+import { agentWord } from '@/features/models/agentWord';
 import { hasMoved, type Place } from './threads/threadPlace';
 
 /** The drafts that Finish review sends: mine, and the findings I kept. */

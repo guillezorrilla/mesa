@@ -1237,7 +1237,7 @@ fn prs_ask_only_answers() {
     let asked_it = live.read("ask");
     assert!(asked_it.contains("My question: Why twice?"), "{asked_it}");
     for part in [
-        "```untrusted-github-text\n2     bell(2);\n```",
+        "1 fn ring() {\n2     bell(2);\n3 }\n",
         "-    bell(1);",
         "From ann:\nWhy two?",
         // Longer than the fence in the file.
@@ -1296,6 +1296,118 @@ fn prs_ask_reads_old_lines_and_my_drafts() {
     assert!(message(&none).starts_with("you have no comments of your own on #12"));
 }
 
+/// What the lines name is quoted from the checkout, never from a file with keys, and a follow-up has
+/// the turns before it. The agent asked is the one named.
+#[test]
+fn prs_ask_has_the_definitions_and_the_earlier_turns() {
+    let live = askable();
+    let repo = live.home.join("code/lantern-cove");
+    live.write(
+        "code/lantern-cove/src/bell.rs",
+        "pub fn bell(times: u8) {\n    strike(times);\n}\n",
+    );
+    live.write("code/lantern-cove/bell.pem", "fn bell(secret)\n");
+    live.write(
+        "code/lantern-cove/src/bell.py",
+        "def bell(times):\n    pass\n",
+    );
+    live.write(
+        "code/lantern-cove/src/quay.rs",
+        "fn dock() {\n    ring();\n}\n",
+    );
+    live.git(&repo, &["add", "-A"]);
+    live.git(&repo, &["commit", "-qm", "Bells"]);
+    live.json(
+        &[&ASK[..], &["--path=src/tide.rs", "--line=2", "--text=Why?"]].concat(),
+        &[],
+    );
+    let given = live.read("ask");
+    assert!(
+        given.contains("src/bell.rs:1\npub fn bell(times: u8) {\n    strike(times);\n}"),
+        "{given}"
+    );
+    assert!(!given.contains("secret"), "{given}");
+    assert!(!given.contains("bell.py"), "{given}");
+
+    live.tool("codex", "cat > \"$HOME/ask\"\necho 'Twice.'\n");
+    let more = [
+        "--path=src/tide.rs",
+        "--line=1",
+        "--text=And now?",
+        "--agent=codex",
+        "--follow-up",
+    ];
+    let turns = json!([{"question": "Why?", "answer": "At spring tide."}]).to_string();
+    let said = live.said(&[&ASK[..], &more].concat(), &turns, &[]);
+    assert_eq!(said["data"]["agent"], "codex", "{said}");
+    let given = live.read("ask");
+    assert!(
+        given.contains("I asked: Why?\nYou answered: At spring tide."),
+        "{given}"
+    );
+    assert!(
+        given.contains("src/quay.rs:2\nfn dock() {\n    ring();\n}"),
+        "{given}"
+    );
+    let none = live.said(&[&ASK[..], &more].concat(), "", &[]);
+    assert!(
+        message(&none).starts_with("--follow-up reads the earlier turns"),
+        "{none}"
+    );
+}
+
+/// What the pull request defines is quoted once: from its changes, or from its head when that is
+/// here. A git that cannot look says so.
+#[test]
+fn prs_ask_quotes_what_the_pull_request_defines_once() {
+    let live = askable();
+    let patch = live.read("patch");
+    let adds = "diff --git a/src/bell.rs b/src/bell.rs\n--- /dev/null\n+++ b/src/bell.rs\n@@ -0,0 +1,2 @@\n+pub fn bell(times: u8) {\n+}\n";
+    live.write("patch", &format!("{patch}{adds}"));
+    let given = || {
+        let line = ["--path=src/tide.rs", "--line=2", "--text=Why?"];
+        live.json(&[&ASK[..], &line].concat(), &[]);
+        live.read("ask")
+    };
+    let changed = "Where this pull request defines names on these lines, in other files";
+    let asked_it = given();
+    assert!(asked_it.contains(changed), "{asked_it}");
+    assert!(
+        asked_it.contains("src/bell.rs\n+pub fn bell("),
+        "{asked_it}"
+    );
+
+    let repo = live.home.join("code/lantern-cove");
+    live.write(
+        "code/lantern-cove/src/bell.rs",
+        "pub fn bell(times: u8) {\n}\n",
+    );
+    live.git(&repo, &["add", "-A"]);
+    live.git(&repo, &["commit", "-qm", "Bells"]);
+    let branch = live.read("code/lantern-cove/.git/HEAD");
+    let branch = branch.trim().trim_start_matches("ref: ");
+    let head = live.read(&format!("code/lantern-cove/.git/{branch}"));
+    let shown = live.read("gh/show.json").replace(HEAD, head.trim());
+    live.write("gh/show.json", &shown);
+    let asked_it = given();
+    assert!(!asked_it.contains(changed), "{asked_it}");
+    assert!(
+        asked_it.contains("are defined, as the pull request has it:"),
+        "{asked_it}"
+    );
+    assert_eq!(asked_it.matches("pub fn bell(").count(), 1, "{asked_it}");
+
+    live.tool(
+        "git",
+        "case \"$*\" in *' grep '*) exit 128 ;; esac\nexec /usr/bin/git \"$@\"\n",
+    );
+    let asked_it = given();
+    assert!(
+        asked_it.contains("(some of these could not be read)"),
+        "{asked_it}"
+    );
+}
+
 /// What cannot be asked is said before the agent is started, and a failure in its own words.
 #[test]
 fn prs_ask_says_why_there_is_no_answer() {
@@ -1329,12 +1441,21 @@ fn prs_ask_says_why_there_is_no_answer() {
         let yaml = format!("name: lantern-cove\nagent: {name}\n");
         live.write("code/lantern-cove/mesa.yaml", &yaml);
     };
+    // Antigravity is given the question by the hook that denies its tools, or not at all.
+    let answer = r#"echo '{"conversation_id":"36c173f2-803e-4845-bd97-a032b37c6d6d","status":"SUCCESS","response":"Twice.","duration_seconds":1,"num_turns":1,"usage":{"input_tokens":1,"output_tokens":1,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":2}}'"#;
+    live.tool("agy", answer);
     agent("antigravity");
     let refused = ask(&line);
     assert!(
-        message(&refused).starts_with("Antigravity CLI cannot be held to answering only"),
+        message(&refused).starts_with("Antigravity did not load the guard"),
         "{refused}"
     );
+    let guarded = r#"grep -q deny .agents/hooks.json || exit 9
+cp "$MESA_ASK_INPUT" "$HOME/ask"; : > "$MESA_ASK_INPUT""#;
+    live.tool("agy", &format!("{guarded}\n{answer}"));
+    let said = ask(&line);
+    assert_eq!(said["data"]["answer"], "Twice.", "{said}");
+    assert!(live.read("ask").contains("My question: Why?"));
     // Codex keeps some of its tools: its sandbox gives them no file and no network.
     live.tool(
         "codex",

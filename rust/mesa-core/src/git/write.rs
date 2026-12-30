@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::git::command::{PATCH_FLAGS, checked_branch, command, commit};
+use crate::git::patch_files::{patch_hunks, side_lines};
 use crate::shared::process::Ran;
 
 pub const ANSWERED: [&str; 7] = [
@@ -243,83 +244,21 @@ pub(crate) fn not_held(call: &Call, checkout: &Value, root: &str) -> Result<(), 
     Ok(())
 }
 
-/// `patchHunks`: a file's patch split at its `@@` lines, the header before the first (without
-/// a mode change, its own change) and each hunk.
-fn patch_hunks(patch: &str) -> (Vec<&str>, Vec<Vec<&str>>) {
-    let lines: Vec<&str> = patch
-        .strip_suffix('\n')
-        .unwrap_or(patch)
-        .split('\n')
-        .collect();
-    let Some(first) = lines.iter().position(|l| l.starts_with("@@")) else {
-        return (lines, Vec::new());
-    };
-    let mut hunks: Vec<Vec<&str>> = Vec::new();
-    for line in &lines[first..] {
-        if line.starts_with("@@") {
-            hunks.push(vec![line]);
-        } else if let Some(last) = hunks.last_mut() {
-            last.push(line);
-        }
-    }
-    let header = lines[..first]
-        .iter()
-        .filter(|l| !l.starts_with("old mode ") && !l.starts_with("new mode "))
-        .copied()
-        .collect();
-    (header, hunks)
-}
-
 /// `rangeOf` (diffLines read from the start, then hunkRange): `-<first old>,<count> +<first new>,<count>`,
 /// a side with no lines starting at 0.
 fn range_of(hunk: &[&str]) -> String {
-    let (mut old, mut new, mut in_hunk) = (0u64, 0u64, false);
-    let (mut olds, mut news) = (Vec::new(), Vec::new());
-    for line in hunk {
-        match line.as_bytes().first() {
-            Some(b'+') if in_hunk => {
-                news.push(new);
-                new += 1;
-            }
-            Some(b'-') if in_hunk => {
-                olds.push(old);
-                old += 1;
-            }
-            Some(b' ') if in_hunk => {
-                olds.push(old);
-                news.push(new);
-                old += 1;
-                new += 1;
-            }
-            _ => {
-                if let Some((o, n)) = hunk_start(line) {
-                    (in_hunk, old, new) = (true, o, n);
-                } else if line.starts_with("diff ") {
-                    in_hunk = false;
-                }
-            }
-        }
-    }
-    let side = |l: &[u64]| format!("{},{}", l.first().copied().unwrap_or(0), l.len());
-    format!("-{} +{}", side(&olds), side(&news))
+    let side = |name: &str| {
+        let has = side_lines(hunk, name);
+        format!("{},{}", has.first().copied().unwrap_or(0), has.len())
+    };
+    format!("-{} +{}", side("old"), side("new"))
 }
 
-/// `/^@@ -(\d+)(?:,\d+)? \+(\d+)/`: a hunk header's first old and new line.
-fn hunk_start(line: &str) -> Option<(u64, u64)> {
-    let digits = |s: &str| -> Option<(u64, usize)> {
-        let n = s.bytes().take_while(u8::is_ascii_digit).count();
-        (n > 0).then_some(())?;
-        Some((s[..n].parse().ok()?, n))
-    };
-    let rest = line.strip_prefix("@@ -")?;
-    let (old, n) = digits(rest)?;
-    let mut rest = &rest[n..];
-    if let Some(r) = rest.strip_prefix(',') {
-        let (_, m) = digits(r)?;
-        rest = &r[m..];
-    }
-    let (new, _) = digits(rest.strip_prefix(" +")?)?;
-    Some((old, new))
+/// The patch of one `hunk`, without a mode change in its `header`, which is a change of its own.
+fn alone(header: &[&str], hunk: &[&str]) -> String {
+    let mode = |l: &&&str| l.starts_with("old mode ") || l.starts_with("new mode ");
+    let kept = header.iter().filter(|l| !mode(l)).chain(hunk);
+    kept.map(|l| format!("{l}\n")).collect()
 }
 
 /// `changeGitHunk`: hunk `index` of the path's unstaged diff (staged, to unstage) applied alone
@@ -345,7 +284,9 @@ fn change_hunk(
     if !read.ok {
         return Err(refused(format!("cannot read Git diff: {}", detail(&read))));
     }
-    let (header, hunks) = patch_hunks(&read.stdout);
+    let patch = read.stdout.strip_suffix('\n').unwrap_or(&read.stdout);
+    let lines: Vec<&str> = patch.split('\n').collect();
+    let (header, hunks) = patch_hunks(&lines);
     let side = if staged { "staged" } else { "unstaged" };
     let Some(hunk) = usize::try_from(index).ok().and_then(|i| hunks.get(i)) else {
         let why = format!(
@@ -360,7 +301,7 @@ fn change_hunk(
             format!("hunk {index} of {path} is now {range}, not {expect}; read the diff again");
         return Err(refused(why));
     }
-    let patch = format!("{}\n", [header, hunk.clone()].concat().join("\n"));
+    let patch = alone(header, hunk);
     let mut apply = vec!["-C", root.as_str(), "apply", "--cached"];
     if staged {
         apply.push("--reverse");
@@ -399,7 +340,7 @@ fn top_stash(root: &str) -> Result<Option<String>, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{range_of, relative};
+    use super::{alone, patch_hunks, range_of, relative};
 
     #[test]
     fn names_a_hunk_by_its_lines() {
@@ -412,6 +353,30 @@ mod tests {
             range_of(&["@@ -1 +1 @@", "-a", "+b", "\\ No newline at end of file"]),
             "-1,1 +1,1"
         );
+    }
+
+    #[test]
+    fn a_hunk_is_cut_out_alone() {
+        let lines = [
+            "diff --git a/x b/x",
+            "old mode 100644",
+            "new mode 100755",
+            "--- a/x",
+            "+++ b/x",
+            "@@ -1 +1 @@",
+            "-a",
+            "+b",
+            "@@ -9 +9 @@",
+            "-c",
+            "+d",
+        ];
+        let (header, hunks) = patch_hunks(&lines);
+        assert_eq!(hunks.len(), 2);
+        assert_eq!(
+            alone(header, hunks[1]),
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -9 +9 @@\n-c\n+d\n"
+        );
+        assert!(patch_hunks(&lines[..5]).1.is_empty());
     }
 
     #[test]

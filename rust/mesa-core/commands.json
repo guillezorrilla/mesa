@@ -4479,6 +4479,15 @@
           "type": "string",
           "description": "The conversation to follow up (mesa logs asks)"
         },
+        "entry": {
+          "type": "string",
+          "multiple": true,
+          "description": "Ask about this entry, as <project>/<id> or <project>/<id>@<time>, with what surrounds it instead of the newest entries (repeat for more)"
+        },
+        "group": {
+          "type": "string",
+          "description": "Ask about this error group of mesa logs errors, as <project>/<id>, with its variants, values and related groups"
+        },
         "code": {
           "type": "string",
           "description": "The registered project whose code it reads, or general for none; else the one the services map to (logs.fixProjects); a person only"
@@ -5511,6 +5520,14 @@
         "summary": {
           "type": "boolean",
           "description": "Write the review's summary from your drafts instead"
+        },
+        "agent": {
+          "type": "string",
+          "description": "Ask claude, codex or antigravity (agy) (default: the project's agent)"
+        },
+        "follow-up": {
+          "type": "boolean",
+          "description": "Carry on from earlier turns, read on stdin as [{\"question\", \"answer\"}]"
         },
         "id": {
           "type": "string",

@@ -1,6 +1,6 @@
-import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useResetState } from '@/lib/useResetState';
+import { LogAskButton } from '../LogAskButton';
 import type { Investigation } from './askInvestigations';
 
 const PROMPTS = [
@@ -11,7 +11,7 @@ const PROMPTS = [
 ];
 
 /**
- * Where the person asks Claude about the logs: quick investigations, quick prompts, a question
+ * Where the person asks an agent about the logs: quick investigations, quick prompts, a question
  * (Cmd+Enter asks), and how many selected entries go with it. `draft` starts the question when it
  * changes (Ask about this).
  */
@@ -89,9 +89,7 @@ export function AskComposerField(props: {
             ? `Asks about the ${props.selected} selected ${props.selected === 1 ? 'entry' : 'entries'}`
             : 'Reads the query and its results'}
         </span>
-        <Button type="submit" size="sm" disabled={props.busy || !question.trim()}>
-          {props.busy ? 'Asking' : 'Ask'}
-        </Button>
+        <LogAskButton size="sm" busy={props.busy} empty={!question.trim()} />
       </div>
     </form>
   );

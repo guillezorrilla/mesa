@@ -12,7 +12,7 @@ import type { useLogAsk } from './useLogAsk';
 
 /**
  * An agent beside the Explorer (CONTEXT.md, Ask (logs)): a kept conversation whose context is the
- * query, a sample of matching logs and the selected entry IDs, the answer streaming in; answers cite
+ * query and a sample of matching logs, or the selected entries, the answer streaming in; answers cite
  * entries that highlight in the results, a suggested query has Apply query, and each shows its
  * model, time and cost with Fix in session; Open in a session carries the conversation on in a
  * project the person picks; quick investigations; masking and the first prod Ask's confirmation stay.
@@ -20,7 +20,8 @@ import type { useLogAsk } from './useLogAsk';
 export function AskPanel(props: {
   filters: CloudFilters;
   conversation: CloudAsk | undefined;
-  selected: readonly string[];
+  /** How many entries are. */
+  selected: number;
   ask: ReturnType<typeof useLogAsk>;
   onQuestion: (question: string) => Promise<boolean>;
   /** The selected entry the company or user investigation reads its field from. */
@@ -65,7 +66,7 @@ export function AskPanel(props: {
       </header>
       <ol
         aria-label="Conversation"
-        className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-3"
+        className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto p-3"
       >
         {turns.map((turn, i) => (
           <AskTurnPanel
@@ -82,14 +83,14 @@ export function AskPanel(props: {
         {ask.asking && <AskPendingPanel question={ask.asking.question} text={ask.asking.text} />}
         {!turns.length && !ask.asking && (
           <Muted size="xs">
-            {ask.name} reads recent logs matching your filters. Selecting entries includes their
-            IDs. Older entries may fall outside the sample.
+            {ask.name} reads recent logs matching your filters. Select entries to ask about them: it
+            gets them whole, with their trace and what their service logged around them.
           </Muted>
         )}
       </ol>
       <AskComposerField
         busy={ask.busy}
-        selected={props.selected.length}
+        selected={props.selected}
         draft={props.draft}
         investigations={askInvestigations(props.filters, props.entry)}
         onInvestigate={(investigation) => void ask.ask(investigation.question, investigation.over)}

@@ -12,20 +12,6 @@ use crate::cli::dispatch::Call;
 /// gcp-config.ts `PROD_ASK`.
 const PROD_ASK: &str = "Entries Ask reads are sent to the model";
 
-/// An explicit agent for an investigation or handoff. Reject unknown names before any cloud read.
-pub(super) fn requested(call: &Call) -> Result<Option<&str>, ExitCode> {
-    match call.values.value("agent") {
-        Some("agy") => Ok(Some("antigravity")),
-        Some(name) if crate::agents::command::binary(name).is_none() => {
-            Err(crate::cli::output::usage_error(
-                call.json,
-                "--agent must be claude, codex or antigravity (agy)",
-            ))
-        }
-        agent => Ok(agent),
-    }
-}
-
 /// `Caller`: whether mesa runs in a Mesa window, and the run session whose it is.
 pub struct Caller {
     pub in_window: bool,
@@ -280,7 +266,8 @@ pub fn mask_text(text: &str) -> String {
     })
 }
 
-/// mask.ts `maskEntry`: its service, message and context fields masked.
+/// mask.ts `maskEntry`: its service, message, context fields and detail masked; a detail that no longer
+/// reads once masked is left out.
 pub fn mask_entry(entry: &Value) -> Value {
     let mut entry = entry.clone();
     if let Some(service) = entry["service"].as_str().filter(|s| !s.is_empty()) {
@@ -291,6 +278,10 @@ pub fn mask_entry(entry: &Value) -> Value {
         for v in fields.values_mut() {
             *v = json!(mask_text(v.as_str().unwrap_or_default()));
         }
+    }
+    if let Some(detail) = entry.get_mut("detail") {
+        let text = mask_text(&crate::shared::formats::js_json::compact(detail));
+        *detail = serde_json::from_str(&text).unwrap_or(json!("(masked)"));
     }
     entry
 }
@@ -308,5 +299,15 @@ mod tests {
         assert_eq!(mask_text("a:b:c:d: 1:2:3:4:5:6:7:8:9"), "<ip>: <ip>:9");
         assert!(prod_word("cluster=\"prod-1\"") && prod_word("PRODUCTION") && prod_word("x_prod"));
         assert!(!prod_word("products") && !prod_word("eprod") && !prod_word("productions"));
+    }
+
+    #[test]
+    fn a_masked_detail_holds_no_address() {
+        let entry = json!({"message": "m", "fields": {}, "detail":
+            {"httpRequest": {"remoteIp": "10.0.0.12", "status": 500}, "who": {"mail": "kim@example.com"}}});
+        assert_eq!(
+            mask_entry(&entry)["detail"],
+            json!({"httpRequest": {"remoteIp": "<ip>", "status": 500}, "who": {"mail": "<email>"}})
+        );
     }
 }
