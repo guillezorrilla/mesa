@@ -34,6 +34,21 @@ pub(super) struct Source<'a> {
     pub text: Option<String>,
 }
 
+/// Follow Git renames before watching files. An unreadable destination is not a removal.
+pub(super) fn follow_renames(changes: &[Value], tracked: &mut BTreeMap<String, String>) {
+    let renames: BTreeMap<_, _> = changes
+        .iter()
+        .filter(|c| c["index"] != "C" && c["workingTree"] != "C")
+        .filter_map(|c| Some((c["oldPath"].as_str()?, c["path"].as_str()?)))
+        .filter(|(_, path)| spec(path) || routes::supported(path))
+        .collect();
+    for path in tracked.values_mut() {
+        if let Some(new) = renames.get(path.as_str()) {
+            *path = (*new).to_owned();
+        }
+    }
+}
+
 pub(super) fn read<'a>(
     checkout: &Value,
     changes: &'a [Value],

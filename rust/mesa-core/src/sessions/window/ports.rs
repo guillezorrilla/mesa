@@ -284,13 +284,22 @@ fn listening_ports(root: Option<&Path>) -> Option<HashSet<u16>> {
         }
         let here: BTreeSet<_> = names(&dirs.stdout)
             .filter(|(pid, path)| {
-                *pid != 0 && std::fs::canonicalize(path).is_ok_and(|cwd| cwd.starts_with(root))
+                *pid != 0 && std::fs::canonicalize(path).is_ok_and(|cwd| belongs_to(root, &cwd))
             })
             .map(|(pid, _)| pid)
             .collect();
         ports.retain(|_, owners| owners.is_subset(&here));
     }
     Some(ports.into_keys().collect())
+}
+
+// A nested repository or linked worktree owns its listeners, even inside a project folder.
+fn belongs_to(root: &Path, cwd: &Path) -> bool {
+    cwd.starts_with(root)
+        && cwd
+            .ancestors()
+            .take_while(|dir| *dir != root)
+            .all(|dir| matches!(dir.join(".git").try_exists(), Ok(false)))
 }
 
 fn names(output: &str) -> impl Iterator<Item = (u32, &str)> {

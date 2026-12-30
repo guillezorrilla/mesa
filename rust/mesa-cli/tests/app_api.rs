@@ -978,6 +978,10 @@ paths:
     assert!(!live.home.join(".mesa/default/api.json").exists());
 
     // An explicit library save retains links without storing the input document.
+    // Both POSTs are new relative to Git, but only one will change its path.
+    spec["paths"]["/cargo"] = json!({"post":{}});
+    std::fs::write(root.join("openapi.json"), spec.to_string()).unwrap();
+    let next = draft("");
     let mut linked = next["collection"].clone();
     linked["origin"] = json!({"project":"lantern-cove","session":"aaaaaaaa","file":"openapi.json",
         "owners":next["owners"],"head":next["head"],"accepted":next["versions"],
@@ -990,24 +994,38 @@ paths:
         "{saved}"
     );
     let renamed = spec.to_string().replace("/ships", "/vessels");
-    std::fs::write(root.join("openapi.json"), renamed).unwrap();
+    live.git(&root, &["mv", "openapi.json", "new-openapi.json"]);
+    std::fs::write(root.join("new-openapi.json"), renamed).unwrap();
     let moved = draft("");
     assert_eq!(moved["moves"].as_object().unwrap().len(), 2, "{moved}");
-    assert_eq!(moved["created"], 0);
+    assert_eq!(moved["created"], 1); // /cargo is still new relative to Git.
     assert_eq!(moved["changed"], 2);
     assert_eq!(moved["retired"], json!([]));
-    std::fs::remove_file(root.join("openapi.json")).unwrap();
+    // Keeping the old GET after retirement must not link it to another GET later.
+    let mut library = saved["data"].clone();
+    let get = first["collection"]["requests"][0]["id"].as_str().unwrap();
+    library["workspaces"][0]["collections"][0]["origin"]["accepted"][get] = json!("retired");
+    assert_eq!(
+        live.said(&["api", "save", "--json"], &library.to_string(), &[])["ok"],
+        true
+    );
+    spec["paths"].as_object_mut().unwrap().remove("/ships");
+    spec["paths"]["/other"] = json!({"get":{}});
+    std::fs::write(root.join("new-openapi.json"), spec.to_string()).unwrap();
+    let stale = draft("");
+    assert_eq!(stale["moves"], json!({}), "{stale}");
+    std::fs::remove_file(root.join("new-openapi.json")).unwrap();
     // A clean branch after restart still reconciles a linked file.
     live.git(&root, &["add", "-u"]);
     live.git(&root, &["commit", "-m", "Retire ships"]);
-    assert_eq!(draft("")["retired"].as_array().unwrap().len(), 2);
+    assert_eq!(draft("")["retired"].as_array().unwrap().len(), 3);
 }
 
 #[test]
 fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
     let live = Live::new();
     let root = live.home.join("code/lantern-cove");
-    let other = live.root.join("reef");
+    let other = root.join("reef");
     live.git(
         &root,
         &["worktree", "add", "-b", "reef", other.to_str().unwrap()],
@@ -1069,8 +1087,11 @@ esac"#,
             other.display()
         ),
     );
-    let first = draft(&root, "");
-    let second = draft(&other, "");
+    let (first, second) = std::thread::scope(|scope| {
+        let parent = scope.spawn(|| draft(&root, ""));
+        let child = draft(&other, "");
+        (parent.join().unwrap(), child)
+    });
     for (draft, url) in [
         (&first, "https://localhost:4242"),
         (&second, "http://localhost:4343"),
@@ -1080,6 +1101,20 @@ esac"#,
         assert_eq!(draft["created"], 2);
     }
     assert_ne!(first["collection"]["id"], second["collection"]["id"]);
+    // A stale log and declaration cannot claim the nested worktree's listener.
+    live.write(
+        ".mesa/default/sessions/logs/aaaaaaaa.log",
+        "Old http://localhost:4343/\n",
+    );
+    std::fs::write(
+        root.join("openapi.json"),
+        spec.to_string().replace("4242", "4343"),
+    )
+    .unwrap();
+    assert_eq!(
+        draft(&root, "")["server"],
+        json!({"url":"https://localhost:4343","running":false})
+    );
     // Starting the server moves the variable and leaves every request as it was.
     assert_eq!(second["versions"], stopped["versions"]);
     assert!(second["warnings"].to_string().contains("serves"));
