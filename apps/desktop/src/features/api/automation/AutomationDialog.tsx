@@ -8,14 +8,28 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import { Textarea } from '@/components/ui/textarea';
+import { FlowEditorPanel } from './FlowEditorPanel';
 import { FlowPanel } from './FlowPanel';
+import { MockPanel } from './MockPanel';
 import { useAutomation } from './useAutomation';
+import { WebhookPanel } from './WebhookPanel';
 
 export function AutomationDialog({ close }: { close: () => void }) {
-  const { read, monitor, dirty, edit, discard, values, send, save, pending, error } =
-    useAutomation();
-  const [tab, setTab] = useState<'Monitor' | 'Mock' | 'Flow'>('Monitor');
+  const {
+    read,
+    monitor,
+    dirty,
+    edit,
+    discard,
+    values,
+    send,
+    save,
+    check,
+    manual,
+    error,
+    diagnosis,
+  } = useAutomation();
+  const [tab, setTab] = useState<'Monitor' | 'Mock' | 'Flow' | 'History' | 'Webhook'>('Monitor');
   const frame = {
     testId: 'api-automation',
     size: 'large',
@@ -41,6 +55,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
         )}
       </ActionDialog>
     );
+  const pending = check.pending;
   const installed = read.data?.installed;
   const active = monitor.nextAt !== null;
   const latest = monitor.history[0];
@@ -63,6 +78,8 @@ export function AutomationDialog({ close }: { close: () => void }) {
             ['Monitor', 'Monitor'],
             ['Mock', 'Mock'],
             ['Flow', 'Flow'],
+            ['History', 'History'],
+            ['Webhook', 'Webhook'],
           ]}
           value={tab}
           onChange={setTab}
@@ -79,7 +96,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
                   variant="outline"
                   size="sm"
                   disabled={pending || dirty}
-                  onClick={() => send({ action: 'run' })}
+                  onClick={() => send({ action: 'run', runId: crypto.randomUUID() })}
                 >
                   <Play />
                   Run now
@@ -88,7 +105,11 @@ export function AutomationDialog({ close }: { close: () => void }) {
               <Button
                 size="sm"
                 disabled={pending || (!active && dirty)}
-                onClick={() => send({ action: active ? 'pause' : 'resume' })}
+                onClick={() =>
+                  send(
+                    active ? { action: 'pause' } : { action: 'resume', runId: crypto.randomUUID() },
+                  )
+                }
               >
                 {active ? (
                   <>
@@ -149,15 +170,23 @@ export function AutomationDialog({ close }: { close: () => void }) {
                 role="status"
                 className="flex items-center gap-3 rounded-md border bg-panel px-3 py-2"
               >
-                <strong className={latest.passed ? 'text-state-idle' : 'text-state-failed'}>
-                  {latest.passed ? 'Passed' : 'Failed'}
+                <strong
+                  className={
+                    latest.cancelled
+                      ? 'text-muted-foreground'
+                      : latest.passed
+                        ? 'text-state-idle'
+                        : 'text-state-failed'
+                  }
+                >
+                  {latest.cancelled ? 'Cancelled' : latest.passed ? 'Passed' : 'Failed'}
                 </strong>
                 <span>GET {latest.route}</span>
                 <Button
                   className="ml-auto"
                   size="sm"
                   variant="ghost"
-                  onClick={() => setTab('Flow')}
+                  onClick={() => setTab('History')}
                 >
                   Inspect flow
                 </Button>
@@ -165,38 +194,26 @@ export function AutomationDialog({ close }: { close: () => void }) {
             )}
           </>
         )}
-        {tab === 'Mock' && (
-          <>
-            <Label className="grid gap-1">
-              Monitor request
-              <NativeSelect
-                disabled={pending}
-                value={values.route}
-                onChange={(e) =>
-                  edit({ ...values, route: e.target.value === '/health' ? '/health' : '/missing' })
-                }
-              >
-                <option value="/health">GET /health</option>
-                <option value="/missing">GET /missing (unmatched)</option>
-              </NativeSelect>
-            </Label>
-            <Label className="grid gap-2">
-              Mock example
-              <Textarea
-                disabled={pending}
-                value={values.example}
-                className="min-h-32 font-mono"
-                spellCheck={false}
-                onChange={(e) => edit({ ...values, example: e.target.value })}
-              />
-            </Label>
-            <p className="text-muted-foreground">
-              Set ok to true for HTTP 200 or false for 503. To test retries, set failFirst to 1 or
-              2. All other fields are discarded.
-            </p>
-          </>
+        {tab === 'Mock' && <MockPanel values={values} edit={edit} pending={pending} />}
+        {tab === 'Flow' && (
+          <FlowEditorPanel
+            route={values.route}
+            flow={values.flow}
+            disabled={pending}
+            edit={(flow) => edit({ ...values, flow })}
+          />
         )}
-        {tab === 'Flow' && <FlowPanel history={monitor.history} />}
+        {tab === 'History' && (
+          <FlowPanel
+            history={monitor.history}
+            diagnosis={diagnosis}
+            pending={manual.pending}
+            send={send}
+          />
+        )}
+        {tab === 'Webhook' && read.data && (
+          <WebhookPanel data={read.data} send={send} pending={manual.pending} />
+        )}
         {dirty && (
           <div className="flex gap-2">
             <Button size="sm" disabled={pending} onClick={save}>
@@ -207,7 +224,36 @@ export function AutomationDialog({ close }: { close: () => void }) {
             </Button>
           </div>
         )}
-        {pending && <Working>Updating monitor...</Working>}
+        {[check, manual].map((operation) => {
+          const { pending, task, stopping, cancel } = operation;
+          return (
+            pending && (
+              <div
+                key={operation === check ? 'monitor' : 'manual'}
+                className="flex items-center justify-between gap-2"
+              >
+                <Working>
+                  {task === 'capture'
+                    ? 'Waiting for a webhook...'
+                    : task === 'diagnose'
+                      ? 'Asking Codex...'
+                      : 'Updating local automation...'}
+                </Working>
+                {task && (
+                  <Button size="sm" variant="outline" disabled={stopping} onClick={cancel}>
+                    {stopping
+                      ? 'Cancelling...'
+                      : task === 'capture'
+                        ? 'Cancel capture'
+                        : task === 'diagnose'
+                          ? 'Cancel task'
+                          : 'Cancel run'}
+                  </Button>
+                )}
+              </div>
+            )
+          );
+        })}
       </div>
     </ActionDialog>
   );

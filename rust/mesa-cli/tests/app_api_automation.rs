@@ -1,15 +1,55 @@
 //! Local mock traffic and a controlled scheduler clock in a fixture profile.
 use crate::common::{Live, holding};
 use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
+
+fn post(url: &str, suffix: &str) -> String {
+    let (port, path) = url
+        .strip_prefix("http://127.0.0.1:")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let body = r#"{"ok":true,"private":{"details":"invented-secret"}}"#;
+    write!(stream, "POST /{path}{suffix} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: invented-secret\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(!response.contains("invented-secret"));
+    response
+}
+
+fn wait_for(mut ready: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ready() {
+        assert!(
+            start.elapsed() < Duration::from_secs(8),
+            "fixture did not start"
+        );
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
 
 #[test]
 fn api_automation_run() {
     let live = Live::new();
-    // Allow only the two fixed loopback routes, regardless of other curl settings.
+    // Allow only the disposable loopback routes, regardless of other curl settings.
     live.tool("curl", r#"
-port_and_path=$(sed -n 's|^url = "http://127\.0\.0\.1:\([0-9][0-9]*/[a-z]*\)"$|\1|p')
+config=$(cat)
+port_and_path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127\.0\.0\.1:\([0-9][0-9]*/[a-z]*\)"$|\1|p')
 case "$port_and_path" in
-    */health|*/missing) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
+    */verify)
+        case "$config" in
+            *'request = "POST"'*'data-raw = "{\"ok\":true}"'*) body='{"ok":true}' ;;
+            *'request = "POST"'*'data-raw = "{\"ok\":false}"'*) body='{"ok":false}' ;;
+            *) exit 97 ;;
+        esac
+        exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 --data-raw "$body" "http://127.0.0.1:$port_and_path" ;;
+    */health|*/ready|*/missing) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
     *) exit 97 ;;
 esac"#);
     let call = |minute: u8, input: Value| {
@@ -91,5 +131,103 @@ esac"#);
     assert_eq!(act(9, "tick"), paused);
     assert_eq!(act(9, "run"), paused);
     assert_eq!(act(9, "inspect"), paused);
+    let mut plan = configure("/ready", true, 1);
+    plan["flow"] = json!({"endpoint":"/ready","map":"retried","onTrue":"verify","onFalse":"fail"});
+    assert_eq!(call(9, plan.clone())["ok"], true);
+    let failed = act(9, "resume");
+    let first = &failed["monitor"]["history"][0];
+    assert_eq!(first["mapped"], false);
+    assert_eq!(first["branch"], "fail");
+    assert_eq!(failed["notification"], "failed");
+    let mut ask = json!({"action":"diagnose","approved":false,"id":first["id"],"runId":"agent-1"});
+    live.tool(
+        "codex",
+        r#"cat > "$HOME/input"
+printf 'mapping'"#,
+    );
+    assert_eq!(call(9, ask.clone())["ok"], false);
+    assert!(!live.home.join("input").exists());
+    ask["approved"] = json!(true);
+    let diagnosis = call(9, ask);
+    assert_eq!(
+        diagnosis["data"]["diagnosis"]["output"], "mapping",
+        "{diagnosis}"
+    );
+    assert!(
+        std::fs::read_to_string(live.home.join("input"))
+            .unwrap()
+            .contains(r#""mapped":false"#)
+    );
+    plan["example"]["failFirst"] = json!(1);
+    assert_eq!(call(9, plan)["ok"], true);
+    let verified = act(10, "tick");
+    assert_eq!(verified["notification"], "recovered", "{verified}");
+    assert_eq!(
+        verified["monitor"]["history"][0]["verification"]["status"],
+        200
+    );
+    assert_eq!(verified["monitor"]["requests"], 13);
+
+    let capture = || call(11, json!({"action":"capture","runId":"hook-1"}));
+    let listening = || act(11, "inspect")["webhook"]["state"] == "listening";
+    let cancel = |id: &str| {
+        let result = live.said(
+            &["api", "cancel", "--json"],
+            &json!({"runId":id}).to_string(),
+            &[],
+        );
+        assert_eq!(result["data"]["cancelled"], true, "{result}");
+    };
+    std::thread::scope(|scope| {
+        let handler = scope.spawn(capture);
+        wait_for(listening);
+        assert_eq!(act(11, "tick")["monitor"]["requests"], 16);
+        cancel("hook-1");
+        assert_eq!(handler.join().unwrap()["data"]["capture"], "cancelled");
+        assert!(act(11, "inspect")["webhook"].is_null());
+
+        for action in ["replay", "clear"] {
+            let handler = scope.spawn(capture);
+            wait_for(listening);
+            let hook = act(11, "inspect")["webhook"].clone();
+            let url = hook["url"].as_str().unwrap();
+            assert!(post(url, "?invented-secret").starts_with("HTTP/1.1 404"));
+            assert!(post(url, "").starts_with("HTTP/1.1 202"));
+            let event = handler.join().unwrap()["data"]["webhook"].clone();
+            assert_eq!(event["ok"], true);
+            assert!(holding(&live.home, "invented-secret").is_empty());
+            assert_eq!(act(11, "inspect")["webhook"], event);
+            assert_eq!(
+                call(11, json!({"action":"replay","id":"stale"}))["ok"],
+                false
+            );
+            let consume = json!({"action":action,"id":event["id"]});
+            let consumed = call(11, consume.clone());
+            assert_eq!(consumed["ok"], true);
+            if action == "replay" {
+                assert_eq!(consumed["data"]["replay"]["status"], 200, "{consumed}");
+            } else {
+                assert!(consumed["data"]["replay"].is_null());
+            }
+            assert!(act(11, "inspect")["webhook"].is_null());
+            assert_eq!(call(11, consume)["ok"], false);
+        }
+
+        let marker = live.root.join("started");
+        live.tool(
+            "curl",
+            &format!("touch '{}'\nexec sleep 5", marker.display()),
+        );
+        let handler = scope.spawn(|| call(11, json!({"action":"run","runId":"slow"})));
+        wait_for(|| marker.exists());
+        cancel("slow");
+        let result = handler.join().unwrap();
+        let last = &result["data"]["monitor"]["history"][0];
+        assert_eq!(last["cancelled"], true, "{result}");
+        assert!(last["notification"].is_null());
+        assert_eq!(last["attempts"].as_array().unwrap().len(), 1);
+        assert!(last["verification"].is_null());
+    });
+    act(11, "pause");
     assert!(holding(&live.home, "invented-secret").is_empty());
 }

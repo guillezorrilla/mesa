@@ -1,0 +1,183 @@
+//! Map the final mock response to a branch. Only explicit approval can start a Codex task.
+use super::mock::{self, Attempt, Endpoint, Example, Exchange, Route};
+use super::{Monitor, Notice};
+use crate::agents::ask::{self, Named};
+use crate::cli::{dispatch::Call, output::Failure};
+use crate::shared::state::new_uuid;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Map {
+    Ok,
+    Retried,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Branch {
+    Pass,
+    Fail,
+    Verify,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Flow {
+    endpoint: Endpoint,
+    map: Map,
+    on_true: Branch,
+    on_false: Branch,
+}
+
+impl Default for Flow {
+    fn default() -> Self {
+        Self {
+            endpoint: Endpoint::Health,
+            map: Map::Ok,
+            on_true: Branch::Pass,
+            on_false: Branch::Fail,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Run {
+    id: Option<String>,
+    at: i64,
+    route: Route,
+    example: Example,
+    retries: u8,
+    #[serde(default)]
+    flow: Flow,
+    attempts: Vec<Attempt>,
+    mapped: Option<bool>,
+    branch: Option<Branch>,
+    verification: Option<Attempt>,
+    #[serde(default)]
+    cancelled: bool,
+    passed: bool,
+    notification: Option<Notice>,
+}
+
+impl Monitor {
+    pub(super) fn execute(
+        &mut self,
+        now: i64,
+        running: Option<&Named>,
+    ) -> Result<Option<Notice>, Failure> {
+        let id = new_uuid()?;
+        let stopped = || running.is_some_and(Named::cancelled);
+        let mut attempts = Vec::new();
+        for n in 0..=self.retries {
+            if stopped() {
+                break;
+            }
+            let check = Exchange::Check {
+                route: self.route,
+                endpoint: self.flow.endpoint,
+                ok: self.example.ok && n >= self.example.fail_first,
+            };
+            let attempt = mock::send(check, running);
+            let stop = attempt.passed || attempt.unmatched();
+            attempts.push(attempt);
+            if stop {
+                break;
+            }
+        }
+        // A missing response or unmatched request cannot take a passing branch.
+        let mapped = attempts
+            .last()
+            .filter(|a| !a.unmatched())
+            .and_then(|a| a.ok)
+            .map(|ok| match self.flow.map {
+                Map::Ok => ok,
+                Map::Retried => attempts.len() > 1,
+            });
+        let branch = mapped.filter(|_| !stopped()).map(|value| {
+            if value {
+                self.flow.on_true
+            } else {
+                self.flow.on_false
+            }
+        });
+        let verification = match (branch, mapped) {
+            (Some(Branch::Verify), Some(value)) if !stopped() => {
+                Some(mock::send(Exchange::Verify(value), running))
+            }
+            _ => None,
+        };
+        let cancelled = stopped();
+        let passed = !cancelled
+            && (matches!(branch, Some(Branch::Pass))
+                || verification.as_ref().is_some_and(|a| a.passed));
+        self.requests = self
+            .requests
+            .saturating_add(attempts.len() as u64 + u64::from(verification.is_some()));
+        self.unmatched = self
+            .unmatched
+            .saturating_add(attempts.iter().filter(|a| a.unmatched()).count() as u64);
+        let healthy = self
+            .history
+            .iter()
+            .find(|r| !r.cancelled)
+            .is_none_or(|r| r.passed);
+        let notification = match (cancelled, healthy, passed) {
+            (false, true, false) => Some(Notice::Failed),
+            (false, false, true) => Some(Notice::Recovered),
+            _ => None,
+        };
+        self.history.insert(
+            0,
+            Run {
+                id: Some(id),
+                at: now,
+                route: self.route,
+                example: self.example,
+                retries: self.retries,
+                flow: self.flow,
+                attempts,
+                mapped,
+                branch,
+                verification,
+                cancelled,
+                passed,
+                notification,
+            },
+        );
+        self.history.truncate(50);
+        Ok(notification)
+    }
+
+    pub(super) fn diagnose(
+        &self,
+        call: &Call,
+        id: &str,
+        approved: bool,
+        running: &Named,
+    ) -> Result<Value, Failure> {
+        let run = self
+            .history
+            .iter()
+            .find(|r| r.id.as_deref() == Some(id) && !r.cancelled && !r.passed)
+            .filter(|_| approved)
+            .ok_or_else(|| Failure::usage("Approve diagnosis of a retained failed run."))?;
+        let input = json!({
+            "statuses": run.attempts.iter().map(|a| a.status).collect::<Vec<_>>(),
+            "mapped": run.mapped, "branch": run.branch,
+            "verification":run.verification.as_ref().map(|a| a.status),
+        });
+        let prompt = format!(
+            "This local mock flow failed. Choose the first thing to check. Reply with exactly one word: route, example, mapping, transport. {input}"
+        );
+        let reply = ask::ask(call, "codex", "", &prompt, 30, Some(running));
+        let output = match reply.as_deref().map(str::trim) {
+            _ if running.cancelled() => "cancelled",
+            Ok(word @ ("route" | "example" | "mapping" | "transport")) => word,
+            _ => "unavailable",
+        };
+        Ok(json!({"id":id, "input":input, "output":output}))
+    }
+}

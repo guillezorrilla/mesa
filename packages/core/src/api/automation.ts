@@ -1,14 +1,27 @@
-/** Only the loopback health example crosses the local monitor boundary. */
+export type ApiFlow = {
+  endpoint: '/health' | '/ready';
+  map: 'ok' | 'retried';
+  onTrue: Branch;
+  onFalse: Branch;
+};
+type Branch = 'pass' | 'fail' | 'verify';
+type Attempt = { status: number | null; ok: boolean | null; passed: boolean };
 export type ApiMonitorSettings = {
   seconds: number;
   retries: number;
-  route: '/health' | '/missing';
+  route: ApiFlow['endpoint'] | '/missing';
   example: { ok: boolean; failFirst: number };
+  flow: ApiFlow;
 };
 type Notification = 'failed' | 'recovered' | null;
 export type ApiMonitorRun = Omit<ApiMonitorSettings, 'seconds'> & {
+  id: string | null;
   at: number;
-  attempts: { status: number | null; ok: boolean | null; passed: boolean }[];
+  attempts: Attempt[];
+  mapped: boolean | null;
+  branch: Branch | null;
+  verification: Attempt | null;
+  cancelled: boolean;
   passed: boolean;
   notification: Notification;
 };
@@ -22,7 +35,27 @@ export type ApiAutomation = {
     unmatched: number;
     history: ApiMonitorRun[];
   };
+  webhook:
+    | { state: 'listening'; url: string; until: number }
+    | { state: 'captured'; id: string; at: number; ok: boolean }
+    | { state: 'unavailable' }
+    | null;
+  capture?: 'cancelled' | 'expired' | 'captured';
+  replay?: Attempt;
+  diagnosis?: {
+    id: string;
+    input: {
+      statuses: (number | null)[];
+      mapped: boolean | null;
+      branch: Branch | null;
+      verification: number | null;
+    };
+    output: 'route' | 'example' | 'mapping' | 'transport' | 'unavailable' | 'cancelled';
+  };
 };
 export type ApiAutomationAction =
-  | { action: 'inspect' | 'resume' | 'pause' | 'run' | 'tick' }
+  | { action: 'inspect' | 'pause' }
+  | { action: 'resume' | 'run' | 'tick' | 'capture'; runId: string }
+  | { action: 'diagnose'; id: string; approved: true; runId: string }
+  | { action: 'replay' | 'clear'; id: string }
   | ({ action: 'configure' } & ApiMonitorSettings);

@@ -1,10 +1,12 @@
 //! A fresh, loopback-only mock for a run. No stored request or credentials enter the transport.
+use super::wire::{self, Input};
+use crate::agents::ask::Named;
 use crate::api::{Check, Request, Settings, transport};
 use crate::shared::net::loopback;
 use serde::{Deserialize, Serialize};
-use std::io::{ErrorKind, Read, Write};
+use std::io::ErrorKind;
 use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 // Only these typed fields survive the example, even for nested or unfamiliar credentials.
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -19,6 +21,8 @@ pub(super) struct Example {
 pub(super) enum Route {
     #[serde(rename = "/health")]
     Health,
+    #[serde(rename = "/ready")]
+    Ready,
     #[serde(rename = "/missing")]
     Missing,
 }
@@ -26,8 +30,8 @@ pub(super) enum Route {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Attempt {
-    status: Option<u16>,
-    ok: Option<bool>,
+    pub status: Option<u16>,
+    pub ok: Option<bool>,
     pub passed: bool,
 }
 
@@ -37,58 +41,73 @@ impl Attempt {
     }
 }
 
-fn answer(mut stream: TcpStream, port: u16, ok: bool) -> std::io::Result<()> {
-    let limit = Duration::from_millis(200);
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(limit))?;
-    stream.set_write_timeout(Some(limit))?;
-    let started = Instant::now();
-    let mut bytes = [0; 8192];
-    let mut used = 0;
-    while started.elapsed() < limit && used < bytes.len() {
-        let n = stream.read(&mut bytes[used..])?;
-        if n == 0 {
-            break;
-        }
-        used += n;
-        let Some(end) = bytes[..used].windows(4).position(|w| w == b"\r\n\r\n") else {
-            continue;
-        };
-        let head = String::from_utf8_lossy(&bytes[..end]);
-        let mut lines = head.lines();
-        let matched = lines.next() == Some("GET /health HTTP/1.1")
-            && lines.filter_map(|l| l.split_once(':')).any(|(k, v)| {
-                k.eq_ignore_ascii_case("host") && v.trim() == format!("127.0.0.1:{port}")
-            });
-        let (status, body) = match (matched, ok) {
-            (false, _) => ("404 Not Found", "{}"),
-            (true, false) => ("503 Service Unavailable", r#"{"ok":false}"#),
-            (true, true) => ("200 OK", r#"{"ok":true}"#),
-        };
-        return write!(
-            stream,
-            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-    }
-    Ok(())
+#[derive(Clone, Copy)]
+pub(super) enum Exchange {
+    Check {
+        route: Route,
+        endpoint: Endpoint,
+        ok: bool,
+    },
+    Verify(bool),
 }
 
-fn probe(route: Route, ok: bool) -> Option<Attempt> {
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(super) enum Endpoint {
+    #[serde(rename = "/health")]
+    Health,
+    #[serde(rename = "/ready")]
+    Ready,
+}
+
+fn answer(mut stream: TcpStream, port: u16, exchange: Exchange) {
+    let path = match exchange {
+        Exchange::Check {
+            endpoint: Endpoint::Health,
+            ..
+        } => "/health",
+        Exchange::Check {
+            endpoint: Endpoint::Ready,
+            ..
+        } => "/ready",
+        Exchange::Verify(_) => "/verify",
+    };
+    let (status, body) = match (exchange, wire::receive(&mut stream, port, path)) {
+        (Exchange::Check { ok: true, .. }, Some(Input::Get))
+        | (Exchange::Verify(_), Some(Input::Post(true))) => ("200 OK", r#"{"ok":true}"#),
+        (Exchange::Check { ok: false, .. }, Some(Input::Get)) => {
+            ("503 Service Unavailable", r#"{"ok":false}"#)
+        }
+        (Exchange::Verify(_), Some(Input::Post(false))) => {
+            ("422 Unprocessable Entity", r#"{"ok":false}"#)
+        }
+        _ => ("404 Not Found", "{}"),
+    };
+    wire::reply(stream, status, body);
+}
+
+fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
     let local = loopback::listen(0).ok()?;
     let port = local.port;
     let listener = local.into_listener();
     listener.set_nonblocking(true).ok()?;
-    let path = match route {
-        Route::Health => "/health",
-        Route::Missing => "/missing",
+    let (method, path, body) = match exchange {
+        Exchange::Check { route, .. } => (
+            "GET",
+            match route {
+                Route::Health => "/health",
+                Route::Ready => "/ready",
+                Route::Missing => "/missing",
+            },
+            String::new(),
+        ),
+        Exchange::Verify(ok) => ("POST", "/verify", serde_json::json!({"ok":ok}).to_string()),
     };
     let request = Request {
         id: "local".into(),
         name: "Health".into(),
         folder: String::new(),
         description: String::new(),
-        method: "GET".into(),
+        method: method.into(),
         url: format!("http://127.0.0.1:{port}{path}"),
         auth: None,
         requires_script: false,
@@ -96,7 +115,7 @@ fn probe(route: Route, ok: bool) -> Option<Attempt> {
         params: vec![],
         body_draft: None,
         headers: vec![],
-        body: String::new(),
+        body,
         settings: Settings {
             timeout_ms: 1000,
             http_version: "HTTP/1.1".into(),
@@ -104,21 +123,23 @@ fn probe(route: Route, ok: bool) -> Option<Attempt> {
         },
         checks: vec![Check::Status(200), Check::JsonPointer("/ok".into())],
     };
-    let client = std::thread::Builder::new()
-        .spawn(move || transport::send_until(&request, &[], &|| false))
-        .ok()?;
-    while !client.is_finished() {
-        match listener.accept() {
-            Ok((stream, _)) => {
-                let _ = answer(stream, port, ok);
+    let reply = std::thread::scope(|scope| {
+        let client = std::thread::Builder::new()
+            .spawn_scoped(scope, move || {
+                transport::send_until(&request, &[], &|| running.is_some_and(Named::cancelled))
+            })
+            .ok()?;
+        while !client.is_finished() {
+            match listener.accept() {
+                Ok((stream, _)) => answer(stream, port, exchange),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(3))
+                }
+                Err(_) => break,
             }
-            Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(3))
-            }
-            Err(_) => break,
         }
-    }
-    let reply = client.join().ok()?.ok()?;
+        client.join().ok()?.ok()
+    })?;
     let ok = serde_json::from_str::<serde_json::Value>(&reply.body)
         .ok()?
         .get("ok")
@@ -130,19 +151,10 @@ fn probe(route: Route, ok: bool) -> Option<Attempt> {
     })
 }
 
-pub(super) fn run(route: Route, example: Example, retries: u8) -> Vec<Attempt> {
-    let mut attempts = Vec::new();
-    for n in 0..=retries {
-        let attempt = probe(route, example.ok && n >= example.fail_first).unwrap_or(Attempt {
-            status: None,
-            ok: None,
-            passed: false,
-        });
-        let stop = attempt.passed || attempt.unmatched();
-        attempts.push(attempt);
-        if stop {
-            break;
-        }
-    }
-    attempts
+pub(super) fn send(exchange: Exchange, running: Option<&Named>) -> Attempt {
+    probe(exchange, running).unwrap_or(Attempt {
+        status: None,
+        ok: None,
+        passed: false,
+    })
 }

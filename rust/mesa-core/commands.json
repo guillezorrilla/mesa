@@ -125,7 +125,7 @@
     },
     {
       "name": "api cancel",
-      "summary": "Stop a collection run by its runId on stdin",
+      "summary": "Stop a collection run, local check, webhook capture or diagnosis by its runId on stdin",
       "example": "echo '{\"runId\":\"fixture-1\"}' | mesa api cancel --json"
     },
     {
@@ -169,7 +169,7 @@
     },
     {
       "name": "api automation",
-      "summary": "Inspect or control this profile's loopback monitor with an action on stdin (inspect, configure, resume, run, tick, pause)",
+      "summary": "Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)",
       "example": "echo '{\"action\":\"inspect\"}' | mesa api automation --json"
     },
     {

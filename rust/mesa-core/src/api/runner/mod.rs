@@ -22,6 +22,11 @@ struct Cancel {
     run_id: String,
 }
 
+pub(super) fn begin(call: &Call, id: &str) -> Result<Named, Failure> {
+    Named::begin(call, Scope::ApiRun, id)
+        .map_err(|_| Failure::usage("Use a free runId of 1 to 64 letters, digits or hyphens."))
+}
+
 pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
     if call.name == "api cancel" {
         let cancel: Cancel =
@@ -85,11 +90,7 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
     let active = plan
         .run_id
         .as_deref()
-        .map(|id| {
-            Named::begin(call, Scope::ApiRun, id).map_err(|_| {
-                Failure::usage("Use a free runId of 1 to 64 letters, digits or hyphens.")
-            })
-        })
+        .map(|id| begin(call, id))
         .transpose()?;
     let started = Instant::now();
     let stop_reason = || {
