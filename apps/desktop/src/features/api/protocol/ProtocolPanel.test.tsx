@@ -181,6 +181,7 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
   await push({ type: 'ready' });
   expect(JSON.parse(sent.at(-1) ?? '').request.client.lastEventId).toBe('7');
   await click(labelled('Close Ships SSE'));
+  await click(button('Close tab'));
   expect(follows.calls.filter(([key]) => key === 'close')).toEqual([
     ['close', 'f1'],
     ['close', 'f2'],
