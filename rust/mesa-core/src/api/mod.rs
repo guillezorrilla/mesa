@@ -12,6 +12,7 @@ pub mod import;
 pub mod investigate;
 mod model;
 pub mod protocol;
+mod recovery;
 mod runner;
 mod sharing;
 mod snippet;
@@ -177,7 +178,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             automation::command(call, &input()?)?
         }
         "api list" => {
-            let library = store::list(&file()?)?;
+            let library = store::reopen(&file()?, &context::current(call))?;
             let names = library
                 .workspaces
                 .iter()
@@ -189,7 +190,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let library = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe the API library JSON with its revision on stdin.")
             })?;
-            let saved = store::save(&file()?, library)?;
+            let saved = store::save(&file()?, library, &context::current(call))?;
             (json!(saved), format!("Saved revision {}.", saved.revision))
         }
         "api draft" => {

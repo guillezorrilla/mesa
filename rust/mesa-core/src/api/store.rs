@@ -182,6 +182,12 @@ fn validate(library: &Library) -> Result<(), Failure> {
     {
         return Err(Failure::usage("Keep an unarchived workspace active."));
     }
+    validate_workspaces(&library.workspaces)
+}
+
+pub(super) fn validate_workspaces<'a>(
+    workspaces: impl IntoIterator<Item = &'a Workspace>,
+) -> Result<(), Failure> {
     let mut ids = HashSet::new();
     let mut check = |id: &str, name: &str| {
         if id.trim().is_empty() || !ids.insert(id.to_owned()) {
@@ -192,7 +198,7 @@ fn validate(library: &Library) -> Result<(), Failure> {
         }
         Ok(())
     };
-    for workspace in &library.workspaces {
+    for workspace in workspaces {
         check(&workspace.id, &workspace.name)?;
         validate_view(workspace)?;
         if let Some(defaults) = &workspace.defaults {
@@ -300,6 +306,12 @@ fn decode(value: Option<&Value>) -> Result<Library, Failure> {
     };
     let library = Library::deserialize(value)
         .map_err(|_| Failure::new("invalid_config", "Cannot read the API Studio library."))?;
+    if library.import_undo.is_some() || library.undo_unavailable.is_some() {
+        return Err(Failure::new(
+            "invalid_config",
+            "Invalid API Studio recovery data.",
+        ));
+    }
     validate(&library)?;
     Ok(library)
 }
@@ -310,7 +322,21 @@ pub(super) fn list(path: &Path) -> Result<Library, Failure> {
     decode(value.as_ref())
 }
 
-pub(super) fn save(path: &Path, mut library: Library) -> Result<Library, Failure> {
+pub(super) fn reopen(path: &Path, profile: &str) -> Result<Library, Failure> {
+    let mut library = list(path)?;
+    if let Some(sealed) = library.sealed_undo.take() {
+        match super::recovery::open(profile, &sealed, library.revision) {
+            Ok(checkpoint) => library.import_undo = Some(checkpoint),
+            Err(_) => library.undo_unavailable = Some(true),
+        }
+    }
+    Ok(library)
+}
+
+pub(super) fn save(path: &Path, mut library: Library, profile: &str) -> Result<Library, Failure> {
+    if library.sealed_undo.is_some() || library.undo_unavailable.is_some() {
+        return Err(Failure::usage("Reload the library before saving."));
+    }
     validate(&library)?;
     change_json(path, |current| {
         let old = match decode(current) {
@@ -327,7 +353,17 @@ pub(super) fn save(path: &Path, mut library: Library) -> Result<Library, Failure
             return Change::Fail(Failure::internal("API library revision limit reached."));
         }
         library.revision += 1;
-        Change::Next(json!(library), library)
+        let mut undo = library.import_undo.take();
+        if let Some(checkpoint) = &mut undo {
+            match super::recovery::seal(profile, checkpoint, library.revision) {
+                Ok(sealed) => library.sealed_undo = Some(sealed),
+                Err(error) => return Change::Fail(error),
+            }
+        }
+        let disk = json!(library);
+        library.sealed_undo = None;
+        library.import_undo = undo;
+        Change::Next(disk, library)
     })
     .ok_or_else(|| Failure::internal("Cannot update the API library. Check the file and retry."))?
 }

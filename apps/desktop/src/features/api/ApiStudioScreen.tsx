@@ -114,6 +114,7 @@ function Workbench({
       {s.importReport && (
         <ImportReceipt
           workspaceCount={s.importWorkspaceCount}
+          pending={s.pending}
           report={s.importReport}
           undo={s.undoImport}
         />

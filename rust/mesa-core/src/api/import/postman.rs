@@ -151,7 +151,6 @@ fn omitted(
             continue;
         }
         record("Disabled script marker", "Preserved inertly")?;
-        omit(unsupported, "Disabled scripts");
         // Keep a bounded inventory of stages, never executable text or arbitrary labels.
         let stage = match event["listen"].as_str() {
             Some("prerequest") => "pre-request",
@@ -178,7 +177,6 @@ fn omitted(
         && node["auth"]["type"] != "inherit"
     {
         record("Authorization", "Requires access")?;
-        omit(unsupported, "Authentication settings");
         warn(
             warnings,
             "Removed Postman credentials. Review inherited authentication before sending.",
