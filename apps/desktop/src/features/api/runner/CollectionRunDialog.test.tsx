@@ -289,7 +289,7 @@ test('hiding the library during a run keeps the run and its report open', async 
   await attached();
   const toggle = labelled('Toggle library');
   await click(button('Run collection'));
-  await click(button('Send requests'));
+  await click(document.querySelector<HTMLElement>('[data-testid="api-run-submit"]') ?? undefined);
   expect(button('Cancel run')).toBeDefined();
   await act(async () => toggle?.click());
   expect(document.querySelector('aside[hidden]')).toBeTruthy();
