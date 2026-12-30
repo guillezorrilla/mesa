@@ -43,6 +43,12 @@ test('the last HTTP result follows the request back to its folder without saving
     document.querySelector<HTMLElement>('[data-group="Fleet"] li button') ?? undefined;
   expect(row()?.textContent).toContain('/ships');
   await click(row());
+  const fields = document.querySelectorAll('input, textarea');
+  expect(document.querySelector('[aria-label="Request URL"]')).toBeTruthy();
+  for (const field of fields) {
+    expect(field.getAttribute('autocapitalize')).toBe('off');
+    expect(field.getAttribute('autocorrect')).toBe('off');
+  }
   await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
   expect(sent).toEqual({ request, variables: [] });
   expect(document.querySelector('[aria-label="Response"]')?.textContent).toContain('422');

@@ -1,5 +1,6 @@
 import type {
   ApiCollection,
+  ApiEnvironment,
   ApiImport,
   ApiLibrary,
   ApiPair,
@@ -10,6 +11,7 @@ import type {
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { SessionDraft } from './sessionDraft';
+import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
 
 const first: ApiWorkspace = {
   id: 'local',
@@ -24,24 +26,35 @@ export type Studio = ReturnType<typeof useStudio>;
 
 export function useStudio(initial: ApiLibrary) {
   const call = useCall();
+  const [variablesFor, setVariablesFor] = useState<string>();
   const [saved, setSaved] = useState(initial);
   const [library, setLibrary] = useState(initial);
-  const [workspaceId, setWorkspace] = useState('');
-  const [current, select] = useState('');
-  const [activeEnv, activate] = useState('');
-  const [tabs, setTabs] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const [sending, setSending] = useState('');
-  const [sources, setSources] = useState<
-    Record<string, Pick<SessionDraft, 'session' | 'file' | 'project'>>
-  >({});
   const [history, setHistory] = useState<
     Record<string, { response?: ApiResponse; error?: string }>
   >({});
   const workspaces = library.workspaces.length ? library.workspaces : [first];
-  const workspace = workspaces.find((w) => w.id === workspaceId) ?? workspaces[0] ?? first;
-  const { collections, environments } = workspace;
+  const workspace =
+    workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
+    workspaces.find((w) => !w.archived) ??
+    first;
+  const { collections, environments, view } = workspace;
+  const { current = '', activeEnv = '', tabs = [] } = view ?? {};
+  // Navigation is saved on demand, but only definition edits warrant a discard prompt.
+  const baseline = saved.workspaces.length ? saved.workspaces : [first];
+  const byId = new Map(baseline.map((w) => [w.id, w]));
+  function changed(w: ApiWorkspace) {
+    const old = byId.get(w.id);
+    return (
+      !old ||
+      old.name !== w.name ||
+      !!old.archived !== !!w.archived ||
+      old.collections !== w.collections ||
+      old.environments !== w.environments
+    );
+  }
   const environment = environments.find((e) => e.id === current);
   const active = environments.find((e) => e.id === activeEnv);
   const requests = collections.flatMap((c) => c.requests);
@@ -59,45 +72,65 @@ export function useStudio(initial: ApiLibrary) {
     if (response) results[row.id] = response;
   }
   function switchWorkspace(id: string) {
-    setWorkspace(id);
-    select('');
-    activate('');
-    setTabs([]);
+    if (workspaces.some((w) => !w.archived && w.id === id)) {
+      setLibrary({ ...library, activeWorkspace: id });
+    }
   }
-  function update(patch: Partial<ApiWorkspace>) {
-    setLibrary({ ...library, workspaces: replace(workspaces, { ...workspace, ...patch }) });
+  function append(item: ApiWorkspace) {
+    setLibrary({ ...library, activeWorkspace: item.id, workspaces: [...workspaces, item] });
+  }
+  function update(patch: Partial<ApiWorkspace>, activeWorkspace = workspace.id) {
+    setLibrary({
+      ...library,
+      activeWorkspace,
+      workspaces: replace(workspaces, { ...workspace, ...patch }),
+    });
+  }
+  function archive() {
+    const next = workspaces.find((w) => w.id !== workspace.id && !w.archived);
+    if (next) update({ archived: true }, next.id);
+  }
+  function restore(id: string) {
+    const item = workspaces.find((w) => w.id === id && w.archived);
+    if (item)
+      setLibrary({
+        ...library,
+        activeWorkspace: id,
+        workspaces: replace(workspaces, { ...item, archived: false }),
+      });
   }
   function edit(item: ApiCollection) {
     update({ collections: replace(collections, item) });
   }
-  function open(row: ApiRequest) {
-    select(row.id);
-    setTabs((old) => (old.includes(row.id) ? old : [...old, row.id]));
+  function editEnvironment(item: ApiEnvironment) {
+    update({ environments: replace(environments, item) });
+  }
+  function openView(id: string) {
+    return { ...view, current: id, tabs: tabs.includes(id) ? tabs : [...tabs, id] };
   }
   function close(id: string) {
     const next = tabs.filter((t) => t !== id);
-    setTabs(next);
-    if (current === id) select(next.at(-1) ?? collection?.id ?? '');
-  }
-  function add(items: Pick<ApiImport, 'collections' | 'environments'>, source?: SessionDraft) {
-    if (source) {
-      const { project, file, session } = source;
-      setSources((old) => ({
-        ...old,
-        ...Object.fromEntries(items.collections.map((c) => [c.id, { project, file, session }])),
-      }));
-    }
     update({
-      collections: [...collections, ...items.collections],
-      environments: [...environments, ...items.environments],
+      view: {
+        ...view,
+        tabs: next,
+        current: current === id ? (next.at(-1) ?? collection?.id ?? '') : current,
+      },
     });
-    select(items.collections[0]?.id ?? items.environments[0]?.id ?? '');
+  }
+  function add(items: Pick<ApiImport, 'collections' | 'environments'>, draft?: SessionDraft) {
+    const source = draft && { project: draft.project, file: draft.file, session: draft.session };
+    const incoming = source ? items.collections.map((c) => ({ ...c, source })) : items.collections;
+    update({
+      collections: [...collections, ...incoming],
+      environments: [...environments, ...items.environments],
+      view: { ...view, current: incoming[0]?.id ?? items.environments[0]?.id ?? '' },
+    });
   }
   function create(kind: NewKind, name: string, folder = '', copy: ApiPair[] = []) {
     const id = crypto.randomUUID();
     if (kind === 'workspace') {
-      setLibrary({ ...library, workspaces: [...workspaces, { ...first, id, name }] });
-      switchWorkspace(id);
+      append({ ...first, id, name });
     } else if (kind === 'environment') {
       add({ collections: [], environments: [{ id, name, variables: copy }] });
     } else if (kind === 'collection') {
@@ -123,8 +156,13 @@ export function useStudio(initial: ApiLibrary) {
           httpVersion: 'Auto',
         },
       };
-      edit({ ...collection, requests: [...collection.requests, row] });
-      open(row);
+      update({
+        collections: replace(collections, {
+          ...collection,
+          requests: [...collection.requests, row],
+        }),
+        view: openView(id),
+      });
     }
   }
   function save() {
@@ -149,7 +187,6 @@ export function useStudio(initial: ApiLibrary) {
       setSaved(result.data);
       setLibrary(result.data);
       setHistory({});
-      switchWorkspace('');
       setError('');
     });
   }
@@ -168,14 +205,23 @@ export function useStudio(initial: ApiLibrary) {
     workspaces,
     workspace,
     collection,
-    source: collection ? sources[collection.id] : undefined,
+    source: collection?.source,
     environment,
     activeEnv,
-    activate,
+    active,
+    activate: (activeEnv: string) => update({ view: { ...view, activeEnv } }),
     switchWorkspace,
+    rename: (name: string) => update({ name }),
+    duplicate: (name: string) => append(duplicateWorkspace(workspace, name)),
+    archive,
+    restore,
     request,
-    select,
-    open,
+    collectionTab: variablesFor === current ? 'variables' : 'overview',
+    select: (id: string, tab = 'overview') => {
+      setVariablesFor(tab === 'variables' ? id : undefined);
+      if (id !== current) update({ view: { ...view, current: id } });
+    },
+    open: (row: ApiRequest) => update({ view: openView(row.id) }),
     close,
     add,
     create,
@@ -189,11 +235,14 @@ export function useStudio(initial: ApiLibrary) {
     error,
     pending,
     busy: !!sending,
-    dirty: saved !== library,
+    dirty: workspaces.some(changed),
+    workspaceDirty: changed(workspace),
+    canSave: saved !== library,
     tabs: tabs.map((id) => requests.find((r) => r.id === id)).filter((r): r is ApiRequest => !!r),
     change: (row: ApiRequest) =>
       collection && edit({ ...collection, requests: replace(collection.requests, row) }),
+    editEnvironment,
     changeEnv: (variables: ApiPair[]) =>
-      environment && update({ environments: replace(environments, { ...environment, variables }) }),
+      environment && editEnvironment({ ...environment, variables }),
   };
 }

@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Library {
     pub revision: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_workspace: Option<String>,
     pub workspaces: Vec<Workspace>,
 }
 
@@ -12,8 +14,23 @@ pub struct Library {
 pub struct Workspace {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view: Option<WorkspaceView>,
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_env: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -29,9 +46,19 @@ pub struct Environment {
 pub struct Collection {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<CollectionSource>,
     pub description: String,
     pub variables: Vec<Pair>,
     pub requests: Vec<Request>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollectionSource {
+    pub project: String,
+    pub session: String,
+    pub file: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

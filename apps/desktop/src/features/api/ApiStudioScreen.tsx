@@ -3,7 +3,6 @@ import type { ApiLibrary } from '@mesa/core/browser';
 import { Boxes, PanelLeft, Plus, RefreshCw, Save, Sparkles, Upload, X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
-import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -20,14 +19,15 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { AskDialog } from './AskDialog';
-import { CollectionOverview } from './CollectionOverview';
+import { CollectionPanel } from './CollectionPanel';
 import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
-import { type NewKind, type Studio, useStudio } from './useStudio';
+import { type NewKind, useStudio } from './useStudio';
+import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
 type Props = {
   draft?: SessionDraft;
@@ -68,24 +68,23 @@ function Workbench({
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
   return (
     <div
+      data-api-studio=""
       inert={s.pending}
       className="flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
       <header className="flex shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b px-4 py-2.5">
         <h1 className="mr-1 border-r pr-3 font-semibold text-base">API Studio</h1>
-        <div className="w-40 shrink-0">
-          <NativeSelect
-            aria-label="Workspace"
-            value={workspace.id}
-            onChange={(e) => s.switchWorkspace(e.target.value)}
-          >
-            {s.workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+        <WorkspaceMenu
+          workspace={workspace}
+          workspaces={s.workspaces}
+          dirty={s.workspaceDirty}
+          onSelect={s.switchWorkspace}
+          onNew={() => create('workspace')}
+          onRename={s.rename}
+          onDuplicate={s.duplicate}
+          onArchive={s.archive}
+          onRestore={s.restore}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="sm" variant="outline">
@@ -119,7 +118,7 @@ function Workbench({
         <Button
           size="sm"
           variant={s.dirty ? 'default' : 'ghost'}
-          disabled={!s.dirty}
+          disabled={!s.canSave}
           onClick={s.save}
         >
           <Save />
@@ -197,7 +196,12 @@ function Workbench({
                 Enabled values override collection variables. Keep credentials out of saved
                 definitions.
               </p>
-              <PairTable rows={environment.variables} onChange={s.changeEnv} />
+              <PairTable
+                key={environment.id}
+                maskValues
+                rows={environment.variables}
+                onChange={s.changeEnv}
+              />
             </section>
           ) : request && collection ? (
             <>
@@ -236,6 +240,18 @@ function Workbench({
                 key={request.id}
                 request={request}
                 variables={s.variables}
+                scope={{
+                  collection,
+                  environment: s.active,
+                  change: (kind, variables) => {
+                    if (kind === 'collection') s.edit({ ...collection, variables });
+                    else if (s.active) s.editEnvironment({ ...s.active, variables });
+                  },
+                  jump: (kind) => {
+                    if (kind === 'collection') s.select(collection.id, 'variables');
+                    else if (s.active) s.select(s.active.id);
+                  },
+                }}
                 onChange={s.change}
                 busy={s.busy}
                 onSend={s.send}
@@ -308,53 +324,5 @@ function Workbench({
       )}
       {typeof dialog === 'object' && <NewDialog {...dialog} studio={s} close={close} />}
     </div>
-  );
-}
-
-function CollectionPanel({ studio: s, add }: { studio: Studio; add: (folder: string) => void }) {
-  const [tab, setTab] = useState('overview');
-  const c = s.collection;
-  if (!c) return null;
-  return (
-    <>
-      <div className="space-y-3 border-b px-5 pt-5 pb-1">
-        <div className="flex items-center gap-2">
-          <Boxes className="size-5 text-state-waiting" />
-          <h2 className="truncate font-semibold text-lg">{c.name}</h2>
-          <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
-            {c.requests.length} requests
-          </span>
-        </div>
-        <TabLine
-          label="Collection"
-          look="pill"
-          tabs={[
-            ['overview', 'Overview'],
-            ['variables', 'Variables'],
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        {tab === 'overview' ? (
-          <CollectionOverview
-            collection={c}
-            results={s.results}
-            onNew={add}
-            onOpen={s.open}
-            onDescription={(description) => s.edit({ ...c, description })}
-          />
-        ) : (
-          <section className="space-y-3 p-5">
-            <p className="text-muted-foreground">
-              Use {'{{key}}'} in the URL, headers or body. The active environment overrides these
-              values.
-            </p>
-            <PairTable rows={c.variables} onChange={(variables) => s.edit({ ...c, variables })} />
-          </section>
-        )}
-      </div>
-    </>
   );
 }

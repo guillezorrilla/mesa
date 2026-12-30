@@ -2,14 +2,18 @@ import type { ApiPair } from '@mesa/core/browser';
 import { useId, useRef, useState } from 'react';
 import { MenuRow } from '@/components/controls/MenuRow';
 import { Input } from '@/components/ui/input';
+import type { VariableScope } from './variables/scope';
+import { VariableMenu } from './variables/VariableMenu';
 
 export function UrlField({
   url,
   variables,
+  scope,
   onChange,
 }: {
   url: string;
   variables: ApiPair[];
+  scope?: VariableScope;
   onChange: (value: string) => void;
 }) {
   const id = useId();
@@ -19,6 +23,16 @@ export function UrlField({
   const names = new Set(
     variables.filter((v) => v.enabled && v.key.trim()).map((v) => v.key.trim()),
   );
+  const parts = url.split(/(\{\{[^{}]+\}\})/);
+  const tokens = [
+    ...new Set(
+      parts
+        .filter((_, i) => i % 2)
+        .map((part) => part.slice(2, -2).trim())
+        .filter(Boolean),
+    ),
+  ];
+  const inspect = scope && tokens.length > 0;
   const fragment = /\{\{([^{}]*)$/.exec(url.slice(0, cursor));
   const matches = fragment
     ? [...names].filter((key) =>
@@ -54,7 +68,7 @@ export function UrlField({
         autoComplete="off"
         spellCheck={false}
         placeholder="Enter URL or type {{ for variables"
-        className="peer h-9 rounded-none border-0 font-mono shadow-none focus-visible:ring-inset dark:bg-transparent"
+        className={`peer h-9 rounded-none border-0 font-mono shadow-none focus-visible:ring-inset dark:bg-transparent ${inspect ? 'pr-10' : ''}`}
         value={url}
         onChange={(e) => {
           onChange(e.target.value);
@@ -83,30 +97,31 @@ export function UrlField({
           }
         }}
       />
-      {url.includes('{{') && (
+      {parts.length > 1 && (
         <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 truncate bg-card px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden"
+          className={`pointer-events-none absolute inset-0 truncate bg-card px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden ${inspect ? 'pr-10' : ''}`}
         >
-          {url.split(/(\{\{[^{}]+\}\})/).map((part, i) =>
-            i % 2 ? (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: A variable may occur more than once in the URL.
-                key={i}
-                className={
-                  names.has(part.slice(2, -2).trim())
-                    ? 'rounded-sm bg-state-working/10 text-state-working'
-                    : 'rounded-sm bg-state-failed/10 text-state-failed underline decoration-dotted'
-                }
-              >
-                {part}
+          {parts.map((part, i) => {
+            const name = i % 2 ? part.slice(2, -2).trim() : '';
+            const color = names.has(name)
+              ? 'rounded-sm bg-state-working/10 text-state-working'
+              : 'rounded-sm bg-state-failed/10 text-state-failed underline decoration-dotted';
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: Identical adjacent tokens need distinct anchors.
+              <span key={`${i}-${part}`}>
+                {scope && name ? (
+                  <VariableMenu scope={scope} token={part} names={tokens} className={color} />
+                ) : (
+                  <span aria-hidden className={name ? color : undefined}>
+                    {part}
+                  </span>
+                )}
               </span>
-            ) : (
-              part
-            ),
-          )}
+            );
+          })}
         </div>
       )}
+      {inspect && <VariableMenu scope={scope} names={tokens} />}
       {open && (
         <div
           id={id}

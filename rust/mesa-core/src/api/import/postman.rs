@@ -8,6 +8,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
     items(doc, "", &mut requests, warnings)?;
     Ok(Collection {
         id: id()?,
+        source: None,
         name: doc["info"]["name"]
             .as_str()
             .unwrap_or("Imported collection")

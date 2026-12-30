@@ -1,4 +1,4 @@
-//! Only definitions persist. Each save compares the revision under the same lock as the write.
+//! Definitions and workspace selections persist. Each save compares revisions under the write lock.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Library, Pair};
+use super::{Library, Pair, Workspace};
 use crate::cli::output::Failure;
 use crate::shared::state::{Change, change_json, read_json};
 
@@ -64,7 +64,51 @@ fn pairs(rows: &[Pair]) -> Result<(), Failure> {
         .try_for_each(|row| credentials(&row.key, &row.value))
 }
 
+fn validate_view(workspace: &Workspace) -> Result<(), Failure> {
+    let Some(view) = &workspace.view else {
+        return Ok(());
+    };
+    let environment = |id: &str| workspace.environments.iter().any(|e| e.id == id);
+    if let Some(id) = &view.active_env
+        && !id.is_empty()
+        && !environment(id)
+    {
+        return Err(Failure::usage("Choose an environment in this workspace."));
+    }
+    let requests: HashSet<_> = workspace
+        .collections
+        .iter()
+        .flat_map(|c| c.requests.iter().map(|r| r.id.as_str()))
+        .collect();
+    if let Some(id) = &view.current
+        && !id.is_empty()
+        && !requests.contains(id.as_str())
+        && !environment(id)
+        && !workspace.collections.iter().any(|c| c.id == *id)
+    {
+        return Err(Failure::usage("Select an item in this workspace."));
+    }
+    let mut seen = HashSet::new();
+    for tab in view.tabs.as_deref().unwrap_or_default() {
+        if !requests.contains(tab.as_str()) || !seen.insert(tab) {
+            return Err(Failure::usage(
+                "Each tab must refer to a different request in this workspace.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn validate(library: &Library) -> Result<(), Failure> {
+    let active = library.active_workspace.as_deref().unwrap_or_default();
+    if (!library.workspaces.is_empty() || !active.is_empty())
+        && !library
+            .workspaces
+            .iter()
+            .any(|w| w.archived != Some(true) && (active.is_empty() || active == w.id))
+    {
+        return Err(Failure::usage("Keep an unarchived workspace active."));
+    }
     let mut ids = HashSet::new();
     let mut check = |id: &str, name: &str| {
         if id.trim().is_empty() || !ids.insert(id.to_owned()) {
@@ -77,12 +121,25 @@ fn validate(library: &Library) -> Result<(), Failure> {
     };
     for workspace in &library.workspaces {
         check(&workspace.id, &workspace.name)?;
+        validate_view(workspace)?;
         for environment in &workspace.environments {
             check(&environment.id, &environment.name)?;
             pairs(&environment.variables)?;
         }
         for collection in &workspace.collections {
             check(&collection.id, &collection.name)?;
+            if let Some(source) = &collection.source
+                && (source.project.trim().is_empty()
+                    || source.session.trim().is_empty()
+                    || source.file.trim().is_empty()
+                    || !Path::new(&source.file)
+                        .components()
+                        .all(|part| matches!(part, std::path::Component::Normal(_))))
+            {
+                return Err(Failure::usage(
+                    "A collection source needs a project, session and relative file path.",
+                ));
+            }
             pairs(&collection.variables)?;
             for request in &collection.requests {
                 check(&request.id, &request.name)?;
