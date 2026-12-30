@@ -1,9 +1,11 @@
 import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@mesa/core';
 import { useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
+import { SideWindow } from '@/components/layout/SideWindow';
 import { Muted } from '@/components/text/Muted';
 import { ApiStudioScreen } from '@/features/api/ApiStudioScreen';
 import { OpenSessionDraft, type SessionDraft } from '@/features/api/sessionDraft';
+import type { StudioWindow } from '@/features/api/window/useStudioWindow';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
@@ -58,6 +60,7 @@ export function WorkspaceMain(props: {
   sessions: readonly TreeRow[];
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
+  studio: StudioWindow;
   onApiDirtyChange: (dirty: boolean) => void;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** Where Reviews is or was left; none before its first visit. */
@@ -76,7 +79,14 @@ export function WorkspaceMain(props: {
   promptInsertRequest?: { session: string; text: string };
   fileRequest?: FileRequest;
 }) {
-  const { view, reviews, project, navigate, config, projects, prompts, needsProfileSetup } = props;
+  const { view, reviews, project, navigate, config, projects, prompts, needsProfileSetup, studio } =
+    props;
+  const studioShown = view.kind === 'api' || !!studio.side;
+  // Where API Studio's links go: here, in front of its own window.
+  const fromStudio = (next: WorkspaceView) => {
+    navigate(next);
+    if (studio.side) studio.focusMain();
+  };
   const [apiDraft, setApiDraft] = useState<SessionDraft>();
   // Each project's tab, so going back to one keeps it.
   const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
@@ -171,17 +181,20 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
-      <KeptScreen shown={view.kind === 'api'}>
-        <ApiStudioScreen
-          onDirtyChange={props.onApiDirtyChange}
-          draft={apiDraft}
-          clearDraft={() => setApiDraft(undefined)}
-          projects={projects.data ?? []}
-          sessions={props.sessions}
-          onSession={(id) => navigate({ kind: 'session', id })}
-          onFile={(name, file) => navigate({ kind: 'project', name, tab: 'files', file })}
-        />
-      </KeptScreen>
+      <SideWindow window={studio.side} shown={studioShown}>
+        <KeptScreen shown={studioShown}>
+          <ApiStudioScreen
+            studioWindow={studio}
+            onDirtyChange={props.onApiDirtyChange}
+            draft={apiDraft}
+            clearDraft={() => setApiDraft(undefined)}
+            projects={projects.data ?? []}
+            sessions={props.sessions}
+            onSession={(id) => fromStudio({ kind: 'session', id })}
+            onFile={(name, file) => fromStudio({ kind: 'project', name, tab: 'files', file })}
+          />
+        </KeptScreen>
+      </SideWindow>
       {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
       <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
         <CloudLogsKeptScreen

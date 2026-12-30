@@ -1,6 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useCallback, useRef, useState } from 'react';
+import { useStudioWindow } from '@/features/api/window/useStudioWindow';
 import { useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { useBots } from '@/features/bots/useBots';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
@@ -41,7 +42,8 @@ const CONFIG_EVERY_MS = 60_000;
 
 /** The window's state: the reads every screen shares, where the workspace is, and what it does. */
 export function useAppShell() {
-  const workspace = useWorkspaceNavigation();
+  const studio = useStudioWindow();
+  const workspace = useWorkspaceNavigation(studio);
   const { view, setView, navigate, navigateLatest, overlay, setOverlay } = workspace;
   const [sessions, setSessions] = useState<TreeRow[]>([]);
   const bots = useBots({ sessions, navigateLatest });
@@ -173,6 +175,7 @@ export function useAppShell() {
   usePhoneListenerOnLaunch();
   const unread = useUnread(view, sessions);
   useExternalLinks();
+  useExternalLinks(studio.side?.document ?? null);
   useGlobalShortcuts({
     shortcuts,
     onSearch: () => search.toggleSearch('all'),
@@ -199,6 +202,7 @@ export function useAppShell() {
     profileMenu,
   });
   return {
+    studio,
     workspace,
     search,
     requests,

@@ -17,6 +17,7 @@ mod profile;
 mod quit;
 mod server;
 mod shell_path;
+pub mod studio_window;
 mod terminal;
 mod updater;
 
@@ -95,7 +96,10 @@ pub fn run() {
         .manage(updater::Updates::default())
         .manage(preview::Previews::default())
         .manage(quit::Closing::default())
-        .on_window_event(quit::watch)
+        .on_window_event(|window, event| {
+            quit::watch(window, event);
+            studio_window::watch(window, event);
+        })
         .register_asynchronous_uri_scheme_protocol(
             preview::SCHEME,
             |context, request, responder| {
@@ -105,6 +109,11 @@ pub fn run() {
             },
         )
         .setup(move |app| {
+            // Built here, not by Tauri, as only a builder can say which windows its page may open.
+            let main = &app.config().app.windows[0];
+            tauri::WebviewWindowBuilder::from_config(app.handle(), main)?
+                .on_new_window(studio_window::opens(app.handle().clone()))
+                .build()?;
             menu::install(app)?;
             install_location::warn(app.handle());
             updater::start(app.handle());
@@ -191,7 +200,9 @@ pub fn run() {
             preview::preview_open,
             preview::preview_allow,
             preview::preview_state,
-            quit::close_heard
+            quit::close_heard,
+            studio_window::studio_window_close,
+            studio_window::studio_window_focus
         ]))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

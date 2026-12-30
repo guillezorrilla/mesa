@@ -4,7 +4,7 @@
 
 use tauri::{ipc::Invoke, Runtime};
 
-const MAIN: &str = "main";
+pub(crate) const MAIN: &str = "main";
 
 /// `commands` for the main webview alone.
 pub fn main_only<R: Runtime>(

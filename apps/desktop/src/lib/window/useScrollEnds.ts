@@ -1,8 +1,10 @@
 import { type UIEvent, useState } from 'react';
+import { useOwnWindow } from './side/SideContext';
 
 /** Which ends of a scrolling box hide something, for the rules that say so: put `ref` and `onScroll` on it. */
 export function useScrollEnds() {
   const [ends, setEnds] = useState({ above: false, below: false });
+  const { ResizeObserver } = useOwnWindow();
   const look = (box: HTMLElement) => {
     const above = box.scrollTop > 1;
     const below = box.scrollTop + box.clientHeight < box.scrollHeight - 1;

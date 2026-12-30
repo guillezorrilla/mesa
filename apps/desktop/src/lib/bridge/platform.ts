@@ -152,6 +152,18 @@ export type MachineHost = {
 /** What a clicked notification opens, on a machine when it came from one. */
 export type NotificationTarget = NativeNotice['target'] & { machine?: string | null };
 
+/** API Studio's own window (Rust studio_window.rs, ADR-0065): a blank one this page draws in. */
+export type StudioWindowHost = {
+  /** Opens it, in the click itself; null when it did not open. */
+  open: () => Window | null;
+  /** Its close button was used, or it is gone. Returns the unsubscribe. */
+  onClosing: (handler: () => void) => Promise<() => void>;
+  /** Resolves once another may open. */
+  close: () => Promise<void>;
+  /** Puts it in front, or with `main` Mesa's own window. */
+  focus: (main: boolean) => Promise<void>;
+};
+
 /** What the app asks of the OS itself, apart from mesa: dialogs, terminals, the pasteboard. A seam like the bridge. */
 export type Platform = {
   lifecycle: {
@@ -188,6 +200,7 @@ export type Platform = {
   terminal: TerminalHost;
   follow: ChatFollowHost;
   browser: BrowserHost;
+  studioWindow: StudioWindowHost;
   /** Files dragged in from Finder: the webview never sees them, Tauri does. Returns the unsubscribe. */
   fileDrops: { onDrop: (handler: (drop: FileDrop) => void) => Promise<() => void> };
   /** The macOS pasteboard, through Rust: WKWebView refuses `navigator.clipboard` (SP-3). Paste

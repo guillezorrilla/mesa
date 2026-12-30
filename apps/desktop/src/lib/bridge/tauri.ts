@@ -171,6 +171,18 @@ export const tauriPlatform = (machine?: string): Platform => ({
         listener(event.payload),
       ),
   },
+  studioWindow: {
+    open: () => {
+      const side = window.open('about:blank');
+      // A blank page is in quirks mode, which lays the app out differently, until a doctype is written.
+      side?.document.write('<!doctype html><title>API Studio</title><body>');
+      side?.document.close();
+      return side;
+    },
+    onClosing: (handler) => listen('studio://closing', () => handler()),
+    close: () => invoke('studio_window_close'),
+    focus: (main) => invoke('studio_window_focus', { main }),
+  },
   fileDrops: {
     // The webview's, not the window's: built with `unstable` (the Browser's child webviews), the
     // main page is a child webview too, and Tauri sends its drops to it alone. On macOS wry gives

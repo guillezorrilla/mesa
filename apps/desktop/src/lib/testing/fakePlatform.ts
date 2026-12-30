@@ -5,6 +5,7 @@ import type {
   MachineHost,
   MachineStatus,
   Platform,
+  StudioWindowHost,
   TerminalHost,
   UpdateHost,
   UpdateStatus,
@@ -177,6 +178,43 @@ export function fakeFileDrops() {
   };
 }
 
+/**
+ * API Studio's own window: a second document, with the keyboard while it is open. `refuse` opens
+ * none, and `closeButton` is the window's own.
+ */
+export function fakeStudioWindow({ refuse = false } = {}) {
+  const calls: string[] = [];
+  const listeners = new Set<() => void>();
+  let page: Document | undefined;
+  const host: StudioWindowHost = {
+    open: () => {
+      calls.push('open');
+      if (refuse) return null;
+      page = document.implementation.createHTMLDocument('');
+      page.hasFocus = () => true;
+      return { document: page } as Window;
+    },
+    onClosing: async (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    close: async () => {
+      calls.push('close');
+      page = undefined;
+    },
+    focus: async (main) => void calls.push(main ? 'focus Mesa' : 'focus Studio'),
+  };
+  return {
+    host,
+    calls,
+    /** What is drawn in it; undefined while it is closed. */
+    page: () => page,
+    closeButton: () => {
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 /** The connection to a machine: what the app asked of it, and `say` plays its news. */
 export function fakeMachines(first: MachineStatus = { state: 'connecting', version: null }) {
   const listeners = new Set<Parameters<MachineHost['onStatus']>[0]>();
@@ -280,6 +318,7 @@ export const fakePlatform = ({
   sessions = fakeSessionEvents().host,
   files = fakeFileWatch().host,
   machines = fakeMachines().host,
+  studioWindow = fakeStudioWindow().host,
 }: {
   folder?: string | null;
   file?: string | null;
@@ -295,6 +334,7 @@ export const fakePlatform = ({
   sessions?: Platform['sessions'];
   files?: Platform['files'];
   machines?: MachineHost;
+  studioWindow?: StudioWindowHost;
 } = {}): Platform & {
   pasteboard: string[];
   /** Each file saved to Downloads: its name and text. */
@@ -322,6 +362,7 @@ export const fakePlatform = ({
     sessions,
     files,
     machines,
+    studioWindow,
     clipboard: { write: async (text) => void pasteboard.push(text) },
     pasteboard,
     downloads: {

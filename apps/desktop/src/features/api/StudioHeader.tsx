@@ -1,8 +1,10 @@
 import {
+  AppWindow,
   Ellipsis,
   FileOutput,
   Layers,
   PanelLeft,
+  PanelTopOpen,
   Plus,
   RefreshCw,
   Save,
@@ -21,8 +23,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/native-select';
+import { cn } from '@/lib/utils';
 import { RequestTab } from './RequestTab';
 import type { NewKind, Studio } from './useStudio';
+import type { StudioWindow } from './window/useStudioWindow';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
 type Actions = { studio: Studio; create: (kind: NewKind) => void };
@@ -33,12 +37,15 @@ export function StudioHeader({
   setDialog,
   create,
   ask,
+  studioWindow,
 }: Actions & {
   machine: string | undefined;
   setDialog: (kind: 'import' | 'sharing' | 'reload') => void;
   ask: () => void;
+  studioWindow?: StudioWindow;
 }) {
   const { workspace, collection } = s;
+  const apart = !!studioWindow?.side;
   const tools = useId();
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 @max-[54rem]/studio:gap-1 @max-[54rem]/studio:px-2">
@@ -112,6 +119,21 @@ export function StudioHeader({
           <Sparkles />
           Ask AI
         </Button>
+        {studioWindow && (
+          // One button, so it keeps the keyboard as Studio moves.
+          <Button
+            type="button"
+            variant={apart ? 'outline' : 'ghost'}
+            size={apart ? 'sm' : 'icon-sm'}
+            aria-label={apart ? undefined : 'Open in separate window'}
+            title={apart ? undefined : 'Open in separate window'}
+            className={cn(!apart && 'text-muted-foreground hover:text-foreground')}
+            onClick={apart ? studioWindow.bringBack : studioWindow.open}
+          >
+            {apart ? <PanelTopOpen aria-hidden /> : <AppWindow aria-hidden />}
+            {apart && 'Return to Mesa'}
+          </Button>
+        )}
         <IconButton
           icon={Ellipsis}
           label="More API tools"

@@ -28,9 +28,12 @@ import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { SharingDialog } from './sharing/SharingDialog';
 import { type NewKind, useStudio } from './useStudio';
+import type { StudioWindow } from './window/useStudioWindow';
 import { useKeptNavigation } from './workspaces/useKeptNavigation';
 
 type Props = {
+  /** Its own window; without one it offers none. */
+  studioWindow?: StudioWindow;
   onDirtyChange?: (dirty: boolean) => void;
   draft?: SessionDraft;
   clearDraft?: () => void;
@@ -62,6 +65,7 @@ type Dialog =
 function Workbench({
   initial,
   navigation,
+  studioWindow,
   onDirtyChange,
   projects,
   sessions,
@@ -121,6 +125,7 @@ function Workbench({
         setDialog={setDialog}
         create={create}
         ask={() => ask('ask')}
+        studioWindow={studioWindow}
       />
       {s.importReport && (
         <ImportReceipt

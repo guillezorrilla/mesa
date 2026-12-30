@@ -58,8 +58,9 @@ test('Search and the places stay out of the scroll that holds the bots and the p
     'Reviews, 1 waiting',
     'Automations',
     'Cloud logs',
-    'API Studio',
+    'API Studio, Beta',
   ]);
+  expect(byTestId('nav-api')[0]?.querySelector('[data-slot="badge"]')?.textContent).toBe('Beta');
   expect(top?.contains(byTestId('search-trigger')[0] ?? null)).toBe(true);
   expect(scroll?.contains(top ?? null)).toBe(false);
   expect(scroll?.contains(byTestId('sidebar-bot')[0] ?? null)).toBe(true);
@@ -128,6 +129,7 @@ test('the rail shows the five most pressing projects, waiting first, and the res
   ]);
   await click(labelled('Collapse sidebar'));
   expect(document.activeElement).toBe(labelled('Expand sidebar'));
+  expect(labels(byTestId('nav-api'))).toEqual(['API Studio, Beta']);
   expect(labels(byTestId('rail-projects'))).toEqual([
     'fjord: 1 needs you',
     'grove: 1 failed',

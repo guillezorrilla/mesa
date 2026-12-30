@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Stands in for Mesa's page. What it finds it says by asking for said/<words>. -->
+<link rel="stylesheet" href="/own.css">
+<body>
+<div id="host"><input value="draft"><p>x</p></div>
+<script>
+const say = (words) => fetch('/said/' + encodeURIComponent(words)).catch(() => {});
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const invoke = window.__TAURI_INTERNALS__.invoke;
+
+(async () => {
+  await say('web window ' + (window.open('https://tide.test/') ? 'opened' : 'refused'));
+  const host = document.getElementById('host');
+  const field = host.querySelector('input');
+  let clicks = 0;
+  host.addEventListener('click', () => { clicks += 1; });
+  field.value = 'edited';
+
+  const side = window.open('about:blank');
+  await say('studio ' + (side ? 'opened' : 'refused'));
+  side.document.write('<!doctype html><title>API Studio</title><body>');
+  side.document.close();
+  const page = side.document;
+  await say('second ' + (window.open('about:blank') ? 'opened' : 'refused'));
+  page.head.append(...[...document.querySelectorAll('link')].map((link) => {
+    const copy = link.cloneNode();
+    copy.href = link.href;
+    return copy;
+  }));
+  page.body.append(host);
+  await wait(1000);
+  await say('layout ' + page.compatMode);
+  await say('page ' + (side.document === page && page.body.contains(host) ? 'kept' : 'replaced'));
+  host.querySelector('p').click();
+  const made = document.createElement('form');
+  page.body.append(made);
+  await say('moved ' + [field.value, clicks, made instanceof HTMLFormElement, host.ownerDocument === page].join(' '));
+  await say('style ' + side.getComputedStyle(host.querySelector('p')).color);
+
+  side.location.href = 'https://tide.test/';
+  await wait(500);
+  let there = 'stayed';
+  try { if (side.document !== page) there = 'left'; } catch { there = 'left'; }
+  await say('going away ' + there);
+
+  document.body.append(host);
+  await invoke('studio_window_close');
+  await say('back ' + [field.value, clicks, host.ownerDocument === document].join(' '));
+  await say('fallback channel ' + (window.webkit?.messageHandlers.ipc ? 'kept' : 'lost'));
+  const again = window.open('about:blank');
+  await say('again ' + (again ? 'opened' : 'refused'));
+  await say('end');
+})().catch((error) => say('failed ' + error).then(() => say('end')));
+</script>
+</body>

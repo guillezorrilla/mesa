@@ -2,6 +2,7 @@ import { Check, ChevronRight } from 'lucide-react';
 import { DropdownMenu as Primitive } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from '@/lib/utils';
+import { useLayer } from '@/lib/window/side/SideContext';
 
 export function DropdownMenu(props: React.ComponentProps<typeof Primitive.Root>) {
   return <Primitive.Root data-slot="dropdown-menu" {...props} />;
@@ -16,7 +17,7 @@ export function DropdownMenuContent({
   ...props
 }: React.ComponentProps<typeof Primitive.Content>) {
   return (
-    <Primitive.Portal>
+    <Primitive.Portal container={useLayer()}>
       <Primitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={4}
@@ -120,7 +121,7 @@ export function DropdownMenuSubContent({
   ...props
 }: React.ComponentProps<typeof Primitive.SubContent>) {
   return (
-    <Primitive.Portal>
+    <Primitive.Portal container={useLayer()}>
       <Primitive.SubContent
         data-slot="dropdown-menu-sub-content"
         sideOffset={6}

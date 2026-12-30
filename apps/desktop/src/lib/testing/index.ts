@@ -31,6 +31,7 @@ export {
   fakeMachines,
   fakePlatform,
   fakeSessionEvents,
+  fakeStudioWindow,
   fakeTerminals,
   fakeUpdates,
 } from './fakePlatform';

@@ -50,7 +50,10 @@ export function UrlField({
     const prefix = `${url.slice(0, fragment.index)}{{${key}}}`;
     onChange(prefix + url.slice(cursor).replace(/^[^{}\s/?&#]*\}\}/, ''));
     setCursor(0);
-    requestAnimationFrame(() => input.current?.setSelectionRange(prefix.length, prefix.length));
+    // The field's own window: the app's draws no frame while it is hidden.
+    input.current?.ownerDocument.defaultView?.requestAnimationFrame(() =>
+      input.current?.setSelectionRange(prefix.length, prefix.length),
+    );
   }
 
   return (

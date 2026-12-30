@@ -36,6 +36,8 @@ export function ResizeHandle(props: {
     if (event.button !== 0) return;
     event.preventDefault();
     const handle = event.currentTarget;
+    // The page it is drawn in, which may be a window of its own.
+    const page = handle.ownerDocument;
     const start = event.clientX;
     const { from, most } = measure(handle);
     handle.dataset.dragging = '';
@@ -43,13 +45,13 @@ export function ResizeHandle(props: {
       onWidth(Math.min(most, from + sign * (moved.clientX - start)));
     const stop = () => {
       delete handle.dataset.dragging;
-      document.removeEventListener('pointermove', move);
-      document.removeEventListener('pointerup', stop);
-      document.removeEventListener('pointercancel', stop);
+      page.removeEventListener('pointermove', move);
+      page.removeEventListener('pointerup', stop);
+      page.removeEventListener('pointercancel', stop);
     };
-    document.addEventListener('pointermove', move);
-    document.addEventListener('pointerup', stop);
-    document.addEventListener('pointercancel', stop);
+    page.addEventListener('pointermove', move);
+    page.addEventListener('pointerup', stop);
+    page.addEventListener('pointercancel', stop);
   };
   const step = (event: KeyboardEvent<HTMLElement>) => {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
