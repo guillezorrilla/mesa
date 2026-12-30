@@ -45,7 +45,10 @@ const ALLOWED = [
 
 // `orders.py:22` reads as a URL scheme, which is dropped. Written as a relative path it can never be one.
 const url = (value: string) =>
-  defaultUrlTransform(value) || (/^[^/?#:]+:\d+(:\d+)?$/.test(value) ? `./${value}` : '');
+  defaultUrlTransform(value) ||
+  (!/^(?:tel|sms|javascript|data|file):/i.test(value) && /^[^/?#:]+:\d+(:\d+)?$/.test(value)
+    ? `./${value}`
+    : '');
 
 /**
  * GitHub's Markdown as inert React elements, its callouts as boxes and its front matter as a folded

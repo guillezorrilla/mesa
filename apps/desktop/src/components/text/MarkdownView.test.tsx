@@ -115,7 +115,7 @@ test('a link to a line of a file at the root keeps its path, and never becomes a
     './orders.py:22',
     './Makefile:3:1',
     'src/orders.py:22',
-    './tel:5550100',
+    '',
     '',
     'https://tide.test/a:1',
   ]);
