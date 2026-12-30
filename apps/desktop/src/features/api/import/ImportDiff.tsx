@@ -27,20 +27,26 @@ export function ImportDiff({
     if (item.description !== target.description) changes.push('Description changed');
     if (Object.keys(target.authorization ?? {}).length)
       changes.push('Local authorization rules will be lost on replacement');
-    const local = new Map(target.requests.map((r) => [r.id, r]));
+    const local = new Map(target.requests.map((r, index) => [r.id, { request: r, index }]));
+    let last = -1;
+    let reordered = false;
     for (const request of item.requests) {
-      const prior = local.get(requestIds[request.id] ?? '');
-      if (!prior) {
+      const match = local.get(requestIds[request.id] ?? '');
+      if (!match) {
         changes.push(`No shared ID: ${request.name}`);
         continue;
       }
+      if (match.index < last) reordered = true;
+      last = match.index;
+      const prior = match.request;
       local.delete(prior.id);
       const fields = (Object.keys({ ...prior, ...request }) as (keyof typeof request)[]).filter(
         (key) => key !== 'id' && JSON.stringify(prior[key]) !== JSON.stringify(request[key]),
       );
       if (fields.length) changes.push(`${prior.name}: changed ${fields.join(', ')}`);
     }
-    for (const request of local.values())
+    if (reordered) changes.push('Request order changed. Replace changes the default run order.');
+    for (const { request } of local.values())
       changes.push(`Local request without a matching ID: ${request.name}`);
   }
   return (

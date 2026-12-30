@@ -89,6 +89,13 @@ export const apiCommands = {
     () => ['api', 'export'],
     (collection) => JSON.stringify(collection),
   ),
+  'api.reconcile': commandWithStdin<
+    (Pick<ApiImport, 'sourceKind' | 'references'> & { postmanId?: string })[],
+    NonNullable<ApiImport['references']>[]
+  >(
+    () => ['api', 'plan'],
+    (sources) => JSON.stringify({ sources }),
+  ),
   'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
     () => ['api', 'plan'],
     (data) => JSON.stringify(data),

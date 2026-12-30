@@ -236,14 +236,31 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             (document, text)
         }
         "api plan" => {
-            let plan: import::plan::Input = serde_json::from_str(&input()?).map_err(|_| {
+            #[derive(Deserialize)]
+            #[serde(untagged, deny_unknown_fields)]
+            enum Plan {
+                Sources { sources: Vec<import::index::Source> },
+                Choices(import::plan::Input),
+            }
+            let plan: Plan = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe workspace and incoming inventories with optional all and choices on stdin.")
             })?;
-            let rows = plan.plan().map_err(Failure::usage)?;
-            (
-                json!(rows),
-                format!("Planned {} items. Nothing saved.", rows.len()),
-            )
+            match plan {
+                Plan::Sources { sources } => {
+                    let groups = import::index::reconcile(sources).map_err(Failure::usage)?;
+                    (
+                        json!(groups),
+                        format!("Reconciled {} files. Nothing saved.", groups.len()),
+                    )
+                }
+                Plan::Choices(plan) => {
+                    let rows = plan.plan().map_err(Failure::usage)?;
+                    (
+                        json!(rows),
+                        format!("Planned {} items. Nothing saved.", rows.len()),
+                    )
+                }
+            }
         }
         "api contract" => contract::run(call, &input()?)?,
         "api check" => {

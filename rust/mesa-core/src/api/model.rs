@@ -405,6 +405,8 @@ pub struct Response {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportReference {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<usize>,
     pub kind: String,
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -414,6 +416,8 @@ pub struct ImportReference {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Import {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace_id: Option<String>,
     // Ordered source metadata only. Never retain example bodies, scripts or auth values.

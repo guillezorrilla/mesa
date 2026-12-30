@@ -7,6 +7,7 @@ pub(super) fn read(doc: &Value, preview: &mut Import) -> Result<(), String> {
         .get("workspace")
         .filter(|v| v.is_object())
         .unwrap_or(doc);
+    preview.source_kind = Some("Workspace".into());
     preview.workspace_id = postman::identity(&listing["id"]);
     let mut recognized = false;
     for (field, kind, hosted) in [
@@ -34,6 +35,7 @@ pub(super) fn read(doc: &Value, preview: &mut Import) -> Result<(), String> {
                 "Missing"
             };
             preview.references.push(ImportReference {
+                file: None,
                 kind: kind.into(),
                 status: status.into(),
                 postman_id: id,
@@ -66,57 +68,67 @@ pub(super) fn read(doc: &Value, preview: &mut Import) -> Result<(), String> {
     Ok(())
 }
 
-// ZIP members can precede their index or follow it. Only a unique identity resolves a reference.
-pub(super) fn reconcile(rows: &mut [Value]) {
-    let mut files = std::collections::HashMap::new();
-    for (index, row) in rows.iter().enumerate() {
-        let data = &row["data"];
-        for (kind, id) in [
-            ("Collection", &data["collections"][0]["postmanId"]),
-            ("Environment", &data["environments"][0]["postmanId"]),
-            ("Workspace", &data["workspaceId"]),
-        ] {
-            if let Some(id) = id.as_str() {
-                files
-                    .entry((kind, id.to_owned()))
-                    .and_modify(|slot| *slot = None)
-                    .or_insert(Some(index + 1));
-            }
+// This is the entire loose-file input. No paths, request contents or variable values.
+#[derive(Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::api) struct Source {
+    source_kind: Option<String>,
+    postman_id: Option<String>,
+    #[serde(default)]
+    references: Vec<ImportReference>,
+}
+
+impl From<&Import> for Source {
+    fn from(data: &Import) -> Self {
+        Self {
+            source_kind: data.source_kind.clone(),
+            postman_id: data
+                .workspace_id
+                .as_ref()
+                .or_else(|| data.collections.first()?.postman_id.as_ref())
+                .or_else(|| data.environments.first()?.postman_id.as_ref())
+                .cloned(),
+            references: data.references.clone(),
         }
     }
-    for row in rows {
-        let Some(entries) = row
-            .get_mut("data")
-            .and_then(|data| data.get_mut("references"))
-            .and_then(Value::as_array_mut)
-        else {
+}
+
+// Preserve file positions including unreadable members. Resolve only unique same-kind IDs.
+pub(in crate::api) fn reconcile(
+    sources: Vec<Source>,
+) -> Result<Vec<Vec<ImportReference>>, &'static str> {
+    if sources.len() > 200 {
+        return Err("Choose up to 200 files at a time.");
+    }
+    let mut files = std::collections::HashMap::new();
+    let mut groups = Vec::with_capacity(sources.len());
+    for (index, source) in sources.into_iter().enumerate() {
+        if let (Some(kind), Some(id)) = (source.source_kind, source.postman_id) {
+            files
+                .entry((kind, id))
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(index + 1));
+        }
+        groups.push(source.references);
+    }
+    for entry in groups.iter_mut().flatten() {
+        if entry.status != "Missing" {
+            continue;
+        }
+        let Some(id) = entry.postman_id.as_ref() else {
             continue;
         };
-        for entry in entries {
-            if entry["status"] != "Missing" {
-                continue;
-            }
-            let Some(id) = entry["postmanId"].as_str() else {
-                continue;
-            };
-            let kind = match entry["kind"].as_str() {
-                Some("Globals") => "Environment",
-                Some(kind) => kind,
-                None => continue,
-            };
-            let Some(slot) = files.get(&(kind, id.to_owned())) else {
-                continue;
-            };
-            // Replacing a digest with a member number keeps the output inside the checked budget.
-            if let Some(fields) = entry.as_object_mut() {
-                fields.remove("postmanId");
-            }
-            if let Some(file) = slot {
-                entry["file"] = (*file).into();
-                entry["status"] = "In export".into();
-            } else {
-                entry["status"] = "Multiple files".into();
-            }
+        let Some(slot) = files.get(&(entry.kind.clone(), id.clone())).copied() else {
+            continue;
+        };
+        entry.postman_id = None;
+        entry.file = slot;
+        entry.status = if slot.is_some() {
+            "In export"
+        } else {
+            "Multiple files"
         }
+        .into();
     }
+    Ok(groups)
 }

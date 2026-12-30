@@ -184,6 +184,7 @@ export type ApiResponse = {
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   warnings: string[];
   credentialVariables?: string[];
+  sourceKind?: 'Collection' | 'Environment' | 'Globals' | 'Workspace';
   workspaceId?: string;
   resources?: {
     scope: 'collection' | 'folder' | 'request';

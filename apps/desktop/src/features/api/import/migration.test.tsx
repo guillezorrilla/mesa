@@ -18,6 +18,7 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
+import { initialSettings } from '../editor/settings';
 
 async function previewFiles(files: File[]) {
   await click(button('Import'));
@@ -31,7 +32,19 @@ async function previewFiles(files: File[]) {
 }
 
 test('migration roundtrip previews, cancels, replaces and restores the prior draft', async () => {
-  const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests: [], variables: [] };
+  const requests = ['capture', 'consume'].map((id) => ({
+    id,
+    name: id,
+    method: 'GET',
+    folder: '',
+    postmanId: id,
+    url: 'https://example.invalid',
+    body: '',
+    headers: [],
+    description: '',
+    settings: initialSettings,
+  }));
+  const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests, variables: [] };
   const environment = {
     id: 'e',
     name: 'Bay',
@@ -59,6 +72,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
                 {
                   ...collection,
                   id: 'new-c',
+                  requests: [...requests].reverse().map((r) => ({ ...r, id: `new-${r.id}` })),
                   name: 'Ships',
                   description: 'Incoming',
                   variables: [{ key: 'port', value: '8080', enabled: true, description: '' }],
@@ -87,7 +101,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
           targetId: 'c',
           name: 'Ships',
           matchKind: 'postmanId',
-          requestIds: {},
+          requestIds: { 'new-capture': 'capture', 'new-consume': 'consume' },
         },
         {
           id: 'new-e',
@@ -140,6 +154,8 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     ]);
     expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
     expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
+    await click(button('Compare with Fleet'));
+    expect(find('api-import')[0]?.textContent).toContain('Request order changed');
     await click(button('Compare with Bay'));
     expect(find('api-import')[0]?.textContent).toContain('Local variable only: host');
     expect(find('api-import')[0]?.textContent).not.toContain('local-canary');
@@ -204,7 +220,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   expect(writes).toEqual([]);
   await click(button('Save all'));
   expect(writes[0]?.workspaces[0]).toMatchObject({
-    collections: [{ id: 'c', name: 'Ships' }],
+    collections: [{ id: 'c', name: 'Ships', requests: [{ id: 'consume' }, { id: 'capture' }] }],
     environments: [{ id: 'e', variables: [] }],
   });
   await fill(description(), 'More recent edits');
@@ -236,15 +252,24 @@ test('migration roundtrip plans each destination separately and undoes both in o
   }));
   const writes: ApiLibrary[] = [];
   const plans: ApiPlanInput[] = [];
+  const inventories: string[] = [];
   const { bridge } = fakeBridge({
     'api list': () => envelope({ revision: 3, activeWorkspace: 'West', workspaces }),
     'api import': (_, input) => {
       const { name } = JSON.parse(input ?? '{}');
+      if (name === 'Empty')
+        return envelope({
+          sourceKind: 'Workspace',
+          collections: [],
+          environments: [],
+          warnings: ['This Postman index lists no resources.'],
+        });
       if (name === 'Index')
         return envelope({
           collections: [],
           environments: [],
           warnings: [],
+          sourceKind: 'Workspace',
           references: [
             { kind: 'Environment', status: 'Missing', postmanId: 'opaque-id' },
             { kind: 'Collection', status: 'Missing' },
@@ -254,6 +279,7 @@ test('migration roundtrip plans each destination separately and undoes both in o
         });
       return envelope({
         collections: [],
+        sourceKind: 'Environment',
         environments: [
           name === 'Bay'
             ? {
@@ -270,6 +296,21 @@ test('migration roundtrip plans each destination separately and undoes both in o
       });
     },
     'api plan': (_, input) => {
+      const { sources } = JSON.parse(input ?? '{}');
+      if (sources) {
+        inventories.push(input ?? '');
+        return envelope([
+          [],
+          [],
+          [
+            { kind: 'Environment', status: 'In export', file: 2 },
+            { kind: 'Collection', status: 'Missing' },
+            { kind: 'Monitor', status: 'Unsupported' },
+            { kind: 'Environment', status: 'Requires access' },
+          ],
+          [],
+        ]);
+      }
       const plan = JSON.parse(input ?? '{}') as ApiPlanInput;
       plans.push(plan);
       if (plans.length === 1 && plan.incoming.environments.length === 2)
@@ -305,12 +346,22 @@ test('migration roundtrip plans each destination separately and undoes both in o
   const index = file('Index');
   Object.defineProperty(bay, 'webkitRelativePath', { value: 'Export/East/Bay.json' });
   Object.defineProperty(index, 'webkitRelativePath', { value: 'Export/East/index.json' });
-  await previewFiles([port, bay, index]);
+  const empty = file('Empty');
+  Object.defineProperty(empty, 'webkitRelativePath', { value: 'Export/West/empty.json' });
+  await previewFiles([port, bay, index, empty]);
+  expect(inventories).toHaveLength(1);
+  expect(inventories[0]).not.toMatch(/canary|Bay|Port|Export/);
+  expect(JSON.parse(inventories[0] ?? '{}').sources[1]).toEqual({
+    sourceKind: 'Environment',
+    postmanId: 'opaque-id',
+  });
   expect(document.body.textContent).toContain('Interrupted preview');
   expect(writes).toHaveLength(0);
   await click(button('Try again'));
   await attached();
   expect(document.body.textContent).toContain('1 missing');
+  expect(document.body.textContent).toContain('This Postman index lists no resources.');
+  expect(document.body.textContent).not.toContain('No definitions found.');
   expect(document.body.textContent).toContain('Requires access');
   expect(plans.at(-1)?.incoming.environments).toEqual([
     env('Port'),
@@ -355,6 +406,7 @@ test('migration roundtrip plans each destination separately and undoes both in o
         { status: 'Requires access' },
       ],
     },
+    { entry: 4, destination: 1, failed: false },
   ]);
   await click(button('Add to 2 workspaces'));
   expect(writes).toHaveLength(0);

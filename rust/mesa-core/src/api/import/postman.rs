@@ -25,27 +25,19 @@ pub(super) fn identity(value: &Value) -> Option<String> {
 }
 
 pub(super) fn collection(doc: &Value, preview: &mut Import) -> Result<Collection, String> {
+    let mut description = text(&doc["info"]["description"]).to_owned();
     let mut requests = vec![];
     items(
         doc,
         &mut String::new(),
         &mut requests,
+        &mut description,
         preview,
         &mut Budget::default(),
         (None, &Events::default()),
     )?;
     let warnings = &mut preview.warnings;
     let variables = pairs(&doc["variable"], warnings, &mut preview.unsupported);
-    let mut description = text(&doc["info"]["description"]).to_owned();
-    for note in warnings
-        .iter()
-        .filter(|w| w.starts_with("Postman script omitted"))
-    {
-        if !description.is_empty() {
-            description.push('\n');
-        }
-        description.push_str(note);
-    }
     Ok(Collection {
         origin: None,
         id: id()?,
@@ -131,7 +123,12 @@ fn auth(node: &Value) -> Option<&str> {
     }
 }
 
-fn omitted(node: &Value, scope: &str, preview: &mut Import) -> Result<(), String> {
+fn omitted(
+    node: &Value,
+    scope: &str,
+    preview: &mut Import,
+    description: &mut String,
+) -> Result<(), String> {
     let warnings = &mut preview.warnings;
     let unsupported = &mut preview.unsupported;
     let mut record = |kind: &str, status: &str| -> Result<(), String> {
@@ -161,10 +158,13 @@ fn omitted(node: &Value, scope: &str, preview: &mut Import) -> Result<(), String
             Some("test") => "test",
             _ => "unknown stage",
         };
-        warn(
-            warnings,
-            &format!("Postman script omitted ({scope}, {stage}, disabled)."),
-        );
+        let note = format!("Postman script omitted ({scope}, {stage}, disabled).");
+        warn(warnings, &note);
+        // Warnings collapse repeated messages. Keep one inert marker per source event.
+        if !description.is_empty() {
+            description.push('\n');
+        }
+        description.push_str(&note);
     }
     if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
         for _ in examples {
@@ -195,6 +195,7 @@ fn items(
     node: &Value,
     folder: &mut String,
     requests: &mut Vec<Request>,
+    description: &mut String,
     preview: &mut Import,
     budget: &mut Budget,
     (inherited, inherited_events): (Option<&str>, &Events),
@@ -207,6 +208,7 @@ fn items(
             "folder"
         },
         preview,
+        description,
     )?;
     let inherited = auth(node).or(inherited);
     let events = inherited_events.inherit(node);
@@ -229,6 +231,7 @@ fn items(
                 item,
                 folder,
                 requests,
+                description,
                 preview,
                 budget,
                 (inherited, &events),
@@ -236,9 +239,9 @@ fn items(
             folder.truncate(start);
             continue;
         }
-        omitted(item, "request", preview)?;
+        omitted(item, "request", preview, description)?;
         let request = &item["request"];
-        omitted(request, "request", preview)?;
+        omitted(request, "request", preview, description)?;
         let warnings = &mut preview.warnings;
         let unsupported = &mut preview.unsupported;
         let url = &request["url"];

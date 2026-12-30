@@ -120,8 +120,7 @@ export function useImport(
             const empty =
               !data.collections.length &&
               !data.environments.length &&
-              !data.references?.length &&
-              !data.workspaceId;
+              data.sourceKind !== 'Workspace';
             results.push({
               file,
               data,
@@ -131,6 +130,28 @@ export function useImport(
           } else results.push({ file, error: result.error.message || 'Preview failed.' });
         } catch {
           results.push({ file, error: 'Could not read this file as UTF-8.' });
+        }
+      }
+      if (results.length > 1 && results.some(({ data }) => data?.references?.length)) {
+        if (!form.isConnected) return;
+        const result = await call(
+          'api.reconcile',
+          results.map(({ data }) => ({
+            sourceKind: data?.sourceKind,
+            postmanId:
+              data?.workspaceId ??
+              data?.collections[0]?.postmanId ??
+              data?.environments[0]?.postmanId,
+            references: data?.references,
+          })),
+        );
+        if (!result.ok) return setError(result.error.message);
+        for (const [i, { data }] of results.entries()) {
+          if (!data?.references) continue;
+          const resolved = result.data[i];
+          if (resolved?.length !== data.references.length)
+            return setError('Incomplete inventory. Preview again.');
+          data.references = resolved;
         }
       }
       setPreview(inventoryFiles(protectBatch(results)));

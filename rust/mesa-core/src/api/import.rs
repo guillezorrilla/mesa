@@ -7,7 +7,7 @@ use serde_json::Value;
 pub(super) mod archive;
 mod curl;
 mod events;
-mod index;
+pub(super) mod index;
 pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
@@ -116,6 +116,7 @@ fn definition(input: &str) -> Result<Import, String> {
         {
             return Err(UNSUPPORTED.into());
         }
+        preview.source_kind = Some("Collection".into());
         let collection = postman::collection(doc, &mut preview)?;
         preview.collections.push(collection);
     } else if is_json
@@ -125,6 +126,7 @@ fn definition(input: &str) -> Result<Import, String> {
             || (doc["name"].is_string() && doc["_postman_variable_scope"].is_null()))
     {
         let globals = doc["_postman_variable_scope"] == "globals";
+        preview.source_kind = Some(if globals { "Globals" } else { "Environment" }.into());
         if globals {
             warn(
                 warnings,
