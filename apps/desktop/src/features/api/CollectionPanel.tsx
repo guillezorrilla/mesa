@@ -70,7 +70,6 @@ export function CollectionPanel({
           <CollectionOverview
             collection={c}
             results={s.results}
-            failed={(id) => !!s.exchanges.recent.find((row) => row.requestId === id)?.error}
             onNew={add}
             onOpen={s.open}
             onDescription={(description) => s.edit({ ...c, description })}

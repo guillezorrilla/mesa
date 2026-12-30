@@ -73,7 +73,11 @@ function Workbench({
   const [dialog, setDialog] = useState<Dialog>();
   const s = useStudio(
     initial,
-    !!draft || dialog === 'import' || dialog === 'contract' || dialog === 'sharing',
+    !!draft ||
+      dialog === 'import' ||
+      dialog === 'contract' ||
+      dialog === 'sharing' ||
+      (typeof dialog === 'object' && !!dialog.copy),
     navigation,
   );
   // A hidden KeptScreen stops effects but retains its draft. Leave the guard armed.

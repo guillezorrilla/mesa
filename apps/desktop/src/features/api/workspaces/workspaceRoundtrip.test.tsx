@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import type { ApiLibrary } from '@mesa/core/browser';
 import { act, useState } from 'react';
-import { assert, beforeEach, expect, test } from 'vitest';
+import { assert, beforeEach, expect, test, vi } from 'vitest';
 import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
-import { attached, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { attached, envelope, failure, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { initialSettings } from '../editor/settings';
 import { type Studio, useStudio } from '../useStudio';
 import { useKeptNavigation } from './useKeptNavigation';
@@ -171,4 +171,67 @@ test('workspace roundtrip reopens unsaved tabs per machine and through a change 
   expect(place()).toEqual(['east', undefined, 'east-list', ['east-list']]);
   expect(JSON.stringify({ ...localStorage })).not.toMatch(/private-host|Route|Workspace|harbor/);
   expect(calls.some((args) => args.includes('save'))).toBe(false);
+});
+
+test('workspace navigation skips definition edits and pinned attempts cannot replace later outcomes', async () => {
+  const row = (id: string) => ({
+    id,
+    name: id,
+    method: 'GET',
+    url: 'https://example.invalid/ships',
+    folder: '',
+    description: '',
+    headers: [],
+    body: '',
+    settings: initialSettings,
+  });
+  const first = row('first');
+  const other = row('other');
+  const library: ApiLibrary = {
+    revision: 1,
+    activeWorkspace: 'west',
+    workspaces: [
+      {
+        id: 'west',
+        name: 'West',
+        environments: [],
+        collections: [
+          { id: 'ships', name: 'Ships', description: '', variables: [], requests: [first, other] },
+        ],
+        view: { current: first.id, tabs: [first.id] },
+      },
+    ],
+  };
+  const keep = vi.fn();
+  let studio!: Studio;
+  function Screen() {
+    studio = useStudio(library, false, { kept: {}, keep });
+    return null;
+  }
+  let attempts = 0;
+  const { bridge } = fakeBridge({
+    'api send': () =>
+      attempts++ === 0
+        ? failure('No connection')
+        : envelope({ status: 201, elapsedMs: 12, headers: [], bytes: 2, body: '{}' }),
+  });
+  await renderWithMesa(<Screen />, bridge);
+  keep.mockClear();
+  for (const body of ['a', 'ab']) await act(async () => studio.change({ ...first, body }));
+  expect(keep).not.toHaveBeenCalled();
+  await act(async () => studio.send());
+  expect(studio.results.get(first.id)).toBeNull();
+  const failed = studio.last;
+  assert(failed);
+  await act(async () => studio.exchanges.pin(failed));
+  await act(async () => studio.send());
+  await act(async () => studio.open(other));
+  expect(keep).toHaveBeenCalledTimes(1);
+  for (let i = 0; i < studio.exchanges.limit; i++) await act(async () => studio.send());
+  expect(studio.exchanges.recent.filter((row) => row.requestId === first.id)).toEqual([
+    { ...failed, pinned: true },
+  ]);
+  expect(studio.results.get(first.id)).toEqual({ status: 201, elapsedMs: 12 });
+  await act(async () => studio.exchanges.clear());
+  expect(studio.results.size).toBe(0);
 });

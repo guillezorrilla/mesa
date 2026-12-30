@@ -10,7 +10,7 @@ import type {
   ApiSettings,
   ApiWorkspace,
 } from '@mesa/core/browser';
-import { useEffect, useEffectEvent, useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useExchanges } from './editor/response/useExchanges';
 import { applyDefaults, initialSettings } from './editor/settings';
@@ -41,7 +41,22 @@ export function useStudio(
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
   const [saved, setSaved] = useState(() => resume(initial, navigation?.kept ?? {}));
   const [library, setLibrary] = useState(saved);
-  const keep = useEffectEvent((now: ApiLibrary) => navigation?.keep(navigationOf(now)));
+  const previous = useRef<Navigation | undefined>(undefined);
+  const keep = useEffectEvent((now: ApiLibrary) => {
+    if (!navigation) return;
+    const last = previous.current;
+    const views = last?.views;
+    if (
+      views &&
+      last.active === now.activeWorkspace &&
+      Object.keys(views).length === now.workspaces.length &&
+      now.workspaces.every(({ id, view }) => Object.hasOwn(views, id) && views[id] === view)
+    )
+      return;
+    const next = navigationOf(now);
+    previous.current = next;
+    if (JSON.stringify(last) !== JSON.stringify(next)) navigation.keep(next);
+  });
   useEffect(() => keep(library), [library]);
   const [adoption, setAdoption] = useState(0);
   const [error, setError] = useState<string | { undo: string }>('');

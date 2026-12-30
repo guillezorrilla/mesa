@@ -2,6 +2,7 @@
 import type { ApiLibrary } from '@mesa/core/browser';
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
+import { useCommand } from '@/lib/calls/useCommand';
 import {
   attached,
   button,
@@ -241,19 +242,22 @@ test('the library duplicates the chosen environment and the overview keeps chain
     ],
     view: { current: 'a', tabs: ['a'], activeEnv: 'local' },
   };
+  let current: ApiLibrary = { revision: 1, workspaces: [workspace] };
+  let refresh!: () => Promise<void>;
+  function Screen() {
+    refresh = useCommand('api.list').refreshEverywhere;
+    return <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />;
+  }
   let saved: ApiLibrary | undefined;
   const { bridge } = fakeBridge({
-    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api list': () => envelope(current),
     'api send': () => failure('Could not connect.', 'internal'),
     'api save': (_, input) => {
       saved = JSON.parse(input ?? '');
       return envelope({ ...saved, revision: 2 });
     },
   });
-  await renderWithMesa(
-    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
-    bridge,
-  );
+  await renderWithMesa(<Screen />, bridge);
   await attached();
   await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
   await click(
@@ -266,9 +270,21 @@ test('the library duplicates the chosen environment and the overview keeps chain
   expect(row).toContain('Failed');
 
   await click(labelled('Duplicate Staging'));
+  current = {
+    revision: 2,
+    activeWorkspace: 'other',
+    workspaces: [
+      { ...workspace, archived: true },
+      { id: 'other', name: 'Other', collections: [], environments: [] },
+    ],
+  };
+  await act(async () => refresh());
   expect(document.body.innerHTML).not.toContain('stage.invalid');
   await click(button('Duplicate'));
+  expect(document.body.textContent).toContain('The API library changed elsewhere');
   await click(button('Save all'));
+  expect(saved?.revision).toBe(1);
+  expect(saved?.activeWorkspace).toBe('w');
   const environments = saved?.workspaces[0]?.environments ?? [];
   expect(environments.map((e) => e.name)).toEqual(['Local', 'Staging', 'Staging copy']);
   expect(environments[2]?.variables).toEqual(environments[1]?.variables);
