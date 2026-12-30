@@ -25,7 +25,12 @@ function inventory({
       postmanId,
       name,
       variables: variables.map(({ key }) => ({ key })),
-      requests: requests.map(({ id, postmanId, name, folder }) => ({ id, postmanId, name, folder })),
+      requests: requests.map(({ id, postmanId, name, folder }) => ({
+        id,
+        postmanId,
+        name,
+        folder,
+      })),
     })),
     environments: environments.map(({ id, postmanId, name, variables }) => ({
       id,
