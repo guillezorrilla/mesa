@@ -229,7 +229,7 @@
     },
     {
       "name": "api automation",
-      "summary": "Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)",
+      "summary": "Local mock flows on stdin (inspect, configure, resume, run, tick, pause, forget, diagnose, capture, replay, clear)",
       "example": "echo '{\"action\":\"inspect\"}' | mesa api automation --json"
     },
     {

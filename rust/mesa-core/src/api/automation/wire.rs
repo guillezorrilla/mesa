@@ -8,7 +8,8 @@ pub(super) enum Input {
     Post(bool),
 }
 
-pub(super) fn receive(stream: &mut TcpStream, port: u16, path: &str) -> Option<Input> {
+/// The request line and body of one complete request to this port.
+pub(super) fn message(stream: &mut TcpStream, port: u16) -> Option<(String, Vec<u8>)> {
     let limit = Duration::from_millis(300);
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(limit)).ok()?;
@@ -43,19 +44,24 @@ pub(super) fn receive(stream: &mut TcpStream, port: u16, path: &str) -> Option<I
         if host? != format!("127.0.0.1:{port}") {
             return None;
         }
-        if first == format!("GET {path} HTTP/1.1") && length.unwrap_or_default() == 0 {
-            return Some(Input::Get);
-        }
-        if first != format!("POST {path} HTTP/1.1") {
-            return None;
-        }
         let body = &bytes[end + 4..used];
-        if let Some(body) = body.get(..length?) {
-            let payload: serde_json::Value = serde_json::from_slice(body).ok()?;
-            return Some(Input::Post(payload.get("ok")?.as_bool()?));
+        if let Some(body) = body.get(..length.unwrap_or_default()) {
+            return Some((first.to_owned(), body.to_vec()));
         }
     }
     None
+}
+
+pub(super) fn receive(stream: &mut TcpStream, port: u16, path: &str) -> Option<Input> {
+    let (line, body) = message(stream, port)?;
+    if line == format!("GET {path} HTTP/1.1") && body.is_empty() {
+        return Some(Input::Get);
+    }
+    if line != format!("POST {path} HTTP/1.1") {
+        return None;
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    Some(Input::Post(payload.get("ok")?.as_bool()?))
 }
 
 pub(super) fn reply(mut stream: TcpStream, status: &str, body: &str) {

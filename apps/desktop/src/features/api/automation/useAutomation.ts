@@ -1,9 +1,10 @@
-import type { ApiAutomation, ApiAutomationAction, ApiMonitorSettings } from '@mesa/core/browser';
+import type { ApiAutomation, ApiAutomationAction } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/status/Toast';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { useEvery } from '@/lib/time/useEvery';
+import { type AutomationDraft, draftOf, settingsOf } from './draft';
 
 // Capture and diagnosis may wait longer than a monitor interval. Keep their controls independent.
 function useOperation() {
@@ -54,39 +55,36 @@ export function useAutomation() {
   const toast = useToast();
   const check = useOperation();
   const manual = useOperation();
-  const [diagnosis, setDiagnosis] = useState<ApiAutomation['diagnosis']>();
   const [validation, setError] = useState('');
-  const [draft, edit] = useState<{
-    seconds: string;
-    retries: number;
-    example: string;
-    route: ApiMonitorSettings['route'];
-    flow: ApiMonitorSettings['flow'];
-  }>();
+  const [draft, edit] = useState<AutomationDraft>();
   const monitor = read.data?.monitor;
-  const values =
-    draft ??
-    (monitor && {
-      seconds: String(monitor.seconds),
-      retries: monitor.retries,
-      example: JSON.stringify(monitor.example, null, 2),
-      route: monitor.route,
-      flow: monitor.flow,
-    });
+  const values = draft ?? (monitor && draftOf(monitor));
 
   const error = validation || check.error || manual.error;
 
   function send(input: ApiAutomationAction) {
     if (['capture', 'replay', 'clear', 'diagnose'].includes(input.action)) {
       manual.send(input, (next) => {
-        if (input.action === 'diagnose') setDiagnosis(next.diagnosis);
-        else
-          read.mutate((current) => ({
-            ...current,
-            webhook: next.webhook,
-            capture: next.capture,
-            replay: next.replay,
-          }));
+        // The answer is kept on its run. Take only that, as a check may have finished since.
+        const { diagnosis } = next;
+        read.mutate((current) =>
+          diagnosis
+            ? {
+                ...current,
+                monitor: {
+                  ...current.monitor,
+                  history: current.monitor.history.map((run) =>
+                    run.id === diagnosis.id ? { ...run, diagnosis } : run,
+                  ),
+                },
+              }
+            : {
+                ...current,
+                webhook: next.webhook,
+                capture: next.capture,
+                replay: next.replay,
+              },
+        );
       });
       return;
     }
@@ -125,16 +123,9 @@ export function useAutomation() {
 
   function save() {
     if (!values) return;
-    let example: ApiMonitorSettings['example'];
-    try {
-      const { ok, failFirst = 0 } = JSON.parse(values.example);
-      if (typeof ok !== 'boolean' || !Number.isInteger(failFirst)) throw Error();
-      example = { ok, failFirst };
-    } catch {
-      setError('Use a JSON object with boolean ok and optional integer failFirst.');
-      return;
-    }
-    send({ action: 'configure', ...values, seconds: Number(values.seconds), example });
+    const settings = settingsOf(values);
+    if (typeof settings === 'string') setError(settings);
+    else send({ action: 'configure', ...settings });
   }
   return {
     read,
@@ -144,7 +135,6 @@ export function useAutomation() {
     edit,
     check,
     manual,
-    diagnosis,
     error,
     save,
     send,

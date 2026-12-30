@@ -40,7 +40,7 @@ fn api_automation_run() {
     // Allow only the disposable loopback routes, regardless of other curl settings.
     let loopback = r#"
 config=$(cat)
-port_and_path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127\.0\.0\.1:\([0-9][0-9]*/[a-z]*\)"$|\1|p')
+port_and_path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127\.0\.0\.1:\([0-9][0-9]*/[a-z0-9/]*\)"$|\1|p')
 case "$port_and_path" in
     */verify)
         case "$config" in
@@ -49,7 +49,13 @@ case "$port_and_path" in
             *) exit 97 ;;
         esac
         exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 --data-raw "$body" "http://127.0.0.1:$port_and_path" ;;
-    */health|*/ready|*/missing) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
+    */orders)
+        case "$config" in
+            *'request = "POST"'*'data-raw = "{\"value\":\"true\"}"'*) ;;
+            *) exit 97 ;;
+        esac
+        exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 --data-raw '{"value":"true"}' "http://127.0.0.1:$port_and_path" ;;
+    */health|*/ready|*/missing|*/orders/4[23]) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
     *) exit 97 ;;
 esac"#;
     live.tool("curl", loopback);
@@ -308,6 +314,92 @@ printf 'mapping'"#,
         assert_eq!(act(11, "run")["notification"], "recovered");
         assert_eq!(notices().len(), count + 1);
     });
-    act(11, "pause");
+
+    // Two calls over sanitized examples. The first maps an id into the path of the second.
+    let mut orders = configure("/health", true, 0);
+    orders["keepRuns"] = json!(2);
+    orders["examples"] = json!([
+        {"method":"POST","path":"/orders","status":201,"body":{
+            "id":42,"status":"open","email":"invented-secret","token":"invented-secret","phone":5_550_100_200_i64
+        }},
+        {"method":"GET","path":"/orders/42","status":200,"body":{"status":"paid"}},
+    ]);
+    orders["flow"] = json!({"endpoint":"/health","map":"ok","onTrue":"steps","onFalse":"fail","steps":[
+        {"method":"POST","path":"/orders","map":"/id","equals":"","onTrue":"next","onFalse":"fail"},
+        {"method":"GET","path":"/orders/{value}","map":"/status","equals":"paid","onTrue":"pass","onFalse":"fail"},
+    ]});
+    for (at, bad) in [
+        ("/flow/steps/1/onFalse", json!("next")),
+        ("/flow/steps", json!([])),
+        ("/examples/1", orders["examples"][0].clone()),
+        ("/examples/1/path", json!("/orders?id=42")),
+        ("/keepRuns", json!(0)),
+    ] {
+        let mut refused = orders.clone();
+        *refused.pointer_mut(at).unwrap() = bad;
+        assert_eq!(call(11, refused)["error"]["code"], "usage", "{at}");
+    }
+    let saved = call(11, orders.clone());
+    assert_eq!(
+        saved["data"]["monitor"]["examples"][0]["body"],
+        json!({"id":42,"status":"open","email":"[redacted]","token":"[redacted]","phone":0}),
+        "{saved}"
+    );
+    let kept = |answer: &Value| answer["monitor"]["history"].as_array().unwrap().len();
+    assert_eq!(kept(&saved["data"]), 2);
+    let paid = act(11, "run");
+    let run = &paid["monitor"]["history"][0];
+    assert_eq!(run["passed"], true, "{paid}");
+    assert_eq!(run["steps"][0]["value"], "42");
+    assert_eq!(run["steps"][1]["path"], "/orders/42");
+    assert_eq!(run["steps"][1]["value"], "paid");
+    assert_eq!(kept(&paid), 2);
+
+    let mut moved = orders.clone();
+    moved["examples"][1]["path"] = json!("/orders/43");
+    assert_eq!(call(11, moved)["ok"], true);
+    let lost = act(11, "run");
+    let run = &lost["monitor"]["history"][0];
+    assert_eq!(lost["notification"], "failed", "{lost}");
+    assert_eq!(run["steps"][1]["unmatched"], true);
+    assert!(run["steps"][1]["branch"].is_null());
+    let ask = json!({"action":"diagnose","agent":"antigravity","approved":true,"id":run["id"],"runId":"agent-2"});
+    let asked = call(11, ask);
+    let task = &asked["data"]["monitor"]["history"][0]["diagnosis"];
+    assert_eq!(task["output"], "route", "{asked}");
+    assert_eq!(task["input"]["steps"][1]["unmatched"], true);
+    let forgotten = act(11, "forget");
+    assert_eq!(kept(&forgotten), 0);
+    assert_eq!(forgotten["monitor"]["lastCompletedPassed"], false);
+    orders["retries"] = json!(1);
+    assert_eq!(call(11, orders)["ok"], true);
+    assert_eq!(act(11, "run")["notification"], "recovered");
+
+    // An expired event is deleted, not only hidden.
+    let event = ".mesa/default/api-webhook.json";
+    live.write(
+        event,
+        r#"{"state":"captured","id":"d14214bf-73ee-408e-8699-dd276a3951ab","ok":true,"at":0,"until":1}"#,
+    );
+    assert!(act(11, "inspect")["webhook"].is_null());
+    assert!(!live.home.join(event).exists());
+
+    // Pause outlasts a slow run, and a notice is either sent before it or never.
+    let marker = live.root.join("held");
+    live.tool(
+        "curl",
+        &format!("touch '{}'\nexec sleep 5", marker.display()),
+    );
+    let before = notices().len();
+    std::thread::scope(|scope| {
+        let slow = scope.spawn(|| call(11, json!({"action":"run","runId":"held"})));
+        wait_for(|| marker.exists());
+        assert!(act(11, "pause")["monitor"]["nextAt"].is_null());
+        let sent = usize::from(!slow.join().unwrap()["data"]["notification"].is_null());
+        assert_eq!(notices().len(), before + sent);
+    });
+    let requests = act(11, "inspect")["monitor"]["requests"].clone();
+    scheduled("2026-01-01T00:30:00.000Z");
+    assert_eq!(act(30, "tick")["monitor"]["requests"], requests);
     assert!(holding(&live.home, "invented-secret").is_empty());
 }

@@ -1,5 +1,6 @@
 //! Map the final mock response to a branch. Only explicit approval can start a diagnosis.
 use super::mock::{self, Attempt, Endpoint, Example, Exchange, Route};
+use super::steps::{self, Step, Taken};
 use super::{Monitor, Notice};
 use crate::agents::ask::{self, Named};
 use crate::cli::{dispatch::Call, output::Failure};
@@ -14,21 +15,31 @@ enum Map {
     Retried,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Branch {
     Pass,
     Fail,
     Verify,
+    Steps,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Flow {
     endpoint: Endpoint,
     map: Map,
     on_true: Branch,
     on_false: Branch,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) steps: Vec<Step>,
+}
+
+impl Flow {
+    /// Whether a branch leads to the calls and there are none.
+    pub(super) fn dead_end(&self) -> bool {
+        self.steps.is_empty() && [self.on_true, self.on_false].contains(&Branch::Steps)
+    }
 }
 
 impl Default for Flow {
@@ -38,8 +49,18 @@ impl Default for Flow {
             map: Map::Ok,
             on_true: Branch::Pass,
             on_false: Branch::Fail,
+            steps: vec![],
         }
     }
+}
+
+/// An approved question with exactly what the agent read and said.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Diagnosis {
+    agent: String,
+    input: Value,
+    output: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -56,6 +77,10 @@ pub(super) struct Run {
     mapped: Option<bool>,
     branch: Option<Branch>,
     verification: Option<Attempt>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    steps: Vec<Taken>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) diagnosis: Option<Diagnosis>,
     #[serde(default)]
     cancelled: bool,
     passed: bool,
@@ -124,16 +149,25 @@ impl Monitor {
             }
             _ => None,
         };
+        let (steps, reached) = match (branch, mapped) {
+            (Some(Branch::Steps), Some(value)) => {
+                steps::run(&self.flow.steps, &self.examples, value.to_string(), running)
+            }
+            _ => (vec![], false),
+        };
         let cancelled = stopped();
         let passed = !cancelled
-            && (matches!(branch, Some(Branch::Pass))
+            && (reached
+                || matches!(branch, Some(Branch::Pass))
                 || verification.as_ref().is_some_and(|a| a.passed));
         self.requests = self
             .requests
-            .saturating_add(attempts.len() as u64 + u64::from(verification.is_some()));
+            .saturating_add(attempts.len() as u64 + u64::from(verification.is_some()))
+            .saturating_add(steps.iter().filter(|s| s.sent()).count() as u64);
         self.unmatched = self
             .unmatched
-            .saturating_add(attempts.iter().filter(|a| a.unmatched()).count() as u64);
+            .saturating_add(attempts.iter().filter(|a| a.unmatched()).count() as u64)
+            .saturating_add(steps.iter().filter(|s| s.unmatched).count() as u64);
         let transition = if cancelled {
             None
         } else {
@@ -152,18 +186,20 @@ impl Monitor {
                 route: self.route,
                 example: self.example,
                 retries: self.retries,
-                flow: self.flow,
+                flow: self.flow.clone(),
                 attempts,
                 mapped,
                 branch,
                 verification,
+                steps,
+                diagnosis: None,
                 cancelled,
                 passed,
                 transition,
                 notification: None,
             },
         );
-        self.history.truncate(50);
+        self.history.truncate(usize::from(self.keep_runs));
         Ok(transition)
     }
 
@@ -174,31 +210,42 @@ impl Monitor {
         approved: bool,
         agent: &str,
         running: &Named,
-    ) -> Result<Value, Failure> {
+    ) -> Result<Diagnosis, Failure> {
         let run = self
             .history
             .iter()
             .find(|r| r.id.as_deref() == Some(id) && !r.cancelled && !r.passed)
             .filter(|_| approved)
             .ok_or_else(|| Failure::usage("Approve diagnosis of a retained failed run."))?;
-        let input = json!({
+        let mut input = json!({
             "statuses": run.attempts.iter().map(|a| a.status).collect::<Vec<_>>(),
             "mapped": run.mapped, "branch": run.branch,
             "verification":run.verification.as_ref().map(|a| a.status),
         });
+        if !run.steps.is_empty() {
+            input["steps"] = run
+                .steps
+                .iter()
+                .map(|s| json!({"status": s.status, "unmatched": s.unmatched, "branch": s.branch}))
+                .collect();
+        }
         let prompt = format!(
             "This local mock flow failed. Choose the first thing to check. Reply with exactly one word: route, example, mapping, transport. {input}"
         );
         if !crate::agents::command::supports(agent, "headless") {
             return Err(Failure::usage("Choose a supported diagnosis agent."));
         }
-        // Only typed statuses, booleans and a branch enum enter this short question.
+        // Only typed statuses, booleans and branch enums enter this short question.
         let reply = ask::ask_cheap_until(call, agent, &prompt, 30, &|| running.cancelled());
         let output = match reply.as_deref().map(str::trim) {
             _ if running.cancelled() => "cancelled",
             Ok(word @ ("route" | "example" | "mapping" | "transport")) => word,
             _ => "unavailable",
         };
-        Ok(json!({"id":id, "agent":agent, "input":input, "output":output}))
+        Ok(Diagnosis {
+            agent: agent.into(),
+            input,
+            output: output.into(),
+        })
     }
 }

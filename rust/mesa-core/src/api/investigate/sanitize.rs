@@ -8,7 +8,7 @@ use crate::api::snippet::header_value;
 use crate::api::store::{credential_header, sensitive};
 
 /// Whether `text` reads as an identifier rather than a value: no address, id or random token.
-fn identifier(text: &str) -> bool {
+pub(in crate::api) fn identifier(text: &str) -> bool {
     let bytes = text.as_bytes();
     let count = |test: fn(&u8) -> bool| bytes.iter().filter(|b| test(b)).count();
     let humps = bytes

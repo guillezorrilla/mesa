@@ -29,7 +29,7 @@ Commands:
   api snippet                                     Print a redacted client template from request, variables and optional language on stdin without sending it
   api investigate                                 Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request
   api proposal                                    Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing
-  api automation                                  Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)
+  api automation                                  Local mock flows on stdin (inspect, configure, resume, run, tick, pause, forget, diagnose, capture, replay, clear)
   archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                                Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                                    Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it
