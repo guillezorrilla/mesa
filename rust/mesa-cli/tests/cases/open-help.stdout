@@ -9,6 +9,7 @@ Flags:
   --terminal                 Start a plain shell session with no coding agent
   --run <string>             With --terminal: a command line the shell runs first, then the shell stays open
   --background               Run Claude in its native background mode
+  --api-ask                  Keep this session in API Studio's Ask AI drawer until moved to Sessions
   --mode <string>            Native startup mode: plan (Claude Code, Antigravity CLI)
   --view <string>            terminal (its TUI) or structured (mesa host); default: the profile
   --model <string>           The agent's model for this session, such as sonnet; default: the agent's own

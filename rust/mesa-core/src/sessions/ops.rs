@@ -333,6 +333,21 @@ fn unarchive(call: &Call) -> Option<ExitCode> {
     Some(say_data(call.json, &Value::Object(data), &text))
 }
 
+/// Only change where the existing conversation appears. A repeat is harmless.
+pub fn extract_ask(call: &Call) -> Option<ExitCode> {
+    let id = call.arg("session");
+    if let Some(code) = crate::sessions::record::lookups::session(call, id) {
+        return Some(code);
+    }
+    let dir = crate::profile::context::path_of(call, "sessions");
+    let written =
+        crate::sessions::record::store::update(Path::new(&dir), id, |_| vec![("apiAsk", None)]);
+    match updated(call, &dir, id, written) {
+        Ok(row) => recorded(call, row, &format!("moved {id} to Sessions")),
+        Err(code) => Some(code),
+    }
+}
+
 /// `mesa rename <session> <name>` (inspect.ts `rename`, edits.ts `renameSession`): the name
 /// trimmed onto the record; its spec has no kind, so no receipt. --auto names it with its agent
 /// (sessions/native/auto_name.rs).

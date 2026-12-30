@@ -400,7 +400,7 @@ function Workbench({
                 }
               : undefined
           }
-          response={s.last?.response}
+          response={s.last?.response ?? s.last?.partial}
           error={s.last?.error}
           onRequest={editRequest}
           onSession={onSession}

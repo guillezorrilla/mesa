@@ -868,6 +868,9 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
             fields.insert(key.into(), json!(v));
         }
     }
+    if call.name == "open" && call.values.given("api-ask") {
+        fields.insert("apiAsk".into(), json!(true));
+    }
     if o.background {
         fields.insert("background".into(), json!(true));
     }

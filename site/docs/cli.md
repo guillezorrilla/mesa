@@ -195,6 +195,12 @@ Build a sanitized question about a request and response from JSON on stdin, star
 
 Example: `cat exchange.json | mesa api investigate --project lantern-cove --json`
 
+### `mesa api extract <session>`
+
+Move an Ask AI conversation to Sessions without starting another agent
+
+Example: `mesa api extract a1b2c3d4`
+
 ### `mesa api proposal [--project <string>] [--checkout <string>] [--revision <string>]`
 
 Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing
@@ -2631,7 +2637,7 @@ Example: `mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123`
 
 ## open
 
-### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--from-share <string>] [--apply-diff] [--yes] [--from-host <string>] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
+### `mesa open [project] [--general] [--agent <string>] [--attach] [--terminal] [--run <string>] [--background] [--api-ask] [--mode <string>] [--view <string>] [--model <string>] [--effort <string>] [--goal <string>] [--goal-file <string>] [--from <string>] [--no-notes] [--as <string>] [--exact-goal] [--from-share <string>] [--apply-diff] [--yes] [--from-host <string>] [--advisor <string>] [--advisor-checks <string>] [--parent <string>] [--no-parent] [--after <string>] [--branch <string>] [--checkout <string>] [--worktree] [--with <string>] [--base <string>]`
 
 Start an agent session for a project in a new tmux window
 
@@ -2641,6 +2647,7 @@ Start an agent session for a project in a new tmux window
 - `--terminal`: Start a plain shell session with no coding agent
 - `--run <string>`: With --terminal: a command line the shell runs first, then the shell stays open
 - `--background`: Run Claude in its native background mode
+- `--api-ask`: Keep this session in API Studio's Ask AI drawer until moved to Sessions
 - `--mode <string>`: Native startup mode: plan (Claude Code, Antigravity CLI)
 - `--view <string>`: terminal (its TUI) or structured (mesa host); default: the profile
 - `--model <string>`: The agent's model for this session, such as sonnet; default: the agent's own

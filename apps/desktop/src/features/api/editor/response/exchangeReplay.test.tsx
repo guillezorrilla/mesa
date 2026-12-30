@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
+  choose,
   click,
   deferred,
   envelope,
@@ -72,6 +73,7 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
       const body = status === 422 ? '{"error":"invalid"}' : '{"saved":true}';
       return envelope({
         status,
+        reasonPhrase: status === 422 ? 'Unprocessable Entity' : 'Created',
         elapsedMs: status === 422 ? 32 : 17,
         bytes: body.length,
         body,
@@ -110,6 +112,10 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   await fill('api-once-0', 'invented-secret');
   await click(button('Send request'));
   expect(response()).toContain('HTTP 422');
+  expect(response()).toContain('Unprocessable Entity');
+  await click(button('Review Body'));
+  expect(document.querySelector('[aria-label="Request Body"]')).toBeTruthy();
+  expect(attempts).toHaveLength(1);
   await press(labelled('Expand response'), 'f', { metaKey: true });
   expect(document.activeElement).toBe(labelled('Find in response'));
   await press(document.activeElement, 'Escape');
@@ -364,7 +370,7 @@ test('exchange replay keeps timed out records separate and cancels only the curr
             hops: [{ method: 'POST', status: 200, protocol: 'HTTP/2', cookies: [], timing: null }],
           },
           headers: [{ key: 'content-type', value: 'text/event-stream' }],
-          body: 'event: next\r\ndata: one\r\n\r\ndata: two\r\n\r\n',
+          body: 'event: next\r\ndata: one\r\n\r\ndata: {"event":"accepted"}\r\n\r\n',
         },
       });
     },
@@ -382,9 +388,18 @@ test('exchange replay keeps timed out records separate and cancels only the curr
   const response = () => document.querySelector('section[aria-label="Response"]');
   expect(response()?.textContent).toContain('Partial stream');
   expect(response()?.querySelectorAll('pre')).toHaveLength(2);
-  expect(response()?.textContent).toContain('HTTP 200 / 48 B received in 1024 ms');
+  expect(response()?.textContent).toContain('HTTP 200');
+  expect(response()?.textContent).toContain('Received 48 B in 1024 ms');
+  expect(response()?.textContent).toContain('"event": "accepted"');
+  expect(response()?.textContent).toContain('Write outcome unknown');
+  await choose(labelled('Response format'), 'Raw');
+  expect(response()?.textContent).toContain('data: {"event":"accepted"}');
+  await click(tab('Headers 1'));
   expect(response()?.textContent).toContain('content-type');
+  await click(tab('Timing'));
   expect(response()?.textContent).toContain('1000 ms');
+  await click(button('Review timeout'));
+  expect(tab('Settings')?.getAttribute('aria-selected')).toBe('true');
   expect(labelled('Save as example')).toBeUndefined();
   await send();
   await click(button('Cancel'));

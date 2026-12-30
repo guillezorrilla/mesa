@@ -67,12 +67,14 @@ export function AttachmentsField(props: {
           <ul className="flex min-w-0 flex-wrap gap-1">
             {attachments.map((each) => {
               const { kind, text } = each;
+              const firstLine = text.split('\n', 1)[0] ?? '';
               const label =
                 kind === 'request'
-                  ? props.requestName || text.split('\n')[0]
+                  ? props.requestName || firstLine
                   : kind === 'project'
                     ? props.project
-                    : text.split('\n')[0];
+                    : firstLine;
+              const failed = kind === 'response' && label.startsWith('No response. ');
               const fresh =
                 props.reused.includes(each) || (kind === 'project' && !props.onRemoveProject);
               const onRemove = fresh ? () => props.onStartWithout(kind) : remove(each);
@@ -91,8 +93,10 @@ export function AttachmentsField(props: {
                     aria-expanded={expanded === kind}
                     onClick={() => setExpanded(expanded === kind ? undefined : kind)}
                   >
-                    <span className="text-muted-foreground">{names[kind]}</span>
-                    <span className="truncate">{label}</span>
+                    <span className="text-muted-foreground">{failed ? 'Error' : names[kind]}</span>
+                    <span className="truncate">
+                      {failed ? label.slice('No response. '.length) : label}
+                    </span>
                   </Button>
                   {onRemove && (
                     <IconButton

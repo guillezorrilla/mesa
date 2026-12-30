@@ -52,6 +52,8 @@ const SessionRecordFields = z.strictObject({
     .regex(/^[0-9a-f]{8}$/)
     .optional(),
   background: z.literal(true).optional(),
+  /** Listed in API Studio until explicitly moved to the main sidebar. */
+  apiAsk: z.literal(true).optional(),
   /** Claude Code's session UUID, or Codex's thread id. */
   agentSessionId: z.string().optional(),
   /** The conversation a Structured fork starts as a copy of, until it has one of its own. */

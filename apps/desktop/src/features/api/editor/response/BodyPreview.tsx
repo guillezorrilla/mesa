@@ -1,3 +1,4 @@
+import { ColouredCode } from '@/components/text/markdown/ColouredCode';
 import { prettyJson } from '../prettyJson';
 
 export function Preview({ text }: { text: string }) {
@@ -37,14 +38,24 @@ export function Frames({ body, media }: { body: string; media: string }) {
       : /\n+/;
   const lines = (text.startsWith('\u001e') ? text.slice(1) : text).trimEnd().split(separator, 501);
   return (
-    <div className="font-mono text-xs">
-      {lines.slice(0, 500).map((line, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: Captured records are immutable.
-        <pre key={i} className="whitespace-pre-wrap border-b py-1 [overflow-wrap:anywhere]">
-          {i + 1} {line}
-        </pre>
-      ))}
-      {lines.length > 500 && <p>Showing the first 500 records.</p>}
+    <div className="divide-y">
+      {lines.slice(0, 500).map((line, i) => {
+        // Preserve SSE metadata and multi-line events intact. Only prettify standalone JSON.
+        const data = /event-stream/i.test(media) ? /^data: ?([^\n]*)$/.exec(line)?.[1] : line;
+        const json = data && prettyJson(data);
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: Captured records are immutable.
+          <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-4 py-2">
+            <span className="text-xs text-muted-foreground tabular-nums">Event {i + 1}</span>
+            <ColouredCode
+              code={json || line}
+              language={json ? 'json' : undefined}
+              className="whitespace-pre-wrap font-mono text-[13px] leading-[22px] [overflow-wrap:anywhere]"
+            />
+          </div>
+        );
+      })}
+      {lines.length > 500 && <p>Showing the first 500 records. Choose Raw to see all records.</p>}
     </div>
   );
 }

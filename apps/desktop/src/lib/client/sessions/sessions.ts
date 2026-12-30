@@ -202,6 +202,12 @@ export const sessionsCommands = {
     id,
     ...(option === undefined ? [] : [option]),
   ]),
+  'sessions.extractAsk': commandWith<{ id: string }, Recorded<SessionRecord>>(({ id }) => [
+    'api',
+    'extract',
+    '--',
+    id,
+  ]),
   'sessions.rename': commandWith<{ id: string; name: string }, Recorded<SessionRecord>>(
     ({ id, name }) => ['rename', '--', id, name],
   ),
@@ -404,6 +410,7 @@ export const sessionsCommands = {
       model?: string;
       mode?: 'plan';
       background?: boolean;
+      apiAsk?: boolean;
       goal?: string;
       branch?: string;
       /** Its own worktree on a branch Mesa names. */
@@ -432,6 +439,7 @@ export const sessionsCommands = {
       model,
       mode,
       background,
+      apiAsk,
       goal,
       branch,
       worktree,
@@ -451,6 +459,7 @@ export const sessionsCommands = {
       ...(model ? [`--model=${model}`] : []),
       ...(mode ? ['--mode', mode] : []),
       ...(background ? ['--background'] : []),
+      ...(apiAsk ? ['--api-ask'] : []),
       ...(goal?.trim() ? [`--goal=${goal}`] : []),
       ...(extra ?? []).map((name) => `--with=${name}`),
       ...(branch?.trim() ? [`--branch=${branch.trim()}`] : []),

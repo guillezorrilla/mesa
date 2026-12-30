@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { Notice } from '@/components/status/Notice';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ExchangeMenu } from './ExchangeMenu';
@@ -23,6 +24,7 @@ export function ResponseHeader({
   exchanges,
   ask,
   showTests,
+  openTab,
 }: {
   result?: ApiResponse;
   busy: boolean;
@@ -32,9 +34,20 @@ export function ResponseHeader({
   ask?: (kind: 'ask' | 'investigate') => void;
   exchanges?: Exchanges;
   showTests: () => void;
+  openTab: (tab: 'Authorization' | 'Body' | 'Settings') => void;
 }) {
   const failed = result && result.status >= 400;
   const investigate = failed || error || result?.outcomes?.some((o) => !o.passed);
+  const target =
+    result?.status === 401 || result?.status === 403
+      ? 'Authorization'
+      : result?.status === 422
+        ? 'Body'
+        : undefined;
+  const uncertain =
+    result &&
+    result.status >= 500 &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(exchanges?.last?.method ?? '');
   const Status = failed ? CircleAlert : CircleCheck;
   return (
     <>
@@ -57,6 +70,7 @@ export function ResponseHeader({
               )}
             >
               <Status aria-hidden className="size-3.5" /> HTTP {result.status}
+              {!failed && result.reasonPhrase && ` ${result.reasonPhrase}`}
             </span>
             <span>{result.elapsedMs} ms</span>
             <span>{formatBytes(result.bytes)}</span>
@@ -108,6 +122,28 @@ export function ResponseHeader({
           />
         </div>
       </div>
+      {failed && (
+        <Notice
+          className="mx-5 mt-2 shrink-0 border-state-failed/30 bg-state-failed/5 py-2"
+          title={
+            result.reasonPhrase ?? (result.status >= 500 ? 'Server error' : 'Request rejected')
+          }
+          action={
+            target && (
+              <Button size="sm" variant="outline" onClick={() => openTab(target)}>
+                Review {target}
+              </Button>
+            )
+          }
+        >
+          {uncertain && (
+            <strong className="text-foreground">
+              Check whether the change took effect before sending again.
+            </strong>
+          )}
+          {result.guidance ?? errorDetail(result.status)}
+        </Notice>
+      )}
       {!busy &&
         exchanges?.last &&
         (exchanges.stale || exchanges.last.pinned || exchanges.entries[0] !== exchanges.last) && (
@@ -120,4 +156,25 @@ export function ResponseHeader({
         )}
     </>
   );
+}
+
+function errorDetail(status: number) {
+  switch (status) {
+    case 401:
+      return 'Check your credentials or sign in again.';
+    case 403:
+      return 'Check that your account has permission for this action.';
+    case 404:
+      return 'Check the URL and the requested resource.';
+    case 405:
+      return 'Check which HTTP methods this endpoint accepts.';
+    case 422:
+      return 'Check the fields and values against the API requirements.';
+    case 429:
+      return 'Check the Retry-After header for the rate limit.';
+    default:
+      return status >= 500
+        ? 'The server reported an error. Check the service status and logs.'
+        : 'Check the response for details about what the server rejected.';
+  }
 }

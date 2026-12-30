@@ -163,6 +163,7 @@ printf 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n\r\n{"ok":true
     draft["connection"] = json!({"origin":"https://example.invalid"});
     let response = call("send", &draft);
     assert_eq!(response["status"], 201);
+    assert_eq!(response["reasonPhrase"], "Created");
     assert_eq!(response["body"], r#"{"ok":true}"#);
     assert_eq!(response["bytes"], 11);
     assert_eq!(response["headers"][0]["key"], "content-type");
@@ -1860,6 +1861,37 @@ fn api_investigate_retest() {
         let args = [&["api", "investigate", "--json"], args].concat();
         live.said(&args, &input.to_string(), &[])
     };
+    let uncertain = ask(
+        &[],
+        json!({"kind":"investigate","question":"Why?","request":request,
+        "response":{"status":503,"elapsedMs":20,"bytes":100,"headers":[],
+        "body":r#"{"forwarded":true,"acknowledged":false,"commit":"unknown","trace":"private-trace"}"#}}),
+    );
+    let prompt = uncertain["data"]["prompt"].as_str().unwrap();
+    assert!(prompt.contains("forwarded") && prompt.contains("confirm its outcome before retrying"));
+    assert!(!uncertain.to_string().contains("private"));
+
+    let tls = ask(
+        &[],
+        json!({"kind":"investigate","question":"Why?",
+        "error":"TLS handshake or certificate verification failed. private-host"}),
+    );
+    assert!(tls["data"]["suggestion"].as_str().unwrap().contains("TLS"));
+    assert!(!tls.to_string().contains("private"));
+
+    let partial = ask(
+        &[],
+        json!({"kind":"investigate","question":"Why?","request":request,
+        "error":"Request timed out. private-host",
+        "response":{"status":200,"elapsedMs":1012,"bytes":15,"headers":[],
+        "body":"data: private-item","exchange":{"incomplete":true,"settings":request["settings"],
+        "secure":true,"method":"POST","route":"/orders","inputBytes":0,"hops":[]}}}),
+    );
+    let prompt = partial["data"]["prompt"].as_str().unwrap();
+    assert_eq!(partial["data"]["finding"]["kind"], "partial");
+    assert!(prompt.contains("Partial HTTP 200 in 1012 ms, 15 bytes"));
+    assert!(prompt.contains("Request timed out. Timeout limit 1000 ms"));
+    assert!(!partial.to_string().contains("private"));
     let project = ["--project", "lantern-cove"];
     let asked = ask(
         &project,

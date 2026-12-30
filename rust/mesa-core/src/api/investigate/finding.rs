@@ -11,14 +11,29 @@ pub struct Finding {
     pub look: &'static str,
 }
 
-pub fn of(response: Option<&Response>, failed: bool) -> Option<Finding> {
+pub fn of(response: Option<&Response>, error: Option<&str>) -> Option<Finding> {
     let Some(response) = response else {
-        return failed.then(|| Finding {
+        let reason = error?;
+        if reason.starts_with(crate::api::transport::TLS) {
+            return Some(Finding {
+                kind: "tls",
+                title: "The secure connection failed".into(),
+                look: "Check the listener protocol, certificate chain and hostname. Keep TLS verification enabled.",
+            });
+        }
+        return Some(Finding {
             kind: "unsent",
             title: "No response arrived".into(),
             look: "Check how the service starts, listens and terminates TLS, and its timeouts.",
         });
     };
+    if response.exchange.as_ref().is_some_and(|e| e.incomplete) {
+        return Some(Finding {
+            kind: "partial",
+            title: "Only part of the response arrived".into(),
+            look: "Compare the interruption with the expected stream lifetime and server flush behavior.",
+        });
+    }
     let status = response.status;
     let missed = response.outcomes.iter().filter(|o| !o.passed).count();
     if missed == 0 && !response.outcomes.is_empty() {
@@ -47,7 +62,7 @@ pub fn of(response: Option<&Response>, failed: bool) -> Option<Finding> {
         500.. => (
             "server",
             format!("The service failed with HTTP {status}"),
-            "Follow the handler to the call that can fail with this input and find the missing guard.",
+            "Trace the handler through downstream calls and identify where a write could have taken effect.",
         ),
         400.. => (
             "refused",
