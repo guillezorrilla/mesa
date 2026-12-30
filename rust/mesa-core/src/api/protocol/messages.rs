@@ -80,11 +80,12 @@ impl<'a> Messages<'a> {
         direction: &str,
         text: &str,
         emit: &mut Emit<'_>,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         let mut event = self.event(direction, text.len())?;
         event["data"] = json!(text);
         event["matches"] = json!(direction == "Sent" || text.contains(self.expected));
-        emit(event)
+        emit(event)?;
+        Ok(self.sequence)
     }
 
     // Binary bytes can contain decoded credentials even when they form valid UTF-8.

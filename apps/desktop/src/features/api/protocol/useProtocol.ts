@@ -9,16 +9,23 @@ import { useEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 
 type Line = ApiEvent | { type: 'ready' } | { type: 'end'; ok: boolean; reason?: string };
-type Run = { closing?: boolean; id?: string; unsubscribe?: () => void };
+type Run = {
+  opening: Promise<string>;
+  qos1: boolean;
+  closing?: boolean;
+  id?: string;
+  unsubscribe?: () => void;
+};
 const lost = 'Lost the local connection. Check the peer before sending again.';
 
 export function useProtocol(confirmOrigin: () => void) {
   const { follow } = usePlatform();
   const current = useRef<Run | undefined>(undefined);
   const [events, setEvents] = useState<ApiEvent[]>([]);
-  const [state, setState] = useState<'Ready' | 'Running' | 'Cancelled' | 'Finished' | 'Failed'>(
-    'Ready',
-  );
+  const [state, setState] = useState<
+    'Ready' | 'Running' | 'Stopping' | 'Cancelled' | 'Finished' | 'Failed'
+  >('Ready');
+  const [pendingAck, setPendingAck] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(
@@ -28,8 +35,9 @@ export function useProtocol(confirmOrigin: () => void) {
       current.current = undefined;
       // KeptScreen stops effects while hidden but retains the visible run status.
       setState('Cancelled');
+      if (run.closing) return;
       run.unsubscribe?.();
-      if (run.id && !run.closing) void follow.close(run.id).catch(() => {});
+      void run.opening.then((id) => follow.close(id)).catch(() => {});
     },
     [follow],
   );
@@ -37,6 +45,7 @@ export function useProtocol(confirmOrigin: () => void) {
   function finish(run: Run, next: 'Ready' | 'Cancelled' | 'Finished' | 'Failed', reason = '') {
     if (current.current !== run || run.closing) return;
     run.closing = true;
+    setState('Stopping');
     run.unsubscribe?.();
     function closed(ok: boolean) {
       if (current.current !== run) return;
@@ -45,17 +54,22 @@ export function useProtocol(confirmOrigin: () => void) {
       setError(ok ? reason : 'Could not confirm disconnection.');
       if (ok && next === 'Ready') confirmOrigin();
     }
-    if (run.id)
-      void follow.close(run.id).then(
+    // A cancel during startup must also wait for the eventual process to close.
+    void run.opening
+      .then(
+        (id) => follow.close(id),
+        () => {},
+      )
+      .then(
         () => closed(true),
         () => closed(false),
       );
-    else closed(true);
   }
 
   async function message(message: string) {
     const run = current.current;
-    if (!run?.id || run.closing) return;
+    if (!run?.id || run.closing || pendingAck) return;
+    if (run.qos1) setPendingAck(true);
     try {
       await follow.write(run.id, JSON.stringify({ message }));
     } catch {
@@ -71,18 +85,19 @@ export function useProtocol(confirmOrigin: () => void) {
     connection?: ApiConnection,
   ) {
     if (current.current) return;
-    const run: Run = {};
+    const run: Run = {
+      opening: Promise.resolve().then(() => follow.protocol()),
+      qos1: request.client?.kind === 'MQTT' && request.client.qos === 1,
+    };
+    setPendingAck(false);
     current.current = run;
     setState('Running');
     setEvents([]);
     setError('');
     const fail = () => finish(run, 'Failed', lost);
     try {
-      const id = await follow.protocol();
-      if (current.current !== run) {
-        await follow.close(id);
-        return;
-      }
+      const id = await run.opening;
+      if (current.current !== run || run.closing) return;
       run.id = id;
       let submitted = false;
       const unsubscribe = await follow.onLine(id, (text) => {
@@ -105,6 +120,8 @@ export function useProtocol(confirmOrigin: () => void) {
           else if (line.reason === 'confirm_origin') finish(run, 'Ready');
           else finish(run, 'Failed', line.reason && line.reason !== 'lost' ? line.reason : lost);
         } else {
+          if (line.type === 'connected' && line.pendingAck) setPendingAck(true);
+          if (line.type === 'puback') setPendingAck(false);
           setEvents((previous) => [...previous, line]);
         }
       });
@@ -122,6 +139,7 @@ export function useProtocol(confirmOrigin: () => void) {
   }
   return {
     connected,
+    pendingAck,
     state,
     events,
     error,

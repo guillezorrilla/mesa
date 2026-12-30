@@ -43,7 +43,8 @@ export function ProtocolPanel({
   const protocol = protocolScheme(client);
   const broker = client.kind === 'MQTT' || client.kind === 'Kafka';
   const streaming = client.kind === 'SSE' || socket;
-  const busy = run.state === 'Running';
+  const stopping = run.state === 'Stopping';
+  const busy = run.state === 'Running' || stopping;
   const outgoing =
     client.kind === 'Kafka' && client.operation === 'Consume' ? { ...request, body: '' } : request;
   const { names, inherited, scheme } = sendDetails(outgoing, variables, collection.authorization);
@@ -107,9 +108,9 @@ export function ProtocolPanel({
           />
         </div>
         {busy ? (
-          <Button variant="outline" size="lg" onClick={run.cancel}>
+          <Button variant="outline" size="lg" disabled={stopping} onClick={run.cancel}>
             <Square />
-            {streaming ? 'Disconnect' : 'Cancel'}
+            {stopping ? 'Stopping...' : streaming ? 'Disconnect' : 'Cancel'}
           </Button>
         ) : (
           <Button
@@ -187,7 +188,7 @@ export function ProtocolPanel({
           <ProtocolFields client={client} request={request} onChange={onChange} last={last} />
         )}
       </div>
-      {socket && busy && run.connected && (
+      {socket && run.state === 'Running' && run.connected && (
         <form
           className="flex flex-col gap-2 px-5 pb-3 @sm/protocol:flex-row"
           action={async (form) => {
@@ -206,10 +207,17 @@ export function ProtocolPanel({
             spellCheck={false}
             required
           />
-          <Button type="submit">Send message</Button>
+          <Button type="submit" disabled={run.pendingAck}>
+            Send message
+          </Button>
         </form>
       )}
-      <EventPanel events={run.events} state={run.state} error={run.error} />
+      <EventPanel
+        events={run.events}
+        state={run.state}
+        error={run.error}
+        pendingAck={run.pendingAck}
+      />
       {prompt && !problem && (
         <SendDialog
           request={request}
