@@ -83,7 +83,7 @@ function Workbench({
   const [libraryOverride, setLibraryOverride] = useState<boolean>();
   const panel = libraryOverride ?? width >= 820;
   const { machine } = usePlace();
-  const { thread, change, readBy } = useThreads(
+  const threads = useThreads(
     [workspace.id, s.source?.project, s.source?.checkout, request?.id],
     [s.activeEnv, s.last?.id],
   );
@@ -92,7 +92,7 @@ function Workbench({
     s.change(next);
   };
   const ask = (kind: ApiAskKind) => {
-    change(() => ({ kind }));
+    threads.change(() => ({ kind }));
     setDialog('ask');
   };
   const close = () => setDialog(undefined);
@@ -288,9 +288,7 @@ function Workbench({
       )}
       {dialog === 'ask' && (
         <AskDialog
-          thread={thread}
-          change={change}
-          readBy={readBy}
+          {...threads}
           source={s.source}
           projects={projects}
           sessions={sessions}

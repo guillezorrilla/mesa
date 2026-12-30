@@ -70,12 +70,11 @@ function Draft(props: { onRequest: (request: ApiRequest) => void; checkout?: str
   const [exchange, setExchange] = useState('first');
   show = setSessions;
   respond = setExchange;
-  const { thread, change, readBy } = useThreads(['w', 'a'], ['', exchange]);
+  const threads = useThreads(['w', 'a'], ['', exchange]);
   return (
     <AskDialog
-      thread={{ ...thread, kind: 'investigate' }}
-      change={change}
-      readBy={readBy}
+      {...threads}
+      thread={{ ...threads.thread, kind: 'investigate' }}
       source={{ project: 'lantern-cove', checkout: props.checkout }}
       request={draft}
       response={response}
