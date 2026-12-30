@@ -6,7 +6,7 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { methodColor } from './editor/methodColor';
+import { RequestTree } from './RequestTree';
 import type { NewKind, Studio } from './useStudio';
 
 export function StudioLibrary({
@@ -17,6 +17,7 @@ export function StudioLibrary({
   create: (kind: NewKind) => void;
 }) {
   const [query, setQuery] = useState('');
+  const filtering = query.trim() !== '';
   const match = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase());
   const row = 'w-full justify-start gap-2 aria-current:bg-picked';
   return (
@@ -55,29 +56,14 @@ export function StudioLibrary({
                 <Boxes />
                 <span className="truncate">{c.name}</span>
               </Button>
-              {(s.collection === c || query) && (
+              {(s.collection === c || filtering) && (
                 <div className="ml-4 border-l pl-1">
-                  {list.map((r) => (
-                    <Button
-                      key={r.id}
-                      size="sm"
-                      variant="ghost"
-                      className={row}
-                      aria-current={s.request === r}
-                      title={`${r.folder}/${r.name}`}
-                      onClick={() => s.open(r)}
-                    >
-                      <span
-                        className={
-                          'w-10 shrink-0 truncate text-left font-mono text-[10px] font-semibold ' +
-                          methodColor(r.method)
-                        }
-                      >
-                        {r.method}
-                      </span>
-                      <span className="truncate">{r.name}</span>
-                    </Button>
-                  ))}
+                  <RequestTree
+                    requests={list}
+                    selected={s.collection === c ? s.request : undefined}
+                    allOpen={filtering}
+                    onOpen={s.open}
+                  />
                 </div>
               )}
             </div>
