@@ -1,0 +1,322 @@
+//! One local monitor per profile. Desktop and scheduler ticks share a deadline and a lock.
+mod flow;
+mod mock;
+mod webhook;
+mod wire;
+
+use crate::agents::ask::Named;
+use crate::automations::scheduler;
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
+use crate::profile::context;
+use crate::shared::state::{Change, change_json, read_json, scheduler_now};
+use flow::{Flow, Run};
+use mock::{Example, Route};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Action {
+    Monitor(Control),
+    Manual(Manual),
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Manual {
+    Capture {
+        run_id: String,
+    },
+    Replay {
+        id: String,
+    },
+    Clear {
+        id: String,
+    },
+    Diagnose {
+        id: String,
+        approved: bool,
+        agent: String,
+        run_id: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Control {
+    Inspect,
+    Configure {
+        seconds: u32,
+        retries: u8,
+        route: Route,
+        example: Example,
+        #[serde(default)]
+        flow: Flow,
+    },
+    Resume {
+        run_id: Option<String>,
+    },
+    Pause,
+    Tick {
+        run_id: Option<String>,
+    },
+    Run {
+        run_id: Option<String>,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Monitor {
+    seconds: u32,
+    retries: u8,
+    route: Route,
+    example: Example,
+    #[serde(default)]
+    flow: Flow,
+    next_at: Option<i64>,
+    missed: u64,
+    requests: u64,
+    unmatched: u64,
+    last_completed_passed: Option<bool>,
+    history: Vec<Run>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Notice {
+    Failed,
+    Recovered,
+}
+
+impl Monitor {
+    fn decode(value: Option<&Value>) -> Result<Self, Failure> {
+        let Some(value) = value else {
+            return Ok(Self {
+                seconds: 60,
+                retries: 1,
+                route: Route::Health,
+                example: Example {
+                    ok: true,
+                    fail_first: 0,
+                },
+                flow: Flow::default(),
+                next_at: None,
+                missed: 0,
+                requests: 0,
+                unmatched: 0,
+                last_completed_passed: None,
+                history: vec![],
+            });
+        };
+        let mut state = Self::deserialize(value)
+            .map_err(|_| Failure::new("invalid_config", "Cannot read the local monitor."))?;
+        state.validate()?;
+        state.restore_outcomes();
+        Ok(state)
+    }
+
+    fn validate(&self) -> Result<(), Failure> {
+        if !(30..=86400).contains(&self.seconds) || self.retries > 2 || self.example.fail_first > 2
+        {
+            return Err(Failure::usage(
+                "Use 30 to 86400 seconds, 0 to 2 retries and failFirst from 0 to 2.",
+            ));
+        }
+        Ok(())
+    }
+
+    fn interval(&self) -> i64 {
+        i64::from(self.seconds) * 1000
+    }
+
+    fn apply(
+        &mut self,
+        action: Control,
+        now: i64,
+        running: Option<&Named>,
+    ) -> Result<Option<Notice>, Failure> {
+        match action {
+            Control::Configure {
+                seconds,
+                retries,
+                route,
+                example,
+                flow,
+            } => {
+                if self.next_at.is_some() && self.seconds != seconds {
+                    self.next_at = Some(now + i64::from(seconds) * 1000);
+                }
+                self.seconds = seconds;
+                self.retries = retries;
+                self.route = route;
+                self.example = example;
+                self.flow = flow;
+                self.validate()?;
+                return Ok(None);
+            }
+            Control::Pause => {
+                self.next_at = None;
+                return Ok(None);
+            }
+            Control::Resume { .. } if self.next_at.is_none() => self.next_at = Some(now),
+            Control::Resume { .. } | Control::Inspect => return Ok(None),
+            Control::Run { .. } | Control::Tick { .. } => {}
+        }
+        let Some(due) = self.next_at else {
+            return Ok(None);
+        };
+        if due <= now {
+            // Consume only the latest due slot after sleep. Never replay the backlog.
+            let late = now.saturating_sub(due);
+            self.missed = self.missed.saturating_add((late / self.interval()) as u64);
+            self.next_at = Some(now + self.interval() - late % self.interval());
+        } else if !matches!(action, Control::Run { .. }) {
+            return Ok(None);
+        }
+        self.execute(now, running)
+    }
+}
+
+fn file(call: &Call) -> PathBuf {
+    PathBuf::from(context::path_of(call, "root")).join("api-monitor.json")
+}
+
+fn update(
+    call: &Call,
+    path: &Path,
+    action: Control,
+    running: Option<&Named>,
+) -> Result<(Monitor, Option<Notice>), Failure> {
+    let failed = || Failure::internal("Cannot access the local monitor. Try again.");
+    if matches!(action, Control::Inspect) {
+        let value = read_json(path).ok_or_else(failed)?;
+        return Ok((Monitor::decode(value.as_ref())?, None));
+    }
+    let (mut state, transition) = change_json(path, |current| {
+        let mut state = match Monitor::decode(current) {
+            Ok(value) => value,
+            Err(error) => return Change::Fail(error),
+        };
+        match state.apply(action, scheduler_now(), running) {
+            Ok(transition) => Change::Next(json!(state), (state, transition)),
+            Err(error) => Change::Fail(error),
+        }
+    })
+    .ok_or_else(failed)??;
+    // Persist the run first. An unavailable Inbox must not cause a retry of the check.
+    let notice =
+        transition.and_then(|notice| record_notice(call, path, state.history.first_mut()?, notice));
+    Ok((state, notice))
+}
+
+fn record_notice(call: &Call, path: &Path, run: &mut Run, notice: Notice) -> Option<Notice> {
+    let id = run.id.as_deref()?;
+    let title = match notice {
+        Notice::Failed => "Local API monitor failed",
+        Notice::Recovered => "Local API monitor recovered",
+    };
+    crate::notifications::inbox::monitor_notice(call, id, title)?;
+    // A tick or a pause may have taken the lock meanwhile. Update only this run.
+    change_json(path, |current| {
+        let Ok(mut latest) = Monitor::decode(current) else {
+            return Change::Fail(());
+        };
+        let Some(saved) = latest
+            .history
+            .iter_mut()
+            .find(|r| r.id.as_deref() == Some(id))
+        else {
+            return Change::Fail(());
+        };
+        saved.notification = Some(notice);
+        Change::Next(json!(latest), ())
+    })?
+    .ok()?;
+    run.notification = Some(notice);
+    Some(notice)
+}
+
+// A failed monitor must not prevent unrelated automation rules running.
+pub(crate) fn scheduled(call: &Call) {
+    let path = file(call);
+    if path.is_file()
+        && crate::signin::may_work().is_ok()
+        && let Err(error) = update(call, &path, Control::Tick { run_id: None }, None)
+    {
+        eprintln!("API Studio: {}", error.message);
+    }
+}
+
+pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failure> {
+    let action: Action = serde_json::from_str(input).map_err(|_| Failure::usage(
+        "Pipe a valid local automation action as JSON. Use a loopback mock route and boolean ok."
+    ))?;
+    // A damaged scheduler ledger must never prevent a person from pausing this monitor.
+    let installed = scheduler::installed(call).ok();
+    let path = file(call);
+    let hook = path.with_file_name("api-webhook.json");
+    let begin = |id: &str| super::runner::begin(call, id);
+    let mut result = json!({});
+    let (monitor, notice) = match action {
+        Action::Monitor(control) => {
+            let running = match &control {
+                Control::Resume { run_id } | Control::Run { run_id } | Control::Tick { run_id } => {
+                    run_id.as_deref().map(begin).transpose()?
+                }
+                _ => None,
+            };
+            update(call, &path, control, running.as_ref())?
+        }
+        Action::Manual(other) => {
+            let (monitor, _) = update(call, &path, Control::Inspect, None)?;
+            match other {
+                Manual::Capture { run_id } => {
+                    result["capture"] = json!(webhook::capture(&hook, &begin(&run_id)?)?)
+                }
+                Manual::Replay { id } => {
+                    result["replay"] = json!(webhook::consume(&hook, &id, true)?)
+                }
+                Manual::Clear { id } => {
+                    webhook::consume(&hook, &id, false)?;
+                }
+                Manual::Diagnose {
+                    id,
+                    approved,
+                    agent,
+                    run_id,
+                } => {
+                    result["diagnosis"] =
+                        monitor.diagnose(call, &id, approved, &agent, &begin(&run_id)?)?
+                }
+            }
+            update(call, &path, Control::Inspect, None)?
+        }
+    };
+    let status = if monitor.next_at.is_some() {
+        "active"
+    } else {
+        "paused"
+    };
+    let text = format!(
+        "Local monitor {status}. {} requests, {} missed runs.",
+        monitor.requests, monitor.missed
+    );
+    result["monitor"] = json!(monitor);
+    result["notification"] = json!(notice);
+    result["installed"] = json!(installed);
+    result["webhook"] = webhook::inspect(&hook).unwrap_or_else(|_| json!({"state":"unavailable"}));
+    Ok((result, text))
+}

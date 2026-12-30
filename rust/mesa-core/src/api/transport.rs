@@ -14,6 +14,7 @@ use exchange::{Hop, Timing};
 use super::{Pair, Request, Response};
 use crate::shared::{net::http, process};
 use request::Resolved;
+pub(super) use request::public_headers;
 use std::process::Command;
 use std::time::Instant;
 use url::Url;
@@ -25,6 +26,28 @@ const TIMEOUT: &str = "Request timed out.";
 
 pub(super) const CONFIRM_ORIGIN: &str = "Confirm the resolved origin for this send.";
 const CANCELLED: &str = "Request cancelled.";
+
+pub(super) fn origin(request: &Request, variables: &[Pair]) -> Result<url::Origin, String> {
+    Ok(Resolved::new(request, variables, &[])?.url.origin())
+}
+
+/// Runs and loopback mocks never receive per-send files, credentials or connection material.
+pub(super) fn send_until(
+    request: &Request,
+    variables: &[Pair],
+    stopped: &dyn Fn() -> bool,
+) -> Result<Response, String> {
+    let input = super::SendInput {
+        request: request.clone(),
+        variables: variables.to_vec(),
+        once: vec![],
+        connection: Connection::default(),
+        authorization: Default::default(),
+        files: vec![],
+        attempt: None,
+    };
+    send(&input, stopped)
+}
 
 pub(super) fn send(
     send: &super::SendInput,

@@ -2,6 +2,8 @@ import type {
   ApiAsk,
   ApiAsked,
   ApiAuthorization,
+  ApiAutomation,
+  ApiAutomationAction,
   ApiCheck,
   ApiConnection,
   ApiImport,
@@ -11,6 +13,8 @@ import type {
   ApiProposal,
   ApiRequest,
   ApiResponse,
+  ApiRun,
+  ApiRunReport,
   ApiSuggestion,
   ApiUpload,
 } from '@mesa/core/browser';
@@ -24,6 +28,10 @@ const codeArgs = ({ project, checkout }: Code) => [
 ];
 
 export const apiCommands = {
+  'api.automation': commandWithStdin<ApiAutomationAction, ApiAutomation>(
+    () => ['api', 'automation'],
+    (action) => JSON.stringify(action),
+  ),
   'api.list': command<ApiLibrary>('api', 'list'),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],
@@ -69,6 +77,14 @@ export const apiCommands = {
       ...(revision ? [`--revision=${revision}`] : []),
     ],
     ({ reply, request }) => JSON.stringify({ reply, request }),
+  ),
+  'api.run': commandWithStdin<ApiRun, ApiRunReport>(
+    () => ['api', 'run'],
+    (data) => JSON.stringify(data),
+  ),
+  'api.cancelRun': commandWithStdin<{ runId: string }, { cancelled: boolean }>(
+    () => ['api', 'cancel'],
+    (data) => JSON.stringify(data),
   ),
   'api.cancel': commandWithStdin<{ cancel: string }, { cancelled: boolean }>(
     () => ['api', 'send'],

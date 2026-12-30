@@ -533,6 +533,7 @@ fn tick(
         return Ok(Some(inert()));
     }
     crate::audit::sending::sink::tick(call);
+    crate::api::automation::scheduled(call);
     let unfinished = || {
         before["runs"]
             .as_array()
