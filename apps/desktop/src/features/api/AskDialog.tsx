@@ -2,9 +2,12 @@ import type { ApiAskKind, ApiRequest } from '@mesa/core/browser';
 import { FlaskConical, Plus, SendHorizontal, Sparkles, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { ResizeHandle } from '@/components/layout/ResizeHandle';
+import { useKeptEdge } from '@/components/layout/useKeptEdge';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { useOpenFile } from '@/features/files/useOpenFile';
+import { PromptCard } from '@/features/sessions/answer/PromptCard';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useSidePlace } from '@/lib/window/side/SideContext';
 import { AskComposer } from './ask/AskComposer';
@@ -25,14 +28,28 @@ const kinds: [ApiAskKind, string][] = [
 /** Questions about the open exchange, each answered by a real Mesa session kept with it. */
 export function AskDialog(
   props: AskProps & {
+    room?: number;
     onRequest: (request: ApiRequest) => void;
     onSession: (id: string) => void;
     onFile: OpenEvidence;
     close: () => void;
   },
 ) {
-  const { thread, change, sessions, request, close } = props;
+  const { thread, change, room = 1200, request, close } = props;
   const s = useAsk(props);
+  const active = s.active;
+  const { width, handle } = useKeptEdge({
+    name: 'api-ask-width',
+    label: 'Resize Ask AI',
+    edge: 'left',
+    bounds: {
+      min: 320,
+      initial: Math.max(320, Math.min(840, Math.round(room / 3))),
+      max: 840,
+      step: 24,
+    },
+    keep: 540,
+  });
   const openFile = useOpenFile();
   const apart = !!useSidePlace()?.window;
   // Closed first: the studio is kept hidden behind the session, and shows the exchange on return.
@@ -54,7 +71,8 @@ export function AskDialog(
     <aside
       aria-label="Ask AI"
       data-testid="api-ask"
-      className="api-ask-drawer flex min-h-0 min-w-0 flex-col overflow-y-auto border-l bg-panel text-[13px] [overflow-wrap:anywhere]"
+      style={{ width: Math.max(320, Math.min(room - handle.keep, width)) }}
+      className="api-ask-drawer relative flex min-h-0 min-w-0 flex-col overflow-y-auto border-l bg-panel text-[13px] [overflow-wrap:anywhere]"
       onKeyDown={(event) => {
         if (
           event.key === 'Escape' &&
@@ -68,6 +86,7 @@ export function AskDialog(
         }
       }}
     >
+      <ResizeHandle {...handle} />
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-2 pl-4">
         <Sparkles className="size-4" aria-hidden />
         <h2 className="mr-auto font-medium text-sm">Ask AI</h2>
@@ -182,7 +201,7 @@ export function AskDialog(
           <ConversationPanel
             key={s.active.session}
             conversation={s.active}
-            row={sessions.find((row) => row.id === s.active?.session)}
+            row={s.row}
             request={props.sent && !s.active.turns.at(-1)?.applied ? undefined : request}
             onRequest={props.onRequest}
             onTurn={(turn, patch) =>
@@ -224,7 +243,18 @@ export function AskDialog(
           </p>
         )}
       </div>
-      <AskComposer s={s} goal={goal} requestName={props.sent ? undefined : request?.name} />
+      {active && s.waits && s.row?.managed ? (
+        <div className="max-h-[65%] shrink-0 overflow-auto">
+          <PromptCard
+            quiet
+            row={s.row}
+            className="m-3 min-w-0 grid-cols-[minmax(0,1fr)]"
+            onTerminal={() => leave(() => props.onSession(active.session))}
+          />
+        </div>
+      ) : (
+        <AskComposer s={s} goal={goal} requestName={props.sent ? undefined : request?.name} />
+      )}
     </aside>
   );
 }

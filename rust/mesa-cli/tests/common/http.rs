@@ -68,3 +68,20 @@ pub fn serve(live: &Live, answer: impl Fn(Request) -> Option<Answer> + Send + 's
     });
     base
 }
+
+/// API exchange cases may contact only their loopback peer. Simulate curl without TLS 1.3.
+pub fn exchange_curl(live: &Live) {
+    live.tool(
+        "curl",
+        r#"[ "$*" = "-q -K -" ] || exit 97
+input=$(cat)
+case "$input" in
+  *'tlsv1.3'*) exit 4 ;;
+  *'url = "http://127.0.0.1:'*) ;;
+  *) exit 98 ;;
+esac
+exec /usr/bin/curl -q --noproxy '*' -K - <<CONFIG
+$input
+CONFIG"#,
+    );
+}

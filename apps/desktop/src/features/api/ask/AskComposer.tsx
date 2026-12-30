@@ -42,11 +42,10 @@ export function AskComposer({
       }}
     >
       <ErrorLine>{s.refused}</ErrorLine>
-      {s.waits ? (
-        <p>Answer the agent in its session first.</p>
-      ) : (
-        s.working && <p>Wait for the answer or stop the agent to follow up.</p>
+      {!s.active && s.working && (
+        <Working>This session is busy. Wait for it to finish or choose Main checkout.</Working>
       )}
+      {s.waits && <p>Finish the pending prompt in the linked session to continue.</p>}
       {s.kind !== 'ask' && s.preview?.finding && (
         <p className="text-muted-foreground text-xs">{s.preview.finding.title}</p>
       )}

@@ -173,6 +173,13 @@ export function SendDialog({
               ? `Enter a ${protocol}// destination`
               : 'Enter a valid HTTP or HTTPS destination')}
         </div>
+        {scheme === 'oauth2Pkce' && (
+          <p className="text-sm text-muted-foreground">
+            Use a loopback API and a test provider that redirects immediately without a browser.
+            Both provider URLs must share one HTTP loopback IP and port. Mesa refreshes an expired
+            token once and discards the grant after this send.
+          </p>
+        )}
         {credentials && <CredentialFields credentials={credentials} change={setCredentials} />}
         {picks.map(({ index, file }) => (
           <p className="break-all text-sm" key={index ?? 'binary'}>

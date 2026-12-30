@@ -1,13 +1,12 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
 import type { ApiAskKind, ApiEnvironment, ApiLibrary, ApiRequest } from '@mesa/core/browser';
-import { Boxes } from 'lucide-react';
+import { Boxes, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { RetryState } from '@/components/status/RetryState';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { useElementWidth } from '@/lib/window/useElementSize';
@@ -18,6 +17,7 @@ import { BackendDraftPanel } from './backend/BackendDraftPanel';
 import { useBackendDraft } from './backend/useBackendDraft';
 import { CollectionPanel } from './CollectionPanel';
 import { ContractDialog } from './contract/ContractDialog';
+import { BreadcrumbField } from './editor/BreadcrumbField';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
@@ -192,30 +192,38 @@ function Workbench({
             </section>
           ) : request && collection ? (
             <>
-              <div className="flex items-center gap-2 overflow-auto px-5 py-3">
-                <Button size="sm" variant="ghost" onClick={() => s.select(collection.id)}>
+              <div className="flex min-w-0 items-center gap-1 px-5 py-3">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-w-0 shrink px-1 text-muted-foreground"
+                  title={collection.name}
+                  onClick={() => s.select(collection.id)}
+                >
                   <Boxes />
-                  {collection.name}
+                  <span className="truncate">{collection.name}</span>
                 </Button>
-                <span>/</span>
-                <Input
-                  aria-label="Request folder"
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <BreadcrumbField
+                  label="Request folder"
                   placeholder="Folder"
-                  className="h-8 max-w-40 border-transparent shadow-none dark:bg-transparent"
                   value={request.folder}
-                  onChange={(e) => editRequest({ ...request, folder: e.target.value })}
+                  onChange={(folder) => editRequest({ ...request, folder })}
                 />
-                <span>/</span>
-                <Input
-                  aria-label="Request name"
-                  className="h-8 min-w-28 border-transparent font-medium shadow-none dark:bg-transparent"
-                  value={request.name}
-                  onChange={(e) => editRequest({ ...request, name: e.target.value })}
-                />
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 font-medium">
+                  <BreadcrumbField
+                    label="Request name"
+                    placeholder="Untitled"
+                    value={request.name}
+                    onChange={(name) => editRequest({ ...request, name })}
+                  />
+                </div>
                 {s.source && !backend && (
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="ml-auto"
                     title={s.source.file}
                     onClick={() => s.source && onSession(s.source.session)}
                   >
@@ -343,6 +351,7 @@ function Workbench({
       )}
       {dialog === 'ask' && (
         <AskDialog
+          room={width}
           {...threads}
           source={s.source}
           projects={projects}
