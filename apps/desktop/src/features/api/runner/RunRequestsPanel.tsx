@@ -1,3 +1,4 @@
+import { counted } from '@mesa/core/browser';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -88,7 +89,7 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
                 {request.name}
               </span>
               <span className="text-muted-foreground text-xs">
-                {request.checks?.length ?? 0} checks
+                {counted(request.checks?.length ?? 0, 'check')}
               </span>
               {request.runnerHooks?.output ? (
                 <span className="min-w-0 wrap-anywhere text-xs">

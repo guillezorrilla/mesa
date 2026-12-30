@@ -149,17 +149,7 @@ impl Events {
                 path
             } else {
                 c.need("pm.response.json().")?;
-                let key = c.0.split_once(')').ok_or(Script)?.0;
-                c.0 = &c.0[key.len()..];
-                if key.contains('-')
-                    || key
-                        .trim()
-                        .split('.')
-                        .any(|part| part.starts_with(|c: char| c.is_ascii_digit()))
-                {
-                    return Err(Script);
-                }
-                key.trim()
+                c.response_path()?
             };
             c.need(")")?;
             self.hooks.output = Some(Binding {
@@ -243,6 +233,21 @@ impl<'a> Cursor<'a> {
         self.0 = rest;
         Ok(text)
     }
+    fn response_path(&mut self) -> Result<&'a str, Unsupported> {
+        let (raw, _) = self.0.split_once(')').ok_or(Script)?;
+        let path = raw.trim();
+        if !crate::api::hooks::valid_path(path)
+            || path.contains('-')
+            || path
+                .split('.')
+                .any(|part| part.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            return Err(Script);
+        }
+        self.0 = &self.0[raw.len()..];
+        Ok(path)
+    }
+
     fn assertion(&mut self) -> Result<Check, Unsupported> {
         let check = if self.eat("pm.expect(pm.response.responseTime).to.be.") {
             let strict = self.eat("below");
@@ -256,6 +261,29 @@ impl<'a> Cursor<'a> {
                 return Err(Script);
             }
             Check::WithinMs(limit.into())
+        } else if self.eat("pm.expect(pm.response.json().") {
+            let path = self.response_path()?;
+            if path
+                .split('.')
+                .any(|part| matches!(part, "__proto__" | "constructor" | "prototype"))
+            {
+                return Err(Script);
+            }
+            self.need(").to.")?;
+            if !self.eat("equal") {
+                self.need("eql")?;
+            }
+            self.need("(")?;
+            let literal = ["true", "false", "null"]
+                .into_iter()
+                .find(|token| self.eat(token))
+                .ok_or(Script)?;
+            let check = Check::JsonEquals {
+                pointer: format!("/{}", path.replace('.', "/")),
+                equals: literal.into(),
+            };
+            check.validate().map_err(|_| Script)?;
+            check
         } else {
             if !self.eat("pm.response.to.have.status") {
                 self.need("pm.expect(pm.response.code).to.equal")?;
