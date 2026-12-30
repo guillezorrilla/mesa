@@ -130,7 +130,8 @@ export function useExchanges(
       }
     }
     setHistory((old) => [row, ...old].filter((item, i) => i < limit || item.pinned));
-    select(id);
+    // Only return this request to its newest attempt. Another selection may have changed mid-send.
+    select((chosen) => (entries.some((entry) => entry.id === chosen) ? '' : chosen));
     lock.current = undefined;
     setRunning(undefined);
   }
