@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Working } from '@/components/status/Working';
+import { LineNumbers } from '@/components/text/LineNumbers';
 import { ColouredCode } from '@/components/text/markdown/ColouredCode';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useCopyText } from '@/lib/calls/useCopyText';
+import { useSaveText } from '@/lib/calls/useSaveText';
 import { useSnippet } from './useSnippet';
 
 const formats = {
@@ -32,6 +34,7 @@ export function SnippetPanel({
   const result = useSnippet(request, language, authorization);
   const snippet = result?.snippet;
   const copy = useCopyText();
+  const save = useSaveText();
   const languageField = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     languageField.current?.focus();
@@ -64,16 +67,11 @@ export function SnippetPanel({
         </NativeSelect>
         {snippet && (
           <>
-            <Button asChild size="icon-sm" variant="ghost">
-              <a
-                href={`data:text/plain;charset=utf-8,${encodeURIComponent(snippet)}`}
-                download={`request.${extension}`}
-                aria-label="Download snippet"
-                title="Download snippet"
-              >
-                <Download aria-hidden />
-              </a>
-            </Button>
+            <IconButton
+              label="Download snippet"
+              icon={Download}
+              onClick={() => void save(`request.${extension}`, snippet)}
+            />
             <Button
               type="button"
               size="sm"
@@ -90,12 +88,7 @@ export function SnippetPanel({
       <ErrorLine className="px-4">{result?.error}</ErrorLine>
       {snippet && (
         <div className="flex min-h-0 flex-1 select-text overflow-auto py-2 font-mono leading-6">
-          <pre aria-hidden className="select-none px-3 text-right text-muted-foreground">
-            {snippet
-              .split('\n')
-              .map((_, i) => i + 1)
-              .join('\n')}
-          </pre>
+          <LineNumbers text={snippet} />
           <ColouredCode
             language={syntax}
             code={snippet}

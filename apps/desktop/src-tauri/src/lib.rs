@@ -1,6 +1,7 @@
 mod awake;
 mod bridge;
 mod browser;
+mod downloads;
 mod events;
 mod follow;
 mod gate;
@@ -154,6 +155,7 @@ pub fn run() {
             terminal::term_ready,
             terminal::term_close,
             terminal::clipboard_write,
+            downloads::download_save,
             follow::follow_open,
             follow::api_protocol_open,
             follow::sign_in_open,
