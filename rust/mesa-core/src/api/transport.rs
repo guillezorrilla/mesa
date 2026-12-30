@@ -22,9 +22,12 @@ const MAX_HEADERS: usize = 128 << 10;
 const MAX_RESPONSE: usize = 4 << 20;
 const INVALID_URL: &str = "Enter an HTTP or HTTPS URL without embedded credentials.";
 pub(super) const TIMEOUT: &str = "Request timed out.";
+pub(super) const CANCELLED: &str = "Request cancelled.";
+pub(super) const DROPPED: &str = "Connection ended before the response completed.";
+pub(super) const OFFLINE: &str = "Could not connect. Check the address, the server and any proxy.";
+pub(super) const TLS: &str = "TLS handshake or certificate verification failed.";
 
 pub(super) const CONFIRM_ORIGIN: &str = "Confirm the resolved origin for this send.";
-const CANCELLED: &str = "Request cancelled.";
 
 pub(super) fn origin(request: &Request, variables: &[Pair]) -> Result<url::Origin, String> {
     Ok(Resolved::new(request, variables, &[])?.url.origin())
@@ -46,8 +49,8 @@ pub(super) fn send_until(
         attempt: None,
     };
     let response = send(&input, stopped)?;
-    if response.exchange.as_ref().is_some_and(|x| x.incomplete) {
-        return Err(failure(request, TIMEOUT.into()));
+    if let Some(reason) = response.exchange.as_ref().and_then(|x| x.interrupted) {
+        return Err(failure(request, reason.into()));
     }
     Ok(response)
 }
@@ -61,6 +64,16 @@ pub(super) fn failure(request: &Request, reason: String) -> String {
     } else {
         format!("{reason} Write outcome unknown. Check the server before sending again.")
     }
+}
+
+// curl may reconnect after an authentication challenge, so a later failure proves nothing.
+fn negotiated(request: &Request) -> bool {
+    matches!(
+        request.auth,
+        Some(super::Auth::Curl(
+            super::Scheme::Digest | super::Scheme::Ntlm
+        ))
+    )
 }
 
 pub(super) fn send(
@@ -92,7 +105,15 @@ pub(super) fn send(
     let mut remaining = settings.max_redirects;
     loop {
         let unknown = |reason| failure(request, reason);
-        let mut response = execute(&hop, started, send, stopped, &mut exchange).map_err(unknown)?;
+        let first = exchange.hops.is_empty() && !negotiated(request);
+        let mut response =
+            execute(&hop, started, send, stopped, &mut exchange).map_err(|reason| {
+                if first && (reason == OFFLINE || reason == TLS) {
+                    format!("{reason} Nothing was sent.")
+                } else {
+                    unknown(reason)
+                }
+            })?;
         if exchange.incomplete
             || !settings.follow_redirects
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
@@ -169,46 +190,49 @@ fn execute(
         stopped,
     ) {
         Some(process::Launched::Done(status, out, err))
-            if status.success() || status.code() == Some(28) =>
+            if status.success()
+                || (matches!(status.code(), Some(18 | 28 | 56 | 92)) && !out.is_empty()) =>
         {
-            exchange.incomplete = !status.success();
+            exchange.interrupted = match status.code() {
+                Some(0) => None,
+                Some(28) => Some(TIMEOUT),
+                _ => Some(DROPPED),
+            };
             let header_bytes = std::str::from_utf8(&err)
                 .ok()
                 .and_then(|text| text.split_whitespace().nth(5)?.parse::<usize>().ok());
             (out, Timing::read(&err), header_bytes)
         }
-        Some(process::Launched::Done(status, _, _)) => {
+        Some(process::Launched::Done(status, _, err)) => {
             return Err(match status.code() {
+                Some(5..=7) => OFFLINE,
+                Some(28) if exchange::unconnected(&err) => OFFLINE,
+                Some(28) => TIMEOUT,
                 Some(2 | 4 | 26) if send.connection.credentials.is_some() => {
                     "Check that the installed curl supports this authentication method."
                 }
-                Some(35 | 51 | 58 | 60 | 77) => "TLS handshake or certificate verification failed.",
+                Some(35 | 51 | 58 | 60 | 77) => TLS,
                 Some(63) => "Response exceeds the 4 MiB limit.",
                 _ => "Request failed. Check the connection and proxy settings.",
             }
             .into());
         }
-        Some(process::Launched::TimedOut(_)) => {
-            return Err(if stopped() { CANCELLED } else { TIMEOUT }.into());
+        Some(process::Launched::TimedOut(out)) => {
+            exchange.interrupted = Some(if stopped() { CANCELLED } else { TIMEOUT });
+            (out, None, None)
         }
         _ => return Err("Could not start curl.".into()),
     };
-    let negotiated = matches!(
-        send.request.auth,
-        Some(super::Auth::Curl(
-            super::Scheme::Digest | super::Scheme::Ntlm
-        ))
-    );
+    exchange.incomplete = exchange.interrupted.is_some();
     let parsed = parse(
         &out,
         elapsed(),
-        header_bytes.filter(|_| negotiated),
+        header_bytes.filter(|_| negotiated(&send.request)),
         exchange.incomplete,
     );
-    let (response, protocol, binary) = if exchange.incomplete {
-        parsed.map_err(|_| TIMEOUT)?
-    } else {
-        parsed?
+    let (response, protocol, binary) = match exchange.interrupted {
+        Some(reason) => parsed.map_err(|_| reason)?,
+        None => parsed?,
     };
     exchange.binary = binary;
     exchange.hops.push(Hop {

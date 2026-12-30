@@ -220,13 +220,19 @@ pub fn response(response: &Response) -> String {
 
 /// Only what Mesa itself says of a failed send; anything else may quote the address.
 pub fn error(text: &str) -> String {
+    use crate::api::transport::{CANCELLED, DROPPED, OFFLINE, TIMEOUT, TLS};
+    // A write adds a warning after the reason.
     let known = [
-        "Request timed out.",
+        TIMEOUT,
+        CANCELLED,
+        DROPPED,
+        OFFLINE,
+        TLS,
         "Could not start curl.",
         "Redirect limit reached.",
     ]
     .into_iter()
-    .find(|known| *known == text)
+    .find(|known| text.starts_with(known))
     .unwrap_or("The request failed before a response arrived.");
     format!("No response. {known}")
 }
@@ -234,6 +240,13 @@ pub fn error(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_write_keeps_its_known_reason_only() {
+        let failed = error("Request timed out. Write outcome unknown at https://x.test");
+        assert_eq!(failed, "No response. Request timed out.");
+        assert!(!error("curl: https://x.test refused").contains("x.test"));
+    }
 
     #[test]
     fn a_route_keeps_its_words_and_drops_records_and_secrets() {

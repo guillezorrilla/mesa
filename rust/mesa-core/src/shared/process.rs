@@ -61,7 +61,7 @@ const SIGKILL: i32 = 9;
 /// How a launched program ended: never started, killed at its timeout, or exited.
 pub(crate) enum Launched {
     NoStart(std::io::Error),
-    /// Its stderr so far, or the combined check output for a private process group.
+    /// Its stdout so far when killed with SIGKILL, otherwise its stderr.
     TimedOut(Vec<u8>),
     Done(std::process::ExitStatus, Vec<u8>, Vec<u8>),
 }
@@ -153,15 +153,14 @@ fn launch_reading(
                     let _ = child.kill();
                 }
                 let _ = child.wait();
-                if group {
-                    // A check redirects both streams to stdout. An escaped child may still hold it open.
-                    let until = Instant::now() + Duration::from_millis(100);
-                    while !stdout.is_finished() && Instant::now() < until {
-                        thread::sleep(Duration::from_millis(2));
-                    }
-                    if stdout.is_finished() {
-                        return Some(Launched::TimedOut(stdout.join().ok()?.ok()?));
-                    }
+                // A check redirects both streams to stdout. An escaped child may still hold it open.
+                let until = Instant::now() + Duration::from_millis(100);
+                while !stdout.is_finished() && Instant::now() < until {
+                    thread::sleep(Duration::from_millis(2));
+                }
+                if stdout.is_finished() {
+                    let out = stdout.join().ok().and_then(Result::ok);
+                    return Some(Launched::TimedOut(out.unwrap_or_default()));
                 }
                 return Some(Launched::TimedOut(Vec::new()));
             }
