@@ -2,6 +2,7 @@
 mod auth;
 mod connection;
 mod exchange;
+mod oauth;
 mod provider;
 mod request;
 mod upload;
@@ -98,18 +99,23 @@ pub(super) fn send(
     send.connection.apply(&mut hop, settings, private)?;
     let mut exchange = Exchange::new(&hop, settings);
     let started = Instant::now();
+    let mut grant = oauth::Grant::begin(send, &mut hop, started, stopped)?;
     let mut remaining = settings.max_redirects;
     loop {
         let unknown = |reason| failure(request, reason);
         let first = exchange.hops.is_empty() && !negotiated(request);
         // Redirects can change the method and resource. Never reuse a previous signature.
         let options = hop.options.len();
-        auth::apply(
-            request.auth.as_ref(),
-            send.connection.credentials.as_ref(),
-            &mut hop,
-            settings.verify_tls,
-        )
+        if let Some(grant) = &mut grant {
+            grant.authorize(&mut hop)
+        } else {
+            auth::apply(
+                request.auth.as_ref(),
+                send.connection.credentials.as_ref(),
+                &mut hop,
+                settings.verify_tls,
+            )
+        }
         .map_err(|reason| {
             if exchange.hops.is_empty() {
                 reason
@@ -231,6 +237,9 @@ fn execute(
                 Some(5..=7) => OFFLINE,
                 Some(28) if exchange::unconnected(&err) => OFFLINE,
                 Some(28) => TIMEOUT,
+                Some(4) if send.request.settings.tls.as_deref() == Some("1.3") => {
+                    "The installed curl reported an unsupported feature with TLS 1.3 selected. No downgrade was attempted."
+                }
                 Some(4) if send.request.settings.tls.is_some() => {
                     "The installed curl lacks a requested feature. Check TLS version and authentication support."
                 }
@@ -314,6 +323,11 @@ fn redirect(
         ]);
     }
     Ok(true)
+}
+
+fn local(url: &Url) -> bool {
+    matches!(url.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+        || matches!(url.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback())
 }
 
 fn endpoint(raw: &str, from: Option<&Url>) -> Result<Url, String> {

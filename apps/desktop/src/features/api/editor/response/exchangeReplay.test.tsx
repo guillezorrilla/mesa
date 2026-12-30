@@ -204,6 +204,7 @@ test('exchange replay prompts once for inherited credentials and request overrid
     ['JWT (HS256)', 'jwt', ['issuer', 'audience', 'signingSecret']],
     ['ASAP (RS256)', 'asap', ['issuer', 'audience', 'keyId', 'privateKey']],
     ['OAuth 1.0 (HMAC-SHA1)', 'oauth1', ['consumerKey', 'consumerSecret', 'token', 'tokenSecret']],
+    ['Local OAuth 2.0 (PKCE)', 'oauth2Pkce', ['authorizeUrl', 'tokenUrl', 'clientId']],
     ['OAuth 2.0 access token', 'oauth2', ['accessToken']],
     ['Hawk (SHA-256)', 'hawk', ['hawkId', 'hawkKey']],
     ['Akamai EdgeGrid', 'edgeGrid', ['clientToken', 'clientSecret', 'accessToken']],
@@ -280,7 +281,7 @@ test('exchange replay prompts once for inherited credentials and request overrid
     expect(button('Send request')?.disabled).toBe(true);
     for (const key of keys) {
       const field = document.querySelector<HTMLInputElement>(`#credential-${key}`);
-      expect(field?.type).toBe('password');
+      expect(field?.type).toBe(key.endsWith('Url') ? 'text' : 'password');
       expect(field?.value).toBe('');
       await fill(`credential-${key}`, 'invented-value');
     }

@@ -18,6 +18,11 @@ pub(crate) enum Credentials {
         key_id: String,
         private_key: String,
     },
+    Pkce {
+        authorize_url: String,
+        token_url: String,
+        client_id: String,
+    },
     Oauth2 {
         access_token: String,
     },

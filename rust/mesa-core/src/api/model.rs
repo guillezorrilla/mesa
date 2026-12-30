@@ -238,6 +238,7 @@ pub enum Scheme {
     Jwt,
     Oauth1,
     Oauth2,
+    Oauth2Pkce,
     Hawk,
     EdgeGrid,
     Asap,

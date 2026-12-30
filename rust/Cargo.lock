@@ -1033,6 +1033,7 @@ name = "mesa-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "data-encoding",
  "mesa-core",
  "regex",
  "ring",

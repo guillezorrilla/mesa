@@ -12,6 +12,8 @@ export function initialCredentials(scheme?: ApiAuthScheme): Credentials | undefi
       return { issuer: '', audience: '', keyId: '', privateKey: '' };
     case 'oauth1':
       return { consumerKey: '', consumerSecret: '', token: '', tokenSecret: '' };
+    case 'oauth2Pkce':
+      return { authorizeUrl: '', tokenUrl: '', clientId: '' };
     case 'oauth2':
       return { accessToken: '' };
     case 'hawk':
@@ -26,6 +28,9 @@ export function initialCredentials(scheme?: ApiAuthScheme): Credentials | undefi
 }
 
 const labels = {
+  authorizeUrl: 'Authorization URL',
+  tokenUrl: 'Token URL',
+  clientId: 'Public client ID',
   issuer: 'Issuer',
   audience: 'Audience',
   signingSecret: 'Signing secret (at least 32 bytes)',
@@ -57,7 +62,7 @@ export function CredentialFields({
   change: (value: Credentials) => void;
 }) {
   return Object.entries(credentials).map(([key, value]) => {
-    const visible = key === 'region' || key === 'service';
+    const visible = ['region', 'service', 'authorizeUrl', 'tokenUrl'].includes(key);
     return (
       <label key={key} htmlFor={`credential-${key}`} className="grid gap-1 text-sm">
         {labels[key as keyof typeof labels]}

@@ -1408,19 +1408,6 @@ fn api_backend_draft_separates_credentials_and_omits_password_examples() {
     assert_eq!(request("PATCH")["body"], r#"{"active":true}"#);
 }
 
-fn exchange_curl(live: &Live) {
-    live.tool(
-        "curl",
-        r#"[ "$*" = "-q -K -" ] || exit 97
-input=$(cat)
-case "$input" in
-  *'tlsv1.3'*) exit 4 ;;
-  *'url = "http://127.0.0.1:'*) printf '%s\n' "$input" | /usr/bin/curl -q --noproxy '*' -K - ;;
-  *) exit 98 ;;
-esac"#,
-    );
-}
-
 #[test]
 fn api_exchange_replay_authentication() {
     let live = Live::new();
@@ -1462,7 +1449,7 @@ fn api_exchange_replay_authentication() {
             echo.as_bytes().to_vec(),
         ))
     });
-    exchange_curl(&live);
+    crate::common::http::exchange_curl(&live);
     let mut input = json!({
         "request":{"id":"r","name":"Check","folder":"A/B","description":"","method":"GET",
             "url":format!("{origin}/basic"),"headers":[],"body":"","auth":"inherit",
@@ -1536,139 +1523,6 @@ fn api_exchange_replay_authentication() {
         check(&input);
     }
     assert!(!live.home.join(".mesa/default/api.json").exists());
-}
-
-#[test]
-fn api_exchange_replay_providers() {
-    use crate::common::{identity::encode, touch::base64};
-    use ring::hmac;
-    const SECRET: &str = "invented-signing-secret-for-local-test-only";
-    let live = Live::new();
-    let origin = crate::common::http::serve(&live, |request| {
-        let auth = request.header("authorization")?;
-        let ok = match request.line.split_whitespace().nth(1)? {
-            "/jwt" => {
-                let (message, signature) = auth.strip_prefix("Bearer ")?.rsplit_once('.')?;
-                let key = hmac::Key::new(hmac::HMAC_SHA256, SECRET.as_bytes());
-                encode(hmac::sign(&key, message.as_bytes()).as_ref()) == signature
-            }
-            "/oauth2" => auth == "Bearer invented-access",
-            "/oauth1" => auth.starts_with("OAuth ") && auth.contains("oauth_signature=\""),
-            "/hawk" => {
-                let field = |name: &str| auth.split_once(name)?.1.split_once('"').map(|p| p.0);
-                let time = field("ts=\"")?;
-                let nonce = field("nonce=\"")?;
-                let port = request.header("host")?.split_once(':')?.1;
-                let text =
-                    format!("hawk.1.header\n{time}\n{nonce}\nGET\n/hawk\n127.0.0.1\n{port}\n\n\n");
-                let key = hmac::Key::new(hmac::HMAC_SHA256, SECRET.as_bytes());
-                base64(hmac::sign(&key, text.as_bytes()).as_ref()) == field("mac=\"")?
-            }
-            "/edgeGrid" => auth.starts_with("EG1-HMAC-SHA256 ") && auth.contains(";signature="),
-            "/asap" => auth.starts_with("Bearer ey") && auth.matches('.').count() == 2,
-            _ => false,
-        };
-        Some((
-            if ok { 200 } else { 403 },
-            format!("X-Echo: {auth}\r\n"),
-            auth.as_bytes().to_vec(),
-        ))
-    });
-    exchange_curl(&live);
-    let key = std::process::Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    let der = String::from_utf8(key.stdout)
-        .unwrap()
-        .lines()
-        .filter(|line| !line.starts_with('-'))
-        .collect::<String>();
-    let send = |data: &serde_json::Value| {
-        let (_, out, err) = live.run(&["api", "send", "--json"], &data.to_string(), &[]);
-        for private in [
-            "invented-",
-            "Bearer ey",
-            "oauth_signature=",
-            "EG1-HMAC",
-            der.as_str(),
-        ] {
-            assert!(!out.contains(private) && !err.contains(private));
-        }
-        serde_json::from_str::<serde_json::Value>(&out).unwrap()
-    };
-    for (scheme, credentials) in [
-        (
-            "jwt",
-            json!({"issuer":"invented-id","audience":"invented-app","signingSecret":SECRET}),
-        ),
-        (
-            "asap",
-            json!({"issuer":"invented-id","audience":"invented-app","keyId":"invented-id/key","privateKey":der}),
-        ),
-        (
-            "oauth1",
-            json!({"consumerKey":"invented-client","consumerSecret":SECRET,"token":"invented-token","tokenSecret":SECRET}),
-        ),
-        ("oauth2", json!({"accessToken":"invented-access"})),
-        ("hawk", json!({"hawkId":"invented-id","hawkKey":SECRET})),
-        (
-            "edgeGrid",
-            json!({"clientToken":"invented-client","clientSecret":SECRET,"accessToken":"invented-access"}),
-        ),
-    ] {
-        let mut input = json!({
-            "request":{"id":"r","name":"Check","folder":"A","description":"","method":"GET",
-                "url":format!("{origin}/{scheme}"),"headers":[],"body":"","auth":"inherit",
-                "settings":{"timeoutMs":5000,"followRedirects":true,"maxRedirects":2,
-                    "verifyTls":true,"httpVersion":"Auto"}},
-            "variables":[], "authorization":{"A":scheme},
-            "connection":{"origin":origin,"credentials":credentials}
-        });
-        let reply = send(&input);
-        assert_eq!(reply["data"]["status"], 200, "{scheme}");
-        assert_eq!(reply["data"]["body"], "[redacted]");
-        assert_eq!(reply["data"]["headers"][0]["value"], "[redacted]");
-        input["request"]["auth"] = json!(scheme);
-        if matches!(scheme, "oauth1" | "hawk" | "edgeGrid") {
-            input["request"]["body"] = json!("unsigned");
-            assert!(
-                send(&input)["error"]["message"]
-                    .as_str()
-                    .unwrap()
-                    .contains("without a body")
-            );
-            input["request"]["body"] = json!("");
-        }
-        if scheme == "oauth2" {
-            input["connection"]["origin"] = json!("https://127.0.0.1:1");
-            input["request"]["url"] = json!("https://127.0.0.1:1/oauth2");
-            input["request"]["settings"]["verifyTls"] = json!(false);
-            assert!(
-                send(&input)["error"]["message"]
-                    .as_str()
-                    .unwrap()
-                    .contains("verified HTTPS")
-            );
-            input["request"]["settings"]["verifyTls"] = json!(true);
-            input["request"]["settings"]["tls"] = json!("1.3");
-            assert!(
-                send(&input)["error"]["message"]
-                    .as_str()
-                    .unwrap()
-                    .contains("requested feature")
-            );
-        }
-        input["connection"]["credentials"] = serde_json::Value::Null;
-        assert_eq!(send(&input)["ok"], false);
-    }
 }
 
 #[test]

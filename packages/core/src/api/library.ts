@@ -35,6 +35,7 @@ export type ApiAuthScheme =
   | 'asap'
   | 'oauth1'
   | 'oauth2'
+  | 'oauth2Pkce'
   | 'hawk'
   | 'edgeGrid';
 export type ApiAuthorization = Record<string, ApiPair | ApiAuthScheme | 'none'>;
@@ -192,6 +193,7 @@ export type ApiConnection = {
     | { issuer: string; audience: string; signingSecret: string }
     | { issuer: string; audience: string; keyId: string; privateKey: string }
     | { accessToken: string }
+    | { authorizeUrl: string; tokenUrl: string; clientId: string }
     | { consumerKey: string; consumerSecret: string; token: string; tokenSecret: string }
     | { hawkId: string; hawkKey: string }
     | { clientToken: string; clientSecret: string; accessToken: string }

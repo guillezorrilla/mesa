@@ -14,6 +14,7 @@ export const schemeLabels = {
   jwt: 'JWT (HS256)',
   oauth1: 'OAuth 1.0 (HMAC-SHA1)',
   oauth2: 'OAuth 2.0 access token',
+  oauth2Pkce: 'Local OAuth 2.0 (PKCE)',
   hawk: 'Hawk (SHA-256)',
   edgeGrid: 'Akamai EdgeGrid',
   asap: 'ASAP (RS256)',

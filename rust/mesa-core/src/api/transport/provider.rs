@@ -34,9 +34,7 @@ pub(super) fn apply(
     verify_tls: bool,
 ) -> Result<(), String> {
     let url = &hop.url;
-    let local = matches!(url.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
-        || matches!(url.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback());
-    if !(url.scheme() == "https" && verify_tls || url.scheme() == "http" && local) {
+    if !(url.scheme() == "https" && verify_tls || url.scheme() == "http" && super::local(url)) {
         return Err("Use verified HTTPS or an HTTP loopback IP for provider authorization.".into());
     }
     if matches!(scheme, Scheme::Oauth1 | Scheme::Hawk | Scheme::EdgeGrid)
@@ -65,15 +63,7 @@ pub(super) fn apply(
     let header = match (scheme, values) {
         (Scheme::Oauth2, Credentials::Oauth2 { access_token }) => {
             protect(&[access_token])?;
-            let token = access_token.trim_end_matches('=');
-            if token.is_empty()
-                || !token
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"-._~+/".contains(&c))
-            {
-                return Err(INVALID.into());
-            }
-            format!("Bearer {access_token}")
+            bearer(access_token)?
         }
         (
             Scheme::Jwt,
@@ -210,6 +200,7 @@ pub(super) fn apply(
                 .collect::<Vec<_>>()
                 .join(", ");
             private.push(sig.clone());
+            private.push(encode(consumer_key));
             private.push(encode(token));
             format!(r#"OAuth {fields}, oauth_signature="{}""#, encode(&sig))
         }
@@ -237,4 +228,17 @@ fn encode(value: &str) -> String {
         .replace('+', "%20")
         .replace('*', "%2A")
         .replace("%7E", "~")
+}
+
+pub(super) fn bearer(access_token: &str) -> Result<String, &'static str> {
+    let token = access_token.trim_end_matches('=');
+    if !valid(access_token)
+        || token.is_empty()
+        || !token
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-._~+/".contains(&c))
+    {
+        return Err(INVALID);
+    }
+    Ok(format!("Bearer {access_token}"))
 }
