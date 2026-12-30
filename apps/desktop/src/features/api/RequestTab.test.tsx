@@ -63,7 +63,9 @@ test('unsaved request tabs confirm independently and clear on revert or successf
   await act(async () => studio.change(draft));
   expect(marker('First')).toBe('Unsaved changes');
   expect(marker('Second')).toBeNull();
-  await act(async () => studio.change({ ...first }));
+  await act(async () =>
+    studio.change({ ...first, checks: [], params: [], runnerHooks: { waitMs: 0 } }),
+  );
   expect(marker('First')).toBeNull();
   await click(labelled('Close Second'));
   expect(studio.tabs.map((r) => r.id)).toEqual(['a']);

@@ -6,6 +6,34 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { methodColor } from './editor/methodColor';
 
+// The CLI omits empty lists and default runner settings when it saves a request.
+function definition({
+  params = [],
+  checks = [],
+  requiresScript = false,
+  runnerHooks = {},
+  ...request
+}: ApiRequest) {
+  const {
+    input = null,
+    output = null,
+    waitMs = 0,
+    showStatus = false,
+    blocked = null,
+  } = runnerHooks;
+  return JSON.stringify([
+    request,
+    params,
+    checks,
+    requiresScript,
+    input,
+    output,
+    waitMs,
+    showStatus,
+    blocked,
+  ]);
+}
+
 export function RequestTab({
   request,
   saved,
@@ -20,7 +48,7 @@ export function RequestTab({
   close: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const dirty = !saved || (request !== saved && JSON.stringify(request) !== JSON.stringify(saved));
+  const dirty = !saved || (request !== saved && definition(request) !== definition(saved));
   const name = request.name || 'Untitled request';
   return (
     <div
