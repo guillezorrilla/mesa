@@ -154,6 +154,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     ]);
     expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
     expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
+    expect(find('api-import')[0]?.textContent).toContain('2 of 2 selected');
     await click(button('Compare with Fleet'));
     expect(find('api-import')[0]?.textContent).toContain('Request order changed');
     await click(button('Compare with Bay'));
@@ -214,7 +215,9 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     info: { name: 'API templates' },
   });
   await click(button('Import details'));
-  expect(document.body.textContent).toContain('Disabled scripts (2)');
+  expect(find('api-import-report')[0]?.textContent).toContain('Disabled scripts (2)');
+  await click(button('Done'));
+  expect(find('api-import-report')).toHaveLength(0);
   expect(plans.join('')).not.toContain('local-canary');
   expect(document.body.textContent).not.toContain('local-canary');
   expect(writes).toEqual([]);

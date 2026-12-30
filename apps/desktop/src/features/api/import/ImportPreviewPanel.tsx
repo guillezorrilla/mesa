@@ -23,6 +23,7 @@ const actions = [
 
 function PreviewRow({
   row,
+  globals,
   file,
   folded,
   similar,
@@ -31,6 +32,7 @@ function PreviewRow({
   planning,
 }: Pick<Summary, 'pick' | 'planning'> & {
   row: Row;
+  globals: boolean;
   file: string;
   folded: boolean;
   similar: string[];
@@ -44,7 +46,7 @@ function PreviewRow({
         <div className="mr-auto min-w-0">
           <strong>{item.name.trim() || 'Untitled'}</strong>
           <p className="text-muted-foreground text-xs">
-            {'requests' in item ? 'Collection' : 'Environment'},{' '}
+            {'requests' in item ? 'Collection' : globals ? 'Globals' : 'Environment'},{' '}
             {count(item.variables.length, 'variable')}
           </p>
         </div>
@@ -171,11 +173,42 @@ export function ImportPreviewPanel({
           Undo before editing imported items, reloading or leaving API Studio.
         </Notice>
       )}
-      <div className="divide-y bg-background">
+      <div className="divide-y rounded-md border px-3">
         {groups.map(({ file, rows, warnings, omissions, error, data, references, resources }) => (
           <section key={file} className="grid gap-2 py-3">
             <h3 className="text-muted-foreground text-xs">{file}</h3>
             {error && <Notice title={error} />}
+            {data?.handoff && (
+              <HandoffReviewPanel
+                handoff={data.handoff}
+                collections={data.collections}
+                workspace={workspace}
+              />
+            )}
+            {rows.map((row) => (
+              <PreviewRow
+                key={row.item.id}
+                row={row}
+                globals={data?.sourceKind === 'Globals'}
+                file={file}
+                folded={groups.length > 1}
+                similar={
+                  data?.handoff || !row.target
+                    ? []
+                    : matches
+                        .filter(
+                          (other) =>
+                            other.matchKind === row.matchKind &&
+                            other.action !== row.action &&
+                            'requests' in other.item === 'requests' in row.item,
+                        )
+                        .map((other) => other.id)
+                }
+                handoff={!!data?.handoff}
+                pick={pick}
+                planning={planning}
+              />
+            ))}
             {!!references?.length && (
               <CappedList
                 items={references}
@@ -213,13 +246,6 @@ export function ImportPreviewPanel({
                 />
               </FoldGroup>
             )}
-            {data?.handoff && (
-              <HandoffReviewPanel
-                handoff={data.handoff}
-                collections={data.collections}
-                workspace={workspace}
-              />
-            )}
             {(warnings.length > 0 || omissions.length > 0) && (
               <Notice tone="warning" title={count(warnings.length, 'warning')}>
                 {omissions.length > 0 && <p>Unsupported items include {omissions.join(', ')}.</p>}
@@ -228,29 +254,6 @@ export function ImportPreviewPanel({
                 ))}
               </Notice>
             )}
-            {rows.map((row) => (
-              <PreviewRow
-                key={row.item.id}
-                row={row}
-                file={file}
-                folded={groups.length > 1}
-                similar={
-                  data?.handoff || !row.target
-                    ? []
-                    : matches
-                        .filter(
-                          (other) =>
-                            other.matchKind === row.matchKind &&
-                            other.action !== row.action &&
-                            'requests' in other.item === 'requests' in row.item,
-                        )
-                        .map((other) => other.id)
-                }
-                handoff={!!data?.handoff}
-                pick={pick}
-                planning={planning}
-              />
-            ))}
           </section>
         ))}
       </div>

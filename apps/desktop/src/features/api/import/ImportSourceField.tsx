@@ -78,7 +78,7 @@ export function ImportSourceField(state: Selection) {
   return (
     <>
       <TabLine
-        className="flex-wrap"
+        className="flex-wrap border-b pb-1"
         label="Import source"
         look="pill"
         value={mode}
@@ -102,14 +102,22 @@ export function ImportSourceField(state: Selection) {
       ) : (
         <>
           {mode === 'migration' && (
-            <ol className="list-decimal space-y-1 pl-5">
-              <li>Export collections and environments from Postman. Include globals separately.</li>
-              <li>
-                Choose a ZIP, folder or files. Include saved workspace listings and authorized
-                responses to check for missing items.
-              </li>
-              <li>Map folders or files to workspaces. Review matches before adding drafts.</li>
-            </ol>
+            <div className="grid gap-2">
+              <h2 className="font-medium">Bring your workspaces over together</h2>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>
+                  Export collections and environments from Postman. Include globals separately.
+                </li>
+                <li>
+                  Choose a ZIP, folder or files. Include saved workspace listings and authorized
+                  responses to check for missing items.
+                </li>
+                <li>Map folders or files to workspaces. Review matches before adding drafts.</li>
+              </ol>
+              <p className="text-muted-foreground">
+                Check Vault secrets, local files, history and hosted resources separately.
+              </p>
+            </div>
           )}
           <div className="grid justify-items-center gap-2 rounded-md border border-dashed p-4">
             <div className="flex flex-wrap items-center gap-2">

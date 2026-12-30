@@ -1,4 +1,5 @@
 import type { ApiWorkspace } from '@mesa/core/browser';
+import { FoldGroup } from '@/components/lists/FoldGroup';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { ImportState } from './useImport';
 
@@ -33,6 +34,7 @@ export function ImportDestinations({
     const mixed = indices.some((i) => destinationFor(i) !== value);
     return (
       <NativeSelect
+        size="sm"
         aria-label={label}
         disabled={disabled}
         value={mixed ? '' : value}
@@ -81,16 +83,18 @@ export function ImportDestinations({
                 </div>
               ),
           )}
-          {files.map(({ file, error }, i) => (
-            <div key={file} className={`${row} py-2`}>
-              <span>{file}</span>
-              {error ? (
-                <span className="text-muted-foreground">Cannot import</span>
-              ) : (
-                picker(`Destination for ${file}`, [i])
-              )}
-            </div>
-          ))}
+          <FoldGroup name="Individual file destinations" count={files.length} folded>
+            {files.map(({ file, error }, i) => (
+              <div key={file} className={`${row} py-2`}>
+                <span>{file}</span>
+                {error ? (
+                  <span className="text-muted-foreground">Cannot import</span>
+                ) : (
+                  picker(`Destination for ${file}`, [i])
+                )}
+              </div>
+            ))}
+          </FoldGroup>
         </div>
       )}
     </div>
