@@ -17,7 +17,15 @@ test('workspace roundtrip filters scoped history and opens the chosen attempt wi
   let s!: Studio;
   function Probe() {
     s = useStudio({ revision: 1, workspaces: [] });
-    return <StudioLibrary visible key={s.workspace.id} studio={s} create={() => {}} />;
+    return (
+      <StudioLibrary
+        visible
+        key={s.workspace.id}
+        studio={s}
+        create={() => {}}
+        duplicate={() => {}}
+      />
+    );
   }
   await renderWithMesa(<Probe />, bridge);
   await act(async () => s.create('environment', 'Local'));

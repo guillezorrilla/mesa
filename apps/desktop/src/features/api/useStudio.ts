@@ -10,7 +10,7 @@ import type {
   ApiSettings,
   ApiWorkspace,
 } from '@mesa/core/browser';
-import { useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useExchanges } from './editor/response/useExchanges';
 import { applyDefaults, initialSettings } from './editor/settings';
@@ -19,6 +19,7 @@ import { checkpoint, reopen } from './import/recovery';
 import type { Migration } from './import/review';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
+import { type Navigation, navigationOf, resume } from './workspaces/navigation';
 
 const first: ApiWorkspace = {
   id: 'local',
@@ -31,11 +32,32 @@ const replace = <T extends { id: string }>(list: T[], item: T) =>
 export type NewKind = 'workspace' | 'collection' | 'environment' | 'request';
 export type Studio = ReturnType<typeof useStudio>;
 
-export function useStudio(initial: ApiLibrary, reviewing = false) {
+export function useStudio(
+  initial: ApiLibrary,
+  reviewing = false,
+  navigation?: { kept: Navigation; keep: (next: Navigation) => void },
+) {
   const call = useCall();
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
-  const [saved, setSaved] = useState(initial);
-  const [library, setLibrary] = useState(initial);
+  const [saved, setSaved] = useState(() => resume(initial, navigation?.kept ?? {}));
+  const [library, setLibrary] = useState(saved);
+  const previous = useRef<Navigation | undefined>(undefined);
+  const keep = useEffectEvent((now: ApiLibrary) => {
+    if (!navigation) return;
+    const last = previous.current;
+    const views = last?.views;
+    if (
+      views &&
+      last.active === now.activeWorkspace &&
+      Object.keys(views).length === now.workspaces.length &&
+      now.workspaces.every(({ id, view }) => Object.hasOwn(views, id) && views[id] === view)
+    )
+      return;
+    const next = navigationOf(now);
+    previous.current = next;
+    if (JSON.stringify(last) !== JSON.stringify(next)) navigation.keep(next);
+  });
+  useEffect(() => keep(library), [library]);
   const [adoption, setAdoption] = useState(0);
   const [error, setError] = useState<string | { undo: string }>('');
   const [pending, start] = useTransition();
@@ -47,7 +69,7 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     first;
   const { collections, environments, view } = workspace;
   const { current = '', activeEnv = '', tabs = [] } = view ?? {};
-  // Navigation is saved on demand, but only definition edits warrant a discard prompt.
+  // Navigation is kept as it changes, so only definition edits warrant a discard prompt.
   const baseline = saved.workspaces.length ? saved.workspaces : [first];
   const byId = new Map(baseline.map((w) => [w.id, w]));
   function changed(w: ApiWorkspace) {
@@ -253,7 +275,8 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
   const dirty = workspaces.some(changed);
   const newer = initial.revision > saved.revision;
   // Keep a review tied to the workspace it opened against until the dialog closes.
-  if (newer && !reviewing && !dirty && !pending && !exchanges.busy) adopt(initial);
+  if (newer && !reviewing && !dirty && !pending && !exchanges.busy)
+    adopt(resume(initial, navigationOf(library)));
 
   function adopt(data: ApiLibrary) {
     setAdoption((previous) => previous + 1);

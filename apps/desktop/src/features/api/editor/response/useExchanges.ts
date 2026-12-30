@@ -26,6 +26,8 @@ type Attempt = {
   pinned?: boolean;
   draft: WeakSet<object>;
 };
+export type LastResult = Pick<ApiResponse, 'status' | 'elapsedMs'> | null;
+type Outcome = Pick<Attempt, 'scope' | 'requestId'> & { result: LastResult };
 export type Exchanges = ReturnType<typeof useExchanges>;
 const limit = 10;
 
@@ -38,6 +40,7 @@ export function useExchanges(
   const call = useCall();
   const { machine, live } = usePlace();
   const [history, setHistory] = useState<Attempt[]>([]);
+  const [latest, setLatest] = useState<Outcome[]>([]);
   const [selected, select] = useState('');
   const [running, setRunning] = useState<{
     id: string;
@@ -67,10 +70,9 @@ export function useExchanges(
   if (collection?.authorization) sources.push(collection.authorization);
   if (active) sources.push(active);
   const stale = last && sources.some((item) => !last.draft.has(item));
-  const results: Record<string, ApiResponse> = {};
-  for (const row of collection?.requests ?? []) {
-    const response = recent.find((item) => item.requestId === row.id)?.response;
-    if (response) results[row.id] = response;
+  const results = new Map<string, LastResult>();
+  for (const row of latest) {
+    if (row.scope === scope) results.set(row.requestId, row.result);
   }
 
   async function send({
@@ -129,6 +131,14 @@ export function useExchanges(
         row.error += ' Write outcome unknown. Check the server before sending again.';
       }
     }
+    // Only the status and timing outlive history. A pinned example may predate the last send.
+    const summary = row.response
+      ? { status: row.response.status, elapsedMs: row.response.elapsedMs }
+      : null;
+    setLatest((old) => [
+      ...old.filter((item) => item.scope !== scope || item.requestId !== request.id),
+      { scope, requestId: request.id, result: summary },
+    ]);
     setHistory((old) => [row, ...old].filter((item, i) => i < limit || item.pinned));
     // Only return this request to its newest attempt. Another selection may have changed mid-send.
     select((chosen) => (entries.some((entry) => entry.id === chosen) ? '' : chosen));
@@ -169,13 +179,12 @@ export function useExchanges(
   }
   // A pinned example belongs to the operation, whose ID changes when its route does.
   function follow(from: string, to: string) {
-    setHistory((old) =>
-      old.map((row) => {
-        return row.requestId === from && JSON.parse(row.scope)[1] === workspace
-          ? { ...row, requestId: to }
-          : row;
-      }),
-    );
+    const move = <T extends Pick<Attempt, 'requestId' | 'scope'>>(row: T) =>
+      row.requestId === from && JSON.parse(row.scope)[1] === workspace
+        ? { ...row, requestId: to }
+        : row;
+    setHistory((old) => old.map(move));
+    setLatest((old) => old.map(move));
   }
   function pin(item: Attempt) {
     setHistory((old) =>
@@ -211,6 +220,7 @@ export function useExchanges(
     available: machine === undefined && live,
     clear: () => {
       setHistory([]);
+      setLatest([]);
       select('');
     },
   };

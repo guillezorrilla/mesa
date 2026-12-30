@@ -1,6 +1,5 @@
 import {
   Ellipsis,
-  FileDiff,
   FileOutput,
   Layers,
   PanelLeft,
@@ -27,11 +26,6 @@ import { methodColor } from './editor/methodColor';
 import type { NewKind, Studio } from './useStudio';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
-const localTools = [
-  { id: 'sharing', label: 'Handoff', icon: FileOutput },
-  { id: 'contract', label: 'API specs', icon: FileDiff },
-] as const;
-
 type Actions = { studio: Studio; create: (kind: NewKind) => void };
 
 export function StudioHeader({
@@ -42,7 +36,7 @@ export function StudioHeader({
   ask,
 }: Actions & {
   machine: string | undefined;
-  setDialog: (kind: 'import' | 'sharing' | 'contract' | 'reload') => void;
+  setDialog: (kind: 'import' | 'sharing' | 'reload') => void;
   ask: () => void;
 }) {
   const { workspace, collection } = s;
@@ -130,17 +124,15 @@ export function StudioHeader({
           popover="auto"
           className="m-auto w-44 rounded-md border bg-popover p-1 whitespace-normal text-popover-foreground shadow-lg [position-area:bottom_span-left] supports-[position-area:bottom]:inset-auto supports-[position-area:bottom]:m-0"
         >
-          {!machine &&
-            localTools.map(({ id, label, icon: Icon }) => (
-              <MenuRow
-                key={id}
-                popoverTarget={tools}
-                popoverTargetAction="hide"
-                onClick={() => setDialog(id)}
-              >
-                <Icon /> {label}
-              </MenuRow>
-            ))}
+          {!machine && (
+            <MenuRow
+              popoverTarget={tools}
+              popoverTargetAction="hide"
+              onClick={() => setDialog('sharing')}
+            >
+              <FileOutput /> Handoff
+            </MenuRow>
+          )}
           <MenuRow
             aria-label="Reload library"
             popoverTarget={tools}

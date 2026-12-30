@@ -1,5 +1,5 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
-import type { ApiAskKind, ApiLibrary, ApiRequest } from '@mesa/core/browser';
+import type { ApiAskKind, ApiEnvironment, ApiLibrary, ApiRequest } from '@mesa/core/browser';
 import { Boxes } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -28,6 +28,7 @@ import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { SharingDialog } from './sharing/SharingDialog';
 import { type NewKind, useStudio } from './useStudio';
+import { useKeptNavigation } from './workspaces/useKeptNavigation';
 
 type Props = {
   onDirtyChange?: (dirty: boolean) => void;
@@ -41,13 +42,14 @@ type Props = {
 };
 export function ApiStudioScreen(props: Props) {
   const read = useCommand('api.list');
-  if (!read.data)
+  const navigation = useKeptNavigation();
+  if (!read.data || !navigation.ready)
     return read.error ? (
       <RetryState message={read.error.message} onRetry={read.refresh} />
     ) : (
       <CenteredState message="Loading API Studio..." />
     );
-  return <Workbench {...props} initial={read.data} />;
+  return <Workbench {...props} initial={read.data} navigation={navigation} />;
 }
 
 type Dialog =
@@ -56,9 +58,10 @@ type Dialog =
   | 'sharing'
   | 'ask'
   | 'reload'
-  | { kind: NewKind; folder?: string; duplicate?: boolean };
+  | { kind: NewKind; folder?: string; copy?: ApiEnvironment };
 function Workbench({
   initial,
+  navigation,
   onDirtyChange,
   projects,
   sessions,
@@ -66,11 +69,16 @@ function Workbench({
   onFile,
   draft,
   clearDraft,
-}: Props & { initial: ApiLibrary }) {
+}: Props & { initial: ApiLibrary; navigation: ReturnType<typeof useKeptNavigation> }) {
   const [dialog, setDialog] = useState<Dialog>();
   const s = useStudio(
     initial,
-    !!draft || dialog === 'import' || dialog === 'contract' || dialog === 'sharing',
+    !!draft ||
+      dialog === 'import' ||
+      dialog === 'contract' ||
+      dialog === 'sharing' ||
+      (typeof dialog === 'object' && !!dialog.copy),
+    navigation,
   );
   // A hidden KeptScreen stops effects but retains its draft. Leave the guard armed.
   useLayoutEffect(() => {
@@ -99,6 +107,7 @@ function Workbench({
   };
   const close = () => setDialog(undefined);
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
+  const duplicate = (copy: ApiEnvironment) => setDialog({ kind: 'environment', copy });
   return (
     <div
       ref={screen}
@@ -135,7 +144,14 @@ function Workbench({
       </ErrorLine>
       <div className="flex min-h-0 flex-1">
         {/* The runner dialog must survive responsive sidebar changes. */}
-        <StudioLibrary key={workspace.id} studio={s} create={create} visible={panel} />
+        <StudioLibrary
+          key={workspace.id}
+          studio={s}
+          create={create}
+          duplicate={duplicate}
+          openSpecs={machine ? undefined : () => setDialog('contract')}
+          visible={panel}
+        />
         <div className="flex min-w-0 flex-1 flex-col">
           <StudioTabs
             studio={s}
@@ -147,11 +163,7 @@ function Workbench({
             <section className="space-y-4 overflow-auto p-5">
               <div className="flex items-center gap-2">
                 <h2 className="mr-auto font-semibold text-lg">{environment.name}</h2>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDialog({ kind: 'environment', duplicate: true })}
-                >
+                <Button variant="outline" size="sm" onClick={() => duplicate(environment)}>
                   Duplicate
                 </Button>
                 <Button

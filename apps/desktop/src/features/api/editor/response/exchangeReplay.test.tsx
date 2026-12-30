@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
@@ -18,6 +18,9 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../../ApiStudioScreen';
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 test('exchange replay keeps the pinned failure and its timing through draft edits, then clears both', async () => {
   const settings = {

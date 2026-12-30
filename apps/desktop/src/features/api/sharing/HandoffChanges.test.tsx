@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ApiHandoffChange } from '@mesa/core/browser';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import {
   attached,
   button,
@@ -15,6 +15,9 @@ import {
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
 import { HandoffChanges } from './HandoffChanges';
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 test('workspace sharing merges only accepted changes and undo restores the saved collection', async () => {
   const secret = 'fixture-only-value';
