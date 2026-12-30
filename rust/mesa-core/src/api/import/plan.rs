@@ -123,7 +123,11 @@ impl Input {
             let target = found
                 .flatten()
                 .filter(|old| claims[old.key.id.as_str()].is_some());
-            let kind = if found.is_some() && target.is_none() {
+            let backend = target.is_some_and(|old| crate::api::draft::owns_id(&old.key.id));
+            let target = target.filter(|_| !backend);
+            let kind = if backend {
+                "backend"
+            } else if found.is_some() && target.is_none() {
                 "ambiguous"
             } else if matches_id {
                 "postmanId"
@@ -140,7 +144,7 @@ impl Input {
                 .copied()
                 .unwrap_or(match self.all {
                     Action::Replace if target.is_none() => {
-                        if kind == "ambiguous" {
+                        if matches!(kind, "ambiguous" | "backend") {
                             Action::Skip
                         } else {
                             Action::Copy

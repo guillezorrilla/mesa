@@ -1,9 +1,10 @@
 import type { GitChange } from '@mesa/core';
 import type { ApiDraft } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 
 export type DraftTarget = {
+  draftOwners: RefObject<Map<string, ApiDraft['owners']>>;
   session: string;
   project: string;
   checkout?: string;
@@ -12,8 +13,12 @@ export type DraftTarget = {
 };
 
 // Each successful branch look supplies fresh changes, even for a second edit of the same file.
-export function useSessionDraft({ project, checkout, branch, changes }: DraftTarget) {
+export function useSessionDraft(
+  { project, checkout, branch, changes, draftOwners }: DraftTarget,
+  machine?: string,
+) {
   const call = useCall();
+  const target = JSON.stringify([machine, project, checkout]);
   const known = useRef<string | undefined>(undefined);
   const [result, setResult] = useState<ApiDraft | { error: string }>();
   const [paused, pause] = useState(false);
@@ -27,6 +32,7 @@ export function useSessionDraft({ project, checkout, branch, changes }: DraftTar
         branch,
         changes,
         known: known.current,
+        owners: draftOwners.current.get(target),
       });
       if (!current) return;
       if (!reply.ok) {
@@ -41,6 +47,9 @@ export function useSessionDraft({ project, checkout, branch, changes }: DraftTar
     return () => {
       current = false;
     };
-  }, [call, project, checkout, branch, changes, paused]);
-  return { result, paused, pause };
+  }, [call, project, checkout, branch, changes, paused, draftOwners, target]);
+  function remember(owners: ApiDraft['owners']) {
+    draftOwners.current.set(target, { ...draftOwners.current.get(target), ...owners });
+  }
+  return { result, paused, pause, remember };
 }

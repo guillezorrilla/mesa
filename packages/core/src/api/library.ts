@@ -27,6 +27,7 @@ export type ApiCollection = {
     file: string;
     head: string | null;
     owners: Record<string, string>;
+    accepted?: Record<string, string>;
   };
 };
 export type ApiPair = { key: string; value: string; enabled: boolean; description: string };
@@ -134,7 +135,7 @@ export type ApiPlanRow = {
   id: string;
   action: ApiImportAction;
   name: string;
-  matchKind: 'postmanId' | 'name' | 'batch' | 'ambiguous' | 'new';
+  matchKind: 'postmanId' | 'name' | 'batch' | 'ambiguous' | 'backend' | 'new';
   targetId: string | null;
   requestIds: Record<string, string>;
 };
@@ -146,6 +147,7 @@ export type ApiDraft = {
   head: string | null;
   sources: { path: string; revision?: string; deleted: boolean }[];
   owners: Record<string, string>;
+  versions: Record<string, string>;
   compared: string[];
   created: number;
   changed: number;

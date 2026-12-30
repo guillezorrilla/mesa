@@ -76,6 +76,8 @@ pub struct CollectionOrigin {
     pub file: String,
     pub head: Option<String>,
     pub owners: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub accepted: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

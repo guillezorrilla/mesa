@@ -55,6 +55,11 @@ function PreviewRow({
           {'requests' in target && `, ${count(target.requests.length, 'request')}`}).
         </p>
       )}
+      {matchKind === 'backend' && (
+        <p className="text-xs">
+          A backend draft uses this name. Copy or skip to keep its checkout link intact.
+        </p>
+      )}
       {matchKind === 'ambiguous' && (
         <p className="text-xs">Multiple matches. Replacement unavailable.</p>
       )}

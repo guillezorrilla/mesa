@@ -4,44 +4,78 @@ import { copyDraft, type SessionDraft } from './sessionDraft';
 import type { Studio } from './useStudio';
 
 type Linked = SessionDraft & { backend: ApiDraft };
-type Review = { mine: ApiRequest; incoming?: ApiRequest };
+type Review = { mine: ApiRequest; incoming?: ApiRequest; previous?: ApiRequest };
 type Sync = {
   source: Linked;
   review: Review[];
   undo?: { before: ApiCollection; after: ApiCollection; review: Review[] };
 };
 
-const same = (a?: ApiRequest, b?: ApiRequest) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function originOf({ project, checkout, session, file, backend }: Linked) {
-  return { checkout, project, session, file, head: backend.head, owners: backend.owners };
+  return {
+    checkout,
+    project,
+    session,
+    file,
+    head: backend.head,
+    owners: backend.owners,
+    accepted: backend.versions,
+  };
 }
 
-// After a restart there is no baseline, so every difference goes to review.
+// Only take upstream changes. Local examples and tests survive even an explicit acceptance.
+function update(row: ApiRequest, incoming: ApiRequest, previous?: ApiRequest) {
+  const result = { ...incoming, settings: row.settings };
+  for (const key of ['body', 'checks', 'headers'] as const) {
+    if (!previous || !same(row[key], previous[key])) {
+      Object.assign(result, { [key]: row[key] });
+    }
+  }
+  for (const key of ['name', 'folder', 'description', 'url', 'method'] as const) {
+    if (previous && previous[key] === incoming[key]) result[key] = row[key];
+  }
+  return result;
+}
+
 function refresh(current: ApiCollection, source: Linked, last?: Sync) {
   const draft = source.backend;
   const baseline = new Map(last?.source.backend.collection.requests.map((r) => [r.id, r]));
+  const pending = new Map(last?.review.map((r) => [r.mine.id, r]));
   const next = new Map(draft.collection.requests.map((r) => [r.id, r]));
   const retired = new Set(draft.retired);
+  const compared = new Set(draft.compared);
   const review: Review[] = [];
   const origin = originOf(source);
   origin.owners = { ...current.origin?.owners, ...draft.owners };
+  origin.accepted = { ...current.origin?.accepted };
   const requests = current.requests.map((mine) => {
-    const incoming = next.get(mine.id);
-    next.delete(mine.id);
-    const previous = baseline.get(mine.id);
+    const { id } = mine;
+    const incoming = next.get(id);
+    next.delete(id);
     if (!incoming) {
-      const path = current.origin?.owners[mine.id];
-      if (retired.has(mine.id) || (path && draft.compared.includes(path))) review.push({ mine });
+      const path = current.origin?.owners[id];
+      if (origin.accepted[id] !== 'retired' && (retired.has(id) || (path && compared.has(path)))) {
+        review.push({ mine });
+      }
       return mine;
     }
-    if (same(mine, incoming)) return mine;
-    if (same(mine, previous)) return incoming;
-    if (!same(previous, incoming) || last?.review.some((r) => r.mine.id === mine.id)) {
-      review.push({ mine, incoming });
+    const version = draft.versions[id];
+    if (version && origin.accepted[id] === version) return mine;
+    const previous = pending.has(id) ? pending.get(id)?.previous : baseline.get(id);
+    const identical = same(mine, incoming);
+    if (identical || same(mine, previous)) {
+      if (version) origin.accepted[id] = version;
+      return identical ? mine : incoming;
     }
+    review.push({ mine, incoming, previous });
     return mine;
   });
+  for (const id of next.keys()) {
+    const version = draft.versions[id];
+    if (version) origin.accepted[id] = version;
+  }
   const changed =
     next.size ||
     requests.some((r, index) => r !== current.requests[index]) ||
@@ -101,11 +135,21 @@ export function useBackendDraft(s: Studio, draft?: SessionDraft, clear?: () => v
   const resolve = (item: Review, accept: boolean) => {
     if (!active) return;
     const rest = review.filter((r) => r !== item);
-    if (!accept) return record({ ...active, review: rest });
-    const requests = collection.requests.flatMap((row) =>
-      row.id !== item.mine.id ? [row] : item.incoming ? [item.incoming] : [],
-    );
-    const after = { ...collection, requests };
+    const id = item.mine.id;
+    const owners = { ...source.owners };
+    const accepted = { ...source.accepted };
+    const version = active.source.backend.versions[id];
+    if (accept && !item.incoming) {
+      delete owners[id];
+      delete accepted[id];
+    } else if (version || !item.incoming) {
+      accepted[id] = version ?? 'retired';
+    }
+    const requests = collection.requests.flatMap((row) => {
+      if (!accept || row.id !== id) return [row];
+      return item.incoming ? [update(row, item.incoming, item.previous)] : [];
+    });
+    const after = { ...collection, requests, origin: { ...source, owners, accepted } };
     s.edit(after);
     record({ ...active, review: rest, undo: { before: collection, after, review } });
   };

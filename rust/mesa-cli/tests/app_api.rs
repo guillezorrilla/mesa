@@ -541,6 +541,21 @@ fn api_backend_sync() {
     assert_eq!(first["created"], 1);
     assert_eq!(first["collection"]["requests"].as_array().unwrap().len(), 1);
     assert_eq!(draft(""), first);
+    // A same-name import must not acquire the checkout's stable ID, even after detach.
+    let mut collision = json!({
+        "workspace":{"collections":[first["collection"]],"environments":[]},
+        "incoming":{"collections":[{"id":"outside","name":first["collection"]["name"]}],"environments":[]}
+    });
+    let plan =
+        |data: &serde_json::Value| live.said(&["api", "plan", "--json"], &data.to_string(), &[]);
+    let preview = plan(&collision);
+    assert_eq!(preview["data"][0]["matchKind"], "backend");
+    assert_eq!(preview["data"][0]["action"], "copy");
+    assert!(preview["data"][0]["targetId"].is_null());
+    collision["all"] = json!("replace");
+    assert_eq!(plan(&collision)["data"][0]["action"], "skip");
+    collision["choices"] = json!({"outside":"replace"});
+    assert_eq!(plan(&collision)["ok"], false);
     let mut status = live.json(&["git", "status", "lantern-cove", "--json"], &[])["data"].clone();
     status["known"] = first["revision"].clone();
     assert_eq!(draft(&status.to_string()), json!({"unchanged":true}));
@@ -613,6 +628,97 @@ paths:
             .unwrap()
             .contains("integer")
     );
+    let routes = root.join("routes.ts");
+    std::fs::write(
+        &routes,
+        r#"
+        // app.get('/do-not-copy', ignored);
+        /*
+        app.get('/do-not-copy', ignored);
+        */
+        const snippet = `
+        app.get('/do-not-copy', ignored);
+        `;
+        app.get('/ships', list);
+        router.patch('/ships/:id', verifyJwt, update);
+        app.post('/ships', create);
+        app.get('/do-not-copy' + part, ignored);
+        app.listen(4545);
+        throw new Error('do-not-copy');
+    "#,
+    )
+    .unwrap();
+    let mixed = draft("");
+    assert_eq!(mixed["collection"]["requests"].as_array().unwrap().len(), 3);
+    assert_eq!(mixed["collection"]["requests"][1], *request);
+    let patch = &mixed["collection"]["requests"][2];
+    assert_eq!(patch["url"], "http://localhost:4545/ships/{{id}}");
+    assert_eq!(patch["headers"][0]["value"], "Bearer {{token}}");
+    assert_eq!(patch["checks"][0]["value"], 200);
+    assert_eq!(patch["body"], "{}");
+    assert_eq!(draft(""), mixed);
+    let moved = root.join("moved.ts");
+    std::fs::rename(&routes, &moved).unwrap();
+    let renamed = draft("");
+    assert_eq!(renamed["owners"][patch["id"].as_str().unwrap()], "moved.ts");
+    assert_eq!(renamed["collection"], mixed["collection"]);
+    std::fs::write(
+        &moved,
+        "app.get('/ships', list);\napp.listen(4545);\napp.listen(4343);",
+    )
+    .unwrap();
+    std::fs::write(&file, r#"{"openapi":"3.0.0","paths":{}}"#).unwrap();
+    let ambiguous = draft("");
+    assert_eq!(
+        ambiguous["collection"]["requests"][0]["url"],
+        "{{baseUrl}}/ships"
+    );
+    std::fs::write(&file, spec.to_string()).unwrap();
+    std::fs::remove_file(moved).unwrap();
+    let previous = json!({"changes":[{"path":"openapi.json","index":" ","workingTree":"M"}],
+        "owners":mixed["owners"]});
+    assert_eq!(
+        draft(&previous.to_string())["retired"],
+        json!([patch["id"]])
+    );
+    let app = other.join("main.py");
+    std::fs::write(
+        &app,
+        r#"
+        @router.patch("/ships/{id}", status_code=202)
+        async def update(id: int, active: bool, token: str = "do-not-copy"):
+            pass
+        @app.route("/cargo/<int:id>", methods=["GET", "POST"])
+        def cargo(id):
+            pass
+        uvicorn.run(app, port=4343)
+    "#,
+    )
+    .unwrap();
+    std::fs::remove_file(other.join("swagger.yaml")).unwrap();
+    let python = live.json(
+        &[
+            "api",
+            "draft",
+            "lantern-cove",
+            "--checkout",
+            other.to_str().unwrap(),
+            "--json",
+        ],
+        &[],
+    );
+    assert!(!python.to_string().contains("do-not-copy"));
+    assert_eq!(python["data"]["created"], 3);
+    let typed = &python["data"]["collection"]["requests"][0];
+    assert_eq!(typed["id"], other_collection["requests"][0]["id"]);
+    assert_ne!(typed["id"], patch["id"]);
+    assert_eq!(typed["checks"][0]["value"], 202);
+    assert_eq!(
+        typed["url"],
+        "http://localhost:4343/ships/{{id}}?active={{active}}"
+    );
+    assert!(typed["description"].as_str().unwrap().contains("boolean"));
+
     std::fs::write(&file, r#"{"info":{"name":"do-not-copy"},"item":[]}"#).unwrap();
     let invalid = draft("");
     assert!(
@@ -632,7 +738,7 @@ paths:
     // An explicit library save retains links without storing the input document.
     let mut linked = next["collection"].clone();
     linked["origin"] = json!({"project":"lantern-cove","session":"aaaaaaaa","file":"openapi.json",
-        "owners":next["owners"],"head":next["head"]});
+        "owners":next["owners"],"head":next["head"],"accepted":next["versions"]});
     let library = json!({"revision":0,"workspaces":[{"id":"w","name":"Local",
         "collections":[linked],"environments":[]}]});
     let saved = live.said(&["api", "save", "--json"], &library.to_string(), &[]);
@@ -640,4 +746,8 @@ paths:
         saved["data"]["workspaces"][0]["collections"][0], linked,
         "{saved}"
     );
+    // A clean branch after restart still reconciles a linked file.
+    live.git(&root, &["add", "-u"]);
+    live.git(&root, &["commit", "-m", "Retire ships"]);
+    assert_eq!(draft("")["retired"].as_array().unwrap().len(), 2);
 }

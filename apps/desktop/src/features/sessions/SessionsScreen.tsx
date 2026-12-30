@@ -1,6 +1,6 @@
 import { diffable } from '@mesa/core/browser';
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ import { type SessionsScreenProps, useSessionsScreen } from './useSessionsScreen
 export function SessionsScreen(props: SessionsScreenProps = {}) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const screen = useSessionsScreen(props);
+  const draftOwners = useRef(new Map<string, Record<string, string>>());
   const { data, look, selected, acting, dialog, setDialog, commands, prompt, insert } = screen;
   const { view, chat, composer, tabs, crew, panels, grid, side, pane, fill, files } = screen;
   const { logs, looked, emptyStart } = screen;
@@ -106,6 +107,7 @@ export function SessionsScreen(props: SessionsScreenProps = {}) {
           ) : null}
           {selected && project && pane.changes && (
             <SessionDraftPanel
+              draftOwners={draftOwners}
               session={selected.id}
               project={project}
               checkout={checkoutOf(selected)}

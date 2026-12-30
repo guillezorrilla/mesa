@@ -17,11 +17,11 @@ import { type At, at, command, commandWithStdin } from '../spec';
 export const apiCommands = {
   'api.list': command<ApiLibrary>('api', 'list'),
   'api.draft': commandWithStdin<
-    At & { changes: GitChange[]; branch?: string; known?: string },
+    At & { changes: GitChange[]; branch?: string; known?: string; owners?: ApiDraft['owners'] },
     ApiDraft | { unchanged: true }
   >(
     ({ project, checkout }) => ['api', 'draft', project, ...at(checkout)],
-    ({ changes, branch, known }) => JSON.stringify({ changes, branch, known }),
+    ({ changes, branch, known, owners }) => JSON.stringify({ changes, branch, known, owners }),
   ),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],

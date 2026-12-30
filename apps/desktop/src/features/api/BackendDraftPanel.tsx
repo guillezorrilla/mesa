@@ -67,6 +67,7 @@ export function BackendDraftPanel({
               <summary className="cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
                 Review update
               </summary>
+              <p>Accept keeps your edited body, headers, settings and tests.</p>
               <pre className="overflow-auto">{JSON.stringify(item.incoming, null, 2)}</pre>
             </details>
           )}

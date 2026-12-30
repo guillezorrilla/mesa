@@ -13,6 +13,7 @@ import {
   fill,
   managedRow,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
 import { OpenSessionDraft, type SessionDraft } from './sessionDraft';
@@ -30,7 +31,9 @@ function Workspace() {
           show(true);
         }}
       >
-        {!studio && <SessionsScreen selectedSession={session} />}
+        <div hidden={studio}>
+          <SessionsScreen selectedSession={studio ? undefined : session} />
+        </div>
       </OpenSessionDraft>
       {studio && (
         <button type="button" onClick={() => show(false)}>
@@ -53,17 +56,19 @@ function Workspace() {
 }
 
 test('backend sync opens one unsent checkout draft with Git closed and preserves edits on refresh', async () => {
-  const path = 'api/openapi.yaml';
-  const changes = [{ path, index: ' ', workingTree: 'M' }];
+  const path = 'src/routes.ts';
+  let changes = [{ path, index: ' ', workingTree: 'M' }];
+  let branch = 'reef';
   let name = 'List ships';
   const request = {
     id: 'r',
-    method: 'GET',
+    method: 'PATCH',
     url: 'http://localhost:4242/ships',
     folder: '',
     headers: [],
     description: '',
-    body: '',
+    body: '{}',
+    checks: [{ kind: 'status', value: 200 }],
     settings: {
       timeoutMs: 30000,
       verifyTls: true,
@@ -74,11 +79,13 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   };
   const { bridge, calls } = fakeBridge({
     sessions: () =>
-      envelope([managedRow(session, { worktree: { path: checkout, branch: 'reef' } })]),
-    'git status': () => envelope({ branch: 'reef', changes }),
+      envelope([managedRow(session, { agent: 'codex', worktree: { path: checkout, branch } })]),
+    'git status': () => envelope({ branch, changes }),
     'api list': () => envelope({ revision: 0, workspaces: [] }),
     'api draft': (_, input) => {
-      expect(JSON.parse(input ?? '{}')).toMatchObject({ branch: 'reef', changes });
+      const status = JSON.parse(input ?? '{}');
+      expect(status).toMatchObject({ branch, changes });
+      if (!changes.length) expect(status.owners).toEqual({ r: path });
       return envelope({
         collection: {
           id: 'c',
@@ -87,6 +94,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
           description: '',
           variables: [],
         },
+        versions: name ? { r: name } : {},
         owners: name ? { r: path } : {},
         compared: [path],
         head: null,
@@ -103,8 +111,19 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   await attached();
   expect(document.querySelector('[aria-label="Session Git"]')).toBeNull();
   expect(document.body.textContent).toContain('1 unsent, 1 created');
+  expect(document.body.textContent).toContain(checkout);
+  await click(button('Pause refresh'));
+  await click(button('Resume refresh'));
+  await attached();
   expect(document.body.textContent).toContain('Review inferred examples.');
-  expect(calls.find((args) => args.includes('draft'))).toContain(checkout);
+  expect(calls.find((args) => args.includes('draft'))).toEqual([
+    '--json',
+    'api',
+    'draft',
+    'lantern-cove',
+    '--checkout',
+    checkout,
+  ]);
   const open = async () => {
     expect(button('Open in API Studio')).toBeDefined();
     await click(button('Open in API Studio'));
@@ -121,6 +140,12 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(row()?.textContent).toContain('Read ships');
   await click(row());
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Request name"]'), 'My ships');
+  await click(tab('Body'));
+  const body = () => document.querySelector<HTMLTextAreaElement>('[aria-label="JSON body"]');
+  await fill(body(), '{"size":42}');
+  await click(tab('Tests'));
+  const check = () => document.querySelector<HTMLInputElement>('[aria-label="Expected value 1"]');
+  await fill(check(), '204');
   name = 'All ships';
   await click(button('Source session'));
   await open();
@@ -128,12 +153,23 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(button('Keep mine')).toBeDefined();
   await click(button('Accept update'));
   expect(row()?.textContent).toContain('All ships');
+  await click(row());
+  await click(tab('Tests'));
+  expect(check()?.value).toBe('204');
+  await click(tab('Body'));
+  expect(body()?.value).toBe('{"size":42}');
   await click(button('Undo update'));
   expect(row()?.textContent).toContain('My ships');
   await click(button('Keep mine'));
+  await click(button('Source session'));
+  await open();
+  expect(button('Keep mine')).toBeUndefined();
+  expect(row()?.textContent).toContain('My ships');
   await click(button('Detach'));
   expect(button('Source session')).toBeUndefined();
   name = '';
+  branch = 'empty';
+  changes = [];
   // Return using the ordinary session navigation, even after detaching its source link.
   await click(button('Back to session'));
   await open();
@@ -143,6 +179,13 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(row()).toBeUndefined();
   await click(button('Undo update'));
   expect(row()?.textContent).toContain('My ships');
+  name = 'Fork ships';
+  changes = [{ path, index: '?', workingTree: '?' }];
+  await click(button('Source session'));
+  await open();
+  await click(button('Fork draft'));
+  expect(row()?.textContent).toContain('Fork ships');
+  expect(button('Detach')).toBeUndefined();
   expect(
     calls.some((args) => args.includes('send') || args.includes('save') || args.includes('import')),
   ).toBe(false);

@@ -115,7 +115,7 @@ Example: `cat inventory.json | mesa api plan --json`
 
 ### `mesa api draft <project> [--checkout <string>]`
 
-Prepare unsent requests from changed OpenAPI files in a project checkout
+Prepare unsent requests from OpenAPI files and route declarations in a project checkout
 
 - `--checkout <string>`: Select a linked worktree path
 

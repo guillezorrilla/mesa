@@ -12,11 +12,7 @@ type Props = DraftTarget & { onLogs?: () => void };
 export function SessionDraftPanel(props: Props) {
   const open = use(OpenSessionDraft);
   const { machine } = usePlace();
-  if (
-    !open ||
-    !props.changes.some(({ path }) => /(?:openapi|swagger).*\.(?:ya?ml|json)$/i.test(path))
-  )
-    return null;
+  if (!open) return null;
   return (
     <DraftRow
       key={JSON.stringify([machine, props.session, props.project, props.checkout, props.branch])}
@@ -29,7 +25,8 @@ function DraftRow(props: Props) {
   const open = use(OpenSessionDraft);
   const files = use(SessionFilesContext);
   const { project, session, onLogs } = props;
-  const { result, paused, pause } = useSessionDraft(props);
+  const { machine } = usePlace();
+  const { result, paused, pause, remember } = useSessionDraft(props, machine);
   if (!result) return null;
   if ('error' in result) return <Notice title="Cannot prepare API requests">{result.error}</Notice>;
   const { collection, warnings, created, changed, retired, sources } = result;
@@ -46,7 +43,8 @@ function DraftRow(props: Props) {
           <Button
             variant="outline"
             size="sm"
-            onClick={() =>
+            onClick={() => {
+              remember(result.owners);
               open?.({
                 session,
                 project,
@@ -54,14 +52,17 @@ function DraftRow(props: Props) {
                 file,
                 backend: result,
                 data: { collections: [collection], environments: [], warnings },
-              })
-            }
+              });
+            }}
           >
             <Boxes /> Open in API Studio
           </Button>
         )}
         <span role="status">
           {count} unsent, {created} created, {changed} changed, {retired.length} retired
+        </span>
+        <span className="min-w-0 truncate text-muted-foreground" title={props.checkout}>
+          {machine ?? 'This Mac'} / {project} / {props.checkout ?? 'Project root'}
         </span>
         {onLogs && (
           <Button size="sm" variant="ghost" onClick={onLogs}>

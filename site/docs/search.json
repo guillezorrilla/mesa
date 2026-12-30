@@ -1187,7 +1187,7 @@
   {
     "title": "CLI reference / mesa api draft",
     "href": "/docs/cli#mesa-api-draft",
-    "text": "mesa api draft <project> [--checkout <string>] Prepare unsent requests from changed OpenAPI files in a project checkout --checkout <string>: Select a linked worktree path Example: mesa api draft lantern-cove --json"
+    "text": "mesa api draft <project> [--checkout <string>] Prepare unsent requests from OpenAPI files and route declarations in a project checkout --checkout <string>: Select a linked worktree path Example: mesa api draft lantern-cove --json"
   },
   {
     "title": "CLI reference / mesa api send",

@@ -125,7 +125,7 @@
     },
     {
       "name": "api draft",
-      "summary": "Prepare unsent requests from changed OpenAPI files in a project checkout",
+      "summary": "Prepare unsent requests from OpenAPI files and route declarations in a project checkout",
       "args": [
         "project"
       ],

@@ -127,7 +127,8 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 Ok(value) => value,
                 Err(code) => return Ok(code),
             };
-            let preview = draft::prepare(checkout, read_stdin().as_deref())?;
+            let preview =
+                draft::prepare(checkout, read_stdin().as_deref(), &store::list(&file()?)?)?;
             let text = format!(
                 "{} unsent requests. Nothing saved.",
                 preview["collection"]["requests"]
