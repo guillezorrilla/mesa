@@ -6,7 +6,16 @@ use crate::api::{Collection, Request, Settings, snippet};
 use crate::cli::output::Failure;
 use crate::shared::state::new_uuid;
 
-pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), Failure> {
+pub(super) struct Artifacts {
+    pub draft: Collection,
+    pub docs: String,
+    pub sdk: String,
+    pub cli: String,
+}
+
+pub(super) fn generate(routes: &Routes) -> Result<Artifacts, Failure> {
+    let mut cli =
+        String::from("# curl examples. Replace the example host and path variables before use.\n");
     let mut collection = Collection {
         id: new_uuid()?,
         postman_id: None,
@@ -52,6 +61,7 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
         let example = snippet::example(&request)
             .map_err(Failure::usage)?
             .replacen("{{baseUrl}}", "https://example.invalid", 1);
+        writeln!(cli, "\n# {label}\n{example}").unwrap();
         writeln!(docs, "\n## `{label}`\n").unwrap();
         if !op.responses.is_empty() {
             let codes = op.responses.iter().cloned().collect::<Vec<_>>().join(", ");
@@ -66,5 +76,10 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
         collection.requests.push(request);
     }
     sdk.push_str("};\n");
-    Ok((collection, docs, sdk))
+    Ok(Artifacts {
+        draft: collection,
+        docs,
+        sdk,
+        cli,
+    })
 }

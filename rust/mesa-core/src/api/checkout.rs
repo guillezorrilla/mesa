@@ -9,7 +9,7 @@ pub(super) const INVALID: &str = "Choose JSON or YAML files within this reposito
 const MISSING: &str =
     "Cannot read the local revision or file. Check the repository, paths and commit.";
 // Partial clones can otherwise fetch missing objects even on a read.
-fn git(root: &str, args: &[&str]) -> Result<String, Failure> {
+pub(super) fn git(root: &str, args: &[&str]) -> Result<String, Failure> {
     let mut cmd = Command::new("git");
     cmd.args([
         "-C",

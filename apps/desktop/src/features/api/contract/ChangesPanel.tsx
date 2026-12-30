@@ -5,21 +5,23 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 
 export function ChangesPanel({
+  native,
+  append,
   review,
   collection,
-  append,
   selected,
   setSelected,
 }: {
+  native: boolean;
+  append: () => void;
   review: ApiContractReview;
   collection?: string;
-  append: () => void;
   selected: string[];
   setSelected: (selected: string[]) => void;
 }) {
   const { changed, files, breaking, added, lint, comparison } = review;
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4">
       {breaking.length ? (
         <Notice title={`Breaking changes (${breaking.length})`} tone="warning">
           <ul>
@@ -55,26 +57,30 @@ export function ChangesPanel({
           <ul className="mt-1 font-mono text-xs">
             {comparison.missing.map((route) => (
               <li key={route} className="py-1">
-                <Label>
-                  <Checkbox
-                    checked={selected.includes(route)}
-                    onCheckedChange={(checked) =>
-                      setSelected(
-                        checked === true
-                          ? [...selected, route]
-                          : selected.filter((item) => item !== route),
-                      )
-                    }
-                  />
-                  {route}
-                </Label>
+                {native ? (
+                  route
+                ) : (
+                  <Label className="leading-snug">
+                    <Checkbox
+                      checked={selected.includes(route)}
+                      onCheckedChange={(checked) =>
+                        setSelected(
+                          checked === true
+                            ? [...selected, route]
+                            : selected.filter((item) => item !== route),
+                        )
+                      }
+                    />
+                    {route}
+                  </Label>
+                )}
               </li>
             ))}
           </ul>
-          {comparison.missing.length > 0 && (
+          {!native && comparison.missing.length > 0 && (
             <Button
               type="button"
-              className="mt-2"
+              className="mt-2 h-auto max-w-full whitespace-normal"
               variant="outline"
               size="sm"
               disabled={!selected.length}
