@@ -29,6 +29,7 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
         let (method, path) = label.split_once(' ').expect("method and path");
         let template = path.replace('{', "{{").replace('}', "}}");
         let request = Request {
+            client: None,
             id: new_uuid()?,
             name: label.clone(),
             method: method.into(),

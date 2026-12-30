@@ -82,38 +82,46 @@ impl Exchange {
 
 const MASK: &str = "[redacted]";
 
-pub(in crate::api) fn scrub(value: &mut Value, private: &[String]) -> bool {
+// Protocol messages can be objects or JSON embedded in text frames.
+pub(in crate::api) fn scrub(value: &mut Value, private: &[String]) {
+    let hidden =
+        |s: &str| private.iter().any(|v| s.contains(v)) || secret_in(s.as_bytes()).is_some();
     match value {
         Value::Array(list) => {
-            let mut changed = false;
-            for value in list {
-                changed |= scrub(value, private);
+            for child in list {
+                scrub(child, private);
             }
-            changed
         }
         Value::Object(fields) => {
-            let mut changed = false;
-            for (key, value) in fields {
+            if fields.keys().any(|name| hidden(name)) {
+                *value = Value::String(MASK.into());
+                return;
+            }
+            for (key, child) in fields {
                 if sensitive(key) {
-                    *value = Value::String(MASK.into());
-                    changed = true;
+                    *child = Value::String(MASK.into());
                 } else {
-                    changed |= scrub(value, private);
+                    scrub(child, private);
                 }
             }
-            changed
         }
         Value::String(text)
-            if text
-                .trim_start()
-                .to_ascii_lowercase()
-                .starts_with("bearer ")
-                || private.iter().any(|v| text.contains(v)) =>
+            if hidden(text)
+                || text
+                    .trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("bearer ") =>
         {
-            *value = Value::String(MASK.into());
-            true
+            *text = MASK.into()
         }
-        _ => false,
+        Value::String(text) if text.trim_start().starts_with(['{', '[']) => {
+            match redaction::scrub(text, &hidden) {
+                Ok(Some(safe)) => *text = safe,
+                Ok(None) => {}
+                Err(()) => *text = MASK.into(),
+            }
+        }
+        _ => {}
     }
 }
 

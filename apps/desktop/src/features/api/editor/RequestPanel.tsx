@@ -64,7 +64,7 @@ export function RequestPanel({
   const [dialog, setDialog] = useState<'send' | 'snippet'>();
   const [expanded, expand] = useState(false);
   const problem = bodyProblem(request.bodyDraft);
-  const { inherited, names, privateHeader } = sendDetails(request, variables, authorization);
+  const { inherited, names } = sendDetails(request, variables, authorization);
   const { proxy, privateCa, clientCert, cookies } = request.settings;
   const pinned = exchanges?.entries.find((row) => row.pinned);
   const onSend = () => {
@@ -75,10 +75,12 @@ export function RequestPanel({
   };
   const codeButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
-  const [tab, setTab] = useState('Params');
+  const needsAuth = request.auth === 'blocked';
+  const [tab, setTab] = useState(needsAuth ? 'Authorization' : 'Params');
   const params = queryParams(request).filter((row) => row.enabled).length;
   const headers = request.headers.filter((row) => row.enabled && row.key).length;
-  const disabled = busy || !!problem || !request.url.trim() || exchanges?.available === false;
+  const disabled =
+    busy || needsAuth || !!problem || !request.url.trim() || exchanges?.available === false;
   const changeUrl = (url: string) => onChange(withUrl(request, url));
   return (
     <div className="@container flex min-h-0 flex-1 flex-wrap">
@@ -119,7 +121,7 @@ export function RequestPanel({
               size="lg"
               className="h-11 rounded-lg has-[>svg]:px-5"
               disabled={disabled}
-              title={problem}
+              title={needsAuth ? 'Choose authorization before sending.' : problem}
             >
               {busy ? <Spinner /> : <SendHorizontal aria-hidden />} Send
             </Button>

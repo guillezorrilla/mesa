@@ -44,6 +44,9 @@ function Definitions({
             <span className="mr-2 font-mono">{r.method}</span>
             {r.name}
             <p className="text-muted-foreground">{routeChange(r, matches, incoming)}</p>
+            {incoming && r.auth === 'blocked' && (
+              <p className="text-muted-foreground">Choose authorization before sending.</p>
+            )}
             {incoming && r.body && <p>Body {r.body}</p>}
             {incoming && <p className="font-mono text-muted-foreground">{r.url}</p>}
             {r.headers.length > 0 && (

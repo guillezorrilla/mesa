@@ -99,6 +99,13 @@ pub(super) fn run(library: &Path, input: &str) -> Result<Value, Failure> {
         .ok_or_else(|| Failure::usage("Save the active workspace before exporting."))?;
     let mut selected =
         collections.map(|ids| ids.into_iter().collect::<std::collections::HashSet<_>>());
+    let collections = saved
+        .collections
+        .into_iter()
+        .filter(|c| selected.as_mut().is_none_or(|ids| ids.remove(&c.id)))
+        .map(|c| Collection::export(c, include_paths))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Failure::usage)?;
     let data = json!(Handoff {
         mesa_workspace: 1,
         origin: Origin {
@@ -106,12 +113,7 @@ pub(super) fn run(library: &Path, input: &str) -> Result<Value, Failure> {
             revision,
             author: author.trim().into()
         },
-        collections: saved
-            .collections
-            .into_iter()
-            .filter(|c| selected.as_mut().is_none_or(|ids| ids.remove(&c.id)))
-            .map(|c| Collection::export(c, include_paths))
-            .collect(),
+        collections,
     });
     checked(&data).map_err(Failure::usage)?;
     if selected.is_some_and(|ids| !ids.is_empty())

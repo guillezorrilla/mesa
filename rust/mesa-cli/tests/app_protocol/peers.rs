@@ -61,7 +61,11 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
             .unwrap();
             assert_eq!(socket.read().unwrap(), Message::text("hello"));
             socket.send(Message::text("dock 1")).unwrap();
-            socket.send(Message::text("offshore")).unwrap();
+            socket
+                .send(Message::text(
+                    r#"{"password":"invented-unsafe","port":"sea"}"#,
+                ))
+                .unwrap();
             assert_eq!(socket.read().unwrap(), Message::text("where?"));
             socket.send(Message::text("invented-once")).unwrap();
             assert!(matches!(
@@ -80,7 +84,9 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
             assert_eq!(first["data"], "dock 1");
             assert_eq!(first["sequence"], 2);
             assert_eq!(first["matches"], true);
-            assert_eq!(next()["matches"], false);
+            let second = next();
+            assert_eq!(second["matches"], false);
+            assert_eq!(second["data"], r#"{"password":"[redacted]","port":"sea"}"#);
             writeln!(stdin, "{}", json!({"message":"where?"})).unwrap();
             assert_eq!(next()["sequence"], 4);
             assert_eq!(next()["data"], "[redacted]");
@@ -173,4 +179,45 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
     });
     stop.send(()).unwrap();
     peer.join().unwrap();
+}
+
+pub(super) fn mqtt(live: &Live, mut input: Value) {
+    use std::io::Read;
+    // All packets in this fixture have a single-byte remaining length.
+    fn packet(tcp: &mut impl Read, kind: u8) -> Vec<u8> {
+        let mut header = [0; 2];
+        tcp.read_exact(&mut header).unwrap();
+        assert_eq!(header[0], kind);
+        assert!(header[1] < 128);
+        let mut data = vec![0; header[1] as usize];
+        tcp.read_exact(&mut data).unwrap();
+        data
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let request = &mut input["request"];
+    request["url"] = json!(format!("mqtt://{}", listener.local_addr().unwrap()));
+    request["headers"] = json!([]);
+    request["client"] = json!({"kind":"MQTT","topic":"port","expected":"new"});
+    request["body"] = json!("dock");
+    request["settings"]["timeoutMs"] = json!(5000);
+    let peer = std::thread::spawn(move || {
+        let (mut tcp, _) = listener.accept().unwrap();
+        tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        packet(&mut tcp, 0x10);
+        tcp.write_all(&[0x20, 2, 0, 0]).unwrap();
+        let sub = packet(&mut tcp, 0x82);
+        assert_eq!(&sub[2..], b"\x00\x04port\x00");
+        // MQTT permits a matching publish before the subscription acknowledgement.
+        tcp.write_all(b"\x31\x09\x00\x04portold").unwrap();
+        tcp.write_all(&[0x90, 3, sub[0], sub[1], 0]).unwrap();
+        assert_eq!(packet(&mut tcp, 0x30), b"\x00\x04portdock");
+        tcp.write_all(b"\x30\x09\x00\x04portnew").unwrap();
+    });
+    let result = live.said(&["api", "protocol", "--json"], &input.to_string(), &[]);
+    assert_eq!(result["ok"], true, "{result}");
+    peer.join().unwrap();
+    let events = &result["data"]["events"];
+    assert_eq!(events[0]["data"], "old");
+    assert_eq!(events[2]["direction"], "Sent");
+    assert_eq!(events[3]["data"], "new");
 }

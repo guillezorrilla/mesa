@@ -23,7 +23,7 @@ The protocol clients run on This Mac with literal loopback IPs, without redirect
 
 ## CLI
 
-Use `mesa api schema --json` with introspection JSON on stdin. Use `mesa api protocol --json` with a JSON object containing the saved `request` and a `variables` array on stdin. WebSocket, Socket.IO and MQTT stop after the first incoming message in this mode.
+Use `mesa api schema --json` with introspection JSON on stdin. Use `mesa api protocol --json` with a JSON object containing the saved `request` and a `variables` array on stdin. WebSocket, Socket.IO and MQTT stop after the first incoming message in this mode. When publishing, MQTT waits for a non-retained message after the publish.
 
 For interactive use, run `mesa api protocol --follow --json`. After the ready event, write the request object and variables as one JSON line. Once connected, the three message clients accept additional lines such as `{"message":"dock"}`. Expected text is a case-sensitive substring check on each received text or Socket.IO event array. A mismatch marks the event and keeps the connection open. Stop the follow process group to cancel. Message streams have a 500-message and 4 MiB limit.
 
@@ -32,4 +32,4 @@ For interactive use, run `mesa api protocol --follow --json`. After the ready ev
 - The named CLI case `api_protocol_clients` exercises disposable HTTP peers, a Tungstenite WebSocket server and a Tonic Health service. It checks GraphQL save and reopen, partial errors, SOAP faults, SSE delivery, delayed cancellation, WebSocket reconnect and ordering, gRPC Check and Watch, and invalid inputs.
 - The desktop case matching `protocol clients` uses the shared simulated bridge. It covers editing, persistence, event rendering, failed runs, cancellation and disconnection.
 - Separate loopback checks used Socket.IO 4.8.4 and Aedes 0.51.3. Each accepted two fresh connections. The client sent dock on connect and away interactively. The peers observed both messages in order and all four disconnects. Each first reply matched the expected text and each second reply failed the assertion.
-- Native desktop peer runs and Kafka remain unverified. The named tests do not provision Socket.IO or MQTT servers.
+- Native desktop peer runs and Kafka remain unverified. The named tests use a minimal MQTT peer for early retained messages and do not provision a Socket.IO server.

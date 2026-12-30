@@ -33,8 +33,11 @@ pub(super) fn send(
     client
         .try_subscribe(topic, QoS::AtMostOnce)
         .map_err(|_| FAILED)?;
-    let mut messages = Messages::new(request.body, expected, follow);
     let mut subscribed = false;
+    // A broker may deliver retained messages before SUBACK. They cannot confirm a publish.
+    let publishing = !request.body.is_empty();
+    let mut messages = Messages::new(request.body, expected, follow);
+    let mut published = false;
     let mut pending = None;
     let deadline = Instant::now() + Duration::from_millis(timeout);
     while Instant::now() < deadline {
@@ -66,6 +69,7 @@ pub(super) fn send(
             }
             Event::Outgoing(Outgoing::Publish(_)) => {
                 messages.record("Sent", &pending.take().ok_or(FAILED)?, emit)?;
+                published = true;
             }
             Event::Incoming(Incoming::Publish(packet)) => {
                 if packet.topic != topic {
@@ -74,7 +78,7 @@ pub(super) fn send(
                 let text = std::str::from_utf8(&packet.payload)
                     .map_err(|_| "Expected a UTF-8 MQTT message.")?;
                 messages.record("Received", text, emit)?;
-                if !follow && pending.is_none() {
+                if !follow && (!publishing || (published && !packet.retain)) {
                     return Ok(());
                 }
             }

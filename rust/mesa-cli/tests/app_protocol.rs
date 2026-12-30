@@ -156,6 +156,7 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
             .unwrap()
             .contains("reserved")
     );
+    peers::mqtt(&live, input(&query));
     peers::websocket(&live, input(&query));
     peers::grpc(&live, input(&query));
 

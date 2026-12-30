@@ -1,6 +1,6 @@
 //! Socket.IO 4 over Engine.IO 4 WebSocket, default namespace and named text events.
 use serde_json::Value;
-use std::net::TcpStream;
+use std::io::{Read, Write};
 use tungstenite::{Message, WebSocket};
 use url::Url;
 
@@ -36,7 +36,7 @@ pub(super) fn prepare(url: &mut Url, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn join(socket: &mut WebSocket<TcpStream>) -> Result<(), String> {
+pub(super) fn join(socket: &mut WebSocket<impl Read + Write>) -> Result<(), String> {
     for prefix in ["0", "40"] {
         let Message::Text(text) = socket.read().map_err(|_| HANDSHAKE)? else {
             return Err(HANDSHAKE.into());
@@ -54,7 +54,7 @@ pub(super) fn join(socket: &mut WebSocket<TcpStream>) -> Result<(), String> {
 }
 
 pub(super) fn receive<'a>(
-    socket: &mut WebSocket<TcpStream>,
+    socket: &mut WebSocket<impl Read + Write>,
     text: &'a str,
 ) -> Result<Option<&'a str>, String> {
     if text == "2" {

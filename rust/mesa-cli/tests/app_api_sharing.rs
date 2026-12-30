@@ -13,7 +13,7 @@ fn api_workspace_sharing() {
         "presets":[{"kind":"headers","name":private,"rows":[pair]}],
         "collections":[{"id":"fleet","name":"Fleet","variables":[pair],"description":private,
             "source":{"project":private,"session":private,"file":"local.json"},
-            "requests":[{"id":"list","name":"GET /ships","folder":private,"method":"GET",
+            "requests":[{"id":"list","name":"POST /ships","folder":private,"method":"GET",
                 "url":format!("{{{{host}}}}/ships?region={private}"),"description":private,"body":private,
                 "params":[{"part":format!("region={private}"),"description":private,"enabled":true}],
                 "bodyDraft":{"mode":"raw","format":"Text","raw":private},
@@ -23,6 +23,18 @@ fn api_workspace_sharing() {
             }]
         }]
     }]});
+    // The parameter editor may hold active query rows before the URL is recomposed.
+    let requests = library["workspaces"][0]["collections"][0]["requests"]
+        .as_array_mut()
+        .unwrap();
+    let mut by_query = requests[0].clone();
+    by_query["id"] = json!("by-query");
+    by_query["name"] = json!("Find");
+    by_query["url"] = json!(format!("//{private}.invalid/ships#{private}"));
+    by_query["params"] =
+        json!([{"part":"access%5Ftoken={{access}}","enabled":true,"description":private}]);
+    by_query["headers"] = json!([]);
+    requests.push(by_query);
     assert_eq!(
         live.said(&["api", "save", "--json"], &library.to_string(), &[])["ok"],
         true
@@ -38,13 +50,18 @@ fn api_workspace_sharing() {
     let original = export(1, false);
     assert_eq!(original["ok"], true, "{}", original["error"]);
     let request = &original["data"]["collections"][0]["requests"][0];
+    assert_eq!(request["needs_auth"], true);
     assert_eq!(request["headers"][1]["reference"], "Bearer {{token}}");
-    assert_eq!(request["url"], "{{host}}/{{path1}}");
+    assert_eq!(request["url"], "{{host}}/{{path1}}?{{query}}");
     assert!(!original.to_string().contains("/ships"));
     assert_eq!(request["body"], "{{body}}");
+    let by_query = &original["data"]["collections"][0]["requests"][1];
+    assert_eq!(by_query["url"], "{{baseUrl}}/{{path1}}?{{query}}");
+    assert_eq!(by_query["needs_auth"], true);
+    assert!(!original.to_string().contains("{{access}}"));
     assert_eq!(
         export(1, true)["data"]["collections"][0]["requests"][0]["url"],
-        "{{host}}/ships"
+        "{{host}}/ships?{{query}}"
     );
     let west = live.cwd.join("west");
     let east = live.cwd.join("east");
@@ -115,6 +132,27 @@ fn api_workspace_sharing() {
     let collection = &draft["data"]["collections"][0];
     assert_eq!(collection["variables"][0]["value"], "");
     assert_eq!(collection["requests"][0]["headers"][1]["enabled"], false);
+    for (index, expected) in original["data"]["collections"][0]["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let restored = &collection["requests"][index];
+        assert_eq!(restored["auth"], "blocked");
+        assert_eq!(restored["url"], expected["url"]);
+        assert_eq!(restored["body"], expected["body"]);
+    }
+    assert!(!draft.to_string().contains(private));
+    let mut legacy = original["data"].clone();
+    legacy["collections"][0]["requests"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("needs_auth");
+    assert_eq!(
+        import(&legacy)["data"]["collections"][0]["requests"][0]["auth"],
+        "blocked"
+    );
     assert!(collection.get("source").is_none());
     let mut unsafe_file = original["data"].clone();
     unsafe_file["collections"][0]["requests"][0]["headers"][1]["reference"] = json!(private);
@@ -154,4 +192,46 @@ fn api_workspace_sharing() {
         saved["data"]["workspaces"][0]["environments"][0]["variables"][0]["value"],
         private
     );
+
+    // A selected protocol client must not become an ordinary HTTP template, even when
+    // other requests in the same collection are HTTP. Unselected clients do not interfere.
+    let mut mixed = saved["data"].clone();
+    let mut socket = restored["requests"][0].clone();
+    socket["id"] = json!("stream");
+    socket["client"] = json!({"kind":"WebSocket","expected":private});
+    socket["url"] = json!("wss://example.invalid/stream");
+    let mut http = restored["requests"][0].clone();
+    http["id"] = json!("http");
+    mixed["workspaces"][0]["collections"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "id":"mixed","name":"Mixed","description":"","variables":[],"requests":[http,socket]
+        }));
+    assert_eq!(save(&mixed)["data"]["revision"], 4);
+    let rejected = export(4, false);
+    assert_eq!(rejected["error"]["code"], "usage");
+    assert!(
+        rejected["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("HTTP requests only")
+    );
+    let mut selection =
+        json!({"workspace":"west","revision":4,"author":"Bea","collections":[restored["id"]]});
+    let preview = write(&selection);
+    assert_eq!(preview["ok"], true);
+    assert!(!preview.to_string().contains(private));
+    assert_eq!(preview["data"]["collections"].as_array().unwrap().len(), 1);
+    for index in 0..2 {
+        let again = &preview["data"]["collections"][0]["requests"][index];
+        assert_eq!(again["needs_auth"], true);
+        assert_eq!(again["url"], restored["requests"][index]["url"]);
+    }
+    let blocked = "mixed.mesa-api.json";
+    selection["collections"] = json!(["mixed"]);
+    selection["reviewed"] = preview["data"].clone();
+    selection["destination"] = json!({"repository":west,"file":blocked});
+    assert_eq!(write(&selection)["error"]["code"], "usage");
+    assert!(!west.join(blocked).exists());
 }

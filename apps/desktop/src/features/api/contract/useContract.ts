@@ -38,7 +38,9 @@ export function useContract({ collection, revision, add, edit, close }: Contract
       const result = await call('api.contract', {
         ...source,
         target: source.target || undefined,
-        collection: collection?.requests.map(({ method, url }) => ({ method, url })),
+        collection: collection?.requests
+          .filter((r) => !r.client)
+          .map(({ method, url }) => ({ method, url })),
         action,
         selected: action === 'append' ? selected : undefined,
         snapshot: action === 'review' ? undefined : review?.snapshot,

@@ -10,7 +10,10 @@ export function useSharing({ workspace, revision, workspaceDirty }: Studio) {
   const copy = useCopyText();
   const [author, setAuthor] = useState('');
   const [includePaths, setIncludePaths] = useState(false);
-  const [selected, setSelected] = useState(() => workspace.collections.map((c) => c.id));
+  const supported = new Set(
+    workspace.collections.filter((c) => c.requests.every((r) => !r.client)).map((c) => c.id),
+  );
+  const [selected, setSelected] = useState(() => [...supported]);
   const [destination, setDestination] = useState<typeof locationFields>();
   const [preview, setPreview] = useState<DataOf<'api.share'>>();
   const [error, setError] = useState('');
@@ -48,6 +51,7 @@ export function useSharing({ workspace, revision, workspaceDirty }: Studio) {
     setAuthor,
     includePaths,
     setIncludePaths,
+    supported,
     selected,
     setSelected,
     destination,

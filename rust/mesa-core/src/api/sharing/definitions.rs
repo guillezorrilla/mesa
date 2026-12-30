@@ -20,6 +20,8 @@ struct Request {
     url: String,
     headers: Vec<Header>,
     body: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    needs_auth: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -54,15 +56,43 @@ fn header_reference(text: &str) -> bool {
     placeholder(text) && reference(text.split_once(' ').map_or(text, |(_, rest)| rest))
 }
 
-// Never carry an origin, query or fragment. Even path literals need explicit review.
+fn private_query(query: &str) -> bool {
+    url::form_urlencoded::parse(query.as_bytes()).any(|(name, _)| api::store::sensitive(&name))
+}
+
+// Keep the authorization requirement even when the displayed query is only a placeholder.
+fn needs_auth(request: &api::Request) -> bool {
+    request.auth.is_some()
+        || request
+            .headers
+            .iter()
+            .any(|h| h.enabled && api::store::credential_header(&h.key, &h.description))
+        || request
+            .url
+            .split('#')
+            .next()
+            .and_then(|s| s.split_once('?'))
+            .is_some_and(|(_, query)| private_query(query))
+        || request
+            .params
+            .iter()
+            .any(|p| p.enabled && private_query(&p.part))
+}
+
+// Never carry an origin, query value or fragment. Even path literals need explicit review.
 fn route(raw: &str, paths: bool) -> String {
-    let raw = raw.split(['?', '#']).next().unwrap_or_default();
-    let mut parts = raw
+    let raw = raw.split('#').next().unwrap_or_default();
+    let (raw, query) = raw
+        .split_once('?')
+        .map_or((raw, false), |(path, _)| (path, true));
+    let absolute = raw
         .split_once("://")
-        .map_or(raw, |(_, rest)| rest)
-        .split('/');
+        .filter(|(scheme, _)| !scheme.contains('/'))
+        .map(|(_, rest)| rest)
+        .or_else(|| raw.strip_prefix("//"));
+    let mut parts = absolute.unwrap_or(raw).split('/');
     let origin = parts.next().unwrap_or_default();
-    let mut url = if reference(origin) {
+    let mut url = if absolute.is_none() && reference(origin) {
         origin.to_owned()
     } else {
         "{{baseUrl}}".into()
@@ -77,6 +107,9 @@ fn route(raw: &str, paths: bool) -> String {
         } else {
             url.push_str(&format!("{{{{path{}}}}}", i + 1));
         }
+    }
+    if query {
+        url.push_str("?{{query}}");
     }
     url
 }
@@ -95,8 +128,15 @@ impl Collection {
         self.requests.len()
     }
 
-    pub(super) fn export(item: api::Collection, paths: bool) -> Self {
-        Self {
+    pub(super) fn export(item: api::Collection, paths: bool) -> Result<Self, &'static str> {
+        // Version 1 restores every template as HTTP, so dropping a protocol client would
+        // change what the recipient sends. Reject the whole selection before any write.
+        if item.requests.iter().any(|r| r.client.is_some()) {
+            return Err(
+                "Workspace handoffs support HTTP requests only. Select collections without protocol clients.",
+            );
+        }
+        Ok(Self {
             name: item.name,
             variables: item
                 .variables
@@ -108,18 +148,25 @@ impl Collection {
                 .requests
                 .into_iter()
                 .map(|r| Request {
+                    needs_auth: needs_auth(&r),
                     // Contract-generated labels repeat the path, even when the URL is masked.
-                    name: if !paths
-                        && r.name
-                            .strip_prefix(&r.method)
-                            .is_some_and(|s| s.starts_with(" /"))
-                    {
-                        format!("{} {}", r.method, route(&r.url, false))
+                    name: if !paths && r.name.contains('/') {
+                        format!(
+                            "{} {}",
+                            r.method,
+                            route(&r.url, false).split('?').next().unwrap_or_default()
+                        )
                     } else {
                         r.name
                     },
                     method: r.method,
-                    url: route(&r.url, paths),
+                    url: {
+                        let mut url = route(&r.url, paths);
+                        if !url.contains('?') && r.params.iter().any(|p| p.enabled) {
+                            url.push_str("?{{query}}");
+                        }
+                        url
+                    },
                     headers: r
                         .headers
                         .into_iter()
@@ -140,7 +187,7 @@ impl Collection {
                     },
                 })
                 .collect(),
-        }
+        })
     }
 
     pub(super) fn validate(&self) -> Result<(), String> {
@@ -167,7 +214,14 @@ impl Collection {
     pub(super) fn restore(self) -> Result<api::Collection, String> {
         let mut requests = Vec::new();
         for r in self.requests {
+            // Older handoffs predate needs_auth. A disabled authorization header alone
+            // is not enough to prevent sending a request without its credentials.
+            let blocked = r.needs_auth
+                || r.headers
+                    .iter()
+                    .any(|h| api::store::credential_header(&h.key, ""));
             requests.push(api::Request {
+                client: None,
                 id: id()?,
                 name: r.name,
                 method: r.method,
@@ -182,7 +236,7 @@ impl Collection {
                 description: String::new(),
                 settings: Settings::default(),
                 checks: vec![],
-                auth: None,
+                auth: blocked.then_some(api::Auth::Blocked),
                 params: vec![],
                 body_draft: None,
             });

@@ -26,7 +26,7 @@ A handoff is an unsigned snapshot. Check the author in Git. Revision numbers bel
 
 Choose Import and open a file, paste JSON or select From Git revision. For Git, supply a checkout root, relative handoff path and branch, tag or commit. Leave the revision empty for the working tree. A changed handoff can also open from the session Git panel.
 
-Compare requests by name. Copy adds a separate draft with fresh IDs, disabled headers and empty variables. Skip leaves a collection out. Local-only requests remain in place. Cancel leaves all drafts untouched. The Git source and destination library are checked again before adding the drafts. Save all checks the library revision under lock. A stale save leaves edits open. Preserve edits before reloading. Only exported definitions can be recovered from the handoff.
+Compare requests by name. Copy adds a separate draft with fresh IDs, disabled headers and empty variables. Skip leaves a collection out. A query becomes a {{query}} placeholder so you can restore its filters before sending. Requests marked as needing authorization stay blocked until you choose how to authenticate. Local-only requests remain in place. Cancel leaves all drafts untouched. The Git source and destination library are checked again before adding the drafts. Save all checks the library revision under lock. A stale save leaves edits open. Preserve edits before reloading. Only exported definitions can be recovered from the handoff.
 
 ```sh
 printf '%s\n' '{"workspace":"west","revision":1,"author":"Bea","collections":["fleet"]}' | mesa api share --json

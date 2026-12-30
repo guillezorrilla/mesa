@@ -36,15 +36,58 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
       },
     ],
   };
+  const mixed = {
+    ...local,
+    id: 'mixed',
+    name: 'Mixed',
+    requests: [
+      { ...local.requests[0], id: 'mixed-http' },
+      {
+        ...local.requests[0],
+        id: 'events',
+        name: 'Updates',
+        client: { kind: 'SSE', lastEventId: '', eventName: '' },
+      },
+    ],
+  };
   const origin = { workspace: 'Harbor', revision: 5, author: 'Bea' };
+  const request = {
+    name: 'GET {{baseUrl}}/{{path1}}',
+    method: 'GET',
+    url: '{{baseUrl}}/{{path1}}?{{query}}',
+    headers: [],
+    body: '',
+  };
   const file = {
     mesaWorkspace: 1,
     origin,
-    collections: [{ name: 'Fleet', requests: [], variables: [] }],
+    collections: [{ name: 'Fleet', requests: [{ ...request, needs_auth: true }], variables: [] }],
   };
   const draft = {
     handoff: origin,
-    collections: [{ ...file.collections[0], id: 'new', description: '' }],
+    collections: [
+      {
+        ...file.collections[0],
+        id: 'new',
+        description: '',
+        requests: [
+          {
+            ...request,
+            id: 'new-request',
+            auth: 'blocked',
+            folder: '',
+            description: '',
+            settings: {
+              httpVersion: 'Auto',
+              verifyTls: true,
+              followRedirects: false,
+              maxRedirects: 10,
+              timeoutMs: 30000,
+            },
+          },
+        ],
+      },
+    ],
     environments: [],
     warnings: [],
   };
@@ -54,7 +97,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     'api list': () =>
       envelope({
         revision: actions.length ? 5 : 4,
-        workspaces: [{ id: 'west', name: 'Harbor', collections: [local], environments: [] }],
+        workspaces: [{ id: 'west', name: 'Harbor', collections: [local, mixed], environments: [] }],
       }),
     'api share': (_, input) => {
       const action = JSON.parse(input ?? '');
@@ -80,6 +123,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   );
   await attached();
   await click(button('Handoff'));
+  expect(byId('api-sharing')[0]?.textContent).toContain('Only HTTP collections can be shared.');
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Author label"]'), 'Bea');
   await click(button('Preview handoff'));
   expect(byId('api-sharing')[0]?.textContent).toContain('Library changed from v4 to v5');
@@ -122,6 +166,9 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   const panel = byId('api-import')[0];
   expect(panel?.textContent).toContain('Harbor from Bea, revision 5');
   expect(panel?.textContent).toContain('Local ships');
+  expect(panel?.textContent).toContain(request.name);
+  expect(panel?.textContent).toContain(request.url);
+  expect(panel?.textContent).toContain('Choose authorization before sending.');
   expect(panel?.textContent).toContain('Local only, kept');
   expect(panel?.textContent).not.toContain(secret);
   expect(panel?.textContent).toContain('Copy as Fleet (2)');
@@ -132,6 +179,12 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   expect(button('Fleet (2)')).toBeTruthy();
   expect(button('Fleet')).toBeTruthy();
   expect(labelled('Workspace')?.textContent).toContain('Unsaved');
+  await click(
+    document.querySelector<HTMLButtonElement>(`aside button[title="${request.name}"]`) ?? undefined,
+  );
+  expect(button('Send')?.disabled).toBe(true);
+  await click(radio('Bearer token'));
+  expect(button('Send')?.disabled).toBe(false);
   const open = vi.fn();
   await renderWithMesa(
     <OpenSessionDraft value={open}>

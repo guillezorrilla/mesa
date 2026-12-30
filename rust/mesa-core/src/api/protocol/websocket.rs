@@ -2,7 +2,7 @@
 use super::{Emit, Resolved};
 use super::{messages::Messages, socket_io};
 use serde_json::json;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 
 use std::time::{Duration, Instant};
@@ -43,8 +43,11 @@ pub(super) fn send(
     let limit = Duration::from_millis(timeout);
     let start = Instant::now();
     let tcp = TcpStream::connect_timeout(&addr, limit).map_err(|_| FAILED)?;
-    tcp.set_read_timeout(Some(limit)).map_err(|_| FAILED)?;
-    tcp.set_write_timeout(Some(limit)).map_err(|_| FAILED)?;
+    let tcp = TimedSocket {
+        tcp,
+        deadline: start + limit,
+        polling: false,
+    };
     let config = WebSocketConfig::default()
         .max_frame_size(Some(4 << 20))
         .max_message_size(Some(4 << 20));
@@ -53,10 +56,7 @@ pub(super) fn send(
     if event.is_some() {
         socket_io::join(&mut socket)?;
     }
-    socket
-        .get_ref()
-        .set_read_timeout(Some(limit.min(Duration::from_millis(50))))
-        .map_err(|_| FAILED)?;
+    socket.get_mut().polling = true;
     emit(json!({"type":"connected"}))?;
     let mut messages = Messages::new(request.body, expected, follow);
     while start.elapsed() < limit {
@@ -100,4 +100,45 @@ pub(super) fn send(
         }
     }
     Err("WebSocket timed out. Connect again to start a new session.".into())
+}
+
+// A per-read timeout alone lets a slow peer prolong the upgrade or a fragmented frame.
+#[derive(Debug)]
+struct TimedSocket {
+    tcp: TcpStream,
+    deadline: Instant,
+    polling: bool,
+}
+
+impl TimedSocket {
+    fn remaining(&self) -> io::Result<Duration> {
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+            .ok_or_else(|| ErrorKind::TimedOut.into())
+    }
+}
+
+impl Read for TimedSocket {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let left = self.remaining()?;
+        let wait = if self.polling {
+            left.min(Duration::from_millis(50))
+        } else {
+            left
+        };
+        self.tcp.set_read_timeout(Some(wait))?;
+        self.tcp.read(buf)
+    }
+}
+
+impl Write for TimedSocket {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.tcp.set_write_timeout(Some(self.remaining()?))?;
+        self.tcp.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.tcp.flush()
+    }
 }

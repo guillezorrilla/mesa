@@ -42,7 +42,29 @@ test('contract drift reviews local changes, rejects stale exports and adds only 
     'api list': () =>
       envelope({
         revision: 1,
-        workspaces: [{ id: 'w', name: 'Local', collections: [collection], environments: [] }],
+        workspaces: [
+          {
+            id: 'w',
+            name: 'Local',
+            collections: [
+              {
+                ...collection,
+                requests: [
+                  // A protocol client can share the HTTP operation's method and path.
+                  {
+                    id: 'rpc',
+                    name: 'List ships',
+                    folder: '',
+                    method: 'POST',
+                    url: 'http://127.0.0.1/ships',
+                    client: { kind: 'gRPC', schema: '', method: 'Ships/List' },
+                  },
+                ],
+              },
+            ],
+            environments: [],
+          },
+        ],
       }),
     'api contract': (_, raw) => {
       const input: ApiContractInput = JSON.parse(raw ?? '');
