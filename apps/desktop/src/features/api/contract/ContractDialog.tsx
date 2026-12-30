@@ -1,11 +1,13 @@
 import { CopyField } from '@/components/controls/CopyField';
 import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ChangesPanel } from './ChangesPanel';
+import { CheckoutPanel } from './CheckoutPanel';
 import { ReferencePanel } from './ReferencePanel';
 import { type ContractProps, useContract } from './useContract';
 
@@ -34,12 +36,10 @@ export function ContractDialog(props: ContractProps) {
     run,
   } = useContract(props);
   const [action, label] = actions[review ? tab : 'source'];
+  const empty = review?.operations.length === 0 && tab !== 'changes' && tab !== 'docs';
+  const native = Boolean(source.native);
   const disabled =
-    pending ||
-    !source.repository.trim() ||
-    !source.spec.trim() ||
-    !source.base.trim() ||
-    (action === 'draft' && !review?.operations.length);
+    pending || !source.repository.trim() || !source.spec.trim() || !source.base.trim() || empty;
   return (
     <ActionDialog
       size="large"
@@ -85,9 +85,12 @@ export function ContractDialog(props: ContractProps) {
       }}
     >
       {!review ? (
-        <fieldset className="grid grid-cols-2 gap-4 text-sm" disabled={pending}>
+        <fieldset
+          className="grid min-w-0 grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2"
+          disabled={pending}
+        >
           {written && (
-            <p role="status" className="col-span-2 break-all">
+            <p role="status" className="col-span-full">
               Saved {written}. Review again to see the changes.
             </p>
           )}
@@ -103,7 +106,9 @@ export function ContractDialog(props: ContractProps) {
             <div
               key={key}
               className={
-                key !== 'base' && key !== 'target' ? 'col-span-2 grid gap-2' : 'grid gap-2'
+                key === 'base' || key === 'target'
+                  ? 'grid min-w-0 gap-2'
+                  : 'col-span-full grid min-w-0 gap-2'
               }
             >
               <Label htmlFor={`contract-${key}`}>{name}</Label>
@@ -116,7 +121,7 @@ export function ContractDialog(props: ContractProps) {
               />
             </div>
           ))}
-          <p className="col-span-2 text-muted-foreground">
+          <p className="col-span-full text-muted-foreground">
             Use a branch, tag or commit. Leave the second revision blank to include uncommitted
             changes.
             {!source.native && props.collection && (
@@ -125,13 +130,16 @@ export function ContractDialog(props: ContractProps) {
           </p>
         </fieldset>
       ) : (
-        <section inert={pending} className="grid min-w-0 gap-4 text-sm [overflow-wrap:anywhere]">
+        <section
+          inert={pending}
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-sm [overflow-wrap:anywhere]"
+        >
           <TabLine
             label="Contract review"
             look="pill"
             value={tab}
             onChange={setTab}
-            className="overflow-x-auto"
+            className="min-w-0 overflow-x-auto p-1"
             tabs={[
               ['changes', 'Changes'],
               ['requests', `Requests (${review.operations.length})`],
@@ -147,16 +155,20 @@ export function ContractDialog(props: ContractProps) {
             </div>
           )}
           {tab === 'changes' && (
-            <ChangesPanel
-              selected={selected}
-              setSelected={setSelected}
-              review={review}
-              collection={source.native || props.collection?.name}
-              native={Boolean(source.native)}
-              run={run}
-            />
+            <>
+              <ChangesPanel
+                selected={selected}
+                setSelected={setSelected}
+                review={review}
+                collection={source.native || props.collection?.name}
+                native={native}
+                append={() => run('append')}
+              />
+              <CheckoutPanel key={review.snapshot} review={review} run={run} native={native} />
+            </>
           )}
-          {tab === 'requests' && (
+          {empty && <CenteredState message="This revision has no operations to generate." />}
+          {!empty && tab === 'requests' && (
             <>
               <p>
                 Creates a separate draft with empty headers and bodies. Set{' '}
@@ -166,13 +178,13 @@ export function ContractDialog(props: ContractProps) {
                 {review.operations.map((route) => (
                   <li key={route} className="px-3 py-2 font-mono">
                     {route}
+                    <div className="mt-1 text-muted-foreground">{review.templates[route]}</div>
                   </li>
                 ))}
-                {!review.operations.length && <li className="p-3">No requests to generate.</li>}
               </ul>
             </>
           )}
-          {(tab === 'sdk' || tab === 'cli') && (
+          {!empty && (tab === 'sdk' || tab === 'cli') && (
             <>
               <Label htmlFor="contract-sdk">
                 {tab === 'sdk' ? 'JavaScript request templates' : 'curl examples'}

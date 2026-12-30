@@ -47,6 +47,14 @@ fn references<'a>(
             for (key, value) in map {
                 if key == "$ref" {
                     refs.push(value.as_str().ok_or_else(|| Failure::usage(BAD_REF))?);
+                } else if key == "operationRef"
+                    && let Some(link) = value.as_str()
+                {
+                    // Only local Link Objects can point into a document we edit.
+                    let file = link.split('#').next().unwrap_or_default();
+                    if !file.contains(':') && !file.starts_with("//") {
+                        refs.push(link);
+                    }
                 } else if !key.starts_with("x-")
                     && (key != "default" || responses)
                     && !matches!(key.as_str(), "example" | "examples" | "enum")

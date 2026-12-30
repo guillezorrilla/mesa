@@ -146,7 +146,10 @@ x-unknown: private-canary
     fs::write(&routes, &new).unwrap();
     let folder = live.cwd.join("Fleet");
     fs::create_dir_all(folder.join(".resources")).unwrap();
-    fs::create_dir_all(folder.join("nested")).unwrap();
+    fs::create_dir_all(folder.join("nested/.resources")).unwrap();
+    let nested = folder.join("nested/.resources/definition.yaml");
+    let folder_meta = "$kind: folder\nx-owner: private-canary\n";
+    fs::write(&nested, folder_meta).unwrap();
     let definition = folder.join(".resources/definition.yaml");
     let metadata = "$kind: collection\nx-owner: private-canary\n";
     fs::write(&definition, metadata).unwrap();
@@ -173,6 +176,16 @@ x-unknown: private-canary
     fs::write(&definition, format!("{metadata}# edited\n")).unwrap();
     assert_eq!(call(&write)["error"]["code"], "conflict");
     fs::write(&definition, metadata).unwrap();
+    fs::write(&nested, format!("{folder_meta}# edited\n")).unwrap();
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    fs::write(&nested, folder_meta).unwrap();
+    fs::remove_file(&request).unwrap();
+    assert_eq!(
+        call(&source)["data"]["comparison"]["missing"],
+        json!(["GET /ships", "POST /ships"])
+    );
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    fs::write(&request, existing).unwrap();
     let created = call(&write);
     let generated =
         fs::read_to_string(live.cwd.join(created["data"]["written"].as_str().unwrap())).unwrap();
@@ -230,9 +243,27 @@ x-unknown: private-canary
         "$ref: './routes.json#/fleet'",
         "get: # keep this comment\n      responses: {}",
     );
+    let linked = inline.replace(
+        "responses: {}",
+        "responses:
+        '200':
+          links:
+            self:
+              operationRef: '#/paths/~1ships/get'",
+    );
+    fs::write(&root, &linked).unwrap();
+    write["operation"] = json!("GET /ships");
+    let link_review = call(&source);
+    assert_eq!(
+        link_review["data"]["operations"],
+        json!(["GET /ships"]),
+        "{link_review}"
+    );
+    write["snapshot"] = link_review["data"]["snapshot"].clone();
+    assert_eq!(call(&write)["error"]["code"], "usage");
+    assert_eq!(fs::read_to_string(&root).unwrap(), linked);
     fs::write(&root, &inline).unwrap();
     write["snapshot"] = call(&source)["data"]["snapshot"].clone();
-    write["operation"] = json!("GET /ships");
     assert_eq!(call(&write)["data"]["written"], "api.yaml");
     assert_eq!(
         fs::read_to_string(&root).unwrap(),

@@ -3,19 +3,17 @@ import { Notice } from '@/components/status/Notice';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { CheckoutPanel } from './CheckoutPanel';
-import type { useContract } from './useContract';
 
 export function ChangesPanel({
   native,
-  run,
+  append,
   review,
   collection,
   selected,
   setSelected,
 }: {
   native: boolean;
-  run: ReturnType<typeof useContract>['run'];
+  append: () => void;
   review: ApiContractReview;
   collection?: string;
   selected: string[];
@@ -23,7 +21,7 @@ export function ChangesPanel({
 }) {
   const { changed, files, breaking, added, lint, comparison } = review;
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4">
       {breaking.length ? (
         <Notice title={`Breaking changes (${breaking.length})`} tone="warning">
           <ul>
@@ -62,7 +60,7 @@ export function ChangesPanel({
                 {native ? (
                   route
                 ) : (
-                  <Label>
+                  <Label className="leading-snug">
                     <Checkbox
                       checked={selected.includes(route)}
                       onCheckedChange={(checked) =>
@@ -82,18 +80,17 @@ export function ChangesPanel({
           {!native && comparison.missing.length > 0 && (
             <Button
               type="button"
-              className="mt-2"
+              className="mt-2 h-auto max-w-full whitespace-normal"
               variant="outline"
               size="sm"
               disabled={!selected.length}
-              onClick={() => run('append')}
+              onClick={append}
             >
               Add missing requests as drafts
             </Button>
           )}
         </section>
       )}
-      <CheckoutPanel key={review.snapshot} review={review} run={run} native={native} />
       {lint.length > 0 && (
         <section>
           <h3 className="font-medium">Lint findings</h3>

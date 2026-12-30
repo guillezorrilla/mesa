@@ -4,11 +4,28 @@ use crate::api::{Request, checkout};
 use crate::cli::output::Failure;
 use crate::projects::files::{Want, checked};
 use crate::shared::{formats::yaml, hash::sha256, state::create_atomic};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 pub(super) struct Collection {
+    folder: String,
+    bytes: usize,
     pub files: BTreeMap<String, String>,
     pub requests: Vec<Endpoint>,
+}
+
+fn check_add(files: usize, bytes: usize, added: usize) -> Result<(), Failure> {
+    if files >= 128 {
+        return Err(Failure::usage(
+            "Review at most 128 v3 request and definition files.",
+        ));
+    }
+    if bytes + added > checkout::LIMIT as usize {
+        return Err(Failure::usage("Review up to 8 MiB of collection YAML."));
+    }
+    Ok(())
 }
 
 pub(super) fn load(
@@ -18,6 +35,7 @@ pub(super) fn load(
 ) -> Result<Collection, Failure> {
     let invalid = || Failure::usage("Choose a local v3 collection folder with valid request YAML.");
     git_path::port::relative_file_path(folder.to_owned()).map_err(|_| invalid())?;
+    let mut deleted = String::new();
     let listing = if let Some(commit) = revision {
         checkout::git(
             root,
@@ -33,11 +51,13 @@ pub(super) fn load(
                 "Resolve collection conflicts in Git and review again.",
             ));
         }
+        deleted = checkout::git(root, &["ls-files", "-z", "--deleted", "--", folder])?;
         checkout::git(
             root,
             &["ls-files", "-z", "--cached", "--others", "--", folder],
         )?
     };
+    let deleted = deleted.split_terminator('\0').collect::<BTreeSet<_>>();
     let mut files = BTreeMap::new();
     let mut requests = vec![];
     let mut total = 0;
@@ -45,21 +65,17 @@ pub(super) fn load(
         if !path.ends_with(".request.yaml") && !path.ends_with("/.resources/definition.yaml") {
             continue;
         }
-        if files.len() >= 128 {
-            return Err(Failure::usage(
-                "Review at most 128 v3 request and definition files.",
-            ));
+        if deleted.contains(path) {
+            continue;
         }
         let raw = checkout::read(root, path, revision)?;
+        check_add(files.len(), total, raw.len())?;
         total += raw.len();
-        if total > checkout::LIMIT as usize {
-            return Err(Failure::usage("Review up to 8 MiB of collection YAML."));
-        }
         let doc = yaml::parse(&raw).ok_or_else(invalid)?;
         files.insert(path.to_owned(), sha256(raw.as_bytes()));
         let kind = doc["$kind"].as_str().ok_or_else(invalid)?;
-        if path.ends_with("/.resources/definition.yaml") {
-            if kind != "collection" {
+        if let Some(parent) = path.strip_suffix("/.resources/definition.yaml") {
+            if kind != "collection" && (parent == folder || kind != "folder") {
                 return Err(invalid());
             }
         } else if kind == "http-request" {
@@ -72,32 +88,49 @@ pub(super) fn load(
     if files.is_empty() && revision.is_some() {
         return Err(invalid());
     }
-    Ok(Collection { files, requests })
+    Ok(Collection {
+        folder: folder.to_owned(),
+        bytes: total,
+        files,
+        requests,
+    })
 }
 
-pub(super) fn create(root: &str, folder: &str, request: &Request) -> Result<String, Failure> {
-    let path = format!(
-        "{folder}/mesa-{}.request.yaml",
-        &sha256(request.name.as_bytes())[..16]
-    );
-    checkout::require_untracked(root, &path)?;
-    let conflict = || {
-        Failure::new(
-            "conflict",
-            "The request file already exists or its location is unsafe. Review the collection again.",
-        )
-    };
-    let file = checked(root, &path, Want::New)
-        .and_then(Result::ok)
-        .ok_or_else(conflict)?;
-    // Only generated routes reach here, never inherited auth, scripts or local variables.
-    let text = format!(
-        "$kind: http-request\nname: '{}'\nmethod: {}\nurl: '{}'\n",
-        request.name, request.method, request.url
-    );
-    match create_atomic(Path::new(&file), text.as_bytes(), 0o600) {
-        Some(true) => Ok(path),
-        Some(false) => Err(conflict()),
-        None => Err(Failure::internal("Could not create the v3 request.")),
+impl Collection {
+    pub(super) fn create(&self, root: &str, request: &Request) -> Result<String, Failure> {
+        // Only generated routes reach here, never inherited auth, scripts or local variables.
+        let text = format!(
+            "$kind: http-request\nname: '{}'\nmethod: {}\nurl: '{}'\n",
+            request.name, request.method, request.url
+        );
+        check_add(self.files.len(), self.bytes, text.len())?;
+        let folder = &self.folder;
+        let path = format!(
+            "{folder}/mesa-{}.request.yaml",
+            &sha256(request.name.as_bytes())[..16]
+        );
+        checkout::require_untracked(root, &path)?;
+        let conflict = || {
+            Failure::new(
+                "conflict",
+                "The request file already exists or its location is unsafe. Review the collection again.",
+            )
+        };
+        let file = checked(root, &path, Want::New)
+            .and_then(Result::ok)
+            .ok_or_else(conflict)?;
+        match create_atomic(Path::new(&file), text.as_bytes(), 0o600) {
+            Some(true) => Ok(path),
+            Some(false) => Err(conflict()),
+            None => Err(Failure::internal("Could not create the v3 request.")),
+        }
     }
+}
+
+#[test]
+fn api_contract_drift_v3_limits_include_the_new_file() {
+    let limit = checkout::LIMIT as usize;
+    assert!(check_add(127, limit - 50, 50).is_ok());
+    assert!(check_add(128, 0, 50).is_err());
+    assert!(check_add(1, limit - 49, 50).is_err());
 }

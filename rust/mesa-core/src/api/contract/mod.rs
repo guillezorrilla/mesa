@@ -224,9 +224,8 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             return Err(Failure::usage("Choose the working tree to edit files."));
         }
         Action::CreateRequest => {
-            let folder = input
-                .native
-                .as_deref()
+            let collection = native
+                .as_ref()
                 .ok_or_else(|| Failure::usage("Choose a v3 folder."))?;
             let request = draft
                 .requests
@@ -238,7 +237,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
                             .is_some_and(|diff| diff.missing.contains(r.name.as_str()))
                 })
                 .ok_or_else(|| Failure::usage("Choose a missing operation."))?;
-            Some(native::create(&root, folder, request)?)
+            Some(collection.create(&root, request)?)
         }
         Action::ChangeMethod => Some(edit::change(
             &root,

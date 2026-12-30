@@ -1,5 +1,5 @@
 import type { ApiContractReview } from '@mesa/core/browser';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -15,20 +15,24 @@ export function CheckoutPanel({
   run: ReturnType<typeof useContract>['run'];
   native: boolean;
 }) {
+  const operationField = useRef<HTMLSelectElement>(null);
   const [operation, setOperation] = useState('');
   const [method, setMethod] = useState('');
   if (review.target || !review.operations.length) return null;
   const missing = native && review.comparison?.missing.includes(operation);
+  function selectOperation(value: string) {
+    setOperation(value);
+    setMethod('');
+  }
+
   return (
-    <section className="grid gap-2 border-t pt-3">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t pt-4">
       <Label htmlFor="contract-operation">Edit the working tree</Label>
       <NativeSelect
+        ref={operationField}
         id="contract-operation"
         value={operation}
-        onChange={(event) => {
-          setOperation(event.target.value);
-          setMethod('');
-        }}
+        onChange={(event) => selectOperation(event.target.value)}
       >
         <option value="">Choose an operation</option>
         {review.operations.map((route) => (
@@ -49,11 +53,15 @@ export function CheckoutPanel({
               >
                 Create v3 request
               </Button>
-              <code className="text-xs">{review.templates[operation]}</code>
+              <code className="min-w-0 text-xs text-muted-foreground">
+                {review.templates[operation]}
+              </code>
             </div>
           )}
-          <Label htmlFor="contract-method">Change method in {review.sources[operation]}</Label>
-          <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="contract-method" className="mt-2 flex-wrap leading-snug">
+            Change method in <code className="min-w-0 text-xs">{review.sources[operation]}</code>
+          </Label>
+          <div className="flex flex-wrap items-center gap-2 [&_[data-slot=native-select-wrapper]]:min-w-0 [&_[data-slot=native-select-wrapper]]:flex-[1_1_11rem]">
             <NativeSelect
               id="contract-method"
               value={method}
@@ -80,15 +88,15 @@ export function CheckoutPanel({
               variant="ghost"
               size="sm"
               onClick={() => {
-                setOperation('');
-                setMethod('');
+                selectOperation('');
+                operationField.current?.focus();
               }}
             >
               Cancel edit
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Saving changes the specification on disk. Review again before generating requests.
+            Save method edits the specification on disk. Review again before generating requests.
           </p>
         </>
       )}

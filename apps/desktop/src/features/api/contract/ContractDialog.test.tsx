@@ -152,6 +152,7 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   await choose(document.getElementById('contract-operation') ?? undefined, 'POST /ships');
   await choose(document.getElementById('contract-method') ?? undefined, 'GET');
   await click(button('Cancel edit'));
+  expect(document.activeElement).toBe(document.getElementById('contract-operation'));
   expect(inputs.some((input) => input.action === 'changeMethod')).toBe(false);
   await choose(document.getElementById('contract-operation') ?? undefined, 'POST /ships');
   expect(document.body.textContent).toContain('{{baseUrl}}/ships');
