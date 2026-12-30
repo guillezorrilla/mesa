@@ -377,6 +377,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut data = json!(response);
             let reason = guidance::reason(response.status);
             data["reasonPhrase"] = json!(reason);
+            if response.status >= 500 && transport::may_write(&send.request) {
+                data["writeUnconfirmed"] = json!(true);
+            }
             if let Some(hint) = guidance::hint(response.status, &response.body) {
                 data["guidance"] = json!(hint);
             }

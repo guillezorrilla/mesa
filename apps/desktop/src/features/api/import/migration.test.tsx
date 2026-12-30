@@ -30,6 +30,9 @@ async function previewFiles(files: File[]) {
   await act(async () => {
     picker?.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  expect(button('Choose files')).toBeUndefined();
+  expect(button('Add files')).toBeDefined();
+  expect(document.querySelectorAll('[aria-label="Selected files"] li')).toHaveLength(files.length);
   await click(button('Preview import'));
   await attached();
 }
@@ -152,6 +155,27 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   await fill(description(), 'Unsaved edits');
   await choose(labelled('Active environment'), 'e');
   await click(button('Import'));
+  const file = new File(['{}'], 'harbor.postman_collection.json');
+  const picker = labelled('Definition file');
+  Object.defineProperty(picker, 'files', { value: [file] });
+  await act(async () => {
+    picker?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(find('api-import')[0]?.textContent).toContain(file.name);
+  expect(button('Choose files')).toBeUndefined();
+  expect(button('Preview import')?.disabled).toBe(false);
+  const more = labelled('Definition file');
+  const otherFile = new File(['{}'], 'harbor.yaml');
+  Object.defineProperty(more, 'files', { value: [otherFile] });
+  await act(async () => {
+    more?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click(labelled(`Remove ${file.name}`));
+  expect(find('api-import')[0]?.textContent).not.toContain(file.name);
+  expect(button('Preview import')?.disabled).toBe(false);
+  await click(labelled(`Remove ${otherFile.name}`));
+  expect(button('Choose files')).toBeDefined();
+  expect(button('Preview import')?.disabled).toBe(true);
   await click(tab('Paste text'));
   const paste = () => document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]');
   await fill(paste(), command);

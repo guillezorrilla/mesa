@@ -44,10 +44,7 @@ export function ResponseHeader({
       : result?.status === 422
         ? 'Body'
         : undefined;
-  const uncertain =
-    result &&
-    result.status >= 500 &&
-    !['GET', 'HEAD', 'OPTIONS'].includes(exchanges?.last?.method ?? '');
+  const uncertain = result?.writeUnconfirmed;
   const Status = failed ? CircleAlert : CircleCheck;
   return (
     <>

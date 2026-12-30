@@ -57,11 +57,15 @@ pub(super) fn send_until(
     Ok(response)
 }
 
-pub(super) fn failure(request: &Request, reason: String) -> String {
-    if matches!(
+pub(super) fn may_write(request: &Request) -> bool {
+    !matches!(
         request.method.as_str(),
         "GET" | "HEAD" | "OPTIONS" | "TRACE"
-    ) {
+    )
+}
+
+pub(super) fn failure(request: &Request, reason: String) -> String {
+    if !may_write(request) {
         reason
     } else {
         format!("{reason} Write outcome unknown. Check the server before sending again.")
