@@ -155,6 +155,7 @@ pub fn run() {
             terminal::term_close,
             terminal::clipboard_write,
             follow::follow_open,
+            follow::api_protocol_open,
             follow::sign_in_open,
             follow::code_sign_in_open,
             follow::follow_ready,

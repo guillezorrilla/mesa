@@ -52,7 +52,7 @@ export function RequestTree(props: {
                   methodColor(request.method)
                 }
               >
-                {request.method}
+                {request.client?.kind ?? request.method}
               </span>
               <span className="truncate">{request.name}</span>
             </Button>

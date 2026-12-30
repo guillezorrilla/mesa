@@ -37,6 +37,7 @@ import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
+import { ProtocolPanel } from './protocol/ProtocolPanel';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { SharingDialog } from './sharing/SharingDialog';
@@ -192,7 +193,9 @@ function Workbench({
                   className="flex items-center rounded-md aria-current:bg-picked"
                 >
                   <Button variant="ghost" size="sm" onClick={() => s.open(r)}>
-                    <span className={`font-mono text-xs ${methodColor(r.method)}`}>{r.method}</span>
+                    <span className={`font-mono text-xs ${methodColor(r.method)}`}>
+                      {r.client?.kind ?? r.method}
+                    </span>
                     <span className="max-w-40 truncate">{r.name}</span>
                   </Button>
                   <IconButton
@@ -285,37 +288,47 @@ function Workbench({
                   </Button>
                 )}
               </div>
-              <RequestPanel
-                key={request.id}
-                request={request}
-                presets={workspace.presets}
-                savePreset={s.savePreset}
-                removePreset={s.removePreset}
-                variables={s.variables}
-                scope={{
-                  collection,
-                  environment: s.active,
-                  change: (kind, variables) => {
-                    if (kind === 'collection') s.edit({ ...collection, variables });
-                    else if (s.active) s.editEnvironment({ ...s.active, variables });
-                  },
-                  jump: (kind) => {
-                    if (kind === 'collection') s.select(collection.id, 'variables');
-                    else if (s.active) s.select(s.active.id);
-                  },
-                }}
-                onChange={s.change}
-                busy={s.busy}
-                exchanges={s.exchanges}
-                defaults={workspace.defaults}
-                setDefaults={s.setDefaults}
-                authorization={collection.authorization}
-                askResponse={() => setDialog('ask')}
-                onSend={s.send}
-                askTests={() => setDialog('tests')}
-                response={s.last?.response}
-                error={s.last?.error}
-              />
+              {request.client ? (
+                <ProtocolPanel
+                  key={JSON.stringify([request.id, s.activeEnv])}
+                  request={request}
+                  client={request.client}
+                  variables={s.variables}
+                  onChange={s.change}
+                />
+              ) : (
+                <RequestPanel
+                  key={request.id}
+                  request={request}
+                  presets={workspace.presets}
+                  savePreset={s.savePreset}
+                  removePreset={s.removePreset}
+                  variables={s.variables}
+                  scope={{
+                    collection,
+                    environment: s.active,
+                    change: (kind, variables) => {
+                      if (kind === 'collection') s.edit({ ...collection, variables });
+                      else if (s.active) s.editEnvironment({ ...s.active, variables });
+                    },
+                    jump: (kind) => {
+                      if (kind === 'collection') s.select(collection.id, 'variables');
+                      else if (s.active) s.select(s.active.id);
+                    },
+                  }}
+                  onChange={s.change}
+                  busy={s.busy}
+                  exchanges={s.exchanges}
+                  defaults={workspace.defaults}
+                  setDefaults={s.setDefaults}
+                  authorization={collection.authorization}
+                  askResponse={() => setDialog('ask')}
+                  onSend={s.send}
+                  askTests={() => setDialog('tests')}
+                  response={s.last?.response}
+                  error={s.last?.error}
+                />
+              )}
             </>
           ) : collection ? (
             <CollectionPanel

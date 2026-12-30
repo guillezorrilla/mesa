@@ -5,6 +5,7 @@ import type {
   ApiLibrary,
   ApiPair,
   ApiPreset,
+  ApiProtocol,
   ApiRequest,
   ApiSettings,
   ApiWorkspace,
@@ -143,7 +144,13 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
       view: { ...view, current: incoming[0]?.id ?? items.environments[0]?.id ?? '' },
     });
   }
-  function create(kind: NewKind, name: string, folder = '', copy: ApiPair[] = []) {
+  function create(
+    kind: NewKind,
+    name: string,
+    folder = '',
+    copy: ApiPair[] = [],
+    client?: ApiProtocol,
+  ) {
     const id = crypto.randomUUID();
     if (kind === 'workspace') {
       append({ ...first, id, name });
@@ -160,7 +167,8 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
         name,
         folder,
         url: '',
-        method: 'GET',
+        ...(client && { client }),
+        method: client && client.kind !== 'SSE' ? 'POST' : 'GET',
         description: '',
         headers: [],
         body: '',

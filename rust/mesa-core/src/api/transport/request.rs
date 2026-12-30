@@ -7,7 +7,7 @@ use url::Url;
 
 const MAX_BODY: usize = 1 << 20;
 
-pub(super) struct Resolved<'a> {
+pub(in crate::api) struct Resolved<'a> {
     pub url: Url,
     pub method: &'a str,
     pub body: String,

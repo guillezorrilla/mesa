@@ -87,6 +87,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 .or_else(|| op["operationId"].as_str())
                 .map_or_else(|| format!("{method} {path}"), str::to_owned);
             requests.push(Request {
+                client: None,
                 id: id()?,
                 name,
                 method,

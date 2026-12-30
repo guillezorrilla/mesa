@@ -7,6 +7,7 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { clients, ProtocolField } from './protocol/ProtocolField';
 import { RequestTree } from './RequestTree';
 import type { NewKind, Studio } from './useStudio';
 
@@ -122,6 +123,7 @@ export function NewDialog({
   close: () => void;
 }) {
   const [name, setName] = useState(duplicate ? `${s.environment?.name} copy` : '');
+  const [protocol, setProtocol] = useState('HTTP');
   const [path, setPath] = useState(folder ?? '');
   const title = (duplicate ? 'Duplicate ' : 'New ') + kind;
   const list =
@@ -150,7 +152,13 @@ export function NewDialog({
       }}
       error={exists ? 'Choose a different name.' : undefined}
       onSubmit={() => {
-        s.create(kind, name.trim(), path.trim(), duplicate ? s.environment?.variables : []);
+        s.create(
+          kind,
+          name.trim(),
+          path.trim(),
+          duplicate ? s.environment?.variables : [],
+          clients[protocol],
+        );
         close();
       }}
     >
@@ -161,6 +169,7 @@ export function NewDialog({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
+        {kind === 'request' && <ProtocolField value={protocol} onChange={setProtocol} />}
         {kind === 'request' && (
           <Input
             aria-label="Folder"

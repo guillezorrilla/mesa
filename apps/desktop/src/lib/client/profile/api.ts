@@ -5,6 +5,7 @@ import type {
   ApiImport,
   ApiLibrary,
   ApiPair,
+  ApiQuery,
   ApiRequest,
   ApiResponse,
 } from '@mesa/core/browser';
@@ -22,6 +23,10 @@ export const apiCommands = {
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],
     (library) => JSON.stringify(library),
+  ),
+  'api.schema': commandWithStdin<string, ApiQuery[]>(
+    () => ['api', 'schema'],
+    (source) => source,
   ),
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],

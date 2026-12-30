@@ -140,6 +140,7 @@ mod app_progress;
 mod app_projects;
 mod app_prompt;
 mod app_prompts;
+mod app_protocol;
 mod app_prs;
 mod app_queue;
 mod app_read;

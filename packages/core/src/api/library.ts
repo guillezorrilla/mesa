@@ -36,7 +36,27 @@ export type ApiBodyDraft = {
   query?: string;
   variables?: string;
 };
+export type ApiProtocol =
+  | { kind: 'GraphQL'; schema: string; operationName: string; variables: string }
+  | { kind: 'SOAP'; action: string }
+  | { kind: 'SSE'; lastEventId: string; eventName: string };
+export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
+export type ApiEvent =
+  | { type: 'status'; status: number; contentType: string }
+  | { type: 'graphql'; data: unknown; errors: unknown[] | null }
+  | { type: 'soap'; xml: string; fault: boolean }
+  | {
+      type: 'event';
+      name: string;
+      data: string;
+      id: string;
+      sequence: number;
+      receivedAt: number;
+      retryMs: number | null;
+      matches: boolean;
+    };
 export type ApiRequest = {
+  client?: ApiProtocol;
   id: string;
   name: string;
   folder: string;

@@ -85,6 +85,8 @@ pub struct Request {
     pub id: String,
     pub name: String,
     pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<super::protocol::Client>,
     pub method: String,
     pub url: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

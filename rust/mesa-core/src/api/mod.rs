@@ -7,6 +7,7 @@ mod editor;
 pub mod import;
 mod model;
 mod sharing;
+pub mod protocol;
 mod snippet;
 mod store;
 pub mod transport;
@@ -114,6 +115,8 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             }
             (sharing::run(&file()?, &input()?)?, String::new())
         }
+        "api schema" => return protocol::schema(call, &input()?),
+        "api protocol" => return protocol::run(call),
         "api list" => {
             let library = store::list(&file()?)?;
             let names = library
@@ -167,6 +170,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut send: SendInput = serde_json::from_str(&raw).map_err(|_| {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
+            if send.request.client.is_some() {
+                return Err(Failure::usage("Use mesa api protocol for this request."));
+            }
             send.request.authorize(&send.authorization)?;
             if send
                 .request
