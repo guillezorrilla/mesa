@@ -1,21 +1,37 @@
 //! Local leads only. A matching line is not proof a test passed or that a case is absent.
 use super::{Ask, Code, Kind};
-use crate::api::{Check, import::openapi};
+use crate::api::{
+    Check,
+    contract::{operation, same_path},
+};
 use crate::decisions::guardrail::patterns::secret_in;
 use crate::projects::files::checked_file;
 use crate::shared::{formats::yaml, process};
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub(super) struct Coverage {
     checkout: String,
     matches: Vec<Reference>,
-    gaps: Vec<String>,
+    cases: Vec<Case>,
 }
 
+/// One status the contract, a check or the response names.
 #[derive(Serialize)]
+struct Case {
+    status: u16,
+    name: &'static str,
+    /// A repository test that asserts it. Mesa found it and did not run it.
+    test: Option<Reference>,
+    /// Whether its status check passed on the captured response; none when it did not run there.
+    check: Option<bool>,
+    /// The behavior to verify when no test asserts it.
+    gap: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
 struct Reference {
     path: String,
     line: usize,
@@ -29,22 +45,19 @@ impl Coverage {
             let status = hit.status.map_or(String::new(), |n| format!(" HTTP {n}"));
             lines.push(format!("{}:{}{status}", hit.path, hit.line));
         }
-        lines.extend(
-            self.gaps
-                .iter()
-                .map(|gap| format!("No matching assertion found: {gap}")),
-        );
+        let gaps: Vec<_> = self
+            .cases
+            .iter()
+            .filter_map(|case| case.gap.as_ref())
+            .collect();
+        for gap in gaps.iter().take(8) {
+            lines.push(format!("No matching assertion found: {gap}"));
+        }
+        if gaps.len() > 8 {
+            lines.push(format!("{} more gaps in API Studio.", gaps.len() - 8));
+        }
         lines.join("\n")
     }
-}
-
-fn same_path(pattern: &str, actual: &str) -> bool {
-    let mut parts = actual.trim_end_matches('/').split('/');
-    pattern.split('/').all(|part| {
-        parts
-            .next()
-            .is_some_and(|v| v == part || (!v.is_empty() && super::sanitize::parameter(part)))
-    }) && parts.next().is_none()
 }
 
 fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>> {
@@ -65,25 +78,12 @@ fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>
     if !doc["openapi"].as_str()?.starts_with("3.") {
         return None;
     }
-    let (_, responses) = doc["paths"]
-        .as_object()?
-        .iter()
-        .filter_map(|(key, item)| {
-            if !key.starts_with('/') || !item[method].is_object() {
-                return None;
-            }
-            let pattern = openapi::route(&doc, item, &item[method], key)?;
-            let pattern = pattern.trim_end_matches('/');
-            same_path(pattern, path).then_some((pattern == path, &item[method]))
-        })
-        .max_by_key(|(exact, _)| *exact)?;
-    let responses = responses["responses"].as_object()?;
+    let responses = operation(&doc, method, path)?["responses"].as_object()?;
     Some(
         responses
             .keys()
             .filter_map(|code| code.parse().ok())
             .filter(|code| (100..=599).contains(code))
-            .take(8)
             .collect(),
     )
 }
@@ -219,6 +219,20 @@ fn sensitive_path(path: &str) -> bool {
     secret_in(path.as_bytes()).is_some() || path.split('/').any(crate::api::sensitive)
 }
 
+fn behavior(status: u16) -> &'static str {
+    match status {
+        200..=299 => "Valid request",
+        400 | 422 => "Invalid input at the validation boundary",
+        401 => "Missing credentials",
+        403 => "Insufficient permission",
+        404 => "Unknown resource",
+        409 => "Conflict with the current state",
+        429 => "Rate limit reached",
+        500..=599 => "Backend failure",
+        _ => "Reproduce the response",
+    }
+}
+
 pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
     if ask.kind != Kind::Tests || ask.sent.is_some() {
         return None;
@@ -251,6 +265,7 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
     let mut missing = expected.clone();
     missing.extend(observed);
     let mut matches = vec![];
+    let mut covered = BTreeMap::new();
     // The path stays in this process. Only a standard HTTP method goes into argv.
     let args = [
         "-C",
@@ -278,7 +293,8 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         "*Spec.*",
     ];
     let mut record = |hit: Reference| {
-        if hit.status.is_some_and(|status| missing.remove(&status)) {
+        if let Some(status) = hit.status.filter(|status| missing.remove(status)) {
+            covered.insert(status, hit.clone());
             matches.insert(0, hit);
             matches.truncate(6);
         } else if matches.len() < 6 {
@@ -322,30 +338,36 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
     if !matches!(ended, process::Lines::Ended(Some(0 | 1), _)) {
         return None;
     }
-    let gaps = observed
-        .filter(|status| missing.remove(status))
+    let ran = |status: u16| {
+        let label = format!("Status equals {status}");
+        let outcomes = &ask.response.as_ref()?.outcomes;
+        Some(outcomes.iter().find(|o| o.label == label)?.passed)
+    };
+    let cases = observed
         .into_iter()
-        .chain(missing)
-        .take(4)
+        .chain(expected.iter().copied().filter(|s| Some(*s) != observed))
         .map(|status| {
-            let case = match status {
-                200..=299 => "Valid request",
-                400 | 422 => "Invalid input at the validation boundary",
-                401 => "Missing credentials",
-                403 => "Insufficient permission",
-                404 => "Unknown resource",
-                _ => "Reproduce the response",
-            };
-            if expected.contains(&status) {
-                format!("{case}, expect HTTP {status}.")
-            } else {
-                format!("{case}, observed HTTP {status}. Verify the expected status.")
+            let name = behavior(status);
+            let test = covered.remove(&status);
+            let gap = test.is_none().then(|| {
+                if expected.contains(&status) {
+                    format!("{name}, expect HTTP {status}.")
+                } else {
+                    format!("{name}, observed HTTP {status}. Verify the expected status.")
+                }
+            });
+            Case {
+                status,
+                name,
+                test,
+                check: ran(status),
+                gap,
             }
         })
         .collect();
     Some(Coverage {
         checkout: code.root.clone(),
         matches,
-        gaps,
+        cases,
     })
 }

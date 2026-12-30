@@ -3,51 +3,68 @@ import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Notice } from '@/components/status/Notice';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { keyOf } from './check';
+import { keyOf, maxChecks, problemOf, unseen } from './check';
+import { SuggestionRow } from './SuggestionRow';
 
-/** Picks from what the last response already passes. Nothing is added until it is submitted. */
+/** Picks and edits proposed tests. Nothing is added until it is submitted. */
 export function SuggestDialog({
   suggestions,
+  note,
   status,
-  room,
+  checks,
   add,
   close,
 }: {
   suggestions: ApiSuggestion[];
+  /** Why the contract proposes nothing. */
+  note?: string;
   status: number;
-  room: number;
+  /** The request's own tests. */
+  checks: ApiCheck[];
   add: (checks: ApiCheck[]) => void;
   close: () => void;
 }) {
+  const room = maxChecks - checks.length;
   // A value often changes between responses, so only its type is picked from the start.
-  const [picked, setPicked] = useState(() =>
-    suggestions
-      .filter(({ check }) => check.kind !== 'jsonEquals')
-      .slice(0, room)
-      .map(({ check }) => check),
-  );
-  const over = picked.length > room;
+  const [rows, setRows] = useState(() => {
+    let left = room;
+    return suggestions.map((suggestion) => ({
+      suggestion,
+      check: suggestion.check,
+      picked: suggestion.check.kind !== 'jsonEquals' && left-- > 0,
+    }));
+  });
+  const change = (at: number, patch: { check?: ApiCheck; picked?: boolean }) =>
+    setRows(rows.map((row, i) => (i === at ? { ...row, ...patch } : row)));
+  const picked = rows.filter((row) => row.picked);
+  const added = unseen(picked, checks);
+  const over = added.length > room;
   const none = suggestions.length === 0;
   return (
     <ActionDialog
       testId="api-suggest-tests"
       title="Suggested tests"
       size="medium"
-      description="Each one passes on the last response. Pick those that should always hold."
-      note={over ? `This request has room for ${room} more.` : undefined}
+      description="Pick those that should always hold, and edit what they expect. This sends nothing."
+      note={
+        over
+          ? `This request has room for ${room} more.`
+          : added.length < picked.length
+            ? 'Repeated tests are added once.'
+            : undefined
+      }
       onCancel={close}
       submit={{
         testId: 'api-suggest-add',
-        label: `Add ${picked.length} ${picked.length === 1 ? 'test' : 'tests'}`,
-        disabled: picked.length === 0 || over,
+        label: `Add ${added.length} ${added.length === 1 ? 'test' : 'tests'}`,
+        disabled: added.length === 0 || over || added.some(({ check }) => problemOf(check)),
       }}
       onSubmit={() => {
-        add(picked);
+        add(added.map(({ check }) => check));
         close();
       }}
     >
+      {note && <p className="text-muted-foreground text-xs">{note}</p>}
       {status >= 400 && !none && (
         <Notice tone="warning" title={`The last response is HTTP ${status}`}>
           These tests expect the same error next time.
@@ -57,23 +74,14 @@ export function SuggestDialog({
         <CenteredState message="No additional checks suggested for this response." />
       ) : (
         <ul className="divide-y rounded-lg border bg-panel">
-          {suggestions.map(({ check, outcome }) => (
-            <li key={keyOf(check)}>
-              <Label className="items-start gap-3 px-3 py-2 font-normal">
-                <Checkbox
-                  checked={picked.includes(check)}
-                  onCheckedChange={(on) =>
-                    setPicked(on === true ? [...picked, check] : picked.filter((c) => c !== check))
-                  }
-                />
-                <span className="grid min-w-0 flex-1 gap-1 [overflow-wrap:anywhere]">
-                  <span>{outcome.label}</span>
-                  <span className="text-muted-foreground text-xs">
-                    Last response: <span className="font-mono">{outcome.actual}</span>
-                  </span>
-                </span>
-              </Label>
-            </li>
+          {rows.map(({ suggestion, ...row }, i) => (
+            <SuggestionRow
+              key={keyOf(suggestion.check)}
+              suggestion={suggestion}
+              {...row}
+              pick={(on) => change(i, { picked: on })}
+              change={(next) => change(i, { check: next, picked: true })}
+            />
           ))}
         </ul>
       )}
