@@ -53,11 +53,16 @@ export function ResponsePanel({
   const result = busy || error ? undefined : response;
   const pretty = result && prettyJson(result.body);
   const [find, search] = useState(false);
-  const stream = result?.headers.some(
+  const partial = exchanges?.last?.partial;
+  const stream = (result ?? partial)?.headers.find(
     (h) => h.key === 'content-type' && /event-stream|ndjson|json-seq/i.test(h.value),
-  );
+  )?.value;
   const headers = tab === 'Headers';
-  const body = mode === 'Pretty' && pretty ? pretty : result?.body;
+  const body = result?.exchange?.binary
+    ? undefined
+    : mode === 'Pretty' && pretty
+      ? pretty
+      : result?.body;
   const failed = result && result.status >= 400;
   const investigate = failed || error || result?.outcomes?.some((o) => !o.passed);
   const Status = failed ? CircleAlert : CircleCheck;
@@ -220,9 +225,25 @@ export function ResponsePanel({
       )}
       <div className="flex min-h-0 flex-1 select-text flex-col overflow-auto px-5 py-2">
         {busy ? (
-          <WorkingState>Sending request...</WorkingState>
+          exchanges?.cancelFailed ? (
+            <ErrorLine>
+              Cancellation was not confirmed. The request may still be running. Try Cancel again.
+            </ErrorLine>
+          ) : (
+            <WorkingState>
+              {exchanges?.stopping ? 'Cancelling request...' : 'Sending request...'}
+            </WorkingState>
+          )
         ) : error ? (
-          <ErrorLine>{error}</ErrorLine>
+          <>
+            <ErrorLine>{error}</ErrorLine>
+            {partial && stream && (
+              <>
+                <p className="py-2 text-muted-foreground">Partial stream. Checks did not run.</p>
+                <Frames body={partial.body} media={stream} />
+              </>
+            )}
+          </>
         ) : !result ? (
           <CenteredState icon={SendHorizontal} message="Send a request to see the response." />
         ) : headers ? (
@@ -241,11 +262,13 @@ export function ResponsePanel({
           )
         ) : tab !== 'Body' ? (
           <ExchangePanel tab={tab} result={result} exchanges={exchanges} />
+        ) : result.exchange?.binary ? (
+          <CenteredState message="Binary response. Body withheld from history and export." />
         ) : body ? (
           mode === 'Preview' && pretty ? (
             <Preview text={pretty} />
           ) : mode === 'Stream' && stream ? (
-            <Frames body={result.body} />
+            <Frames body={result.body} media={stream} />
           ) : (
             <ResponseSearch
               key={exchanges?.last?.id}

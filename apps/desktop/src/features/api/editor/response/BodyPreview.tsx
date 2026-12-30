@@ -28,17 +28,23 @@ export function Preview({ text }: { text: string }) {
   }
 }
 
-export function Frames({ body }: { body: string }) {
-  const lines = body.split(/\r?\n/, 501);
+export function Frames({ body, media }: { body: string; media: string }) {
+  const text = body.replace(/\r\n?/g, '\n');
+  const separator = /event-stream/i.test(media)
+    ? /\n\n+/
+    : /json-seq/i.test(media)
+      ? '\u001e'
+      : /\n+/;
+  const lines = (text.startsWith('\u001e') ? text.slice(1) : text).trimEnd().split(separator, 501);
   return (
     <div className="font-mono text-xs">
       {lines.slice(0, 500).map((line, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: Stream lines are immutable.
+        // biome-ignore lint/suspicious/noArrayIndexKey: Captured records are immutable.
         <pre key={i} className="whitespace-pre-wrap border-b py-1 [overflow-wrap:anywhere]">
           {i + 1} {line}
         </pre>
       ))}
-      {lines.length > 500 && <p>Showing the first 500 lines. Use Raw for the full capture.</p>}
+      {lines.length > 500 && <p>Showing the first 500 records.</p>}
     </div>
   );
 }

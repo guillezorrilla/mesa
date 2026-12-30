@@ -61,7 +61,8 @@ export function sendDetails(
     .sort(([a], [b]) => b.length - a.length)[0];
 
   const rule = request.auth === 'inherit' ? inherited?.[1] : request.auth;
-  const scheme = typeof rule === 'string' && rule !== 'blocked' ? rule : undefined;
+  const scheme =
+    typeof rule === 'string' && rule !== 'blocked' && rule !== 'none' ? rule : undefined;
   const effective =
     typeof rule === 'object' ? { ...request, headers: [...request.headers, rule] } : request;
   return { inherited, scheme, names: missingNames(effective, variables) };
@@ -95,10 +96,10 @@ export function SendDialog({
       ['clientCert', 'Client certificate with key'],
     ] as const
   ).filter(([key]) => !request.client && request.settings[key]);
-  const [inputs, set] = useState<string[]>([]);
-  const extra = names.map((key, i) => ({
+  const [inputs, set] = useState<Record<string, string>>({});
+  const extra = names.map((key) => ({
     key,
-    value: inputs[i] ?? '',
+    value: Object.hasOwn(inputs, key) ? (inputs[key] ?? '') : '',
     description: '',
     enabled: true,
   }));
@@ -179,10 +180,15 @@ export function SendDialog({
               autoComplete="new-password"
               required
               spellCheck={false}
-              value={inputs[i] ?? ''}
+              value={extra[i]?.value ?? ''}
               onChange={(e) => {
-                const next = inputs.slice();
-                next[i] = e.target.value;
+                const next = { ...inputs, [name]: e.target.value };
+                if (urlNames.has(name)) {
+                  setCredentials(initialCredentials(scheme));
+                  edit([]);
+                  update({});
+                  for (const key of names) if (!urlNames.has(key)) delete next[key];
+                }
                 set(next);
               }}
             />

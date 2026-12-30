@@ -12,7 +12,7 @@ export type ApiWorkspace = {
 };
 export type ApiEnvironment = { id: string; name: string; variables: ApiPair[] };
 export type ApiAuthScheme = 'basic' | 'digest' | 'ntlm' | 'awsSigV4';
-export type ApiAuthorization = Record<string, ApiPair | ApiAuthScheme>;
+export type ApiAuthorization = Record<string, ApiPair | ApiAuthScheme | 'none'>;
 export type ApiCollection = {
   id: string;
   name: string;
@@ -144,6 +144,9 @@ export type ApiConnection = {
   cookies?: ApiCookie[];
 };
 export type ApiExchange = {
+  originId?: string;
+  binary?: boolean;
+  incomplete?: boolean;
   method: string;
   route: string;
   inputBytes: number;

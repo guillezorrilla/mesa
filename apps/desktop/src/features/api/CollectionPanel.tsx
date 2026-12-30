@@ -76,9 +76,13 @@ export function CollectionPanel({
             <AuthorizationPanel
               key={folder}
               headers={rule && typeof rule !== 'string' ? [rule] : []}
-              auth={typeof rule === 'string' ? rule : undefined}
+              auth={
+                !rule ? 'inherit' : typeof rule === 'string' && rule !== 'none' ? rule : undefined
+              }
+              inherited="Use the nearest parent rule. Sending stops if no rule is configured."
               onChange={(rows, scheme) => {
-                const next = scheme === 'inherit' ? undefined : (scheme ?? rows[0]);
+                const next =
+                  scheme === 'inherit' ? undefined : (scheme ?? rows[0] ?? ('none' as const));
                 const authorization = { ...c.authorization };
                 delete authorization[folder];
                 s.edit({

@@ -41,6 +41,14 @@ pub(in crate::api) struct Resolved<'a> {
     pub headers: Vec<(String, String)>,
 }
 
+pub(super) fn query_credentials(url: &Url, private: &mut Vec<String>) {
+    private.extend(
+        url.query_pairs()
+            .filter(|(k, _)| crate::api::sensitive(k))
+            .map(|(_, v)| v.into_owned()),
+    );
+}
+
 impl<'a> Resolved<'a> {
     pub fn new(
         request: &'a Request,
@@ -85,11 +93,28 @@ impl<'a> Resolved<'a> {
             draft.map(|d| &d.mode),
             &mut fields,
         )?;
-        private.extend(
-            url.query_pairs()
-                .filter(|(k, _)| crate::api::sensitive(k))
-                .map(|(_, v)| v.into_owned()),
+        query_credentials(&url, &mut private);
+        // A private variable can appear under an ordinary field name.
+        let fields = [&request.url, &request.body].into_iter().chain(
+            request
+                .headers
+                .iter()
+                .filter(|h| h.enabled)
+                .flat_map(|h| [&h.key, &h.value]),
         );
+        let mut used = std::collections::HashSet::new();
+        for field in fields {
+            for part in field.split("{{").skip(1) {
+                if let Some((name, _)) = part.split_once("}}")
+                    && used.insert(name.trim())
+                    && crate::api::sensitive(name)
+                    && let Some(value) = vars.get(name.trim())
+                    && !value.is_empty()
+                {
+                    private.push((*value).to_owned());
+                }
+            }
+        }
         let upload = if let Some(draft) = draft {
             if !request.body.is_empty() {
                 return Err("Clear the raw body before sending an upload.".into());
@@ -163,6 +188,20 @@ impl<'a> Resolved<'a> {
     pub fn set_json_body(&mut self, body: String) {
         super::exchange::redaction::credentials(&body, &mut self.private);
         self.body = body;
+    }
+
+    pub(super) fn remove_headers(&mut self, names: &[&str]) {
+        self.options = self
+            .options
+            .lines()
+            .filter(|line| {
+                !line
+                    .strip_prefix("header = \"")
+                    .and_then(|h| h.split_once([':', ';']))
+                    .is_some_and(|(key, _)| names.iter().any(|name| key.eq_ignore_ascii_case(name)))
+            })
+            .map(|line| format!("{line}\n"))
+            .collect();
     }
 
     pub fn curl_input(&self, remaining: u64) -> String {

@@ -9,7 +9,7 @@ import type {
   ApiResponse,
   ApiUpload,
 } from '@mesa/core/browser';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 
@@ -19,6 +19,7 @@ type Attempt = {
   environment: string;
   method: string;
   response?: ApiResponse;
+  partial?: ApiResponse;
   checked?: ApiCheck[];
   error?: string;
   pinned?: boolean;
@@ -37,8 +38,19 @@ export function useExchanges(
   const { machine, live } = usePlace();
   const [history, setHistory] = useState<Attempt[]>([]);
   const [selected, select] = useState('');
-  const [running, setRunning] = useState<{ id: string; key: string; stopping?: boolean }>();
-  const lock = useRef(false);
+  const [running, setRunning] = useState<{
+    id: string;
+    key: string;
+    stopping?: boolean;
+    cancelFailed?: boolean;
+  }>();
+  const lock = useRef<string | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (lock.current) void call('api.cancel', { cancel: lock.current });
+    },
+    [call],
+  );
   const key = (id: string) => JSON.stringify([machine, workspace, id, active?.id]);
   const current = key(request?.id ?? '');
   const entries = history.filter((row) => row.key === current);
@@ -70,7 +82,7 @@ export function useExchanges(
   } = {}) {
     if (!request || lock.current || !live || machine !== undefined) return;
     const id = crypto.randomUUID();
-    lock.current = true;
+    lock.current = id;
     setRunning({ id, key: current });
     const result = await call('api.send', {
       request,
@@ -93,13 +105,17 @@ export function useExchanges(
       row.response = result.data;
       row.checked = request.checks;
     } else {
-      const details = result.error.details as { reason?: string } | undefined;
+      const details = result.error.details as
+        | { reason?: string; partial?: ApiResponse }
+        | undefined;
       if (details?.reason === 'confirm_origin' && confirmOrigin) {
-        lock.current = false;
+        lock.current = undefined;
         setRunning(undefined);
         confirmOrigin();
         return;
       }
+      if (details?.reason === 'api_transport' && details.partial?.exchange?.incomplete)
+        row.partial = details.partial;
       const lost = result.error.code === 'internal' && details?.reason !== 'api_transport';
       row.error = lost
         ? 'The connection to Mesa ended without a confirmed response.'
@@ -110,7 +126,7 @@ export function useExchanges(
     }
     setHistory((old) => [row, ...old].filter((item, i) => i < limit || item.pinned));
     select(id);
-    lock.current = false;
+    lock.current = undefined;
     setRunning(undefined);
   }
   // Preserve a send's identity across local check and documentation edits without retaining drafts.
@@ -140,9 +156,10 @@ export function useExchanges(
   async function cancel() {
     if (!running || running.stopping) return;
     const { id } = running;
-    setRunning({ ...running, stopping: true });
+    setRunning({ ...running, stopping: true, cancelFailed: false });
     const reply = await call('api.cancel', { cancel: id });
-    if (!reply.ok || !reply.data.cancelled) setRunning((old) => (old?.id === id ? running : old));
+    if (!reply.ok || !reply.data.cancelled)
+      setRunning((old) => (old?.id === id ? { ...running, cancelFailed: true } : old));
   }
   function pin(item: Attempt) {
     setHistory((old) =>
@@ -170,6 +187,7 @@ export function useExchanges(
     busy: !!running,
     sending: running?.key === current,
     stopping: running?.stopping,
+    cancelFailed: running?.key === current && running?.cancelFailed,
     available: machine === undefined && live,
     clear: () => {
       setHistory([]);

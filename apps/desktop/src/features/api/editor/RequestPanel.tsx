@@ -93,7 +93,7 @@ export function RequestPanel({
   };
   const codeButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
-  const needsAuth = request.auth === 'blocked';
+  const needsAuth = request.auth === 'blocked' || (request.auth === 'inherit' && !inherited);
   const [tab, setTab] = useState(needsAuth ? 'Authorization' : 'Params');
   const params = queryParams(request).filter((row) => row.enabled).length;
   const headers = request.headers.filter((row) => row.enabled && row.key).length;
@@ -209,7 +209,7 @@ export function RequestPanel({
               savePreset={savePreset}
               removePreset={removePreset}
               inherited={
-                request.auth === 'inherit' && inherited
+                request.auth === 'inherit' && inherited && inherited[1] !== 'none'
                   ? {
                       key: typeof inherited[1] === 'string' ? 'Authorization' : inherited[1].key,
                       source: inherited[0] || scope.collection.name,
@@ -224,7 +224,7 @@ export function RequestPanel({
               auth={request.auth}
               inherited={
                 inherited
-                  ? `Using ${inherited[0] || scope.collection.name}`
+                  ? `Using ${inherited[0] || scope.collection.name}${inherited[1] === 'none' ? ' (No auth)' : ''}`
                   : 'Set authorization on the collection or folder before sending.'
               }
               onChange={(headers, auth) => onChange({ ...request, headers, auth })}
