@@ -5,12 +5,41 @@ type Credentials = NonNullable<ApiConnection['credentials']>;
 
 export function initialCredentials(scheme?: ApiAuthScheme): Credentials | undefined {
   if (!scheme) return;
-  return scheme === 'awsSigV4'
-    ? { accessKey: '', secretKey: '', region: '', service: '', sessionToken: undefined }
-    : { username: '', password: '' };
+  switch (scheme) {
+    case 'jwt':
+      return { issuer: '', audience: '', signingSecret: '' };
+    case 'asap':
+      return { issuer: '', audience: '', keyId: '', privateKey: '' };
+    case 'oauth1':
+      return { consumerKey: '', consumerSecret: '', token: '', tokenSecret: '' };
+    case 'oauth2':
+      return { accessToken: '' };
+    case 'hawk':
+      return { hawkId: '', hawkKey: '' };
+    case 'edgeGrid':
+      return { clientToken: '', clientSecret: '', accessToken: '' };
+    case 'awsSigV4':
+      return { accessKey: '', secretKey: '', region: '', service: '', sessionToken: undefined };
+    default:
+      return { username: '', password: '' };
+  }
 }
 
 const labels = {
+  issuer: 'Issuer',
+  audience: 'Audience',
+  signingSecret: 'Signing secret (at least 32 bytes)',
+  keyId: 'Key ID',
+  privateKey: 'RSA private key (Base64 PKCS#8 DER)',
+  consumerKey: 'Consumer key',
+  consumerSecret: 'Consumer secret',
+  token: 'Token',
+  tokenSecret: 'Token secret',
+  accessToken: 'Access token',
+  clientToken: 'Client token',
+  clientSecret: 'Client secret',
+  hawkId: 'Hawk ID',
+  hawkKey: 'Hawk key',
   username: 'Username',
   password: 'Password',
   accessKey: 'Access key ID',

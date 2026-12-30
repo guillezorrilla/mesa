@@ -7,6 +7,35 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields, rename_all_fields = "camelCase")]
 pub(crate) enum Credentials {
+    Jwt {
+        issuer: String,
+        audience: String,
+        signing_secret: String,
+    },
+    Asap {
+        issuer: String,
+        audience: String,
+        key_id: String,
+        private_key: String,
+    },
+    Oauth2 {
+        access_token: String,
+    },
+    Oauth1 {
+        consumer_key: String,
+        consumer_secret: String,
+        token: String,
+        token_secret: String,
+    },
+    Hawk {
+        hawk_id: String,
+        hawk_key: String,
+    },
+    EdgeGrid {
+        client_token: String,
+        client_secret: String,
+        access_token: String,
+    },
     Login {
         username: String,
         password: String,
@@ -20,7 +49,7 @@ pub(crate) enum Credentials {
     },
 }
 
-fn valid(value: &str) -> bool {
+pub(super) fn valid(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 8192 && !value.chars().any(char::is_control)
 }
 
@@ -35,6 +64,7 @@ pub(super) fn apply(
     auth: Option<&Auth>,
     credentials: Option<&Credentials>,
     hop: &mut Resolved<'_>,
+    verify_tls: bool,
 ) -> Result<(), String> {
     let invalid = "Supply credentials for the selected authentication method for this send.";
     let Some(Auth::Curl(scheme)) = auth else {
@@ -79,11 +109,11 @@ pub(super) fn apply(
                 Scheme::Basic => "basic\n",
                 Scheme::Digest => "digest\n",
                 Scheme::Ntlm => "ntlm\n",
-                Scheme::AwsSigV4 => return Err(invalid.into()),
+                _ => return Err(invalid.into()),
             });
             (username, password)
         }
-        _ => return Err(invalid.into()),
+        (method, values) => return super::provider::apply(*method, values, hop, verify_tls),
     };
     if !valid(user) || user.contains(':') || !valid(password) {
         return Err(
@@ -100,6 +130,7 @@ pub(super) fn apply(
         Scheme::Ntlm => hop.private.push("TlRMTVNTUA".into()),
         Scheme::Digest => hop.private.push("Digest username=".into()),
         Scheme::AwsSigV4 => hop.private.push("AWS4-HMAC-SHA256 Credential=".into()),
+        _ => return Err(invalid.into()),
     }
     hop.options
         .push_str(&format!("user = {}\n", quoted(&login)));

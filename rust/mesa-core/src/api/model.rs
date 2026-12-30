@@ -235,6 +235,12 @@ pub enum Scheme {
     Digest,
     Ntlm,
     AwsSigV4,
+    Jwt,
+    Oauth1,
+    Oauth2,
+    Hawk,
+    EdgeGrid,
+    Asap,
 }
 
 pub type Authorization = std::collections::BTreeMap<String, AuthorizationRule>;

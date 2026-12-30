@@ -2,6 +2,7 @@
 mod auth;
 mod connection;
 mod exchange;
+mod provider;
 mod request;
 mod upload;
 
@@ -95,17 +96,27 @@ pub(super) fn send(
         || request.auth.is_some()
         || !hop.private.is_empty();
     send.connection.apply(&mut hop, settings, private)?;
-    auth::apply(
-        request.auth.as_ref(),
-        send.connection.credentials.as_ref(),
-        &mut hop,
-    )?;
     let mut exchange = Exchange::new(&hop, settings);
     let started = Instant::now();
     let mut remaining = settings.max_redirects;
     loop {
         let unknown = |reason| failure(request, reason);
         let first = exchange.hops.is_empty() && !negotiated(request);
+        // Redirects can change the method and resource. Never reuse a previous signature.
+        let options = hop.options.len();
+        auth::apply(
+            request.auth.as_ref(),
+            send.connection.credentials.as_ref(),
+            &mut hop,
+            settings.verify_tls,
+        )
+        .map_err(|reason| {
+            if exchange.hops.is_empty() {
+                reason
+            } else {
+                unknown(reason)
+            }
+        })?;
         let mut response =
             execute(&hop, started, send, stopped, &mut exchange).map_err(|reason| {
                 if first && (reason == OFFLINE || reason == TLS) {
@@ -114,6 +125,7 @@ pub(super) fn send(
                     unknown(reason)
                 }
             })?;
+        hop.options.truncate(options);
         if exchange.incomplete
             || !settings.follow_redirects
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
@@ -219,6 +231,9 @@ fn execute(
                 Some(5..=7) => OFFLINE,
                 Some(28) if exchange::unconnected(&err) => OFFLINE,
                 Some(28) => TIMEOUT,
+                Some(4) if send.request.settings.tls.is_some() => {
+                    "The installed curl lacks a requested feature. Check TLS version and authentication support."
+                }
                 Some(2 | 4 | 26) if send.connection.credentials.is_some() => {
                     "Check that the installed curl supports this authentication method."
                 }

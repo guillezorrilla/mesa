@@ -200,6 +200,14 @@ test('exchange replay prompts once for inherited credentials and request overrid
     environments: [],
     view: { current: 'r', tabs: ['r'] },
   };
+  const providers = [
+    ['JWT (HS256)', 'jwt', ['issuer', 'audience', 'signingSecret']],
+    ['ASAP (RS256)', 'asap', ['issuer', 'audience', 'keyId', 'privateKey']],
+    ['OAuth 1.0 (HMAC-SHA1)', 'oauth1', ['consumerKey', 'consumerSecret', 'token', 'tokenSecret']],
+    ['OAuth 2.0 access token', 'oauth2', ['accessToken']],
+    ['Hawk (SHA-256)', 'hawk', ['hawkId', 'hawkKey']],
+    ['Akamai EdgeGrid', 'edgeGrid', ['clientToken', 'clientSecret', 'accessToken']],
+  ] as const;
   let saved = false;
   const sent: string[] = [];
   const { bridge, calls } = fakeBridge({
@@ -214,7 +222,12 @@ test('exchange replay prompts once for inherited credentials and request overrid
       const { connection, ...definition } = JSON.parse(input ?? '{}');
       expect(connection.origin).toBe('https://shop.invalid');
       expect(JSON.stringify(definition)).not.toContain('invented-');
-      if (definition.request.auth === 'awsSigV4') {
+      const provider = providers.find(([, scheme]) => scheme === definition.request.auth);
+      if (provider) {
+        expect(connection.credentials).toEqual(
+          Object.fromEntries(provider[2].map((key) => [key, 'invented-value'])),
+        );
+      } else if (definition.request.auth === 'awsSigV4') {
         expect(connection.credentials).toEqual({
           accessKey: 'invented-value',
           secretKey: 'invented-value',
@@ -261,6 +274,19 @@ test('exchange replay prompts once for inherited credentials and request overrid
   );
   await click(button('Send request'));
   expect(sent.at(-1)).toBe('awsSigV4');
+  for (const [label, scheme, keys] of providers) {
+    await click(radio(label));
+    await click(button('Send'));
+    expect(button('Send request')?.disabled).toBe(true);
+    for (const key of keys) {
+      const field = document.querySelector<HTMLInputElement>(`#credential-${key}`);
+      expect(field?.type).toBe('password');
+      expect(field?.value).toBe('');
+      await fill(`credential-${key}`, 'invented-value');
+    }
+    await click(button('Send request'));
+    expect(sent.at(-1)).toBe(scheme);
+  }
   await click(button('Save all'));
   expect(saved).toBe(true);
   expect(JSON.stringify(calls)).not.toContain('invented-');

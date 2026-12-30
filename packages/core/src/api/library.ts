@@ -26,7 +26,17 @@ export type ApiWorkspace = {
   environments: ApiEnvironment[];
 };
 export type ApiEnvironment = { id: string; postmanId?: string; name: string; variables: ApiPair[] };
-export type ApiAuthScheme = 'basic' | 'digest' | 'ntlm' | 'awsSigV4';
+export type ApiAuthScheme =
+  | 'basic'
+  | 'digest'
+  | 'ntlm'
+  | 'awsSigV4'
+  | 'jwt'
+  | 'asap'
+  | 'oauth1'
+  | 'oauth2'
+  | 'hawk'
+  | 'edgeGrid';
 export type ApiAuthorization = Record<string, ApiPair | ApiAuthScheme | 'none'>;
 export type ApiCollection = {
   id: string;
@@ -179,6 +189,12 @@ export type ApiCookie = { key: string; value: string; path: string; enabled: boo
 export type ApiConnection = {
   origin: string;
   credentials?:
+    | { issuer: string; audience: string; signingSecret: string }
+    | { issuer: string; audience: string; keyId: string; privateKey: string }
+    | { accessToken: string }
+    | { consumerKey: string; consumerSecret: string; token: string; tokenSecret: string }
+    | { hawkId: string; hawkKey: string }
+    | { clientToken: string; clientSecret: string; accessToken: string }
     | { username: string; password: string }
     | {
         accessKey: string;
