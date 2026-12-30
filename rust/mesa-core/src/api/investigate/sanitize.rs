@@ -50,7 +50,7 @@ fn version(text: &str) -> bool {
 }
 
 /// A route parameter as its framework writes it, or an API Studio variable.
-fn parameter(text: &str) -> bool {
+pub(super) fn parameter(text: &str) -> bool {
     text.strip_prefix(':')
         .or_else(|| text.strip_prefix("{{")?.strip_suffix("}}"))
         .or_else(|| text.strip_prefix('{')?.strip_suffix('}'))
@@ -77,7 +77,7 @@ fn route(path: &str) -> String {
         .collect()
 }
 
-fn address(raw: &str) -> String {
+pub(super) fn parts(raw: &str) -> (&str, &str, &str) {
     let raw = raw.split('#').next().unwrap_or_default();
     let (base, query) = raw.split_once('?').unwrap_or((raw, ""));
     let (host, path) = match base.find("}}") {
@@ -89,6 +89,11 @@ fn address(raw: &str) -> String {
             ("[host]", rest.find('/').map_or("", |at| &rest[at..]))
         }
     };
+    (host, path, query)
+}
+
+fn address(raw: &str) -> String {
+    let (host, path, query) = parts(raw);
     let mut out = format!("{host}{}", route(path));
     for (i, (key, _)) in url::form_urlencoded::parse(query.as_bytes())
         .take(40)
@@ -269,7 +274,13 @@ pub fn request(request: &Request) -> String {
 fn check(label: &str) -> &str {
     let number =
         |text: &str| (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
-    if label.strip_prefix("Status equals ").is_some_and(number)
+    if label.split_once(" is ").is_some_and(|(path, kind)| {
+        path.strip_prefix('/').is_some_and(Shape::fault)
+            && matches!(
+                kind,
+                "array" | "object" | "string" | "number" | "boolean" | "null"
+            )
+    }) || label.strip_prefix("Status equals ").is_some_and(number)
         || label
             .strip_prefix("Response within ")
             .and_then(|rest| rest.strip_suffix(" ms"))

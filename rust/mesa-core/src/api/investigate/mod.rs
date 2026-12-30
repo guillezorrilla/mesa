@@ -1,5 +1,6 @@
 //! Investigate an exchange with an agent: what it may see, what it is asked, what it proposes.
 //! Nothing here sends a request, starts a session or saves anything.
+mod coverage;
 mod finding;
 mod prompt;
 mod proposal;
@@ -26,6 +27,7 @@ pub struct Ask {
     known: Vec<Attachment>,
     pub request: Option<Request>,
     sent: Option<Sent>,
+    contract: Option<String>,
     pub response: Option<Response>,
     /// Why no response came.
     pub error: Option<String>,
@@ -56,6 +58,7 @@ pub struct Reply {
 /// The project's code an answer is about.
 pub struct Code {
     project: String,
+    root: String,
     branch: Option<String>,
     pub revision: Option<String>,
     changed: usize,
@@ -63,9 +66,19 @@ pub struct Code {
 
 impl Code {
     pub fn at(project: &str, root: &str) -> Result<Self, Failure> {
-        let status = said(root, &["status", "--porcelain", "--untracked-files=normal"])?;
+        let status = said(
+            root,
+            &[
+                "-c",
+                "core.fsmonitor=false",
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+            ],
+        )?;
         Ok(Self {
             project: project.to_owned(),
+            root: root.to_owned(),
             branch: said(root, &["branch", "--show-current"])?,
             revision: said(root, &["rev-parse", "--verify", "--quiet", "HEAD"])?,
             changed: status.map_or(0, |text| text.lines().count()),
@@ -96,8 +109,14 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
     } else if let Some(error) = &ask.error {
         attached.push(("response", sanitize::error(error)));
     }
+    let coverage = code.and_then(|code| coverage::find(ask, code));
     if let Some(code) = code {
-        attached.push(("project", code.text()));
+        let mut text = code.text();
+        if let Some(report) = &coverage {
+            text.push('\n');
+            text.push_str(&report.summary());
+        }
+        attached.push(("project", text));
     }
     let clean = |text: &str| secret_in(text.as_bytes()).is_none();
     let clean_attachments = attached.iter().all(|(_, text)| clean(text));
@@ -138,6 +157,7 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
             .map(|(kind, text)| json!({"kind": kind, "text": text}))
             .collect::<Vec<_>>(),
         "finding": finding,
+        "coverage": coverage,
         "suggestion": prompt::suggestion(ask.kind, finding.as_ref()),
         "revision": code.and_then(|code| code.revision.as_deref()),
         "prompt": prompt,

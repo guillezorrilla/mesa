@@ -7,6 +7,8 @@ export type ApiAsk = {
   question?: string;
   /** Previously sent in this conversation. Only exact sanitized matches are omitted. */
   known?: ApiAttachment[];
+  /** The linked OpenAPI file inside the selected checkout. */
+  contract?: string;
   request?: ApiRequest;
   /** The safe projection of a previous send when the draft has since changed. */
   sent?: { method: string; route?: string; inputBytes?: number };
@@ -17,6 +19,10 @@ export type ApiAsk = {
 export type ApiAttachment = { kind: 'request' | 'response' | 'project'; text: string };
 export type ApiAsked = {
   attachments: ApiAttachment[];
+  coverage?: {
+    matches: { path: string; line: number; status: number | null }[];
+    gaps: string[];
+  } | null;
   /** What the outcome points at; null for a success with no tests, or with no outcome. */
   finding: { kind: string; title: string } | null;
   suggestion: string;

@@ -51,7 +51,7 @@ export function TestsPanel(props: Props) {
         <h3 className="mr-auto font-medium">Run on send</h3>
         <Button type="button" size="sm" variant="ghost" onClick={props.ask} disabled={!props.ask}>
           <Sparkles aria-hidden />
-          Ask AI
+          Find project tests
         </Button>
         <Button
           type="button"
@@ -114,7 +114,13 @@ export function TestsPanel(props: Props) {
           suggestions={suggestions}
           status={response.status}
           room={room}
-          add={(picked) => change([...checks, ...picked])}
+          add={(picked) => {
+            const keys = new Set(checks.map(keyOf));
+            const added = [
+              ...new Map(picked.map((check) => [keyOf(check), check])).values(),
+            ].filter((check) => !keys.has(keyOf(check)));
+            if (added.length) change([...checks, ...added]);
+          }}
           close={close}
         />
       )}

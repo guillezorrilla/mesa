@@ -828,7 +828,7 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
 
     // A suggestion never repeats a check or contradicts one that fails, and passes once added.
     let suggested = first["data"]["suggestions"].as_array().unwrap();
-    let mut all = vec![failing, typed];
+    let mut all = vec![failing.clone(), typed];
     for row in suggested {
         assert_eq!(row["outcome"]["passed"], true, "{row}");
         assert_ne!(row["check"]["kind"], "status");
@@ -842,6 +842,66 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
     assert_eq!(again["data"]["suggestions"], json!([]), "{again}");
     assert_eq!(again["data"]["outcomes"][0]["passed"], false);
 
+    // Only the selected worktree has this route. Its test file is never executed.
+    let checkout = live.home.join("review");
+    let path = checkout.to_str().unwrap();
+    live.git(
+        &live.home.join("code/lantern-cove"),
+        &["worktree", "add", "--detach", path],
+    );
+    live.write(
+        "review/tests/orders.test.js",
+        r#"throw Error("private-code");
+api.get('/orders').expect(422);
+api.post('/orders').expect(201);
+api.post('/orders/bulk').expect(422);"#,
+    );
+    live.write("review/src/latest.ts", "api.post('/orders').expect(422);");
+    live.write(
+        "review/openapi.json",
+        r#"{"openapi":"3.0.3","paths":{"/orders":{"post":{"responses":{"201":{},"422":{}}}}}}"#,
+    );
+    let input = json!({
+        "kind":"tests", "question":"Which cases are missing?", "contract":"openapi.json",
+        "request":{"id":"r","name":"Orders","folder":"","method":"POST","description":"",
+            "url":"https://example.invalid/orders?key=private-query","headers":[],"body":"",
+            "checks":[failing],"settings":{"timeoutMs":1000,"followRedirects":false,
+            "maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}},
+        "response":{"status":422,"elapsedMs":32,"bytes":2,"headers":[],"body":"{}",
+            "outcomes":first["data"]["outcomes"]}
+    });
+    let asked = live.said(
+        &[
+            "api",
+            "investigate",
+            "--project",
+            "lantern-cove",
+            "--checkout",
+            path,
+            "--json",
+        ],
+        &input.to_string(),
+        &[],
+    );
+    let data = &asked["data"];
+    assert_eq!(
+        data["coverage"]["matches"],
+        json!([{"path":"tests/orders.test.js","line":3,"status":201}]),
+        "{asked}"
+    );
+    assert_eq!(data["coverage"]["gaps"].as_array().unwrap().len(), 1);
+    assert!(
+        data["coverage"]["gaps"][0]
+            .as_str()
+            .unwrap()
+            .contains("expect HTTP 422")
+    );
+    let prompt = data["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains("tests/orders.test.js:3")
+            && prompt.contains("Test failed: Status equals 201")
+    );
+    assert!(!asked.to_string().contains("private-"));
     let refused =
         check(json!([{"kind":"jsonEquals","value":{"pointer":"/token","equals":"\"x\""}}]));
     assert_eq!(refused["error"]["code"], "usage");

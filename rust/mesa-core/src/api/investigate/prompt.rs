@@ -75,7 +75,7 @@ pub fn text(
             }
         }
         Kind::Tests => parts.push(
-            "Distinguish existing coverage from useful gaps. Give expected status, JSON pointers or timing only when supported.".into(),
+            "Do not run repository code. Verify local test references before claiming existing coverage. Cite existing cases once, skip duplicates, and propose only missing behaviors with specific inputs and expected status or assertions. Mark unknowns.".into(),
         ),
     }
     if !unchanged.is_empty() {

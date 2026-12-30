@@ -18,7 +18,7 @@ export type AskProps = {
   thread: Thread;
   change: Change;
   /** The project and worktree the collection was drafted from. */
-  source?: { project: string; checkout?: string };
+  source?: { project: string; checkout?: string; file?: string };
   projects: ProjectRow[];
   sessions: readonly TreeRow[];
   request?: ApiRequest;
@@ -76,6 +76,10 @@ export function useAsk(props: AskProps) {
     known.filter(({ kind }) => !attachments.some((each) => each.kind === kind));
   const ask: ApiAsk = {
     ...(known.length ? { known } : {}),
+    contract:
+      kind === 'tests' && project === source?.project && attached('request') && !props.sent
+        ? source.file
+        : undefined,
     kind,
     ...(attached('request') ? (props.sent ? { sent: props.sent } : { request }) : {}),
     ...(attached('response') ? { response, error: response ? undefined : error } : {}),
@@ -115,6 +119,14 @@ export function useAsk(props: AskProps) {
         return undefined;
       }
       const { prompt, attachments, revision } = asked.data;
+      if (
+        kind === 'tests' &&
+        JSON.stringify(attachments) !== JSON.stringify(preview?.data?.attachments)
+      ) {
+        retry({ key, count: count + 1 });
+        setRefused('The local evidence changed. Review it before asking again.');
+        return undefined;
+      }
       const last = row?.managed ? row.lastReply : undefined;
       const turn = {
         id: crypto.randomUUID(),

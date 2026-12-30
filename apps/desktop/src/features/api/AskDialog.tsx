@@ -11,6 +11,7 @@ import { ModelField } from '@/features/models/ModelField';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { AttachmentsField } from './ask/AttachmentsField';
 import { ConversationPanel } from './ask/ConversationPanel';
+import { CoveragePanel } from './ask/CoveragePanel';
 import { MessagePreview } from './ask/MessagePreview';
 import { changeTurn } from './ask/threads';
 import { type AskProps, useAsk } from './ask/useAsk';
@@ -131,6 +132,19 @@ export function AskDialog(
           onChange={(kind) => change(() => ({ kind }))}
           disabled={s.acting}
           wide
+        />
+      )}
+      {s.kind === 'tests' && s.preview && (
+        <CoveragePanel
+          coverage={s.preview.coverage}
+          question={s.question}
+          write={s.write}
+          disabled={s.acting}
+          open={(path, line) =>
+            leave(() =>
+              props.onFile(s.project.value, { path, line, checkout: s.message.code.checkout }),
+            )
+          }
         />
       )}
       <div className="grid gap-2">
