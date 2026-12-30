@@ -108,7 +108,8 @@ export function ChangesPanel({
       )}
       <p className="text-xs text-muted-foreground">
         Reviewed {files} {files === 1 ? 'file' : 'files'} for removed operations and response codes,
-        new required parameters, request bodies and top-level JSON fields.
+        changed JSON response types, new required parameters, request bodies and top-level JSON
+        fields.
       </p>
     </div>
   );

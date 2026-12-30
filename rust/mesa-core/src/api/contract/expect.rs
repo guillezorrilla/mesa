@@ -29,6 +29,19 @@ pub(in crate::api) struct Promise {
     pub note: Option<String>,
 }
 
+pub(super) fn media_type(header: &str) -> String {
+    header
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+}
+
+pub(super) fn json(media_type: &str) -> bool {
+    media_type == "application/json" || media_type.ends_with("+json")
+}
+
 pub(in crate::api) fn same_path(pattern: &str, actual: &str) -> bool {
     let mut parts = actual.trim_end_matches('/').split('/');
     pattern.split('/').all(|part| {
@@ -99,13 +112,6 @@ pub(in crate::api) fn expect(
         walk.checks.push(Check::Status(response.status));
     }
     let (file, answer, _) = snapshot.resolve(&target.file, answer)?;
-    let media_type = |s: &str| {
-        s.split(';')
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase()
-    };
     let captured = response
         .headers
         .iter()
@@ -114,8 +120,7 @@ pub(in crate::api) fn expect(
     let schema = answer["content"].as_object().and_then(|content| {
         let mut matches = content.iter().filter(|(mime, _)| {
             let mime = media_type(mime);
-            (mime == "application/json" || mime.ends_with("+json"))
-                && captured.as_ref().is_none_or(|actual| actual == &mime)
+            json(&mime) && captured.as_ref().is_none_or(|actual| actual == &mime)
         });
         let (_, media) = matches.next()?;
         if matches.next().is_some() {
