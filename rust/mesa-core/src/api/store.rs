@@ -55,8 +55,10 @@ pub(super) fn placeholder(value: &str) -> bool {
     placeholder_name(value).is_some()
 }
 
+pub(super) const API_KEY_NOTE: &str = "API key authorization";
+
 pub(super) fn credential_header(key: &str, description: &str) -> bool {
-    sensitive(key) || description == "API key authorization"
+    sensitive(key) || description == API_KEY_NOTE
 }
 
 pub(super) fn authorization_name(row: &Pair) -> Result<&str, &'static str> {

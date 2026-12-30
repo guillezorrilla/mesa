@@ -1,7 +1,7 @@
 //! Only declarative inputs. Never follow references or copy credential examples.
 use super::{Request, Value, text, warn};
 use crate::api::import::contains_credentials;
-use crate::api::{Check, Pair, model::token, sensitive};
+use crate::api::{Auth, Check, Pair, model::token, sensitive, store::API_KEY_NOTE};
 use serde_json::json;
 
 fn header(key: &str, value: &str) -> Pair {
@@ -94,16 +94,19 @@ fn auth(request: &mut Request, doc: &Value, op: &Value, warnings: &mut Vec<Strin
                 Some(header("Authorization", "Bearer {{token}}"))
             }
             Some(s) if s["type"] == "apiKey" && s["in"] == "header" && token(text(&s["name"])) => {
-                Some(header(text(&s["name"]), "{{apiKey}}"))
+                let mut row = header(text(&s["name"]), "{{apiKey}}");
+                row.description = API_KEY_NOTE.into();
+                Some(row)
             }
             _ => None,
         };
         if let Some(auth) = auth {
             request.headers.push(auth);
         } else {
+            request.auth = Some(Auth::Blocked);
             warn(
                 warnings,
-                "Set unsupported security requirements before sending.",
+                "Choose authorization for unsupported security requirements before sending.",
             );
         }
     }

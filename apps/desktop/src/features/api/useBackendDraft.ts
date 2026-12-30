@@ -28,12 +28,22 @@ function originOf({ project, checkout, session, file, backend }: Linked) {
 // Only take upstream changes. Local examples and tests survive even an explicit acceptance.
 function update(row: ApiRequest, incoming: ApiRequest, previous?: ApiRequest) {
   const result = { ...incoming, settings: row.settings };
-  for (const key of ['body', 'checks', 'headers'] as const) {
-    if (!previous || !same(row[key], previous[key])) {
-      Object.assign(result, { [key]: row[key] });
-    }
+  // Serialized content and editor rows must move together, including disabled inputs.
+  const edited = (key: keyof ApiRequest) => !previous || !same(row[key], previous[key]);
+  if (edited('body') || edited('bodyDraft')) {
+    result.body = row.body;
+    result.bodyDraft = row.bodyDraft;
   }
-  for (const key of ['name', 'folder', 'description', 'url', 'method'] as const) {
+  if (previous ? edited('params') || previous.url === incoming.url : row.params?.length) {
+    result.params = row.params;
+    result.url = row.url;
+  }
+  if (edited('checks')) result.checks = row.checks;
+  if (edited('headers') || edited('auth')) {
+    result.headers = row.headers;
+    if (incoming.auth !== 'blocked') result.auth = row.auth;
+  }
+  for (const key of ['name', 'folder', 'description', 'method'] as const) {
     if (previous && previous[key] === incoming[key]) result[key] = row[key];
   }
   return result;
