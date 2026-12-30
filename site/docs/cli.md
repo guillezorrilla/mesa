@@ -107,6 +107,25 @@ Print a redacted cURL template from request and variables JSON on stdin without 
 
 Example: `cat request.json | mesa api snippet --json`
 
+### `mesa api investigate [--project <string>] [--checkout <string>]`
+
+Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request
+
+- `--project <string>`: Attach this registered project and its revision
+- `--checkout <string>`: Use this linked worktree of the project
+
+Example: `cat exchange.json | mesa api investigate --project lantern-cove --json`
+
+### `mesa api proposal [--project <string>] [--checkout <string>] [--revision <string>]`
+
+Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing
+
+- `--project <string>`: The registered project the question attached
+- `--checkout <string>`: Use this linked worktree of the project
+- `--revision <string>`: The revision the question attached; a different one now makes the reply stale
+
+Example: `cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json`
+
 ## archive
 
 ### `mesa archive <session> [more...]`
@@ -604,10 +623,10 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
-- `--widen`: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen
+- `--widen`: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen
 
 Example: `mesa bots set scout maxWorkers 2 workerModel sonnet`
 
@@ -906,18 +925,19 @@ Example: `mesa bots forget scout 2`
 
 ### `mesa bots items <name> [--all]`
 
-The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)
+The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)
 
 - `--all`: Every closed item, not only the last 12
 
 Example: `mesa bots items scout`
 
-### `mesa bots items add <name> <title> --done <string> [--deps <string>]`
+### `mesa bots items add <name> <title> --done <string> [--deps <string>] [--next <string>]`
 
 Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
 
 - `--done <string>` (required): What must be true for it to be done
 - `--deps <string>`: The items it waits on, comma separated, by number or id
+- `--next <string>`: Record a finding with a suggested next step for the person
 
 Example: `mesa bots items add scout "Tide chart shows metres" --done "Every height on the chart is in metres, with a test"`
 
@@ -929,7 +949,7 @@ Example: `mesa bots items show 41`
 
 ### `mesa bots items set <id> <key> <value>`
 
-Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
 
 Example: `mesa bots items set 41 done "The chart and the table are in metres"`
 
@@ -3791,11 +3811,12 @@ Show the current value of each Claude Code /config key named, as the session's f
 
 Example: `mesa sessions config a1b2c3d4 verbose theme`
 
-### `mesa sessions model <session> [model] [--effort <string>]`
+### `mesa sessions model <session> [model] [--effort <string>] [--restart-since <string>]`
 
 Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn
 
 - `--effort <string>`: The effort level, one of the agent's
+- `--restart-since <string>`: Confirm restarting an idle Terminal agent at its lastState.at timestamp with the new model's default effort. Unsent Terminal input is lost
 
 Example: `mesa sessions model a1b2c3d4 opus --effort high`
 

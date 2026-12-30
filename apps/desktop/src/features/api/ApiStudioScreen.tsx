@@ -1,5 +1,5 @@
-import type { ProjectRow } from '@mesa/core';
-import type { ApiLibrary } from '@mesa/core/browser';
+import type { ProjectRow, TreeRow } from '@mesa/core';
+import type { ApiAskKind, ApiLibrary } from '@mesa/core/browser';
 import { Boxes, PanelLeft, Plus, RefreshCw, Save, Sparkles, Upload, X } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -19,6 +19,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { AskDialog } from './AskDialog';
+import { useThreads } from './ask/threads';
+import type { OpenEvidence } from './ask/useEvidence';
 import { CollectionPanel } from './CollectionPanel';
 import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
@@ -34,7 +36,10 @@ type Props = {
   draft?: SessionDraft;
   clearDraft?: () => void;
   projects: ProjectRow[];
+  /** The board's sessions, for the state and answers of those asked from here. */
+  sessions: readonly TreeRow[];
   onSession: (id: string) => void;
+  onFile: OpenEvidence;
 };
 export function ApiStudioScreen(props: Props) {
   const read = useCommand('api.list');
@@ -47,17 +52,14 @@ export function ApiStudioScreen(props: Props) {
   return <Workbench {...props} initial={read.data} />;
 }
 
-type Dialog =
-  | 'tests'
-  | 'import'
-  | 'ask'
-  | 'reload'
-  | { kind: NewKind; folder?: string; duplicate?: boolean };
+type Dialog = 'import' | 'ask' | 'reload' | { kind: NewKind; folder?: string; duplicate?: boolean };
 function Workbench({
   initial,
   onDirtyChange,
   projects,
+  sessions,
   onSession,
+  onFile,
   draft,
   clearDraft,
 }: Props & { initial: ApiLibrary }) {
@@ -69,6 +71,18 @@ function Workbench({
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const [dialog, setDialog] = useState<Dialog>();
+  const { thread, change } = useThreads([
+    workspace.id,
+    s.source?.project,
+    s.source?.checkout,
+    request?.id,
+    s.activeEnv,
+    s.last?.id,
+  ]);
+  const ask = (kind: ApiAskKind) => {
+    change(() => ({ kind }));
+    setDialog('ask');
+  };
   const machine = usePlace().machine ?? 'This Mac';
   const close = () => setDialog(undefined);
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
@@ -140,7 +154,7 @@ function Workbench({
           <Save />
           {s.pending ? 'Working...' : 'Save all'}
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setDialog('ask')}>
+        <Button size="sm" variant="secondary" onClick={() => ask('ask')}>
           <Sparkles />
           Ask AI
         </Button>
@@ -277,9 +291,9 @@ function Workbench({
                 defaults={workspace.defaults}
                 setDefaults={s.setDefaults}
                 authorization={collection.authorization}
-                askResponse={() => setDialog('ask')}
+                askResponse={ask}
                 onSend={s.send}
-                askTests={() => setDialog('tests')}
+                askTests={() => ask('tests')}
                 response={s.last?.response}
                 error={s.last?.error}
               />
@@ -317,15 +331,19 @@ function Workbench({
         />
       )}
       {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
-      {(dialog === 'ask' || dialog === 'tests') && (
+      {dialog === 'ask' && (
         <AskDialog
-          linkedProject={s.source?.project}
-          linkedCheckout={s.source?.checkout}
-          tests={dialog === 'tests'}
+          thread={thread}
+          change={change}
+          source={s.source}
           projects={projects}
+          sessions={sessions}
           request={request}
           response={s.last?.response}
+          error={s.last?.error}
+          onRequest={s.change}
           onSession={onSession}
+          onFile={onFile}
           close={close}
         />
       )}

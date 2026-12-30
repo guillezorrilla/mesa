@@ -1,0 +1,108 @@
+//! Investigate an exchange with an agent: what it may see, what it is asked, what it proposes.
+//! Nothing here sends a request, starts a session or saves anything.
+mod finding;
+mod prompt;
+mod proposal;
+mod sanitize;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Request, Response};
+use crate::cli::output::Failure;
+use crate::decisions::guardrail::patterns::secret_in;
+use crate::git::command::said;
+pub use prompt::Kind;
+pub use proposal::read as proposal;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Ask {
+    pub kind: Kind,
+    /// Absent for a preview of the attachments alone.
+    pub question: Option<String>,
+    pub request: Option<Request>,
+    pub response: Option<Response>,
+    /// Why no response came.
+    pub error: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Reply {
+    pub reply: String,
+    pub request: Option<Request>,
+}
+
+/// The project's code an answer is about.
+pub struct Code {
+    project: String,
+    branch: Option<String>,
+    pub revision: Option<String>,
+    changed: usize,
+}
+
+impl Code {
+    pub fn at(project: &str, root: &str) -> Result<Self, Failure> {
+        let status = said(root, &["status", "--porcelain", "--untracked-files=normal"])?;
+        Ok(Self {
+            project: project.to_owned(),
+            branch: said(root, &["branch", "--show-current"])?,
+            revision: said(root, &["rev-parse", "--verify", "--quiet", "HEAD"])?,
+            changed: status.map_or(0, |text| text.lines().count()),
+        })
+    }
+
+    fn text(&self) -> String {
+        format!(
+            "Project: {}\nBranch: {}\nRevision: {}\nUncommitted files: {}",
+            self.project,
+            self.branch.as_deref().unwrap_or("detached"),
+            self.revision.as_deref().unwrap_or("no commits"),
+            self.changed
+        )
+    }
+}
+
+/// The exact sanitized attachments, and the exact prompt once there is a question.
+pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
+    let mut attached = Vec::new();
+    if let Some(request) = &ask.request {
+        attached.push(("request", sanitize::request(request)));
+    }
+    if let Some(response) = &ask.response {
+        attached.push(("response", sanitize::response(response)));
+    } else if let Some(error) = &ask.error {
+        attached.push(("response", sanitize::error(error)));
+    }
+    if let Some(code) = code {
+        attached.push(("project", code.text()));
+    }
+    let finding = finding::of(ask.response.as_ref(), ask.error.is_some());
+    let prompt = match ask.question.as_deref().map(str::trim) {
+        Some("") => return Err(Failure::usage("Write a question first.")),
+        Some(question) => Some(prompt::text(
+            ask.kind,
+            question,
+            finding.as_ref(),
+            &attached,
+        )),
+        None => None,
+    };
+    let clean = |text: &str| secret_in(text.as_bytes()).is_none();
+    if !prompt.as_deref().is_none_or(clean) || !attached.iter().all(|(_, text)| clean(text)) {
+        return Err(Failure::usage(
+            "This message holds a secret. Remove it before asking.",
+        ));
+    }
+    Ok(json!({
+        "attachments": attached
+            .iter()
+            .map(|(kind, text)| json!({"kind": kind, "text": text}))
+            .collect::<Vec<_>>(),
+        "finding": finding,
+        "suggestion": prompt::suggestion(ask.kind, finding.as_ref()),
+        "revision": code.and_then(|code| code.revision.as_deref()),
+        "prompt": prompt,
+    }))
+}

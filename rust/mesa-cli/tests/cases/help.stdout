@@ -15,6 +15,8 @@ Commands:
   api import                                      Preview a definition from stdin without saving it or sending requests
   api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
   api snippet                                     Print a redacted cURL template from request and variables JSON on stdin without sending it
+  api investigate                                 Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request
+  api proposal                                    Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing
   archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed
   attach <session>                                Attach to a session's tmux window here, or in your terminal app with --app
   awake [mode]                                    Print when the app keeps the Mac awake (sessions.keepAwake), whether it wants to now, and how many sessions are working; off, on or working sets it

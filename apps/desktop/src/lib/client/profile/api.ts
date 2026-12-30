@@ -1,14 +1,24 @@
 import type {
+  ApiAsk,
+  ApiAsked,
   ApiAuthorization,
   ApiConnection,
   ApiImport,
   ApiLibrary,
   ApiPair,
+  ApiProposal,
   ApiRequest,
   ApiResponse,
   ApiUpload,
 } from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
+
+/** The code a question is about: none without a project. */
+type Code = { project?: string; checkout?: string };
+const codeArgs = ({ project, checkout }: Code) => [
+  ...(project ? [`--project=${project}`] : []),
+  ...(project && checkout ? [`--checkout=${checkout}`] : []),
+];
 
 export const apiCommands = {
   'api.list': command<ApiLibrary>('api', 'list'),
@@ -31,6 +41,24 @@ export const apiCommands = {
   >(
     () => ['api', 'snippet'],
     (data) => JSON.stringify(data),
+  ),
+  /** The sanitized message for an agent; nothing is sent. */
+  'api.investigate': commandWithStdin<Code & { ask: ApiAsk }, ApiAsked>(
+    (code) => ['api', 'investigate', ...codeArgs(code)],
+    ({ ask }) => JSON.stringify(ask),
+  ),
+  /** What an agent's reply proposes; nothing is applied. */
+  'api.proposal': commandWithStdin<
+    Code & { revision?: string; reply: string; request?: ApiRequest },
+    ApiProposal
+  >(
+    ({ revision, ...code }) => [
+      'api',
+      'proposal',
+      ...codeArgs(code),
+      ...(revision ? [`--revision=${revision}`] : []),
+    ],
+    ({ reply, request }) => JSON.stringify({ reply, request }),
   ),
   'api.cancel': commandWithStdin<{ cancel: string }, { cancelled: boolean }>(
     () => ['api', 'send'],

@@ -622,3 +622,118 @@ esac"#
     assert!(received.try_recv().is_err());
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
+
+#[test]
+fn api_investigate_retest() {
+    let live = Live::new();
+    let request = json!({
+        "id":"r","name":"Add order","folder":"","method":"POST","description":"private-note",
+        "url":"https://private-host.invalid/api/v1/orders/private-id?limit=5&token=private-token",
+        "headers":[
+            {"key":"Authorization","value":"Bearer private-token","enabled":true,"description":""},
+            {"key":"Content-Type","value":"application/json","enabled":true,"description":""}
+        ],
+        "body":r#"{"quantity":"private-value","notes":{"private@mail.invalid":1}}"#,
+        "settings":{"timeoutMs":1000,"followRedirects":false,"maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}
+    });
+    let refused = json!({
+        "status":422,"elapsedMs":12,"bytes":90,"outcomes":[],
+        "headers":[{"key":"set-cookie","value":"private-cookie","enabled":true,"description":""}],
+        "body":r#"{"detail":[{"loc":["body","quantity"],"msg":"private-value","type":"int_type"}]}"#
+    });
+    let ask = |args: &[&str], input: serde_json::Value| {
+        let args = [&["api", "investigate", "--json"], args].concat();
+        live.said(&args, &input.to_string(), &[])
+    };
+    let project = ["--project", "lantern-cove"];
+    let asked = ask(
+        &project,
+        json!({"kind":"investigate","question":"Why?","request":request,"response":refused}),
+    );
+    let prompt = asked["data"]["prompt"].as_str().unwrap();
+    assert!(!asked.to_string().contains("private"), "{asked}");
+    for part in [
+        "POST [host]/api/v1/orders/:segment",
+        "\"quantity\"",
+        "\"int_type\"",
+        "HTTP 422",
+        "Project: lantern-cove",
+    ] {
+        assert!(prompt.contains(part), "no {part} in {prompt}");
+    }
+    let attachments = asked["data"]["attachments"].as_array().unwrap();
+    assert!(
+        attachments
+            .iter()
+            .all(|a| prompt.contains(a["text"].as_str().unwrap()))
+    );
+    assert_eq!(asked["data"]["finding"]["kind"], "validation");
+
+    // A removed project leaves nothing of it, and a 200 of the wrong type is a contract finding.
+    let mut wrong = refused.clone();
+    wrong["status"] = json!(200);
+    wrong["body"] = json!(r#"{"quantity":"private-value"}"#);
+    wrong["outcomes"] = json!([{"label":"JSON contains /id","passed":false}]);
+    let detached = ask(
+        &[],
+        json!({"kind":"investigate","question":"Why?","response":wrong}),
+    );
+    let prompt = detached["data"]["prompt"].as_str().unwrap();
+    assert_eq!(detached["data"]["finding"]["kind"], "contract");
+    assert!(
+        !prompt.contains("lantern-cove") && !prompt.contains("private"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("Test failed: JSON contains /id"),
+        "{prompt}"
+    );
+
+    let secret = format!("Is ghp_{} valid?", "a1".repeat(20));
+    let blocked = ask(&[], json!({"kind":"ask","question":secret}));
+    assert_eq!(blocked["ok"], false);
+    assert!(!blocked.to_string().contains("ghp_"));
+
+    // A correction changes only what it names; code that moved since offers nothing.
+    let reply = "Correct the request.\n```mesa-request\n[{\"in\":\"body\",\"at\":\"/quantity\",\"value\":1},{\"in\":\"query\",\"at\":\"limit\",\"value\":\"10\"}]\n```";
+    let propose = |revision: &str, reply: &str| {
+        let args = [
+            "api",
+            "proposal",
+            "--json",
+            "--project",
+            "lantern-cove",
+            "--revision",
+            revision,
+        ];
+        live.said(
+            &args,
+            &json!({"reply":reply,"request":request}).to_string(),
+            &[],
+        )["data"]
+            .clone()
+    };
+    let revision = asked["data"]["revision"].as_str().unwrap();
+    let proposal = propose(revision, reply);
+    assert_eq!(proposal["changes"][0]["after"], "1", "{proposal}");
+    let next = &proposal["request"];
+    assert!(
+        next["url"]
+            .as_str()
+            .unwrap()
+            .ends_with("?limit=10&token=private-token")
+    );
+    let body: serde_json::Value = serde_json::from_str(next["body"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({"quantity":1,"notes":{"private@mail.invalid":1}})
+    );
+    assert_eq!(next["headers"], request["headers"]);
+    assert_eq!(propose("0000000", reply)["kind"], "stale");
+    let fix = "Backend defect.\n```mesa-fix\nReturn quantity as a number.\n```";
+    assert_eq!(
+        propose(revision, fix)["task"],
+        "Return quantity as a number."
+    );
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}

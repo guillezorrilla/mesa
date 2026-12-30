@@ -1252,4 +1252,4 @@ Not: a file after an `@`, which the agent reads itself.
 The Rust version of one core unit, a crate in `rust/crates/<unit>/` (ADR-0034, ADR-0036): `src/port.rs` and its recording (`cases.jsonl`, what the TypeScript returned and threw), which `tests/cases.rs` holds the port to. Since ADR-0035 the Rust is what runs; the recording pins the behaviour it took over.
 Not: rewrite, migration (a migration is the whole move, made of ports).
 
-**API Studio** is the profile's HTTP workbench. A workspace groups collections of request definitions and environments of variable overrides. Responses stay in the open studio.
+**API Studio** is the profile's HTTP workbench. A workspace groups collections of request definitions and environments of variable overrides. Responses stay in the open studio. An investigation is a question about one exchange, answered by a Mesa session that gets only the masked context shown; its turns stay with that exchange while the studio is open.

@@ -119,6 +119,40 @@
       "example": "cat request.json | mesa api snippet --json"
     },
     {
+      "name": "api investigate",
+      "summary": "Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request",
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "Attach this registered project and its revision"
+        },
+        "checkout": {
+          "type": "string",
+          "description": "Use this linked worktree of the project"
+        }
+      },
+      "example": "cat exchange.json | mesa api investigate --project lantern-cove --json"
+    },
+    {
+      "name": "api proposal",
+      "summary": "Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing",
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "The registered project the question attached"
+        },
+        "checkout": {
+          "type": "string",
+          "description": "Use this linked worktree of the project"
+        },
+        "revision": {
+          "type": "string",
+          "description": "The revision the question attached; a different one now makes the reply stale"
+        }
+      },
+      "example": "cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json"
+    },
+    {
       "name": "archive",
       "summary": "End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed",
       "args": [

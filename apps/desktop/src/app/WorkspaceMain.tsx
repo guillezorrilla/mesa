@@ -177,7 +177,9 @@ export function WorkspaceMain(props: {
           draft={apiDraft}
           clearDraft={() => setApiDraft(undefined)}
           projects={projects.data ?? []}
+          sessions={props.sessions}
           onSession={(id) => navigate({ kind: 'session', id })}
+          onFile={(name, file) => navigate({ kind: 'project', name, tab: 'files', file })}
         />
       </KeptScreen>
       {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}

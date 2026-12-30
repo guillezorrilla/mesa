@@ -48,7 +48,10 @@ test('the last HTTP result follows the request back to its folder without saving
       return envelope({ status: 422, elapsedMs: 32, bytes: 2, headers: [], body: '{}' });
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
   await attached();
   const row = () =>
     document.querySelector<HTMLElement>('[data-group="Fleet"] li button') ?? undefined;

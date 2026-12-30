@@ -1,0 +1,36 @@
+import type { ApiRequest, ApiResponse } from './library.js';
+
+/** What an agent is asked about an exchange (`mesa api investigate`). */
+export type ApiAskKind = 'ask' | 'investigate' | 'tests';
+export type ApiAsk = {
+  kind: ApiAskKind;
+  question?: string;
+  request?: ApiRequest;
+  response?: ApiResponse;
+  error?: string;
+};
+/** One sanitized part of the message, exactly as the agent reads it. */
+export type ApiAttachment = { kind: 'request' | 'response' | 'project'; text: string };
+export type ApiAsked = {
+  attachments: ApiAttachment[];
+  /** What the outcome points at; null for a success with no tests, or with no outcome. */
+  finding: { kind: string; title: string } | null;
+  suggestion: string;
+  revision: string | null;
+  /** The whole message; null without a question. */
+  prompt: string | null;
+};
+/** What a reply proposes (`mesa api proposal`); `stale` when the code moved since the question. */
+export type ApiProposal =
+  | { kind: 'none' | 'stale' }
+  | { kind: 'fix'; task: string }
+  | {
+      kind: 'request';
+      changes: {
+        in: 'body' | 'query' | 'header';
+        at: string;
+        before: string | null;
+        after: string | null;
+      }[];
+      request: ApiRequest;
+    };

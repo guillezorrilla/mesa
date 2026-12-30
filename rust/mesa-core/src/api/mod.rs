@@ -3,6 +3,7 @@
 mod checks;
 mod editor;
 pub mod import;
+pub mod investigate;
 mod model;
 mod snippet;
 mod store;
@@ -182,6 +183,49 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                     response.status, response.elapsed_ms, response.bytes
                 ),
             )
+        }
+        "api investigate" | "api proposal" => {
+            let code = match call.flag("project") {
+                "" => None,
+                project => {
+                    let checkout = match crate::git::command::selected_checkout(call, project) {
+                        Ok(checkout) => checkout,
+                        Err(code) => return Ok(code),
+                    };
+                    let root = checkout["path"].as_str().unwrap_or_default();
+                    Some(investigate::Code::at(project, root)?)
+                }
+            };
+            if call.name == "api investigate" {
+                let ask = serde_json::from_str(&input()?).map_err(|_| {
+                    Failure::usage("Pipe JSON with a kind (ask, investigate or tests) and optional question, request, response and error on stdin.")
+                })?;
+                let asked = investigate::ask(&ask, code.as_ref())?;
+                let text = asked["prompt"].as_str().map_or_else(
+                    || {
+                        let rows = asked["attachments"].as_array().into_iter().flatten();
+                        rows.filter_map(|row| row["text"].as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n\n")
+                    },
+                    str::to_owned,
+                );
+                (asked, text)
+            } else {
+                let reply = serde_json::from_str(&input()?).map_err(|_| {
+                    Failure::usage("Pipe JSON with the reply and its optional request on stdin.")
+                })?;
+                let asked = call.flag("revision");
+                let stale = !asked.is_empty()
+                    && code.is_some_and(|code| code.revision.as_deref() != Some(asked));
+                let proposal = investigate::proposal(&reply, stale).map_err(Failure::usage)?;
+                let text = proposal["task"]
+                    .as_str()
+                    .or(proposal["kind"].as_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                (proposal, text)
+            }
         }
         _ => return Err(Failure::usage("Unknown API command.")),
     };

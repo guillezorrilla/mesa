@@ -52,7 +52,7 @@ export function RequestPanel({
   scope: VariableScope;
   onChange: (request: ApiRequest) => void;
   onSend: Exchanges['send'];
-  askResponse?: () => void;
+  askResponse?: (kind: 'ask' | 'investigate') => void;
   exchanges?: Exchanges;
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;

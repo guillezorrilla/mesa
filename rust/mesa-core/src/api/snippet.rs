@@ -58,7 +58,7 @@ fn address(raw: &str) -> Result<String, String> {
     Ok(out)
 }
 
-fn header_value(row: &Pair) -> &str {
+pub(super) fn header_value(row: &Pair) -> &str {
     let value = row.value.trim();
     if value.is_empty() || placeholder(value) {
         return value;
