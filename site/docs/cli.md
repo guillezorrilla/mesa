@@ -101,6 +101,14 @@ Plan copy, skip or replace from workspace and incoming inventories on stdin with
 
 Example: `cat inventory.json | mesa api plan --json`
 
+### `mesa api draft <project> [--checkout <string>]`
+
+Prepare unsent requests from changed OpenAPI files in a project checkout
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa api draft lantern-cove --json`
+
 ### `mesa api send`
 
 Send one HTTP request using request and variables JSON from stdin without saving them

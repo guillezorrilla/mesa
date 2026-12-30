@@ -12,6 +12,12 @@ export function copyDefinitions<T extends Pick<ApiWorkspace, 'collections' | 'en
     item.id = id;
   }
   for (const collection of copy.collections) {
+    // A copy keeps its source link, but only the original IDs can receive backend updates.
+    if (collection.origin) {
+      const { project, checkout, session, file } = collection.origin;
+      collection.source = { project, checkout, session, file };
+      delete collection.origin;
+    }
     rekey(collection);
     for (const request of collection.requests) rekey(request);
   }

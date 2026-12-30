@@ -1175,6 +1175,11 @@
     "text": "mesa api plan Plan copy, skip or replace from workspace and incoming inventories on stdin without saving Example: cat inventory.json | mesa api plan --json"
   },
   {
+    "title": "CLI reference / mesa api draft",
+    "href": "/docs/cli#mesa-api-draft",
+    "text": "mesa api draft <project> [--checkout <string>] Prepare unsent requests from changed OpenAPI files in a project checkout --checkout <string>: Select a linked worktree path Example: mesa api draft lantern-cove --json"
+  },
+  {
     "title": "CLI reference / mesa api send",
     "href": "/docs/cli#mesa-api-send",
     "text": "mesa api send Send one HTTP request using request and variables JSON from stdin without saving them Example: cat request.json | mesa api send --json"

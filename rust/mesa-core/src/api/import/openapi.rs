@@ -1,10 +1,24 @@
 use super::{Budget, Collection, Request, Settings, Value, address, id, text, warn};
 
-pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
+mod inputs;
+
+pub(in crate::api) fn collection(
+    doc: &Value,
+    warnings: &mut Vec<String>,
+    checkout: Option<&str>,
+) -> Result<Collection, String> {
+    if !doc["openapi"].as_str().is_some_and(|v| v.starts_with("3.")) {
+        return Err(if checkout.is_some() {
+            "Expected an OpenAPI 3 document."
+        } else {
+            super::UNSUPPORTED
+        }
+        .into());
+    }
     let paths = doc["paths"].as_object().ok_or("Expected OpenAPI paths.")?;
     let mut requests = vec![];
     let mut budget = Budget::default();
-    if doc.get("components").is_some() || doc.get("security").is_some() {
+    if checkout.is_none() && (doc.get("components").is_some() || doc.get("security").is_some()) {
         warn(
             warnings,
             "Skipped OpenAPI components and security settings.",
@@ -18,6 +32,10 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             warn(warnings, "Skipped an invalid OpenAPI path.");
             continue;
         };
+        if checkout.is_some() && path.contains(['?', '#']) {
+            warn(warnings, "Skipped a path containing a query or fragment.");
+            continue;
+        }
         if item.get("$ref").is_some() {
             warn(
                 warnings,
@@ -38,23 +56,25 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 );
                 continue;
             }
-            if item.get("parameters").is_some() || op.get("parameters").is_some() {
-                warn(
-                    warnings,
-                    "Skipped parameter definitions. Fill in path variables before sending.",
-                );
-            }
-            if op.get("requestBody").is_some() {
-                warn(warnings, "Skipped OpenAPI request bodies.");
-            }
-            if ["security", "callbacks", "responses"]
-                .iter()
-                .any(|k| op.get(*k).is_some())
-            {
-                warn(
-                    warnings,
-                    "Skipped OpenAPI security settings, callbacks and response definitions.",
-                );
+            if checkout.is_none() {
+                if item.get("parameters").is_some() || op.get("parameters").is_some() {
+                    warn(
+                        warnings,
+                        "Skipped parameter definitions. Fill in path variables before sending.",
+                    );
+                }
+                if op.get("requestBody").is_some() {
+                    warn(warnings, "Skipped OpenAPI request bodies.");
+                }
+                if ["security", "callbacks", "responses"]
+                    .iter()
+                    .any(|k| op.get(*k).is_some())
+                {
+                    warn(
+                        warnings,
+                        "Skipped OpenAPI security settings, callbacks and response definitions.",
+                    );
+                }
             }
             let server = [op, item, doc]
                 .into_iter()
@@ -88,9 +108,19 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             let name = op["summary"]
                 .as_str()
                 .or_else(|| op["operationId"].as_str())
+                .filter(|s| {
+                    checkout.is_none()
+                        || (!s.trim().is_empty() && super::secret_in(s.as_bytes()).is_none())
+                })
                 .map_or_else(|| format!("{method} {path}"), str::to_owned);
-            requests.push(Request {
-                id: id()?,
+            let mut request = Request {
+                id: match checkout {
+                    Some(key) => format!(
+                        "{key}:{}",
+                        crate::shared::hash::sha256(format!("{method} {path}").as_bytes())
+                    ),
+                    None => id()?,
+                },
                 postman_id: None,
                 name,
                 method,
@@ -104,11 +134,19 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 checks: vec![],
                 params: vec![],
                 body_draft: None,
-            });
+            };
+            if checkout.is_some() {
+                inputs::prepare(&mut request, doc, item, op, warnings);
+            }
+            requests.push(request);
         }
     }
     Ok(Collection {
-        id: id()?,
+        origin: None,
+        id: match checkout {
+            Some(key) => key.to_owned(),
+            None => id()?,
+        },
         source: None,
         authorization: Default::default(),
         postman_id: None,

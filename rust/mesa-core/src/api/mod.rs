@@ -1,6 +1,7 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
 mod checks;
+mod draft;
 mod editor;
 pub mod import;
 mod model;
@@ -119,6 +120,20 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             })?;
             let saved = store::save(&file()?, library)?;
             (json!(saved), format!("Saved revision {}.", saved.revision))
+        }
+        "api draft" => {
+            let checkout = match crate::git::command::selected_checkout(call, call.arg("project")) {
+                Ok(value) => value,
+                Err(code) => return Ok(code),
+            };
+            let preview = draft::prepare(checkout, read_stdin().as_deref())?;
+            let text = format!(
+                "{} unsent requests. Nothing saved.",
+                preview["collection"]["requests"]
+                    .as_array()
+                    .map_or(0, Vec::len)
+            );
+            (preview, text)
         }
         "api import" => {
             let preview = import::parse(&input()?).map_err(Failure::usage)?;

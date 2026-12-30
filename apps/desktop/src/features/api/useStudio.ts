@@ -70,9 +70,9 @@ export function useStudio(initial: ApiLibrary) {
   const variables = [...(collection?.variables ?? []), ...(active?.variables ?? [])];
   const exchanges = useExchanges(workspace.id, collection, request, active);
   function switchWorkspace(id: string) {
-    if (workspaces.some((w) => !w.archived && w.id === id)) {
-      setLibrary({ ...library, activeWorkspace: id });
-    }
+    const target = workspaces.find((w) => w.id === id);
+    if (target?.archived) return setError(`Restore ${target.name} before opening its draft.`);
+    if (target) setLibrary({ ...library, activeWorkspace: id });
   }
   function append(item: ApiWorkspace) {
     setLibrary({ ...library, activeWorkspace: item.id, workspaces: [...workspaces, item] });
@@ -114,7 +114,37 @@ export function useStudio(initial: ApiLibrary) {
     });
   }
   function edit(item: ApiCollection) {
-    update({ collections: replace(collections, item) });
+    const next = replace(collections, item);
+    if (collection && item.requests.length < collection.requests.length) {
+      const kept = validTabs(next);
+      update({
+        collections: next,
+        view: {
+          ...view,
+          tabs: kept,
+          current: request && !kept.includes(request.id) ? item.id : current,
+        },
+      });
+    } else update({ collections: next });
+  }
+  function validTabs(next: ApiCollection[]) {
+    const ids = new Set(next.flatMap((c) => c.requests.map((r) => r.id)));
+    return tabs.filter((id) => ids.has(id));
+  }
+  function receive(item: ApiCollection) {
+    const existing = collections.find((c) => c.id === item.id);
+    const next =
+      existing === item
+        ? collections
+        : existing
+          ? replace(collections, item)
+          : [...collections, item];
+    update({
+      collections: next,
+      view: { ...view, current: item.id, activeEnv: '', tabs: validTabs(next) },
+    });
+    setCollectionView(undefined);
+    setError('');
   }
   function editEnvironment(item: ApiEnvironment) {
     update({ environments: replace(environments, item) });
@@ -147,13 +177,12 @@ export function useStudio(initial: ApiLibrary) {
       draft = { ...draft, collections: draft.collections.map((c) => ({ ...c, source })) };
     }
     const next = applyImport(workspace, draft);
-    const ids = new Set(next.collections.flatMap((c) => c.requests.map((r) => r.id)));
     setImports([{ draft, report, workspace }, ...imports]);
     update({
       ...next,
       view: {
         ...view,
-        tabs: tabs.filter((id) => ids.has(id)),
+        tabs: validTabs(next.collections),
         current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
       },
     });
@@ -243,7 +272,7 @@ export function useStudio(initial: ApiLibrary) {
       update({ presets: workspace.presets?.filter((p) => p !== preset) }),
     savePreset: (preset: ApiPreset) => update({ presets: [...(workspace.presets ?? []), preset] }),
     collection,
-    source: collection?.source,
+    source: collection?.origin ?? collection?.source,
     environment,
     activeEnv,
     active,
@@ -261,6 +290,7 @@ export function useStudio(initial: ApiLibrary) {
     },
     open: (row: ApiRequest) => update({ view: openView(row.id) }),
     close,
+    receive,
     migrate,
     importReport: lastImport?.report,
     undoImport,

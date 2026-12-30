@@ -14,6 +14,7 @@ Commands:
   api save                                        Save API Studio library JSON from stdin if its revision is current
   api import                                      Preview a definition from stdin without saving it or sending requests
   api plan                                        Plan copy, skip or replace from workspace and incoming inventories on stdin without saving
+  api draft <project>                             Prepare unsent requests from changed OpenAPI files in a project checkout
   api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
   api snippet                                     Print a redacted cURL template from request and variables JSON on stdin without sending it
   archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed

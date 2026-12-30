@@ -477,3 +477,122 @@ fn api_migration_roundtrip() {
         before["workspaces"]
     );
 }
+
+#[test]
+fn api_backend_sync() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    let file = root.join("openapi.json");
+    let draft = |stdin: &str| {
+        let answer = live.said(&["api", "draft", "lantern-cove", "--json"], stdin, &[]);
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert!(!answer.to_string().contains("do-not-copy"));
+        answer["data"].clone()
+    };
+    let mut spec = json!({"openapi":"3.1.0","servers":[{"url":"http://localhost:4242"}],
+        "paths":{"/ships":{"get":{"responses":{"200":{}}}}}});
+    std::fs::write(&file, spec.to_string()).unwrap();
+    let first = draft("");
+    assert_eq!(first["created"], 1);
+    assert_eq!(first["collection"]["requests"].as_array().unwrap().len(), 1);
+    assert_eq!(draft(""), first);
+    let mut status = live.json(&["git", "status", "lantern-cove", "--json"], &[])["data"].clone();
+    status["known"] = first["revision"].clone();
+    assert_eq!(draft(&status.to_string()), json!({"unchanged":true}));
+    live.git(&root, &["add", "openapi.json"]);
+    live.git(&root, &["commit", "-m", "Baseline"]);
+    spec["components"] = json!({"securitySchemes":{"auth":{"type":"http","scheme":"bearer"}}});
+    spec["paths"]["/ships"]["get"]["summary"] = json!("List ships");
+    spec["paths"]["/ships"]["post"] = json!({
+        "security":[{"auth":[]}],
+        "requestBody":{"content":{"application/json":{"example":{"token":"do-not-copy"},
+            "schema":{"properties":{"size":{"type":"integer"}}}}}},
+        "responses":{"201":{}}
+    });
+    std::fs::write(&file, spec.to_string()).unwrap();
+    let next = draft("");
+    assert_eq!(next["created"], 1);
+    assert_eq!(next["changed"], 1);
+    assert_eq!(next["collection"]["id"], first["collection"]["id"]);
+    let request = &next["collection"]["requests"][1];
+    assert_eq!(request["url"], "http://localhost:4242/ships");
+    assert_eq!(request["headers"][0]["value"], "Bearer {{token}}");
+    assert_eq!(request["body"], r#"{"size":1}"#);
+    assert_eq!(request["checks"][0]["value"], 201);
+    assert_eq!(
+        next["owners"][request["id"].as_str().unwrap()],
+        "openapi.json"
+    );
+    let other = live.root.join("other");
+    live.git(
+        &root,
+        &["worktree", "add", "-b", "other", other.to_str().unwrap()],
+    );
+    std::fs::write(
+        other.join("swagger.yaml"),
+        r#"
+openapi: 3.0.3
+servers:
+  - url: http://localhost:4343
+paths:
+  /ships/{id}:
+    patch:
+      parameters:
+        - name: id
+          in: path
+          schema:
+            type: integer
+"#,
+    )
+    .unwrap();
+    let other_draft = live.json(
+        &[
+            "api",
+            "draft",
+            "lantern-cove",
+            "--checkout",
+            other.to_str().unwrap(),
+            "--json",
+        ],
+        &[],
+    );
+    let other_collection = &other_draft["data"]["collection"];
+    assert_ne!(other_collection["id"], next["collection"]["id"]);
+    assert_eq!(
+        other_collection["requests"][0]["url"],
+        "http://localhost:4343/ships/{{id}}"
+    );
+    assert!(
+        other_collection["requests"][0]["description"]
+            .as_str()
+            .unwrap()
+            .contains("integer")
+    );
+    std::fs::write(&file, r#"{"info":{"name":"do-not-copy"},"item":[]}"#).unwrap();
+    let invalid = draft("");
+    assert!(
+        invalid["warnings"][0]
+            .as_str()
+            .unwrap()
+            .contains("OpenAPI 3")
+    );
+    assert_eq!(invalid["retired"], json!([]));
+    std::fs::remove_file(file).unwrap();
+    assert_eq!(
+        draft("")["retired"][0],
+        first["collection"]["requests"][0]["id"]
+    );
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+
+    // An explicit library save retains links without storing the input document.
+    let mut linked = next["collection"].clone();
+    linked["origin"] = json!({"project":"lantern-cove","session":"aaaaaaaa","file":"openapi.json",
+        "owners":next["owners"],"head":next["head"]});
+    let library = json!({"revision":0,"workspaces":[{"id":"w","name":"Local",
+        "collections":[linked],"environments":[]}]});
+    let saved = live.said(&["api", "save", "--json"], &library.to_string(), &[]);
+    assert_eq!(
+        saved["data"]["workspaces"][0]["collections"][0], linked,
+        "{saved}"
+    );
+}

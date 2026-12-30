@@ -62,6 +62,20 @@ pub struct Collection {
     pub requests: Vec<Request>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub authorization: std::collections::BTreeMap<String, Pair>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<CollectionOrigin>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionOrigin {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<String>,
+    pub project: String,
+    pub session: String,
+    pub file: String,
+    pub head: Option<String>,
+    pub owners: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

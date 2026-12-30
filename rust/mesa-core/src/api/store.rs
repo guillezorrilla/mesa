@@ -207,13 +207,23 @@ fn validate(library: &Library) -> Result<(), Failure> {
         let mut environment_secrets = preset_secrets.clone();
         for collection in &workspace.collections {
             check(&collection.id, &collection.name)?;
-            if let Some(source) = &collection.source
-                && (source.project.trim().is_empty()
-                    || source.session.trim().is_empty()
-                    || source.file.trim().is_empty()
-                    || !Path::new(&source.file)
+            let valid_path = |file: &str| {
+                !file.trim().is_empty()
+                    && Path::new(file)
                         .components()
-                        .all(|part| matches!(part, std::path::Component::Normal(_))))
+                        .all(|part| matches!(part, std::path::Component::Normal(_)))
+            };
+            let valid_source = |project: &str, session: &str, file: &str| {
+                !project.trim().is_empty() && !session.trim().is_empty() && valid_path(file)
+            };
+            if collection
+                .source
+                .as_ref()
+                .is_some_and(|s| !valid_source(&s.project, &s.session, &s.file))
+                || collection.origin.as_ref().is_some_and(|s| {
+                    !valid_source(&s.project, &s.session, &s.file)
+                        || s.owners.values().any(|path| !valid_path(path))
+                })
             {
                 return Err(Failure::usage(
                     "A collection source needs a project, session and relative file path.",

@@ -1,5 +1,7 @@
+import type { GitChange } from '@mesa/core';
 import type {
   ApiConnection,
+  ApiDraft,
   ApiImport,
   ApiLibrary,
   ApiPair,
@@ -8,10 +10,17 @@ import type {
   ApiRequest,
   ApiResponse,
 } from '@mesa/core/browser';
-import { command, commandWithStdin } from '../spec';
+import { type At, at, command, commandWithStdin } from '../spec';
 
 export const apiCommands = {
   'api.list': command<ApiLibrary>('api', 'list'),
+  'api.draft': commandWithStdin<
+    At & { changes: GitChange[]; branch?: string; known?: string },
+    ApiDraft | { unchanged: true }
+  >(
+    ({ project, checkout }) => ['api', 'draft', project, ...at(checkout)],
+    ({ changes, branch, known }) => JSON.stringify({ changes, branch, known }),
+  ),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],
     (library) => JSON.stringify(library),

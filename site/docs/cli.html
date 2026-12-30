@@ -90,6 +90,12 @@
 <h3 id="mesa-api-plan"><code>mesa api plan</code></h3>
 <p>Plan copy, skip or replace from workspace and incoming inventories on stdin without saving</p>
 <p>Example: <code>cat inventory.json | mesa api plan --json</code></p>
+<h3 id="mesa-api-draft"><code>mesa api draft &lt;project&gt; [--checkout &lt;string&gt;]</code></h3>
+<p>Prepare unsent requests from changed OpenAPI files in a project checkout</p>
+<ul>
+<li><code>--checkout &lt;string&gt;</code>: Select a linked worktree path</li>
+</ul>
+<p>Example: <code>mesa api draft lantern-cove --json</code></p>
 <h3 id="mesa-api-send"><code>mesa api send</code></h3>
 <p>Send one HTTP request using request and variables JSON from stdin without saving them</p>
 <p>Example: <code>cat request.json | mesa api send --json</code></p>

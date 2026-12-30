@@ -4,7 +4,7 @@ use crate::decisions::guardrail::patterns::secret_in;
 use crate::shared::{formats::yaml, state};
 use serde_json::Value;
 
-mod openapi;
+pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
 #[cfg(test)]
@@ -35,7 +35,7 @@ impl Budget {
     }
 }
 
-pub fn parse(input: &str) -> Result<Import, String> {
+pub(super) fn document(input: &str) -> Result<(Value, bool), String> {
     if input.len() > SOURCE_LIMIT {
         return Err("Import a definition up to 8 MiB.".into());
     }
@@ -43,15 +43,17 @@ pub fn parse(input: &str) -> Result<Import, String> {
     let json = serde_json::from_str::<Value>(input).ok();
     let is_json = json.is_some();
     let doc = json.or_else(|| yaml::parse(input)).ok_or(UNSUPPORTED)?;
+    Ok((doc, is_json))
+}
+
+pub fn parse(input: &str) -> Result<Import, String> {
+    let (doc, is_json) = document(input)?;
     let mut preview = Import::default();
     let warnings = &mut preview.warnings;
-    if let Some(version) = doc.get("openapi") {
-        if !version.as_str().is_some_and(|v| v.starts_with("3.")) {
-            return Err(UNSUPPORTED.into());
-        }
+    if doc.get("openapi").is_some() {
         preview
             .collections
-            .push(openapi::collection(&doc, warnings)?);
+            .push(openapi::collection(&doc, warnings, None)?);
     } else if is_json && doc["info"].is_object() && doc["item"].is_array() {
         if let Some(schema) = doc["info"].get("schema")
             && !["/v2.0.", "/v2.1."]
@@ -108,7 +110,7 @@ fn text(value: &Value) -> &str {
         .unwrap_or_default()
 }
 
-fn warn(warnings: &mut Vec<String>, message: &str) {
+pub(super) fn warn(warnings: &mut Vec<String>, message: &str) {
     if !warnings.iter().any(|w| w == message) {
         warnings.push(message.into());
     }
@@ -141,4 +143,19 @@ fn address(url: &str, warnings: &mut Vec<String>) -> String {
         return base.into();
     }
     url.into()
+}
+
+fn contains_credentials(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => fields.iter().any(|(key, value)| {
+            sensitive(key) && !value.as_str().is_some_and(placeholder)
+                || contains_credentials(value)
+        }),
+        Value::Array(values) => values.iter().any(contains_credentials),
+        Value::String(s) => {
+            secret_in(s.as_bytes()).is_some()
+                || s.trim_start().to_ascii_lowercase().starts_with("bearer ")
+        }
+        _ => false,
+    }
 }

@@ -1,6 +1,6 @@
 use super::{
-    Budget, Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in,
-    sensitive, text, warn,
+    Budget, Collection, Pair, Request, Settings, Value, address, contains_credentials, id,
+    placeholder, secret_in, sensitive, text, warn,
 };
 
 use crate::api::store::{credential_header, credential_names};
@@ -47,6 +47,7 @@ pub(super) fn collection(
         }
     }
     Ok(Collection {
+        origin: None,
         id: id()?,
         source: None,
         authorization: Default::default(),
@@ -281,19 +282,4 @@ fn body(body: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported)
         return String::new();
     }
     raw.into()
-}
-
-fn contains_credentials(value: &Value) -> bool {
-    match value {
-        Value::Object(fields) => fields.iter().any(|(key, value)| {
-            sensitive(key) && !value.as_str().is_some_and(placeholder)
-                || contains_credentials(value)
-        }),
-        Value::Array(values) => values.iter().any(contains_credentials),
-        Value::String(s) => {
-            secret_in(s.as_bytes()).is_some()
-                || s.trim_start().to_ascii_lowercase().starts_with("bearer ")
-        }
-        _ => false,
-    }
 }

@@ -1,4 +1,11 @@
-import type { ApiImport, ApiPlanInput, ApiPlanRow, ApiWorkspace } from '@mesa/core/browser';
+import type {
+  ApiCollection,
+  ApiEnvironment,
+  ApiImport,
+  ApiPlanInput,
+  ApiPlanRow,
+  ApiWorkspace,
+} from '@mesa/core/browser';
 
 export type Preview = { file: string; data?: ApiImport; error?: string };
 export type Choices = Pick<ApiPlanInput, 'all' | 'choices'>;
@@ -49,12 +56,15 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       unsupported += n;
       return `${kind} (${n})`;
     });
-    const items = data ? [...data.collections, ...data.environments] : [];
+    const items: (ApiCollection | ApiEnvironment)[] = data
+      ? [...data.collections, ...data.environments]
+      : [];
     const rows = items.map((item) => {
       const row = byId.get(item.id);
       if (!row) throw new Error('Incomplete import plan. Preview again.');
       const { action, name, targetId, requestIds } = row;
-      const local = 'requests' in item ? workspace.collections : workspace.environments;
+      const local: (ApiCollection | ApiEnvironment)[] =
+        'requests' in item ? workspace.collections : workspace.environments;
       const target = local.find((old) => old.id === targetId);
       if (action === 'replace' && !target)
         throw new Error('The import destination changed. Preview again.');

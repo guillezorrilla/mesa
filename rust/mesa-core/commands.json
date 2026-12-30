@@ -114,6 +114,20 @@
       "example": "cat inventory.json | mesa api plan --json"
     },
     {
+      "name": "api draft",
+      "summary": "Prepare unsent requests from changed OpenAPI files in a project checkout",
+      "args": [
+        "project"
+      ],
+      "flags": {
+        "checkout": {
+          "type": "string",
+          "description": "Select a linked worktree path"
+        }
+      },
+      "example": "mesa api draft lantern-cove --json"
+    },
+    {
       "name": "api send",
       "summary": "Send one HTTP request using request and variables JSON from stdin without saving them",
       "example": "cat request.json | mesa api send --json"

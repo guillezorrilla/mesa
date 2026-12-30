@@ -20,6 +20,14 @@ export type ApiCollection = {
   variables: ApiPair[];
   requests: ApiRequest[];
   authorization?: Record<string, ApiPair>;
+  origin?: {
+    checkout?: string;
+    project: string;
+    session: string;
+    file: string;
+    head: string | null;
+    owners: Record<string, string>;
+  };
 };
 export type ApiPair = { key: string; value: string; enabled: boolean; description: string };
 export type ApiEncodedPair = { part: string; description: string; enabled: boolean };
@@ -128,4 +136,18 @@ export type ApiPlanRow = {
   matchKind: 'postmanId' | 'name' | 'batch' | 'ambiguous' | 'new';
   targetId: string | null;
   requestIds: Record<string, string>;
+};
+
+/** Detached, unsent checkout requests and their comparison with HEAD. */
+export type ApiDraft = {
+  collection: ApiCollection;
+  revision: string;
+  head: string | null;
+  sources: { path: string; revision?: string; deleted: boolean }[];
+  owners: Record<string, string>;
+  compared: string[];
+  created: number;
+  changed: number;
+  retired: string[];
+  warnings: string[];
 };

@@ -19,6 +19,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { AskDialog } from './AskDialog';
+import { BackendDraftPanel } from './BackendDraftPanel';
 import { CollectionPanel } from './CollectionPanel';
 import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
@@ -27,6 +28,7 @@ import { ImportDialog } from './ImportDialog';
 import { ImportReceipt } from './import/ImportReceipt';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
+import { useBackendDraft } from './useBackendDraft';
 import { type NewKind, useStudio } from './useStudio';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
@@ -67,6 +69,7 @@ function Workbench({
   useLayoutEffect(() => {
     onDirtyChange?.(s.dirty);
   }, [s.dirty, onDirtyChange]);
+  const backend = useBackendDraft(s, draft, clearDraft);
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const [dialog, setDialog] = useState<Dialog>();
@@ -191,6 +194,7 @@ function Workbench({
               </NativeSelect>
             </div>
           </div>
+          {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
           {environment ? (
             <section className="space-y-4 overflow-auto p-5">
               <div className="flex items-center gap-2">
@@ -243,7 +247,7 @@ function Workbench({
                   value={request.name}
                   onChange={(e) => s.change({ ...request, name: e.target.value })}
                 />
-                {s.source && (
+                {s.source && !backend && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -309,7 +313,7 @@ function Workbench({
           )}
         </div>
       </div>
-      {draft && (
+      {draft && !draft.backend && (
         <ImportDialog
           key={draft.data.collections[0]?.id}
           workspace={workspace}
