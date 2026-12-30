@@ -374,6 +374,62 @@ mod parent_news {
     }
 
     #[test]
+    fn idle_parent_recovers_only_after_its_own_confirmed_turn() {
+        let live = family("codex");
+        live.idle_codex(PARENT);
+        let event = |name: &str, thread: &str, turn: &str| {
+            json!({
+                "event":name, "agent":"codex", "mesaSessionId":PARENT, "agentSessionId":thread,
+                "at":"2026-01-01T11:00:00.000Z", "payload":{"session_id":thread,"turn_id":turn}
+            })
+        };
+        let foreign = "4b1c0de0-0000-4000-8000-000000000002";
+        let mut log = String::new();
+        for mut e in [
+            event("SessionIdentityAmbiguous", foreign, ""),
+            event("SessionStart", NATIVE, ""),
+            event("UserPromptSubmit", NATIVE, "turn"),
+            event("Stop", NATIVE, "another"),
+            event("Stop", foreign, "turn"),
+            event("UserPromptSubmit", NATIVE, "fresh"),
+            event("SubagentStop", NATIVE, "fresh"),
+        ] {
+            if e["event"] == "SubagentStop" {
+                e["payload"]["agent_id"] = json!("worker");
+            }
+            log.push_str(&format!("{e}\n"));
+            live.write(LOG, &log);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+        }
+        let mut child = event("Stop", NATIVE, "fresh");
+        child["payload"]["agent_id"] = json!("worker");
+        log.push_str(&format!("{child}\n"));
+        live.write(LOG, &log);
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        assert!(!live.home.join("native").exists());
+        let stop = event("Stop", NATIVE, "fresh");
+        let restored = format!("{log}{stop}\n");
+        for marker in ["SessionIdentityChanged", "SessionIdentityAmbiguous"] {
+            let later = event(marker, foreign, "");
+            let guarded = if marker == "SessionIdentityChanged" {
+                format!("{later}\n{restored}")
+            } else {
+                format!("{restored}{later}\n")
+            };
+            live.write(LOG, &guarded);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+        }
+        live.write(LOG, &restored);
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        assert_eq!(sent[0]["via"], "codex-queue");
+        assert!(live.read("native").contains("continue the person's task"));
+        assert_eq!(deliver(&live), json!([]));
+        assert_eq!(live.read("native").matches("c3c3c3c3 (").count(), 1);
+        assert!(!live.home.join("unexpected").exists());
+    }
+
+    #[test]
     fn it_waits_for_the_answer_to_a_question() {
         let live = family("claude");
         assert!(!hook(&live, "claude", "Stop", QUESTION).contains("News from"));

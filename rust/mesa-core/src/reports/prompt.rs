@@ -130,7 +130,7 @@ pub fn prompt(reports: &[Value]) -> Option<String> {
     for r in sorted {
         lines.extend(report_lines(r));
     }
-    lines.push("Answer a child only if it needs one: mesa send <id> \"<text>\". Run what this news needs as one batch of commands, then end your turn in a line or two.".into());
+    lines.push("Answer a child only if it needs one: mesa send <id> \"<text>\". Check the reports and continue the person's task while work is ready.".into());
     Some(lines.join("\n"))
 }
 

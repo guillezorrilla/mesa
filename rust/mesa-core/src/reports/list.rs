@@ -95,7 +95,11 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     && r["lastState"]["confidence"]
                         .as_f64()
                         .is_some_and(|c| c >= threshold)
-                    && let Some(thread) = crate::agents::codex::queue::idle(call, r)
+                    && let Some(thread) = crate::agents::codex::queue::idle(
+                        call,
+                        r,
+                        crate::agents::codex::queue::Purpose::Reports,
+                    )
                     && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
                     && let Ok(Some(pane)) = crate::sessions::window::tmux::found_window(call, r)
                     && pane["dead"] != true
