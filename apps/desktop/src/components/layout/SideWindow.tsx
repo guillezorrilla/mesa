@@ -13,10 +13,13 @@ import { SideContext } from '@/lib/window/side/SideContext';
 export function SideWindow({
   window: side,
   shown,
+  layerClassName = '',
   children,
 }: {
   window?: Window;
   shown: boolean;
+  /** The portal layer lives outside the pane and needs its own theme scope. */
+  layerClassName?: string;
   children: ReactNode;
 }) {
   const [pane] = useState(() => document.createElement('div'));
@@ -29,8 +32,9 @@ export function SideWindow({
     moveInto(layer, side?.document.body ?? document.body);
   }, [side, pane, layer]);
   useLayoutEffect(() => {
+    layer.className = layerClassName;
     layer.toggleAttribute('hidden', !shown);
-  }, [layer, shown]);
+  }, [layer, layerClassName, shown]);
   useLayoutEffect(() => () => layer.remove(), [layer]);
   return (
     <div ref={place} className="contents">

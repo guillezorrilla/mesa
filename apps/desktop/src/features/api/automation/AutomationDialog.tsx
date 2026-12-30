@@ -9,6 +9,7 @@ import { FlowEditorPanel } from './FlowEditorPanel';
 import { FlowPanel } from './FlowPanel';
 import { MockPanel } from './MockPanel';
 import { MonitorPanel } from './MonitorPanel';
+import { OperationStatus } from './OperationStatus';
 import { useAutomation } from './useAutomation';
 import { WebhookPanel } from './WebhookPanel';
 
@@ -27,7 +28,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
   const frame = {
     testId: 'api-automation',
     size: 'large',
-    title: <span data-studio-dialog>Local automation</span>,
+    title: 'Local automation',
     description: guide[tab],
     onCancel: close,
     finished: true,
@@ -129,36 +130,8 @@ export function AutomationDialog({ close }: { close: () => void }) {
             </Button>
           </div>
         )}
-        {[check, manual].map((operation) => {
-          const { pending, task, stopping, cancel } = operation;
-          return (
-            pending && (
-              <div
-                key={operation === check ? 'monitor' : 'manual'}
-                className="flex items-center justify-between gap-2"
-              >
-                <Working>
-                  {task === 'capture'
-                    ? 'Waiting for a webhook...'
-                    : task === 'diagnose'
-                      ? 'Asking agent...'
-                      : 'Updating local automation...'}
-                </Working>
-                {task && (
-                  <Button size="sm" variant="outline" disabled={stopping} onClick={cancel}>
-                    {stopping
-                      ? 'Cancelling...'
-                      : task === 'capture'
-                        ? 'Cancel capture'
-                        : task === 'diagnose'
-                          ? 'Cancel task'
-                          : 'Cancel run'}
-                  </Button>
-                )}
-              </div>
-            )
-          );
-        })}
+        <OperationStatus operation={check} />
+        <OperationStatus operation={manual} />
       </div>
     </ActionDialog>
   );

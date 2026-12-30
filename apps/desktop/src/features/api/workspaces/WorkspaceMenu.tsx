@@ -22,6 +22,7 @@ import {
   CommandSeparator,
 } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { substringFilter } from '@/lib/text/substringFilter';
 
@@ -201,12 +202,15 @@ function WorkspaceDialog({
       }}
     >
       {!archive && (
-        <Input
-          aria-label="Workspace name"
-          aria-invalid={exists}
-          value={draft}
-          onChange={(event) => edit(event.target.value)}
-        />
+        <Label className="grid gap-2">
+          Workspace name
+          <Input
+            aria-label="Workspace name"
+            aria-invalid={exists}
+            value={draft}
+            onChange={(event) => edit(event.target.value)}
+          />
+        </Label>
       )}
     </ActionDialog>
   );

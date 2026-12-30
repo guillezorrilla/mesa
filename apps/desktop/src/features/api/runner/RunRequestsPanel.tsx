@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { methodColor } from '../editor/methodColor';
 import type { CollectionRun } from './useCollectionRun';
@@ -10,7 +11,7 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
   return (
     <>
       <div className="flex flex-wrap items-end gap-3">
-        <label
+        <Label
           htmlFor="api-run-scope"
           className="grid min-w-36 flex-1 grid-cols-[minmax(0,1fr)] gap-1"
         >
@@ -28,8 +29,8 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
               </option>
             ))}
           </NativeSelect>
-        </label>
-        <label htmlFor="api-run-timeout" className="grid gap-1">
+        </Label>
+        <Label htmlFor="api-run-timeout" className="grid gap-1">
           Run timeout (ms)
           <Input
             id="api-run-timeout"
@@ -40,8 +41,8 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
             value={s.timeout}
             onChange={(e) => s.setTimeoutMs(e.target.value)}
           />
-        </label>
-        <label htmlFor="api-run-bail" className="flex h-9 items-center gap-2">
+        </Label>
+        <Label htmlFor="api-run-bail" className="flex h-9 items-center gap-2">
           <Checkbox
             id="api-run-bail"
             aria-label="Stop on failure"
@@ -49,11 +50,11 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
             onCheckedChange={(v) => s.setBail(v === true)}
           />
           Stop on failure
-        </label>
+        </Label>
       </div>
       <div className="grid gap-2">
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor="api-run-all" className="flex items-center gap-2 pl-2 font-medium">
+          <Label htmlFor="api-run-all" className="flex items-center gap-2 pl-2 font-medium">
             <Checkbox
               id="api-run-all"
               aria-label="Select all requests"
@@ -63,7 +64,7 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
               onCheckedChange={(on) => s.pick(s.scoped, on === true)}
             />
             Requests in order
-          </label>
+          </Label>
           <span className="text-xs text-muted-foreground tabular-nums">
             {s.selected.length} of {s.scoped.length} selected
           </span>

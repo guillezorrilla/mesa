@@ -1,31 +1,6 @@
-import type { ApiAuthScheme, ApiConnection } from '@mesa/core/browser';
 import { Input } from '@/components/ui/input';
-
-type Credentials = NonNullable<ApiConnection['credentials']>;
-
-export function initialCredentials(scheme?: ApiAuthScheme): Credentials | undefined {
-  if (!scheme) return;
-  switch (scheme) {
-    case 'jwt':
-      return { issuer: '', audience: '', signingSecret: '' };
-    case 'asap':
-      return { issuer: '', audience: '', keyId: '', privateKey: '' };
-    case 'oauth1':
-      return { consumerKey: '', consumerSecret: '', token: '', tokenSecret: '' };
-    case 'oauth2Pkce':
-      return { authorizeUrl: '', tokenUrl: '', clientId: '' };
-    case 'oauth2':
-      return { accessToken: '' };
-    case 'hawk':
-      return { hawkId: '', hawkKey: '' };
-    case 'edgeGrid':
-      return { clientToken: '', clientSecret: '', accessToken: '' };
-    case 'awsSigV4':
-      return { accessKey: '', secretKey: '', region: '', service: '', sessionToken: undefined };
-    default:
-      return { username: '', password: '' };
-  }
-}
+import { Label } from '@/components/ui/label';
+import type { Credentials } from './send/authorization';
 
 const labels = {
   authorizeUrl: 'Authorization URL',
@@ -64,7 +39,7 @@ export function CredentialFields({
   return Object.entries(credentials).map(([key, value]) => {
     const visible = ['region', 'service', 'authorizeUrl', 'tokenUrl'].includes(key);
     return (
-      <label key={key} htmlFor={`credential-${key}`} className="grid gap-1 text-sm">
+      <Label key={key} htmlFor={`credential-${key}`} className="grid gap-1 text-sm">
         {labels[key as keyof typeof labels]}
         <Input
           id={`credential-${key}`}
@@ -79,7 +54,7 @@ export function CredentialFields({
             change({ ...credentials, [key]: key === 'sessionToken' && !text ? undefined : text });
           }}
         />
-      </label>
+      </Label>
     );
   });
 }
