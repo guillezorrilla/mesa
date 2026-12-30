@@ -65,7 +65,7 @@ export function ConversationPanel(props: Props) {
           answer={turn.stopped ? undefined : turn.reply}
           last={index === turns.length - 1}
           waits={waits}
-          busy={!row || inTurn(row) || state === 'queued'}
+          busy={!!row && (inTurn(row) || state === 'queued')}
         />
       ))}
     </section>
@@ -159,6 +159,10 @@ function TurnView({
       ) : turn.stopped ? (
         <p className="text-muted-foreground text-xs">
           You stopped this answer. Ask again to retry with the same context.
+        </p>
+      ) : last && !props.row ? (
+        <p role="status" className="text-muted-foreground text-xs">
+          Waiting for session status. If this continues, open the session to check its progress.
         </p>
       ) : last && waits ? null : last && busy ? (
         <Working>Waiting for the answer...</Working>
