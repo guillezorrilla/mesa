@@ -1,6 +1,7 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
 mod checks;
+mod contract;
 mod editor;
 pub mod import;
 mod model;
@@ -131,6 +132,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 ),
             )
         }
+        "api contract" => contract::run(call, &input()?)?,
         "api snippet" => {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")

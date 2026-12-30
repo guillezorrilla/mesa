@@ -1,5 +1,7 @@
 import type {
   ApiConnection,
+  ApiContractInput,
+  ApiContractReview,
   ApiImport,
   ApiLibrary,
   ApiPair,
@@ -9,6 +11,10 @@ import type {
 import { command, commandWithStdin } from '../spec';
 
 export const apiCommands = {
+  'api.contract': commandWithStdin<ApiContractInput, ApiContractReview>(
+    () => ['api', 'contract'],
+    (input) => JSON.stringify(input),
+  ),
   'api.list': command<ApiLibrary>('api', 'list'),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],

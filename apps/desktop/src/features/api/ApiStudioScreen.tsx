@@ -1,6 +1,16 @@
 import type { ProjectRow } from '@mesa/core';
 import type { ApiLibrary } from '@mesa/core/browser';
-import { Boxes, PanelLeft, Plus, RefreshCw, Save, Sparkles, Upload, X } from 'lucide-react';
+import {
+  Boxes,
+  FileDiff,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -20,6 +30,7 @@ import { useCommand } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 import { AskDialog } from './AskDialog';
 import { CollectionPanel } from './CollectionPanel';
+import { ContractDialog } from './contract/ContractDialog';
 import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
@@ -50,6 +61,7 @@ export function ApiStudioScreen(props: Props) {
 type Dialog =
   | 'tests'
   | 'import'
+  | 'contract'
   | 'ask'
   | 'reload'
   | { kind: NewKind; folder?: string; duplicate?: boolean };
@@ -69,7 +81,7 @@ function Workbench({
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const [dialog, setDialog] = useState<Dialog>();
-  const machine = usePlace().machine ?? 'This Mac';
+  const { machine } = usePlace();
   const close = () => setDialog(undefined);
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
   return (
@@ -114,7 +126,13 @@ function Workbench({
           <Upload />
           Import
         </Button>
-        <span className="ml-auto text-muted-foreground text-xs">{machine}</span>
+        {!machine && (
+          <Button size="sm" variant="outline" onClick={() => setDialog('contract')}>
+            <FileDiff />
+            Contract
+          </Button>
+        )}
+        <span className="ml-auto text-muted-foreground text-xs">{machine ?? 'This Mac'}</span>
         {s.busy && !s.exchanges.sending && (
           <Button
             size="sm"
@@ -317,6 +335,9 @@ function Workbench({
         />
       )}
       {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
+      {!machine && dialog === 'contract' && (
+        <ContractDialog collection={collection} add={s.add} edit={s.edit} close={close} />
+      )}
       {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog
           linkedProject={s.source?.project}

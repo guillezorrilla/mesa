@@ -179,6 +179,13 @@ impl Default for Settings {
     }
 }
 
+pub(super) fn openapi_method(method: &str) -> bool {
+    matches!(
+        method,
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
+    )
+}
+
 pub(super) fn token(text: &str) -> bool {
     !text.is_empty()
         && text
