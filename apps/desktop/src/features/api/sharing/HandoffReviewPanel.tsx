@@ -93,13 +93,10 @@ function Definitions({
 export function HandoffReviewPanel({
   handoff,
   collections,
-  merging,
   workspace,
 }: {
   handoff: NonNullable<ApiImport['handoff']>;
   collections: ApiCollection[];
-  /** Collections whose differences are listed one by one instead. */
-  merging: ReadonlySet<string>;
   workspace: ApiWorkspace;
 }) {
   const names = new Set(collections.map((c) => c.name.trim()));
@@ -120,7 +117,6 @@ export function HandoffReviewPanel({
         </p>
       )}
       {collections.map((item) => {
-        if (merging.has(item.id)) return null;
         const local = workspace.collections.filter((c) => c.name.trim() === item.name.trim());
         return (
           <FoldGroup key={item.id} name={`Compare ${item.name}`} folded={collections.length > 1}>

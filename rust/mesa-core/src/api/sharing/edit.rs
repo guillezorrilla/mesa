@@ -1,10 +1,10 @@
 //! Compare one saved request with a handoff template, then take only the accepted fields.
 use serde::Serialize;
 
-use super::definitions::{body_template, header_template, needs_auth, reference, route};
+use super::definitions::{
+    body_template, header_template, needs_auth, query_credentials, reference, route,
+};
 use crate::api::{Auth, Pair, Request, model::token, store::credential_header};
-
-const BASE_URL: &str = "{{baseUrl}}";
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,12 +30,7 @@ pub(super) fn summary(request: &Request) -> String {
 
 // Hosts are personal. A mask in the handoff can stand for any literal segment here.
 fn same_segment(index: usize, saved: &str, shared: &str) -> bool {
-    saved == shared
-        || if index == 0 {
-            saved == BASE_URL || shared == BASE_URL
-        } else {
-            shared == format!("{{{{path{index}}}}}") && !reference(saved)
-        }
+    index == 0 || saved == shared || (shared == format!("{{{{path{index}}}}}") && !reference(saved))
 }
 
 fn same_path(saved: &str, shared: &str) -> bool {
@@ -83,7 +78,11 @@ pub(super) fn diff(saved: &Request, shared: &Request) -> Vec<Field> {
     [
         (Field::Method, saved.method != shared.method),
         (Field::Path, !same_path(path, new_path)),
-        (Field::Query, query != new_query),
+        // A masked filter count cannot identify which pair holds a local credential.
+        (
+            Field::Query,
+            query != new_query && !query_credentials(saved),
+        ),
         (
             Field::Headers,
             !missing(saved, shared).is_empty() || saved.headers.iter().any(|h| dropped(h, shared)),
@@ -113,7 +112,7 @@ fn retarget(path: &str, shared: &str) -> String {
         .map_or(if path.starts_with("//") { 2 } else { 0 }, |i| i + 3);
     let mut raw: Vec<&str> = path[start..].split('/').collect();
     if raw.len() != own.len() || raw[0].is_empty() {
-        return shared.to_owned();
+        return path.to_owned();
     }
     raw[0] = &path[..start + raw[0].len()];
     let aligned = own.len() == new.len();
@@ -172,6 +171,6 @@ pub(super) fn apply(saved: &mut Request, shared: &Request, fields: &[Field]) {
         saved.url = path + if query { new_tail } else { tail };
     }
     if query {
-        saved.params.clear();
+        saved.params.retain(|p| !p.enabled);
     }
 }

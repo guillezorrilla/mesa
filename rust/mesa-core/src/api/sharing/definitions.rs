@@ -100,12 +100,16 @@ pub(super) fn needs_auth(request: &api::Request) -> bool {
             .headers
             .iter()
             .any(|h| h.enabled && api::store::credential_header(&h.key, &h.description))
-        || request
-            .url
-            .split('#')
-            .next()
-            .and_then(|s| s.split_once('?'))
-            .is_some_and(|(_, query)| private_query(query))
+        || query_credentials(request)
+}
+
+pub(super) fn query_credentials(request: &api::Request) -> bool {
+    request
+        .url
+        .split('#')
+        .next()
+        .and_then(|s| s.split_once('?'))
+        .is_some_and(|(_, query)| private_query(query))
         || request
             .params
             .iter()

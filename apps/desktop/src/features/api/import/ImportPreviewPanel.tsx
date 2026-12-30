@@ -196,7 +196,6 @@ export function ImportPreviewPanel({
               <HandoffReviewPanel
                 handoff={data.handoff}
                 collections={data.collections}
-                merging={new Set(rows.filter((r) => r.changes).map((r) => r.id))}
                 workspace={workspace}
               />
             )}

@@ -43,14 +43,15 @@ test('workspace sharing merges only accepted changes and undo restores the saved
       row('own', 'Dock', 'GET'),
     ],
   };
+  const runnerHooks = { output: { source: 'data.id', name: 'shipId' } };
   const incoming = {
     ...collection,
     id: 'incoming',
-    requests: [row('new-one', 'List', 'POST'), row('new-two', 'Find', 'PUT')],
+    requests: [{ ...row('new-one', 'List', 'POST'), runnerHooks }, row('new-two', 'Find', 'PUT')],
   };
   const merged = {
     ...local,
-    requests: local.requests.map((r, i) => (i ? r : { ...r, method: 'POST' })),
+    requests: local.requests.map((r, i) => (i ? r : { ...r, method: 'POST', runnerHooks })),
   };
   const shown = {
     subject: 'request',
@@ -93,10 +94,17 @@ test('workspace sharing merges only accepted changes and undo restores the saved
       }
       reviewed.push(reconcile);
       expect(reconcile.local).toEqual(local);
-      const accepted = reconcile.accept.includes('new-one');
+      const accepted = reconcile.accept.includes('incoming:new-one');
       return envelope({
         changes: [
-          { ...shown, id: 'new-one', name: 'List', side: 'incoming', accepted },
+          {
+            ...shown,
+            id: 'incoming:new-one',
+            name: 'List',
+            fields: ['method', 'capture'],
+            side: 'incoming',
+            accepted,
+          },
           { ...shown, id: 'new-two', name: 'Find', side: 'both' },
           { ...shown, id: 'own', name: 'Dock', kind: 'removed', side: 'local', acceptable: false },
         ],
@@ -128,6 +136,8 @@ test('workspace sharing merges only accepted changes and undo restores the saved
   const panel = byId('api-import')[0];
   expect(panel?.textContent).toContain('0 of 2 accepted');
   expect(panel?.textContent).toContain('Conflict');
+  expect(panel?.textContent).toContain('captures data.id as shipId');
+  expect(panel?.textContent).toContain('{{baseUrl}}/ships');
   expect(panel?.textContent).toContain('Added here, kept');
   expect(panel?.textContent).not.toContain(secret);
   expect(button('Apply accepted changes')?.disabled).toBe(true);
@@ -137,7 +147,7 @@ test('workspace sharing merges only accepted changes and undo restores the saved
   await click(boxes?.[0]);
   await attached();
   expect(panel?.textContent).toContain('1 of 2 accepted');
-  expect(reviewed.at(-1)).toMatchObject({ accept: ['new-one'], base: [incoming] });
+  expect(reviewed.at(-1)).toMatchObject({ accept: ['incoming:new-one'], base: [incoming] });
   await click(button('Apply accepted changes'));
   await attached();
   await click(button('Save all'));

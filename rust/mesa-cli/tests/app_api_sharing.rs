@@ -338,7 +338,7 @@ fn api_workspace_sharing_reconciles_two_checkouts() {
     let host = format!("https://{private}.invalid");
     let mut list = request("list", "List", "GET", format!("{host}/ships/42?page=7"));
     list["headers"] = json!([
-        {"key":"Authorization","value":format!("Bearer {private}"),"enabled":true,"description":""},
+        {"key":"Authorization","value":"Bearer {{token}}","enabled":true,"description":""},
         {"key":"X-Region","value":"{{region}}","enabled":true,"description":""}
     ]);
     let collection = |id: &str, requests: Value| {
@@ -447,6 +447,30 @@ fn api_workspace_sharing_reconciles_two_checkouts() {
     assert_eq!(changed["url"], format!("{host}/fleet/42?page=7"));
     assert_eq!(changed["headers"], local["requests"][0]["headers"]);
 
+    // A supplied base must identify one collection. Only omitting it permits a two-way merge.
+    for base in [json!([]), json!([incoming, incoming])] {
+        let rejected =
+            handoff(json!({"reconcile":{"local":local,"incoming":incoming,"base":base}}));
+        assert_eq!(rejected["error"]["code"], "conflict", "{rejected}");
+    }
+    // Accept all excludes requests and variables deleted only on this checkout.
+    let mut deleted = local.clone();
+    deleted["requests"].as_array_mut().unwrap().remove(0);
+    deleted["variables"] = json!([]);
+    let unchanged = |accept: Value| {
+        handoff(json!({"reconcile":{
+            "local":deleted,"incoming":incoming,"base":[incoming],"accept":accept
+        }}))
+    };
+    let result = unchanged(json!([]));
+    let changes = result["data"]["changes"].as_array().unwrap();
+    for name in ["region", "List"] {
+        let kept = changes.iter().find(|c| c["name"] == name).unwrap();
+        assert_eq!(kept["side"], "local");
+        assert_eq!(kept["acceptable"], false);
+        assert_eq!(unchanged(json!([kept["id"]]))["error"]["code"], "conflict");
+    }
+
     // Save the merge, refuse a stale library, then restore the previous revision.
     let mut latest = ours.clone();
     latest["workspaces"][0]["collections"][0] = merged.clone();
@@ -463,4 +487,53 @@ fn api_workspace_sharing_reconciles_two_checkouts() {
     assert_eq!(handoff(source.clone())["ok"], true);
     fs::write(checkout.join(file), base.to_string()).unwrap();
     assert_eq!(handoff(source)["error"]["code"], "conflict");
+}
+
+#[test]
+fn api_workspace_sharing_keeps_local_credentials_and_separates_change_ids() {
+    let live = Live::new();
+    let row = json!({"id":"variable:region","name":"List","folder":"","description":"","method":"GET",
+        "url":"{{production}}/ships","headers":[],"body":"","settings":{
+            "timeoutMs":30000,"followRedirects":false,"maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}});
+    let mut local = json!({"id":"fleet","name":"Fleet","description":"","requests":[row],
+        "variables":[{"key":"region","value":"west","enabled":true,"description":""}]});
+    let mut incoming = local.clone();
+    incoming["variables"] = json!([]);
+    incoming["requests"][0]["url"] = json!("{{staging}}/ships");
+    let merge = |local: &Value, incoming: &Value, accept: Value| {
+        let input = json!({"reconcile":{"local":local,"incoming":incoming,"accept":accept}});
+        let result = live.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+        assert_eq!(result["ok"], true, "{result}");
+        result["data"].clone()
+    };
+    // Origin alone is not a path edit. Accepting a variable never removes its namesake request.
+    let result = merge(&local, &incoming, json!(["variable:region"]));
+    assert_eq!(result["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(result["collection"]["variables"], json!([]));
+    assert_eq!(result["collection"]["requests"], json!([row]));
+
+    incoming["requests"][0]["url"] = json!(
+        "{{staging}}/fleet/ships?{{queryName1}}={{queryValue1}}&{{queryName2}}={{queryValue2}}"
+    );
+    for in_editor in [false, true] {
+        if in_editor {
+            local["requests"][0]["url"] = json!("{{production}}/ships");
+            local["requests"][0]["params"] =
+                json!([{"part":"api_key={{token}}","enabled":true,"description":""}]);
+        } else {
+            local["requests"][0]["url"] = json!("{{production}}/ships?api_key={{token}}");
+        }
+        let preview = merge(&local, &incoming, json!([]));
+        let edit = &preview["changes"][0];
+        assert_eq!(edit["fields"], json!(["path"]));
+        let merged = merge(&local, &incoming, json!([edit["id"]]));
+        let mut expected = local.clone();
+        expected["requests"][0]["url"] = json!(
+            local["requests"][0]["url"]
+                .as_str()
+                .unwrap()
+                .replace("/ships", "/fleet/ships")
+        );
+        assert_eq!(merged["collection"], expected);
+    }
 }
