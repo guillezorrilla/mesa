@@ -95,6 +95,18 @@ Preview a definition from stdin without saving it or sending requests
 
 Example: `cat collection.json | mesa api import --json`
 
+### `mesa api archive`
+
+Preview a Postman ZIP on stdin in memory without sending or saving
+
+Example: `cat export.zip | mesa api archive --json`
+
+### `mesa api export`
+
+Print a sanitized Postman v2.1 template from one API Studio collection on stdin
+
+Example: `cat collection.json | mesa api export`
+
 ### `mesa api plan`
 
 Plan copy, skip or replace from workspace and incoming inventories on stdin without saving

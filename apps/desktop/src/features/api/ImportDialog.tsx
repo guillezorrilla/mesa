@@ -1,8 +1,10 @@
 import type { ApiWorkspace } from '@mesa/core/browser';
+import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { ImportPreviewPanel } from './import/ImportPreviewPanel';
 import { ImportSourceField } from './import/ImportSourceField';
 import type { Migration } from './import/review';
@@ -12,12 +14,23 @@ import type { SessionDraft } from './sessionDraft';
 type Props = {
   draft?: SessionDraft;
   workspace: ApiWorkspace;
+  workspaces?: ApiWorkspace[];
   add: (items: Migration) => void;
   close: () => void;
 };
 
-export function ImportDialog({ workspace, add, close, draft }: Props) {
+export function ImportDialog({
+  workspace: active,
+  workspaces = [active],
+  add,
+  close,
+  draft,
+}: Props) {
+  const [destination, setDestination] = useState(active.id);
+  const choices = workspaces.filter((w) => !w.archived);
+  const workspace = choices.find((w) => w.id === destination) ?? active;
   const {
+    resetChoices,
     selection,
     summary,
     pending,
@@ -73,11 +86,28 @@ export function ImportDialog({ workspace, add, close, draft }: Props) {
       onSubmit={(form) => {
         if (disabled) return;
         if (!summary) return inspect(form);
-        add({ draft: summary.draft, report: summary.report });
+        add({ workspace, draft: summary.draft, report: summary.report });
         close();
       }}
     >
       <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
+        {choices.length > 1 && (
+          <NativeSelect
+            aria-label="Destination workspace"
+            value={workspace.id}
+            disabled={pending || planning}
+            onChange={(event) => {
+              resetChoices();
+              setDestination(event.target.value);
+            }}
+          >
+            {choices.map((w) => (
+              <NativeSelectOption key={w.id} value={w.id}>
+                {w.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
         {!preview ? (
           <ImportSourceField {...selection} />
         ) : summary ? (

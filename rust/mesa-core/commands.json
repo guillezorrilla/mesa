@@ -109,6 +109,16 @@
       "example": "cat collection.json | mesa api import --json"
     },
     {
+      "name": "api archive",
+      "summary": "Preview a Postman ZIP on stdin in memory without sending or saving",
+      "example": "cat export.zip | mesa api archive --json"
+    },
+    {
+      "name": "api export",
+      "summary": "Print a sanitized Postman v2.1 template from one API Studio collection on stdin",
+      "example": "cat collection.json | mesa api export"
+    },
+    {
       "name": "api plan",
       "summary": "Plan copy, skip or replace from workspace and incoming inventories on stdin without saving",
       "example": "cat inventory.json | mesa api plan --json"

@@ -1170,6 +1170,16 @@
     "text": "mesa api import Preview a definition from stdin without saving it or sending requests Example: cat collection.json | mesa api import --json"
   },
   {
+    "title": "CLI reference / mesa api archive",
+    "href": "/docs/cli#mesa-api-archive",
+    "text": "mesa api archive Preview a Postman ZIP on stdin in memory without sending or saving Example: cat export.zip | mesa api archive --json"
+  },
+  {
+    "title": "CLI reference / mesa api export",
+    "href": "/docs/cli#mesa-api-export",
+    "text": "mesa api export Print a sanitized Postman v2.1 template from one API Studio collection on stdin Example: cat collection.json | mesa api export"
+  },
+  {
     "title": "CLI reference / mesa api plan",
     "href": "/docs/cli#mesa-api-plan",
     "text": "mesa api plan Plan copy, skip or replace from workspace and incoming inventories on stdin without saving Example: cat inventory.json | mesa api plan --json"

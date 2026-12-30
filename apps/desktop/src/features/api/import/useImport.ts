@@ -5,6 +5,15 @@ import type { Preview } from './review';
 import { usePlan } from './usePlan';
 
 export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
+function encoded(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(Error('Could not read ZIP.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
 
@@ -29,6 +38,8 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     if (list.length > limits.files)
       return setError(`Choose up to ${limits.files} files at a time.`);
     const batch = Array.from(list);
+    if (batch.length > 1 && batch.some((file) => /\.zip$/i.test(file.name)))
+      return setError('Choose one ZIP at a time, separately from other files.');
     const large = batch.find((file) => file.size > limits.perFileMiB * mib);
     if (large)
       return setError(`${path(large)} exceeds ${limits.perFileMiB} MiB. Choose smaller files.`);
@@ -44,6 +55,19 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     setProgress(1);
     start(async () => {
       const results: Preview[] = [];
+      const archive = files[0];
+      if (archive && /\.zip$/i.test(archive.name)) {
+        try {
+          const bytes = await encoded(archive);
+          if (!form.isConnected) return;
+          const result = await call('api.archive', bytes);
+          if (!result.ok) return setError(result.error.message);
+          setPreview(result.data);
+        } catch {
+          setError('Could not read ZIP.');
+        }
+        return;
+      }
       const decoder = new TextDecoder('utf-8', { fatal: true });
       for (const input of files.length ? files : [text]) {
         if (!form.isConnected) return;
@@ -95,9 +119,13 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     pick: plan.pick,
     setAll: plan.setAll,
     planning: plan.pending,
-    fileCount: draft ? 1 : files.length,
+    fileCount: draft || files.length ? result.groups.length : 0,
   };
   return {
+    resetChoices: () => {
+      plan.reset();
+      setAllowPartial(false);
+    },
     selection,
     summary,
     pending,

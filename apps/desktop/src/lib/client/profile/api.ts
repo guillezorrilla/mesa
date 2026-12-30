@@ -1,8 +1,10 @@
 import type { GitChange } from '@mesa/core';
 import type {
+  ApiCollection,
   ApiConnection,
   ApiDraft,
   ApiImport,
+  ApiImportMember,
   ApiLibrary,
   ApiPair,
   ApiPlanInput,
@@ -28,6 +30,14 @@ export const apiCommands = {
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],
     (source) => source,
+  ),
+  'api.archive': commandWithStdin<string, ApiImportMember[]>(
+    () => ['api', 'archive'],
+    (encoded) => `base64:${encoded}`,
+  ),
+  'api.export': commandWithStdin<ApiCollection, object>(
+    () => ['api', 'export'],
+    (collection) => JSON.stringify(collection),
   ),
   'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
     () => ['api', 'plan'],

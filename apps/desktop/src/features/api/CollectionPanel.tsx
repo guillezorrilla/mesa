@@ -1,10 +1,12 @@
 import { Boxes } from 'lucide-react';
 import { useState } from 'react';
 import { TabLine } from '@/components/controls/TabLine';
+import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
+import { usePostmanExport } from './import/usePostmanExport';
 import { folderParts } from './requestFolders';
 import type { Studio } from './useStudio';
 
@@ -16,6 +18,7 @@ export function CollectionPanel({
   add: (folder: string) => void;
 }) {
   const [folder, setFolder] = useState('');
+  const { acting, template } = usePostmanExport();
   const c = s.collection;
   if (!c) return null;
   const header =
@@ -35,6 +38,15 @@ export function CollectionPanel({
           <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
             {c.requests.length} requests
           </span>
+          <Button
+            size="sm"
+            variant="outline"
+            title="Replace names, URLs and values with placeholders. Review disabled headers before sending."
+            disabled={acting}
+            onClick={() => void template(c)}
+          >
+            Copy Postman v2.1 template
+          </Button>
         </div>
         <TabLine
           label="Collection"

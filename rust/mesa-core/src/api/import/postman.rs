@@ -34,8 +34,8 @@ pub(super) fn collection(
         &mut requests,
         warnings,
         &mut Budget::default(),
-        false,
         unsupported,
+        None,
     )?;
     let names = credential_names(&requests);
     let mut variables = pairs(&doc["variable"], warnings, unsupported);
@@ -45,6 +45,16 @@ pub(super) fn collection(
             row.value.clear();
             row.enabled = false;
         }
+    }
+    let mut description = text(&doc["info"]["description"]).to_owned();
+    for note in warnings
+        .iter()
+        .filter(|w| w.starts_with("Postman script omitted"))
+    {
+        if !description.is_empty() {
+            description.push('\n');
+        }
+        description.push_str(note);
     }
     Ok(Collection {
         origin: None,
@@ -56,7 +66,7 @@ pub(super) fn collection(
             .as_str()
             .unwrap_or("Imported collection")
             .into(),
-        description: text(&doc["info"]["description"]).into(),
+        description,
         variables,
         requests,
     })
@@ -123,7 +133,15 @@ pub(super) fn pairs(
     pairs
 }
 
-fn omitted(node: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported) {
+fn auth(node: &Value) -> Option<&str> {
+    match node["auth"]["type"].as_str() {
+        Some("inherit") => None,
+        None if !node["auth"].is_null() => Some("unknown"),
+        kind => kind,
+    }
+}
+
+fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &mut Unsupported) {
     for event in node["event"].as_array().into_iter().flatten() {
         let kind = if event["disabled"] == true || event["script"]["disabled"] == true {
             "Disabled scripts"
@@ -131,22 +149,34 @@ fn omitted(node: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupport
             "Scripts"
         };
         omit(unsupported, kind);
+        // Keep a bounded inventory of stages, never executable text or arbitrary labels.
+        let stage = match event["listen"].as_str() {
+            Some("prerequest") => "pre-request",
+            Some("test") => "test",
+            _ => "unknown stage",
+        };
+        let status = if kind == "Disabled scripts" {
+            ", disabled"
+        } else {
+            ""
+        };
+        warn(
+            warnings,
+            &format!("Postman script omitted ({scope}, {stage}{status})."),
+        );
     }
     if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
         *unsupported.entry("Saved examples".into()).or_default() += examples.len();
         warn(warnings, "Skipped saved responses.");
     }
-    if node["event"]
-        .as_array()
-        .is_some_and(|events| !events.is_empty())
+    if !node["auth"].is_null()
+        && !matches!(auth(node), Some("noauth"))
+        && node["auth"]["type"] != "inherit"
     {
-        warn(warnings, "Skipped Postman scripts and tests.");
-    }
-    if !node["auth"].is_null() {
         omit(unsupported, "Authentication settings");
         warn(
             warnings,
-            "Skipped Postman authentication, including inherited settings. Relink credentials before sending.",
+            "Removed Postman credentials. Review inherited authentication before sending.",
         );
     }
     if node.get("protocolProfileBehavior").is_some() {
@@ -161,18 +191,20 @@ fn items(
     requests: &mut Vec<Request>,
     warnings: &mut Vec<String>,
     budget: &mut Budget,
-    inherited: bool,
     unsupported: &mut Unsupported,
+    inherited: Option<&str>,
 ) -> Result<(), String> {
-    let needs_auth = |node: &Value, inherited| match node["auth"]["type"].as_str() {
-        Some("noauth") => false,
-        None | Some("inherit") if node["auth"].is_null() || node["auth"]["type"] == "inherit" => {
-            inherited
-        }
-        _ => true,
-    };
-    let inherited = needs_auth(node, inherited);
-    omitted(node, warnings, unsupported);
+    omitted(
+        node,
+        if folder.is_empty() {
+            "collection"
+        } else {
+            "folder"
+        },
+        warnings,
+        unsupported,
+    );
+    let inherited = auth(node).or(inherited);
     for item in node["item"].as_array().into_iter().flatten() {
         let name = item["name"]
             .as_str()
@@ -188,13 +220,21 @@ fn items(
                 omit(unsupported, "Folder variable lists");
                 warn(warnings, "Skipped folder variables.");
             }
-            items(item, folder, requests, warnings, budget, inherited, unsupported)?;
+            items(
+                item,
+                folder,
+                requests,
+                warnings,
+                budget,
+                unsupported,
+                inherited,
+            )?;
             folder.truncate(start);
             continue;
         }
-        omitted(item, warnings, unsupported);
+        omitted(item, "request", warnings, unsupported);
         let request = &item["request"];
-        omitted(request, warnings, unsupported);
+        omitted(request, "request", warnings, unsupported);
         let url = &request["url"];
         let raw = request
             .as_str()
@@ -227,6 +267,28 @@ fn items(
         budget.request(folder.len())?;
         let body = body(&request["body"], warnings, unsupported);
         let mut headers = pairs(&request["header"], warnings, unsupported);
+        let auth = auth(request).or_else(|| auth(item)).or(inherited);
+        let template = match auth {
+            Some("bearer") => Some("Bearer {{token}}"),
+            Some("basic") => Some("Basic {{credentials}}"),
+            _ => None,
+        };
+        if let Some(value) = template
+            && !headers
+                .iter()
+                .any(|h| h.key.eq_ignore_ascii_case("authorization"))
+        {
+            headers.push(Pair {
+                key: "Authorization".into(),
+                value: value.into(),
+                enabled: false,
+                description: "Relink this Postman authorization before enabling it.".into(),
+            });
+            warn(
+                warnings,
+                "Kept disabled authorization templates. Supply credentials locally and enable the headers.",
+            );
+        }
         if !body.is_empty()
             && request["body"]["options"]["raw"]["language"] == "json"
             && !headers
@@ -251,7 +313,7 @@ fn items(
             body,
             description: text(description).into(),
             settings: Settings::default(),
-            auth: needs_auth(request, needs_auth(item, inherited))
+            auth: auth.is_some_and(|kind| kind != "noauth")
                 .then_some(crate::api::Auth::Blocked),
             checks: vec![],
             params: vec![],

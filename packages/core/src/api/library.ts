@@ -117,6 +117,7 @@ export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   unsupported?: Record<string, number>;
 };
 
+export type ApiImportMember = { file: string; data?: ApiImport; error?: string };
 export type ApiImportAction = 'copy' | 'skip' | 'replace';
 type Identity = Pick<ApiRequest, 'id' | 'postmanId'>;
 type Inventory = {

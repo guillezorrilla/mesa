@@ -20,7 +20,7 @@ function Picker({ folder, state }: { folder?: boolean; state: Selection }) {
         multiple
         className="hidden"
         aria-label={folder ? 'Postman dump folder' : 'Definition file'}
-        {...(folder ? { webkitdirectory: '' } : { accept: '.json,.yaml,.yml' })}
+        {...(folder ? { webkitdirectory: '' } : { accept: '.json,.yaml,.yml,.zip' })}
         disabled={disabled}
         onChange={(event) => {
           if (event.target.files) state.choose(event.target.files);
@@ -49,8 +49,8 @@ export function ImportSourceField(state: Selection) {
         )}
       </div>
       <p className="text-muted-foreground text-xs">
-        JSON or YAML. Up to {limits.files} files, {limits.perFileMiB} MiB each and {limits.totalMiB}{' '}
-        MiB total.
+        Choose one ZIP, or JSON and YAML files. Up to {limits.files} files, {limits.perFileMiB} MiB
+        each and {limits.totalMiB} MiB total.
       </p>
       {files.length ? (
         <FoldGroup

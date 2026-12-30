@@ -9,6 +9,7 @@ import {
   click,
   envelope,
   fakeBridge,
+  fakePlatform,
   fill,
   labelled,
   radio,
@@ -72,13 +73,19 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
         },
       ]);
     },
+    'api export': () => envelope({ info: { name: 'API templates' }, item: [] }),
     'api save': (_, input) => {
       const library = JSON.parse(input ?? '{}') as ApiLibrary;
       writes.push(library);
       return envelope({ ...library, revision: library.revision + 1 });
     },
   });
-  const find = await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  const platform = fakePlatform();
+  const find = await renderWithMesa(
+    <ApiStudioScreen projects={[]} onSession={() => {}} />,
+    bridge,
+    platform,
+  );
   await attached();
   const description = () =>
     document.querySelector<HTMLTextAreaElement>('[aria-label="Collection description"]');
@@ -104,6 +111,9 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     expect(button('Add to workspace')?.disabled).toBe(true);
   }
   await preview();
+  await choose(labelled('Destination workspace'), 'east');
+  await attached();
+  expect(JSON.parse(plans.at(-1) ?? '{}').workspace).toEqual({ collections: [], environments: [] });
   await click(button('Cancel'));
   expect(description()?.value).toBe('Unsaved edits');
   await preview();
@@ -129,6 +139,18 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   await click(button('Apply replacements'));
   expect(description()?.value).toBe('Incoming');
   expect(document.body.textContent).toContain('2 replaced, 0 skipped, 2 unsupported, 1 failed');
+  await click(button('Copy report'));
+  const report = platform.pasteboard[0] ?? '';
+  expect(report).not.toMatch(/local-canary|Ships|Bay|fleet\.json|bad\.txt/);
+  expect(JSON.parse(report).entries).toMatchObject([
+    { entry: 1, items: [{ action: 'replace', matchKind: 'postmanId' }] },
+    { entry: 2, items: [{ action: 'replace', matchKind: 'name' }] },
+    { entry: 3, failed: true },
+  ]);
+  await click(button('Copy Postman v2.1 template'));
+  expect(JSON.parse(platform.pasteboard[1] ?? '')).toMatchObject({
+    info: { name: 'API templates' },
+  });
   await click(button('Import details'));
   expect(document.body.textContent).toContain('Disabled scripts (2)');
   expect(plans.join('')).not.toContain('local-canary');

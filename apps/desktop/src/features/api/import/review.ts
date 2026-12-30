@@ -2,15 +2,16 @@ import type {
   ApiCollection,
   ApiEnvironment,
   ApiImport,
+  ApiImportMember,
   ApiPlanInput,
   ApiPlanRow,
   ApiWorkspace,
 } from '@mesa/core/browser';
 
-export type Preview = { file: string; data?: ApiImport; error?: string };
+export type Preview = ApiImportMember;
 export type Choices = Pick<ApiPlanInput, 'all' | 'choices'>;
-export type ImportReport = { counts: string; details: string[] };
-export type Migration = { draft: ApiImport; report: ImportReport };
+export type ImportReport = ReturnType<typeof review>['report'];
+export type Migration = { workspace: ApiWorkspace; draft: ApiImport; report: ImportReport };
 
 export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
@@ -104,5 +105,18 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     `${unsupported} unsupported`,
     `${failed} failed`,
   ].join(', ');
-  return { draft, groups, failed, replaced, report: { counts, details } };
+  // File paths, labels and error details stay in the local review only.
+  const entries = groups.map(({ error, rows, omissions }, index) => ({
+    entry: index + 1,
+    failed: !!error,
+    unsupported: omissions,
+    items: rows.map(({ item, action, matchKind }) => ({
+      action,
+      matchKind,
+      kind: 'requests' in item ? 'collection' : 'environment',
+      variables: item.variables.length,
+      requests: 'requests' in item ? item.requests.length : undefined,
+    })),
+  }));
+  return { draft, groups, failed, replaced, report: { counts, details, entries } };
 }

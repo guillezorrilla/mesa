@@ -384,16 +384,61 @@ fn api_migration_roundtrip() {
         assert!(!result.to_string().contains("canary"));
         result
     };
-    let original = call(
-        "import",
-        r#"{
+    use std::io::{Cursor, Write};
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let collection = r#"{
         "info":{"name":"Harbor","_postman_id":"harbor"},
-        "event":[{"disabled":true,"script":{"exec":["canary"]}}],
+        "event":[{"listen":"test","disabled":true,"script":{"exec":["canary"]}}],
         "auth":{"type":"bearer","value":"canary"},
         "item":[{"id":"buoy","request":"https://example.invalid","response":[{"body":"canary"}]}]
-    }"#,
-    )["data"]
-        .clone();
+    }"#;
+    for (name, content) in [
+        ("West/collection.json", collection),
+        (
+            "East/collection.json",
+            r#"{"info":{"name":"Harbor","_postman_id":"other"},"item":[]}"#,
+        ),
+        ("East/broken.json", "{canary"),
+        ("../unsafe.json", collection),
+    ] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    let bytes = zip.finish().unwrap().into_inner();
+    let mut encoded = crate::common::identity::encode(&bytes)
+        .replace('-', "+")
+        .replace('_', "/");
+    while !encoded.len().is_multiple_of(4) {
+        encoded.push('=');
+    }
+    let inventory = call("archive", &format!("base64:{encoded}"));
+    let entries = inventory["data"].as_array().expect("ZIP inventory");
+    assert_eq!(entries.len(), 4);
+    assert_eq!(entries[0]["file"], "West/collection.json");
+    assert_eq!(entries[1]["file"], "East/collection.json");
+    assert!(entries[2]["error"].is_string() && entries[3]["error"].is_string());
+    let original = &entries[0]["data"];
+    let mut draft = original["collections"][0].clone();
+    assert!(
+        draft["description"]
+            .as_str()
+            .unwrap()
+            .contains("collection, test, disabled")
+    );
+    let header = &draft["requests"][0]["headers"][0];
+    assert_eq!(header["value"], "Bearer {{token}}");
+    assert_eq!(header["enabled"], false);
+    draft["name"] = json!("canary");
+    draft["requests"][0]["url"] = json!("https://example.invalid/canary?canary=canary");
+    draft["requests"][0]["body"] = json!("canary");
+    let template = call("export", &draft.to_string());
+    let imported = call("import", &template["data"].to_string());
+    assert_eq!(
+        imported["data"]["collections"][0]["requests"][0]["method"],
+        "GET"
+    );
+    assert_eq!(call("list", "")["data"]["revision"], 0);
     assert_eq!(
         original["unsupported"],
         json!({"Disabled scripts":1,"Authentication settings":1,"Saved examples":1})

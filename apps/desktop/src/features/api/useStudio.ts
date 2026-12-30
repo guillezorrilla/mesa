@@ -36,7 +36,7 @@ export function useStudio(initial: ApiLibrary) {
   const [library, setLibrary] = useState(initial);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
-  const [imports, setImports] = useState<(Migration & { workspace: ApiWorkspace })[]>([]);
+  const [imports, setImports] = useState<Migration[]>([]);
   const workspaces = library.workspaces.length ? library.workspaces : [first];
   const workspace =
     workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
@@ -127,9 +127,9 @@ export function useStudio(initial: ApiLibrary) {
       });
     } else update({ collections: next });
   }
-  function validTabs(next: ApiCollection[]) {
+  function validTabs(next: ApiCollection[], open = tabs) {
     const ids = new Set(next.flatMap((c) => c.requests.map((r) => r.id)));
-    return tabs.filter((id) => ids.has(id));
+    return open.filter((id) => ids.has(id));
   }
   function receive(item: ApiCollection) {
     const existing = collections.find((c) => c.id === item.id);
@@ -170,21 +170,26 @@ export function useStudio(initial: ApiLibrary) {
     });
   }
   const lastImport = imports.find((entry) => entry.workspace.id === workspace.id);
-  function migrate({ draft, report }: Migration, sessionDraft?: SessionDraft) {
+  function migrate(
+    { workspace: destination, draft, report }: Migration,
+    sessionDraft?: SessionDraft,
+  ) {
     if (sessionDraft) {
       const { project, checkout, file, session } = sessionDraft;
       const source = { project, checkout, file, session };
       draft = { ...draft, collections: draft.collections.map((c) => ({ ...c, source })) };
     }
-    const next = applyImport(workspace, draft);
-    setImports([{ draft, report, workspace }, ...imports]);
-    update({
-      ...next,
-      view: {
-        ...view,
-        tabs: validTabs(next.collections),
-        current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
-      },
+    const next = applyImport(destination, draft);
+    next.view = {
+      ...destination.view,
+      tabs: validTabs(next.collections, destination.view?.tabs ?? []),
+      current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
+    };
+    setImports([{ draft, report, workspace: destination }, ...imports]);
+    setLibrary({
+      ...library,
+      activeWorkspace: destination.id,
+      workspaces: replace(workspaces, next),
     });
     setCollectionView(undefined);
     setError('');

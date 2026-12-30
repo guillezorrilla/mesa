@@ -322,7 +322,14 @@ function Workbench({
           draft={draft}
         />
       )}
-      {dialog === 'import' && <ImportDialog workspace={workspace} add={s.migrate} close={close} />}
+      {dialog === 'import' && (
+        <ImportDialog
+          workspace={workspace}
+          workspaces={s.workspaces}
+          add={s.migrate}
+          close={close}
+        />
+      )}
       {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog
           linkedProject={s.source?.project}
