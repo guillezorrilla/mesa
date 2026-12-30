@@ -1252,7 +1252,7 @@
   {
     "title": "CLI reference / mesa api automation",
     "href": "/docs/cli#mesa-api-automation",
-    "text": "mesa api automation Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear) Example: echo '{\"action\":\"inspect\"}' | mesa api automation --json"
+    "text": "mesa api automation Local mock flows on stdin (inspect, configure, resume, run, tick, pause, forget, diagnose, capture, replay, clear) Example: echo '{\"action\":\"inspect\"}' | mesa api automation --json"
   },
   {
     "title": "CLI reference / archive",

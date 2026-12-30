@@ -26,6 +26,9 @@ enum Slot {
         id: String,
         ok: bool,
         at: i64,
+        /// Events captured before retention stay until they are cleared or replayed.
+        #[serde(default)]
+        until: Option<i64>,
     },
 }
 
@@ -49,6 +52,9 @@ fn read(path: &Path) -> Result<Option<Slot>, Failure> {
                 return Ok(None);
             }
         }
+        Slot::Captured {
+            until: Some(until), ..
+        } if *until <= state::now_ms() => return Ok(None),
         Slot::Captured { id, .. } if !state::is_uuid(id) => return Err(failed()),
         _ => {}
     }
@@ -72,7 +78,25 @@ fn reserve(path: &Path) -> Result<Lock, Failure> {
         .map_err(|_| Failure::usage("A webhook operation is in progress."))
 }
 
-pub(super) fn capture(path: &Path, running: &Named) -> Result<&'static str, Failure> {
+/// Delete an expired event, or what a stopped receiver left.
+pub(super) fn prune(path: &Path) {
+    if path.is_file()
+        && matches!(read(path), Ok(None))
+        && let Ok(_guard) = reserve(path)
+        && matches!(read(path), Ok(None))
+    {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+pub(super) fn capture(
+    path: &Path,
+    running: &Named,
+    keep_hours: u16,
+) -> Result<&'static str, Failure> {
+    if !(1..=168).contains(&keep_hours) {
+        return Err(Failure::usage("Keep a webhook for 1 to 168 hours."));
+    }
     let _guard = reserve(path)?;
     if read(path)?.is_some() {
         return Err(Failure::usage(
@@ -102,10 +126,12 @@ pub(super) fn capture(path: &Path, running: &Named) -> Result<&'static str, Fail
                     && !running.cancelled()
                     && !expired()
                 {
+                    let at = state::now_ms();
                     save(Slot::Captured {
                         id: state::new_uuid()?,
                         ok,
-                        at: state::now_ms(),
+                        at,
+                        until: Some(at + i64::from(keep_hours) * 3_600_000),
                     })?;
                     wire::reply(stream, "202 Accepted", "{}");
                     return Ok("captured");

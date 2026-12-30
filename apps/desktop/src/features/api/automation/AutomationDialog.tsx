@@ -1,34 +1,20 @@
-import { Monitor, Pause, Play } from 'lucide-react';
+import { Monitor } from 'lucide-react';
 import { useState } from 'react';
 import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { FlowEditorPanel } from './FlowEditorPanel';
 import { FlowPanel } from './FlowPanel';
 import { MockPanel } from './MockPanel';
+import { MonitorPanel } from './MonitorPanel';
 import { useAutomation } from './useAutomation';
 import { WebhookPanel } from './WebhookPanel';
 
 export function AutomationDialog({ close }: { close: () => void }) {
-  const {
-    read,
-    monitor,
-    dirty,
-    edit,
-    discard,
-    values,
-    send,
-    save,
-    check,
-    manual,
-    error,
-    diagnosis,
-  } = useAutomation();
+  const { read, monitor, dirty, edit, discard, values, send, save, check, manual, error } =
+    useAutomation();
   const [tab, setTab] = useState<'Monitor' | 'Mock' | 'Flow' | 'History' | 'Webhook'>('Monitor');
   const frame = {
     testId: 'api-automation',
@@ -56,9 +42,6 @@ export function AutomationDialog({ close }: { close: () => void }) {
       </ActionDialog>
     );
   const pending = check.pending;
-  const installed = read.data?.installed;
-  const active = monitor.nextAt !== null;
-  const latest = monitor.history[0];
   return (
     <ActionDialog
       {...frame}
@@ -86,127 +69,34 @@ export function AutomationDialog({ close }: { close: () => void }) {
           className="gap-1 overflow-x-auto border-b *:px-2 *:py-2 *:focus-visible:ring-inset *:active:bg-accent"
         />
         {tab === 'Monitor' && (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <strong className="mr-auto font-medium">
-                {active ? 'Active' : 'Paused'} / Every {monitor.seconds}s
-              </strong>
-              {active && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending || dirty}
-                  onClick={() => send({ action: 'run', runId: crypto.randomUUID() })}
-                >
-                  <Play />
-                  Run now
-                </Button>
-              )}
-              <Button
-                size="sm"
-                disabled={pending || (!active && dirty)}
-                onClick={() =>
-                  send(
-                    active ? { action: 'pause' } : { action: 'resume', runId: crypto.randomUUID() },
-                  )
-                }
-              >
-                {active ? (
-                  <>
-                    <Pause />
-                    Pause
-                  </>
-                ) : (
-                  <>
-                    <Play />
-                    {latest ? 'Resume' : 'Start monitor'}
-                  </>
-                )}
-              </Button>
-            </div>
-            <p className="text-muted-foreground">
-              {installed === null
-                ? 'Cannot read scheduler status. Keep this dialog open for automatic checks.'
-                : installed
-                  ? 'The local scheduler can also run checks while this dialog is closed.'
-                  : 'Keep this dialog open for automatic checks. The local scheduler is off.'}
-              {monitor.nextAt !== null &&
-                ` Next check due ${new Date(monitor.nextAt).toLocaleString()}.`}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <Label className="grid gap-1">
-                Interval in seconds
-                <Input
-                  disabled={pending}
-                  type="number"
-                  min={30}
-                  max={86400}
-                  value={values.seconds}
-                  onChange={(e) => edit({ ...values, seconds: e.target.value })}
-                />
-              </Label>
-              <Label className="grid gap-1">
-                Retries
-                <NativeSelect
-                  disabled={pending}
-                  value={values.retries}
-                  onChange={(e) => edit({ ...values, retries: Number(e.target.value) })}
-                >
-                  {[0, 1, 2].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Label>
-            </div>
-            <div className="flex flex-wrap gap-4 border-t pt-3 text-muted-foreground text-xs tabular-nums">
-              <span>{monitor.requests} requests</span>
-              <span>{monitor.unmatched} unmatched</span>
-              <span>{monitor.missed} missed runs</span>
-            </div>
-            {latest && (
-              <div
-                role="status"
-                className="flex items-center gap-3 rounded-md border bg-panel px-3 py-2"
-              >
-                <strong
-                  className={
-                    latest.cancelled
-                      ? 'text-muted-foreground'
-                      : latest.passed
-                        ? 'text-state-idle'
-                        : 'text-state-failed'
-                  }
-                >
-                  {latest.cancelled ? 'Cancelled' : latest.passed ? 'Passed' : 'Failed'}
-                </strong>
-                <span>GET {latest.route}</span>
-                <Button
-                  className="ml-auto"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setTab('History')}
-                >
-                  Inspect flow
-                </Button>
-              </div>
-            )}
-          </>
+          <MonitorPanel
+            monitor={monitor}
+            installed={read.data?.installed}
+            values={values}
+            edit={edit}
+            dirty={dirty}
+            pending={pending}
+            send={send}
+            inspect={() => setTab('History')}
+          />
         )}
-        {tab === 'Mock' && <MockPanel values={values} edit={edit} pending={pending} />}
+        {tab === 'Mock' && (
+          <MockPanel values={values} edit={edit} history={monitor.history} pending={pending} />
+        )}
         {tab === 'Flow' && (
           <FlowEditorPanel
             route={values.route}
             flow={values.flow}
             disabled={pending}
             edit={(flow) => edit({ ...values, flow })}
+            steps={values.steps}
+            editSteps={(steps) => edit({ ...values, steps })}
           />
         )}
         {tab === 'History' && (
           <FlowPanel
             history={monitor.history}
-            diagnosis={diagnosis}
+            busy={pending}
             pending={manual.pending}
             send={send}
           />
