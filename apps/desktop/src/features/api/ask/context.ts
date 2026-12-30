@@ -11,9 +11,11 @@ export function knownContext(
   if (!previous?.reply || previous.stopped || previous.agentSessionId !== agentSessionId) return {};
   const parts = new Map<ApiAttachment['kind'], ApiAttachment>();
   for (const turn of conversation.turns.slice(conversation.compacted ?? 0)) {
-    if (!turn.reply || turn.stopped || turn.agentSessionId !== agentSessionId) continue;
+    if (turn.agentSessionId !== agentSessionId) continue;
     for (const part of turn.attachments) {
-      if (attached(part.kind)) parts.set(part.kind, part);
+      // Even an interrupted prompt may have replaced the agent's copy.
+      if (!turn.reply || turn.stopped) parts.delete(part.kind);
+      else if (attached(part.kind)) parts.set(part.kind, part);
     }
   }
   return parts.size

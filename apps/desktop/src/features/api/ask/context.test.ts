@@ -71,3 +71,22 @@ test('investigate retest preserves the draft and original turn on removal and re
   expect(matchesPreview(preview, { ...preview, revision: 'abc+after' })).toBe(false);
   expect(matchesPreview(preview, { ...preview, attachments: attachments.slice(1) })).toBe(false);
 });
+
+test('investigate retest invalidates only the parts an interrupted replacement may have changed', () => {
+  const replacement: Turn = {
+    ...turn,
+    id: 'replacement',
+    attachments: [{ kind: 'request', text: 'POST /returns' }],
+  };
+  const detached = { ...turn, id: 'detached', attachments: [] };
+  for (const interrupted of [
+    { ...replacement, stopped: true },
+    { ...replacement, reply: undefined },
+  ]) {
+    const turns = [turn, interrupted, detached];
+    expect(knownContext({ ...conversation, turns }, 'fake', () => true)).toEqual({
+      known: attachments.slice(1),
+      knownRevision: turn.revision,
+    });
+  }
+});
