@@ -64,7 +64,10 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
         if member.is_dir() {
             continue;
         }
-        let name = member.name();
+        let Ok(name) = member.name() else {
+            rows.push(json!({"file":fallback,"error":"Skipped an unsafe path or link."}));
+            continue;
+        };
         if !member.is_file()
             || member.enclosed_name().is_none()
             || name.contains(['\\', ':'])
@@ -75,7 +78,7 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
             rows.push(json!({"file":fallback,"error":"Skipped an unsafe path or link."}));
             continue;
         }
-        let file = name.to_owned();
+        let file = name.into_owned();
         if !file.rsplit_once('.').is_some_and(|(_, ext)| {
             matches!(
                 ext.to_ascii_lowercase().as_str(),
