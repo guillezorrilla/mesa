@@ -2,6 +2,7 @@ import type { GitChange } from '@mesa/core';
 import type { ApiDraft } from '@mesa/core/browser';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import { useProfileKept } from '@/lib/profileKept';
 
 export type DraftTarget = {
   draftOwners: RefObject<Map<string, ApiDraft['owners']>>;
@@ -21,9 +22,10 @@ export function useSessionDraft(
   const target = JSON.stringify([machine, project, checkout]);
   const known = useRef<string | undefined>(undefined);
   const [result, setResult] = useState<ApiDraft | { error: string }>();
-  const [paused, pause] = useState(false);
+  // Leaving the session, or Mesa, keeps the choice.
+  const [paused, pause, ready] = useProfileKept<boolean>('api', `paused.${target}`, false);
   useEffect(() => {
-    if (paused) return;
+    if (paused || !ready) return;
     let current = true;
     async function read() {
       const reply = await call('api.draft', {
@@ -47,7 +49,7 @@ export function useSessionDraft(
     return () => {
       current = false;
     };
-  }, [call, project, checkout, branch, changes, paused, draftOwners, target]);
+  }, [call, project, checkout, branch, changes, paused, ready, draftOwners, target]);
   function rememberOwners(owners: ApiDraft['owners']) {
     draftOwners.current.set(target, owners);
   }

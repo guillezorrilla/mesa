@@ -1,4 +1,4 @@
-//! Bound checkout reads before comparing any route with HEAD.
+//! Bound checkout reads before comparing any route with Git.
 use super::{Value, import, routes};
 use crate::projects::files;
 use std::collections::{BTreeMap, BTreeSet};

@@ -2,11 +2,11 @@
 //! servers printed in their windows (window/advertised-urls.ts `advertisedUrls`), each marked by
 //! one lsof call (listening-ports.ts) whether it listens now, the listening ones first.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
@@ -32,30 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(failure) => return Some(failure.answer(json)),
         },
     };
-    let logs = crate::profile::context::path_of(call, "logs");
-    let mut found: Vec<Value> = Vec::new();
-    for record in &records {
-        let id = record["id"].as_str().unwrap_or_default();
-        let lines = crate::agents::reading::run_result::output_tail(&logs, id, Some(LOG_LINES))
-            .unwrap_or_default();
-        let name = crate::sessions::record::store::title(&Value::Object(record.clone()), id);
-        for (url, host, port) in advertised_in(&lines) {
-            found.push(
-                json!({"session": id, "sessionName": name, "url": url, "host": host, "port": port}),
-            );
-        }
-    }
-    if !found.is_empty() {
-        let listening = listening_ports();
-        for url in &mut found {
-            let port = url["port"].as_u64().unwrap_or_default() as u16;
-            url["listening"] = listening
-                .as_ref()
-                .map_or(Value::Null, |l| json!(l.contains(&port)));
-        }
-        // A stable sort, listening first.
-        found.sort_by_key(|u| u["listening"] != true);
-    }
+    let found = advertised(call, &records);
     let text = found
         .iter()
         .map(|u| {
@@ -80,6 +57,70 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         text
     };
     Some(say_data(json, &json!({"ports": found}), &text))
+}
+
+/// The origins this checkout's live sessions printed for this machine and still serve.
+pub(crate) fn serving(call: &Call, checkout: &Value) -> Vec<String> {
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let here = |record: &Map<String, Value>| {
+        let folder = record
+            .get("cwd")
+            .and_then(Value::as_str)
+            .or_else(|| record.get("worktree")?["path"].as_str());
+        record.get("endedAt").is_none_or(Value::is_null)
+            && record.get("project") == checkout.get("project")
+            && match folder {
+                Some(folder) => std::fs::canonicalize(folder)
+                    .is_ok_and(|path| path.to_str() == checkout["path"].as_str()),
+                None => checkout["registered"] == true,
+            }
+    };
+    let records: Vec<_> = crate::sessions::record::store::readable(Path::new(&sessions))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(here)
+        .collect();
+    let origins: BTreeSet<String> = advertised(call, &records)
+        .iter()
+        .filter(|u| u["listening"] == true)
+        .filter(|u| u["host"].as_str().is_some_and(|h| LOOPBACK.contains(&h)))
+        .filter_map(|u| {
+            let url = u["url"].as_str()?;
+            let host = url.find("://")? + 3;
+            let end = url[host..].find('/').map_or(url.len(), |n| host + n);
+            Some(url[..end].to_owned())
+        })
+        .collect();
+    origins.into_iter().collect()
+}
+
+/// The local URLs these sessions printed, the ones that listen now first.
+fn advertised(call: &Call, records: &[Map<String, Value>]) -> Vec<Value> {
+    let logs = crate::profile::context::path_of(call, "logs");
+    let mut found: Vec<Value> = Vec::new();
+    for record in records {
+        let id = record["id"].as_str().unwrap_or_default();
+        let lines = crate::agents::reading::run_result::output_tail(&logs, id, Some(LOG_LINES))
+            .unwrap_or_default();
+        let name = crate::sessions::record::store::title(&Value::Object(record.clone()), id);
+        for (url, host, port) in advertised_in(&lines) {
+            found.push(
+                json!({"session": id, "sessionName": name, "url": url, "host": host, "port": port}),
+            );
+        }
+    }
+    if !found.is_empty() {
+        let listening = listening_ports();
+        for url in &mut found {
+            let port = url["port"].as_u64().unwrap_or_default() as u16;
+            url["listening"] = listening
+                .as_ref()
+                .map_or(Value::Null, |l| json!(l.contains(&port)));
+        }
+        // A stable sort, listening first.
+        found.sort_by_key(|u| u["listening"] != true);
+    }
+    found
 }
 
 /// `isLocal`: this machine or a private IPv4 address (10/8, 172.16/12, 192.168/16).

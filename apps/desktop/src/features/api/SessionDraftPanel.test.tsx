@@ -16,6 +16,7 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
+import { SessionDraftPanel } from './SessionDraftPanel';
 import { OpenSessionDraft, type SessionDraft } from './sessionDraft';
 
 const session = 'aaaaaaaa';
@@ -112,6 +113,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
         created: name ? 1 : 0,
         changed: 0,
         retired: name ? [] : ['r'],
+        server: { url: 'http://localhost:4242', running: true },
         warnings: ['Review inferred examples.'],
       });
     },
@@ -121,6 +123,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(document.querySelector('[aria-label="Session Git"]')).toBeNull();
   expect(document.body.textContent).toContain('1 unsent, 1 created');
   expect(document.body.textContent).toContain(checkout);
+  expect(document.body.textContent).toContain('http://localhost:4242 (running)');
   await click(button('Pause refresh'));
   await click(button('Resume refresh'));
   await attached();
@@ -198,4 +201,48 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(
     calls.some((args) => args.includes('send') || args.includes('save') || args.includes('import')),
   ).toBe(false);
+});
+
+test('backend sync stays paused after leaving the session and can resume', async () => {
+  const path = 'openapi.json';
+  const { bridge, calls } = fakeBridge({
+    'api draft': () =>
+      envelope({
+        collection: { id: 'c', name: 'Harbor', requests: [], description: '', variables: [] },
+        versions: {},
+        baselines: {},
+        owners: {},
+        compared: [path],
+        head: null,
+        revision: '1',
+        sources: [{ path, deleted: false }],
+        created: 0,
+        changed: 0,
+        retired: ['r'],
+        warnings: [],
+      }),
+  });
+  const panel = (
+    <OpenSessionDraft value={() => {}}>
+      <SessionDraftPanel
+        draftOwners={{ current: new Map() }}
+        project="harbor"
+        session={session}
+        checkout={checkout}
+        changes={[]}
+      />
+    </OpenSessionDraft>
+  );
+  await renderWithMesa(panel, bridge);
+  await attached();
+  await click(button('Pause refresh'));
+  const reads = () => calls.filter((args) => args.includes('draft')).length;
+  await renderWithMesa(panel, bridge);
+  await attached();
+  expect(document.body.textContent).toContain('refresh is paused');
+  const before = reads();
+  await click(button('Resume refresh'));
+  await attached();
+  expect(reads()).toBeGreaterThan(before);
+  expect(document.body.textContent).toContain('1 retired');
 });

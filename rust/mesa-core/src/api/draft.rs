@@ -1,17 +1,21 @@
-//! One detached collection per checkout. HEAD supplies the comparison, never request values.
+//! One detached collection per checkout. Git supplies the comparison, never request values.
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod base;
 mod reconcile;
 mod routes;
+mod servers;
 mod sources;
 
 use sources::spec;
 
 use super::{Collection, Request, import};
+use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::command;
 use crate::projects::files;
+use crate::sessions::window::ports;
 use crate::shared::hash::sha256;
 
 // The ID remains reserved when the user detaches a draft and removes its origin.
@@ -37,7 +41,12 @@ fn operations(
     Ok(import::openapi::collection(&doc, warnings, Some(key))?.requests)
 }
 
+fn version(request: &Request) -> String {
+    sha256(json!(request).to_string().as_bytes())
+}
+
 pub(super) fn prepare(
+    call: &Call,
     checkout: Value,
     input: Option<&[u8]>,
     library: &super::Library,
@@ -81,19 +90,29 @@ pub(super) fn prepare(
         }
     }
     let watched: BTreeSet<_> = tracked.values().map(String::as_str).collect();
+    let base::Base {
+        head,
+        commit,
+        changes,
+    } = base::read(
+        call,
+        &checkout,
+        linked.and_then(|origin| origin.head.as_deref()),
+        changes,
+    );
     let mut warnings = vec![];
-    let mut sources = sources::read(&checkout, changes, &watched, &mut warnings);
-    let head = if sources.is_empty() {
-        None
+    let mut sources = sources::read(&checkout, &changes, &watched, &mut warnings);
+    let running = if sources.is_empty() {
+        vec![]
     } else {
-        command::said(root, &["rev-parse", "--verify", "--quiet", "HEAD"])
-            .ok()
-            .flatten()
+        ports::serving(call, &checkout)
     };
     let revision = sha256(
         json!([
             key,
             head,
+            commit,
+            running,
             status["branch"],
             changes,
             library.revision,
@@ -107,7 +126,7 @@ pub(super) fn prepare(
     if status["known"] == revision {
         return Ok(json!({"unchanged":true}));
     }
-    let mut previous = BTreeMap::new();
+    let mut previous = Vec::new();
     let mut requests = Vec::new();
     let mut owners = BTreeMap::new();
     let mut compared = BTreeSet::new();
@@ -155,25 +174,34 @@ pub(super) fn prepare(
         if change.is_null() {
             continue;
         }
-        if change["index"] != "?" && change["index"] != "A" {
-            let old = files::head(checkout.clone(), old_path)
-                .ok()
-                .and_then(|file| {
-                    operations(old_path, file["text"].as_str()?, &key, &mut vec![]).ok()
-                });
-            match old {
-                Some(rows) => {
-                    if !rows.is_empty() {
-                        relevant.insert(path);
-                    }
-                    for row in rows {
-                        let version = sha256(json!(row).to_string().as_bytes());
-                        previous.entry(row.id).or_insert(version);
-                    }
+        let old = files::at_commit(checkout.clone(), &commit, old_path)
+            .ok()
+            .and_then(|file| {
+                if file["tracked"] != true {
+                    return Some(vec![]);
                 }
-                None => warnings.push(format!("Could not compare {old_path} with HEAD.")),
+                operations(old_path, file["text"].as_str()?, &key, &mut vec![]).ok()
+            });
+        match old {
+            Some(rows) => {
+                if !rows.is_empty() {
+                    relevant.insert(path);
+                }
+                previous.extend(rows);
             }
+            None => warnings.push(format!(
+                "Could not compare {old_path} with {}.",
+                commit.get(..8).unwrap_or(&commit)
+            )),
         }
+    }
+    // A port belongs to the collection, so changing it leaves every request as it was.
+    servers::relate(&mut previous);
+    let declared = servers::relate(&mut requests);
+    let (server, variables) = servers::choose(&requests, declared, &running, &mut warnings);
+    let mut before = BTreeMap::new();
+    for row in &previous {
+        before.entry(row.id.clone()).or_insert_with(|| version(row));
     }
     sources.retain(|s| relevant.contains(s.path));
     let clean: BTreeSet<_> = sources
@@ -186,8 +214,8 @@ pub(super) fn prepare(
     let mut created = 0;
     let mut changed = 0;
     for request in &requests {
-        let version = sha256(json!(request).to_string().as_bytes());
-        match previous.remove(&request.id) {
+        let version = version(request);
+        match before.remove(&request.id) {
             None if clean.contains(owners[&request.id]) && tracked.contains_key(&request.id) => {
                 if linked
                     .and_then(|o| o.accepted.get(&request.id))
@@ -203,7 +231,7 @@ pub(super) fn prepare(
         baselines.insert(request.id.clone(), reconcile::baseline(request));
         versions.insert(request.id.clone(), version);
     }
-    let mut retired: BTreeSet<_> = previous.into_keys().collect();
+    let mut retired: BTreeSet<_> = before.into_keys().collect();
     for (id, path) in &tracked {
         if compared.contains(path.as_str()) && !owners.contains_key(id) {
             retired.insert(id.clone());
@@ -225,11 +253,11 @@ pub(super) fn prepare(
         ),
         description: String::new(),
         requests,
-        variables: vec![],
+        variables,
     };
     Ok(json!({
         "collection":collection, "sources":sources, "owners":owners, "head":head,
         "revision":revision, "versions":versions, "compared":compared, "warnings":warnings, "created":created, "changed":changed,
-        "retired": retired, "baselines": baselines,
+        "retired": retired, "baselines": baselines, "server": server,
     }))
 }

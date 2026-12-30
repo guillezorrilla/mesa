@@ -739,9 +739,17 @@ fn api_backend_sync() {
     assert_eq!(next["changed"], 1);
     assert_eq!(next["collection"]["id"], first["collection"]["id"]);
     let request = &next["collection"]["requests"][1];
-    assert_eq!(request["url"], "http://localhost:4242/ships");
+    assert_eq!(request["url"], "{{baseUrl}}/ships");
+    assert_eq!(
+        next["collection"]["variables"][0]["value"],
+        "http://localhost:4242"
+    );
     assert_eq!(request["headers"][0]["value"], "Bearer {{token}}");
     assert_eq!(request["body"], r#"{"size":1}"#);
+    assert_eq!(
+        request["description"],
+        "The JSON body is inferred from its schema. The credential is a placeholder."
+    );
     assert_eq!(request["checks"][0]["value"], 201);
     assert_eq!(
         next["owners"][request["id"].as_str().unwrap()],
@@ -784,7 +792,11 @@ paths:
     assert_ne!(other_collection["id"], next["collection"]["id"]);
     assert_eq!(
         other_collection["requests"][0]["url"],
-        "http://localhost:4343/ships/{{id}}"
+        "{{baseUrl}}/ships/{{id}}"
+    );
+    assert_eq!(
+        other_draft["data"]["server"],
+        json!({"url":"http://localhost:4343","running":false})
     );
     assert!(
         other_collection["requests"][0]["description"]
@@ -820,6 +832,11 @@ paths:
     assert_eq!(patch["headers"][0]["value"], "Bearer {{token}}");
     assert_eq!(patch["checks"][0]["value"], 200);
     assert_eq!(patch["body"], "{}");
+    assert_eq!(
+        patch["description"],
+        "The route and its inputs are inferred. Status 200 is assumed. The JSON body is an empty \
+         placeholder. Supply {{id}} (string) before sending. The credential is a placeholder."
+    );
     assert_eq!(draft(""), mixed);
     let moved = root.join("moved.ts");
     std::fs::rename(&routes, &moved).unwrap();
@@ -877,10 +894,7 @@ paths:
     assert_eq!(typed["id"], other_collection["requests"][0]["id"]);
     assert_ne!(typed["id"], patch["id"]);
     assert_eq!(typed["checks"][0]["value"], 202);
-    assert_eq!(
-        typed["url"],
-        "http://localhost:4343/ships/{{id}}?active={{active}}"
-    );
+    assert_eq!(typed["url"], "{{baseUrl}}/ships/{{id}}?active={{active}}");
     assert!(typed["description"].as_str().unwrap().contains("boolean"));
 
     std::fs::write(&file, r#"{"info":{"name":"do-not-copy"},"item":[]}"#).unwrap();
@@ -902,7 +916,8 @@ paths:
     // An explicit library save retains links without storing the input document.
     let mut linked = next["collection"].clone();
     linked["origin"] = json!({"project":"lantern-cove","session":"aaaaaaaa","file":"openapi.json",
-        "owners":next["owners"],"head":next["head"],"accepted":next["versions"]});
+        "owners":next["owners"],"head":next["head"],"accepted":next["versions"],
+        "baseUrl":"http://localhost:4242"});
     let library = json!({"revision":0,"workspaces":[{"id":"w","name":"Local",
         "collections":[linked],"environments":[]}]});
     let saved = live.said(&["api", "save", "--json"], &library.to_string(), &[]);
@@ -914,6 +929,95 @@ paths:
     live.git(&root, &["add", "-u"]);
     live.git(&root, &["commit", "-m", "Retire ships"]);
     assert_eq!(draft("")["retired"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
+    let live = Live::new();
+    let root = live.home.join("code/lantern-cove");
+    let other = live.root.join("reef");
+    live.git(
+        &root,
+        &["worktree", "add", "-b", "reef", other.to_str().unwrap()],
+    );
+    live.session("aaaaaaaa", json!({}));
+    live.session(
+        "bbbbbbbb",
+        json!({"worktree":{"path":other.to_str().unwrap(),"branch":"reef","base":"main"}}),
+    );
+    live.write(
+        ".mesa/default/logs/aaaaaaaa.log",
+        "API on http://localhost:4242/\n",
+    );
+    live.write(
+        ".mesa/default/logs/bbbbbbbb.log",
+        "API on http://localhost:4343/\n",
+    );
+    let spec = json!({"openapi":"3.0.0","servers":[{"url":"http://localhost:4242"}],
+        "paths":{"/ships":{"get":{}, "post":{}}}});
+    for checkout in [&root, &other] {
+        std::fs::write(checkout.join("openapi.json"), spec.to_string()).unwrap();
+    }
+    let draft = |checkout: &std::path::Path, stdin: &str| {
+        let answer = live.said(
+            &[
+                "api",
+                "draft",
+                "lantern-cove",
+                "--checkout",
+                checkout.to_str().unwrap(),
+                "--json",
+            ],
+            stdin,
+            &[],
+        );
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["data"].clone()
+    };
+    let stopped = draft(&other, "");
+    assert_eq!(
+        stopped["server"],
+        json!({"url":"http://localhost:4242","running":false})
+    );
+    live.tool("lsof", "echo 'n*:4242'\necho 'n127.0.0.1:4343'\n");
+    let first = draft(&root, "");
+    let second = draft(&other, "");
+    for (draft, url) in [
+        (&first, "http://localhost:4242"),
+        (&second, "http://localhost:4343"),
+    ] {
+        assert_eq!(draft["server"], json!({"url":url,"running":true}));
+        assert_eq!(draft["collection"]["variables"][0]["value"], url);
+        assert_eq!(draft["created"], 2);
+    }
+    assert_ne!(first["collection"]["id"], second["collection"]["id"]);
+    // Starting the server moves the variable and leaves every request as it was.
+    assert_eq!(second["versions"], stopped["versions"]);
+    assert!(second["warnings"].to_string().contains("serves"));
+
+    live.git(&other, &["add", "openapi.json"]);
+    live.git(&other, &["commit", "-m", "Add ships"]);
+    let committed = draft(&other, "");
+    assert_eq!(committed["created"], 2);
+    assert_eq!(committed["collection"], second["collection"]);
+    std::fs::create_dir(other.join("api")).unwrap();
+    live.git(&other, &["mv", "openapi.json", "api/openapi.json"]);
+    live.git(&other, &["commit", "-m", "Move the contract"]);
+    let kept = json!({"changes":[], "owners":second["owners"]}).to_string();
+    let moved = draft(&other, &kept);
+    assert_eq!(moved["retired"], json!([]));
+    assert_eq!(moved["collection"], second["collection"]);
+    let mut less = spec;
+    less["paths"]["/ships"]
+        .as_object_mut()
+        .unwrap()
+        .remove("post");
+    std::fs::write(other.join("api/openapi.json"), less.to_string()).unwrap();
+    live.git(&other, &["commit", "-am", "Remove a route"]);
+    let removed = draft(&other, &kept);
+    assert_eq!(removed["created"], 1);
+    assert_eq!(removed["retired"].as_array().unwrap().len(), 1);
+    assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 
 #[test]

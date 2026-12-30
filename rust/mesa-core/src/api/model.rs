@@ -76,6 +76,9 @@ pub struct CollectionOrigin {
     pub session: String,
     pub file: String,
     pub head: Option<String>,
+    /// The generated {{baseUrl}}, to tell a new port from an edited one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
     pub owners: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub accepted: std::collections::BTreeMap<String, String>,
