@@ -330,11 +330,9 @@ fn items(
                 );
             }
         }
-        traversal.budget.request(
-            traversal.folder.len()
-                + events.checks.len() * 32
-                + if events.hooks.empty() { 0 } else { 512 },
-        )?;
+        traversal
+            .budget
+            .request(traversal.folder.len() + events.expansion_bytes())?;
         let body = body(&request["body"], warnings, unsupported);
         let mut headers = pairs(&request["header"], warnings, unsupported);
         let auth = auth(request).or_else(|| auth(item)).or(inherited);

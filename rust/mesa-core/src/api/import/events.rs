@@ -10,6 +10,17 @@ pub(super) struct Events {
 }
 
 impl Events {
+    pub fn expansion_bytes(&self) -> usize {
+        let hooks = if self.hooks.empty() { 0 } else { 512 };
+        self.checks.iter().fold(hooks, |bytes, check| {
+            bytes
+                + match check {
+                    Check::JsonEquals { pointer, equals } => 32 + pointer.len() + equals.len(),
+                    _ => 32,
+                }
+        })
+    }
+
     pub fn inherit(&self, node: &Value) -> Self {
         let mut result = self.clone();
         if result.hooks.blocked.is_some() || !scripted(node) {
@@ -308,4 +319,15 @@ impl<'a> Cursor<'a> {
         self.0 = &value[len..];
         value[..len].parse().map_err(|_| Script)
     }
+}
+
+#[test]
+fn inherited_field_paths_count_toward_the_expansion_limit() {
+    let events = Events::default().inherit(&serde_json::json!({
+        "event":[{"listen":"test","script":{"exec":"pm.test('flag', () => { pm.expect(pm.response.json().flags.enabled).to.eql(false); });"}}]
+    }));
+    let inherited = events.inherit(&serde_json::json!({"request":"https://example.invalid"}));
+    let mut budget = super::Budget::default();
+    budget.request(super::EXPANSION_LIMIT - 32).unwrap();
+    assert!(budget.request(inherited.expansion_bytes()).is_err());
 }
