@@ -1,6 +1,7 @@
 import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { neediestFirst, withActivity } from '@/features/bots/botActivity';
 import { botLabel } from '@/features/bots/botName';
+import { useBotUnread } from '@/features/bots/unread/useBotUnread';
 import { useBotsContext } from '@/features/bots/useBots';
 import { useNow } from '@/lib/time/useNow';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
@@ -10,13 +11,16 @@ import type { RailItem } from './RailCapped';
 export function useRailBots(view: WorkspaceView): RailItem[] {
   const now = useNow();
   const bots = useBotsContext();
+  const unread = useBotUnread();
   if (!bots) return [];
   const open = bots.ofSession(view.kind === 'session' ? view.id : undefined);
   const all = withActivity(bots.bots ?? [], bots.sessions, now);
   return neediestFirst(all).map(({ bot, activity }) => ({
     id: bot.id,
-    mark: <BotAvatar avatar={bot.avatar} size={24} state={activity.state} />,
-    label: botLabel(bot.name),
+    mark: (
+      <BotAvatar avatar={bot.avatar} size={24} state={activity.state} unread={unread(activity)} />
+    ),
+    label: unread(activity) ? `${botLabel(bot.name)}, unread` : botLabel(bot.name),
     line: activity.line,
     current: open?.id === bot.id,
     open: () => void bots.openChat(bot.name),

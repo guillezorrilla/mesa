@@ -1,6 +1,7 @@
 import type { BotItem } from '@mesa/core';
 import { AgoTime } from '@/components/figures/AgoTime';
 import { useOpenItem } from '../../activity/openItem';
+import { UnreadDot } from '../../unread/UnreadDot';
 import { itemMark } from '../item/itemState';
 import { HomeRow } from './HomeRow';
 
@@ -22,13 +23,7 @@ export function ItemRow({ item, doing }: { item: BotItem; doing?: string }) {
         quiet={item.group === 'closed'}
         onClick={() => openItem?.(item.id)}
       >
-        {item.unread && (
-          <span
-            role="img"
-            aria-label="New"
-            className="size-1.5 shrink-0 rounded-full bg-foreground"
-          />
-        )}
+        {item.unread && <UnreadDot label="New" />}
         <AgoTime at={item.closedAt ?? item.createdAt} />
       </HomeRow>
     </li>

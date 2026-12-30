@@ -3,6 +3,7 @@ import { type CSSProperties, memo } from 'react';
 import { PixelSprite } from '@/components/figures/PixelSprite';
 import { cn } from '@/lib/utils';
 import type { BotState } from '../botActivity';
+import { UnreadDot } from '../unread/UnreadDot';
 import { animalHead, animalPalette } from './animalArt';
 import { avatarParts, tileColor } from './avatarId';
 
@@ -17,15 +18,16 @@ export const BOT_STATE_LABEL: Record<Exclude<BotState, 'idle'>, string> = {
 /**
  * A bot's avatar: its animal on its colour's tile, crisp at each size (a whole number of screen
  * pixels to an art pixel, but for 24 on a non-Retina screen), with its state's badge at the bottom right, a shape of its own each:
- * an exclamation mark, an open ring, a cross, two bars.
+ * an exclamation mark, an open ring, a cross, two bars. Something unread is a dot at the top right.
  */
 export const BotAvatar = memo(function BotAvatar(props: {
   avatar: string;
   /** 16 beside a title, 24 in the folded group, 32 in a row, 48 in a header, 64 in the picker, 96 in Edit bot. */
   size: 16 | 24 | 32 | 48 | 64 | 96;
   state?: BotState;
+  unread?: boolean;
 }) {
-  const { avatar, size, state = 'idle' } = props;
+  const { avatar, size, state = 'idle', unread } = props;
   const { animal, tile } = avatarParts(avatar);
   return (
     <span
@@ -48,6 +50,15 @@ export const BotAvatar = memo(function BotAvatar(props: {
         />
       </span>
       {state !== 'idle' && <StateMark state={state} size={size} />}
+      {unread && (
+        <UnreadDot
+          label="Unread"
+          className={cn(
+            'absolute -top-1 -right-1 ring-2 ring-card',
+            size >= 32 ? 'size-2.5' : 'size-2',
+          )}
+        />
+      )}
     </span>
   );
 });

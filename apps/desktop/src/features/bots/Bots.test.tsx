@@ -123,6 +123,24 @@ test("a bot's arrow shows its sessions without opening it", async () => {
   expect(byTestId('bot-thread')).toHaveLength(0);
 });
 
+test('a folded bot with an unread worker has a dot on its avatar, which moves to the worker once unfolded', async () => {
+  const { byTestId } = await show(
+    [scout, standup],
+    [home, { ...worker, unread: true }],
+    {},
+    'elsewhere',
+  );
+  const dots = () =>
+    byTestId('bot-unread').map((dot) =>
+      dot.closest('[data-testid="bot-avatar"]')
+        ? dot.closest<HTMLElement>('[data-bot]')?.dataset.bot
+        : dot.closest<HTMLElement>('[data-testid="bot-thread"]')?.title,
+    );
+  expect(dots()).toEqual(['scout']);
+  await click(named('Unfold Scout'));
+  expect(dots()).toEqual(['Fix the tide clock']);
+});
+
 test('folded, the Bots group says that a bot needs the person', async () => {
   const waits = { ...standup, needsYou: { count: 2, sessions: [] } };
   const { byTestId } = await show([scout, waits]);
