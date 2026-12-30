@@ -244,9 +244,9 @@ export function NewDialog({
   close: () => void;
 }) {
   const [name, setName] = useState(copy ? `${copy.name} copy` : '');
-  const [protocol, setProtocol] = useState('HTTP');
+  const [protocol, setProtocol] = useState('GraphQL');
   const [path, setPath] = useState(folder ?? '');
-  const title = (copy ? 'Duplicate ' : 'New ') + kind;
+  const title = kind === 'request' ? 'New protocol request' : (copy ? 'Duplicate ' : 'New ') + kind;
   const list =
     kind === 'workspace'
       ? s.workspaces
@@ -263,7 +263,7 @@ export function NewDialog({
       description={
         kind === 'workspace'
           ? 'Group related collections and environments.'
-          : `Add to ${kind === 'request' ? s.collection?.name : s.workspace.name}.`
+          : `Add to ${kind === 'request' ? ((s.collection ?? s.workspace.collections[0])?.name ?? 'My collection') : s.workspace.name}.`
       }
       onCancel={close}
       submit={{

@@ -12,6 +12,7 @@ import {
   fakeBridge,
   fill,
   labelled,
+  menuItems,
   renderWithMesa,
   tab,
 } from '@/lib/testing';
@@ -20,6 +21,46 @@ import { initialSettings } from './editor/settings';
 
 // Where the last test left its workspace is kept.
 beforeEach(() => localStorage.clear());
+
+test('immediate GET drafts open from New and plus in a fresh workspace without saving or sending', async () => {
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 0, workspaces: [] }),
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  const url = () => labelled('Request URL') as HTMLInputElement;
+  async function expectDraft(name: string) {
+    await attached();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(labelled('HTTP method')?.textContent).toBe('GET');
+    expect(labelled('Request Params')).toBeDefined();
+    expect(document.activeElement).toBe(url());
+    expect(url().value).toBe('');
+    expect((labelled('Request name') as HTMLInputElement).value).toBe(name);
+    expect(labelled(`Close ${name}`)?.getAttribute('aria-description')).toBe('Unsaved changes');
+  }
+  await click(button('New'));
+  await click(menuItems().find((item) => item.textContent === 'New request'));
+  await expectDraft('Untitled request');
+  await fill(url(), 'https://example.invalid/ships');
+  await click(tab('Body'));
+  await click(labelled('Add request'));
+  await expectDraft('Untitled request 2');
+  await fill(labelled('Request name') as HTMLInputElement, 'Second');
+  await click(labelled('Close Second'));
+  expect(button('Close tab')).toBeDefined();
+  await click(button('Cancel'));
+  await click(
+    document.querySelector<HTMLElement>('button[title="Untitled request (unsaved changes)"]') ??
+      undefined,
+  );
+  expect(url().value).toBe('https://example.invalid/ships');
+  expect(labelled('Close Second')).toBeDefined();
+  expect(calls.some((args) => args.includes('save') || args.includes('send'))).toBe(false);
+});
 
 test('the last HTTP result follows the request back to its folder without saving the response', async () => {
   const request = {
@@ -94,6 +135,11 @@ test('the last HTTP result follows the request back to its folder without saving
   );
   expect(row()?.textContent).toContain('422');
   expect(row()?.textContent).toContain('32 ms');
+  await click(labelled('Add request to Fleet'));
+  await attached();
+  expect((labelled('Request folder') as HTMLInputElement).value).toBe('Fleet');
+  expect(document.activeElement).toBe(labelled('Request URL'));
+  expect(calls.filter((a) => a.includes('send'))).toHaveLength(1);
   expect(calls.some((a) => a.includes('save'))).toBe(false);
 });
 

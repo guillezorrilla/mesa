@@ -60,6 +60,7 @@ export function UrlField({
     <div className="@container/url relative min-w-0 flex-1 border-l">
       <Input
         ref={input}
+        data-request-url=""
         role="combobox"
         aria-label="Request URL"
         aria-autocomplete="list"
