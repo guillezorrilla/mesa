@@ -8,6 +8,7 @@ import {
   button,
   choose,
   click,
+  deferred,
   envelope,
   failure,
   fakeBridge,
@@ -72,6 +73,56 @@ const row = (name: string) =>
   );
 const goal = () => document.querySelector<HTMLTextAreaElement>('#api-ask-goal');
 const dialog = () => document.querySelector('[data-testid="api-ask"]')?.textContent ?? '';
+
+test('Ask waits for the edited request and keeps a pending submission across Import', async () => {
+  const urls: string[] = [];
+  const pending = deferred();
+  const open = vi.fn(() => pending.promise);
+  const { bridge } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api investigate': (_, input) => {
+      const { request, question } = JSON.parse(input ?? '{}');
+      urls.push(request.url);
+      return envelope({ attachments: [], suggestion: '', revision: null, prompt: question });
+    },
+    open,
+  });
+  await renderWithMesa(<Studio onSession={() => {}} onFile={() => {}} />, bridge);
+  await attached();
+  await row('Add order');
+  await click(button('Ask AI'));
+  await attached();
+  await fill(goal(), 'What changed?');
+  expect(button('Start session')?.disabled).toBe(false);
+  const url = document.querySelector<HTMLInputElement>('[aria-label="Request URL"]');
+  vi.useFakeTimers();
+  try {
+    await fill(url, 'https://example.invalid/a');
+    await fill(url, 'https://example.invalid/ab');
+    expect(button('Start session')?.disabled).toBe(true);
+    expect(urls).toEqual(['https://example.invalid/orders']);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  await attached();
+  expect(urls).toEqual(['https://example.invalid/orders', 'https://example.invalid/ab']);
+  await click(button('Start session'));
+  await attached();
+  expect(open).toHaveBeenCalledTimes(1);
+  await click(button('Import'));
+  expect(goal()).toBeNull();
+  await click(button('Cancel'));
+  await click(button('Ask AI'));
+  await attached();
+  expect(button('Starting...')?.disabled).toBe(true);
+  await click(button('Starting...'));
+  expect(open).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve(failure('Could not start')));
+  expect(button('Start session')?.disabled).toBe(false);
+});
 
 test('investigate retest keeps the removed project out, the conversation with its exchange, and the correction reversible', async () => {
   const opened: string[][] = [];
@@ -150,8 +201,9 @@ test('investigate retest keeps the removed project out, the conversation with it
   await row('Add order');
   await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
   await click(tab('Tests'));
-  await click(button('Add test'));
-  await click(button('Find project tests'));
+  await click(button('Add check'));
+  await click(tab('Repository'));
+  await click(button('Find repository tests'));
   await attached();
   expect(checks).toBe(1);
   await click(button('Close'));

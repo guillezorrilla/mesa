@@ -2,13 +2,12 @@ import type {
   ApiCollection,
   ApiEnvironment,
   ApiImport,
-  ApiImportMember,
   ApiPlanInput,
   ApiPlanRow,
   ApiWorkspace,
 } from '@mesa/core/browser';
+import { type Preview, requestOutcomes } from './inventory';
 
-export type Preview = ApiImportMember & { definition?: string; snapshot?: string };
 export type Choices = Pick<ApiPlanInput, 'all' | 'choices'>;
 export type ImportReport = ReturnType<typeof review>['report'];
 export type Migration = { workspace: ApiWorkspace; draft: ApiImport; report: ImportReport };
@@ -107,7 +106,14 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
   let unsupported = 0;
   let requests = 0;
   const details: string[] = [];
-  const groups = files.map(({ file, data, error }) => {
+  let missing = 0;
+  let access = 0;
+  const groups = files.map(({ file, data, error, references, sourceNumber }) => {
+    for (const ref of references ?? []) {
+      if (ref.status === 'Missing') missing++;
+      if (ref.status === 'Requires access') access++;
+      if (ref.status === 'Unsupported') unsupported++;
+    }
     const warnings = data?.warnings ?? [];
     draft.warnings.push(...warnings);
     const omissions = Object.entries(data?.unsupported ?? {}).map(([kind, n]) => {
@@ -145,23 +151,51 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
           draft.collections.push({ ...item, id, name, requests: incoming });
         } else draft.environments.push({ ...item, id, name });
       }
-      return { ...row, item, target };
+      const unchanged =
+        row.additions && !row.additions.requests.length && !row.additions.variables.length;
+      const outcome = unchanged ? 'skip' : action;
+      const outcomes =
+        'requests' in item
+          ? requestOutcomes(
+              item,
+              row.additions && new Set(row.additions.requests),
+              outcome === 'skip',
+            )
+          : undefined;
+      access += outcomes?.filter((r) => r.status === 'Imported' && r.authorization).length ?? 0;
+      return { ...row, item, target, outcome, outcomes };
     });
+    const keepsMarkers = rows.some((r) => r.action === 'replace' || r.action === 'copy');
+    const resources = data?.resources?.map(({ kind, scope, status }, i) => ({
+      position: i + 1,
+      kind,
+      scope,
+      status: !keepsMarkers && status === 'Preserved inertly' ? 'Skipped' : status,
+    }));
     details.push(
-      [file, error, ...rows.map((r) => `${r.action} ${r.name}`), ...omissions, ...warnings]
+      [file, error, ...rows.map((r) => `${r.outcome} ${r.name}`), ...omissions, warnings.join(' ')]
         .filter(Boolean)
-        .join(', '),
+        .join('\n'),
     );
-    return { file, rows, warnings, omissions, error, data };
+    return {
+      file,
+      rows,
+      warnings,
+      omissions,
+      error,
+      data,
+      references,
+      sourceNumber,
+      resources,
+      keepsMarkers,
+    };
   });
   const failed = files.filter((f) => f.error).length;
-  const unchanged = plan.filter(
-    (row) => row.additions && !row.additions.requests.length && !row.additions.variables.length,
-  ).length;
-  const merged = plan.filter((row) => row.action === 'merge').length - unchanged;
-  const replaced = plan.filter((row) => row.action === 'replace').length;
-  const skipped = plan.filter((row) => row.action === 'skip').length + unchanged;
-  const copied = plan.length - replaced - skipped - merged;
+  const actions = groups.flatMap((g) => g.rows.map((r) => r.outcome));
+  const merged = actions.filter((a) => a === 'merge').length;
+  const replaced = actions.filter((a) => a === 'replace').length;
+  const skipped = actions.filter((a) => a === 'skip').length;
+  const copied = actions.length - replaced - skipped - merged;
   const counts = [
     count(draft.collections.length, 'collection'),
     count(requests, 'request'),
@@ -172,22 +206,39 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     `${skipped} skipped`,
     `${unsupported} unsupported`,
     `${failed} failed`,
+    ...(missing ? [`${missing} missing`] : []),
+    ...(access ? [`${access} require${access === 1 ? 's' : ''} access`] : []),
   ].join(', ');
   // File paths, labels and error details stay in the local review only.
-  const entries = groups.map(({ error, rows, omissions }, index) => ({
-    entry: index + 1,
-    failed: !!error,
-    unsupported: omissions,
-    items: rows.map(({ item, action, matchKind, additions }) => ({
-      action:
-        additions && !additions.requests.length && !additions.variables.length ? 'skip' : action,
-      matchKind,
-      kind: 'requests' in item ? 'collection' : 'environment',
-      variables: additions?.variables.length ?? item.variables.length,
-      requests:
-        'requests' in item ? (additions?.requests.length ?? item.requests.length) : undefined,
-    })),
-  }));
+  const entries = groups.map(
+    (
+      { error, rows, omissions, references, sourceNumber, data, resources, keepsMarkers },
+      index,
+    ) => ({
+      entry: sourceNumber ?? index + 1,
+      destination: 1,
+      failed: !!error,
+      status: error ? 'Unsupported' : undefined,
+      unsupported: omissions,
+      references,
+      resources,
+      disabledScriptMarkers: data?.unsupported?.['Disabled scripts']
+        ? {
+            count: data.unsupported['Disabled scripts'],
+            status: keepsMarkers ? 'Preserved inertly' : 'Skipped',
+          }
+        : undefined,
+      items: rows.map(({ item, outcome, matchKind, additions, outcomes }) => ({
+        action: outcome,
+        status: outcome === 'skip' ? 'Skipped' : 'Imported',
+        matchKind,
+        kind: 'requests' in item ? 'collection' : 'environment',
+        variables: outcome === 'skip' ? 0 : (additions?.variables.length ?? item.variables.length),
+        requests: outcomes?.filter((r) => r.status === 'Imported').length,
+        requestOutcomes: outcomes,
+      })),
+    }),
+  );
   return { draft, groups, failed, replaced, report: { counts, details, entries } };
 }
 
@@ -198,12 +249,12 @@ export function batchReport(items: Migration[]): ImportReport {
       .map(({ report }, index) =>
         items.length > 1 ? `Destination ${index + 1}: ${report.counts}` : report.counts,
       )
-      .join(' · '),
+      .join(' / '),
     details: items.flatMap(({ workspace, report }) =>
       report.details.map((line) => `${workspace.name}: ${line}`),
     ),
     entries: items
-      .flatMap(({ report }) => report.entries)
-      .map((row, index) => ({ ...row, entry: index + 1 })),
+      .flatMap(({ report }, i) => report.entries.map((row) => ({ ...row, destination: i + 1 })))
+      .sort((a, b) => a.entry - b.entry),
   };
 }

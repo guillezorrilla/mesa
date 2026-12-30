@@ -11,9 +11,9 @@ import {
 import { useEffect, useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
-import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import { type Change, carriedParts, type Thread, type Turn, type useThreads } from './threads';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
+import { carriedParts, type Thread, type Turn, type useThreads } from './threads';
 import { useAnswer } from './useAnswer';
 
 // Upload labels, multipart values and inactive body editors never belong to an investigation.
@@ -30,10 +30,7 @@ function investigationRequest(request?: ApiRequest): ApiRequest | undefined {
   };
 }
 
-export type AskProps = {
-  thread: Thread;
-  change: Change;
-  readBy: ReturnType<typeof useThreads>['readBy'];
+export type AskProps = ReturnType<typeof useThreads> & {
   /** The project and worktree the collection was drafted from. */
   source?: { project: string; checkout?: string; file?: string };
   projects: ProjectRow[];
@@ -61,7 +58,7 @@ function checkoutHolder(sessions: readonly TreeRow[], project: string, checkout:
 export function useAsk(props: AskProps) {
   const { thread, change, source, sessions, request, response, error } = props;
   const call = useCall();
-  const { act, acting } = useAct();
+  const { act, acting } = props.submission;
   const [refused, setRefused] = useState<string>();
   const [read, setRead] = useState<{ at: string; data?: ApiAsked; error?: string }>();
 
@@ -116,9 +113,12 @@ export function useAsk(props: AskProps) {
   };
   const code = general ? {} : { project, checkout };
   const key = JSON.stringify({ ...code, ask });
+  const draft = JSON.stringify(ask.request);
+  const editing = useDebouncedValue(draft) !== draft && !!draft;
   const [retried, retry] = useState({ key, count: 0 });
   const count = retried.key === key ? retried.count : 0;
   useEffect(() => {
+    if (editing) return;
     let current = true;
     const at = `${count} ${key}`;
     void call('api.investigate', JSON.parse(key)).then((result) => {
@@ -128,7 +128,7 @@ export function useAsk(props: AskProps) {
     return () => {
       current = false;
     };
-  }, [call, key, count]);
+  }, [call, key, count, editing]);
   const preview = read?.at === `${count} ${key}` ? read : undefined;
 
   const question = thread.drafts[kind] ?? preview?.data?.suggestion ?? '';

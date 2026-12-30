@@ -1,5 +1,6 @@
 import type { ApiAttachment } from '@mesa/core/browser';
 import { Plus, X } from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
@@ -16,15 +17,7 @@ export function ReusedContext({ parts }: { parts: ApiAttachment[] }) {
 }
 
 /** A sanitized part, word for word as the agent reads it. */
-export function AttachmentPreview({
-  attachment: { kind, text },
-  onRemove,
-  disabled,
-}: {
-  attachment: ApiAttachment;
-  onRemove?: () => void;
-  disabled?: boolean;
-}) {
+export function AttachmentPreview({ attachment: { kind, text } }: { attachment: ApiAttachment }) {
   return (
     <li className="rounded-lg border bg-panel px-3 py-1.5">
       <FoldGroup
@@ -35,15 +28,6 @@ export function AttachmentPreview({
             <span className="truncate font-mono text-muted-foreground text-xs">
               {text.split('\n')[0]}
             </span>
-            {onRemove && (
-              <IconButton
-                label={`Remove ${names[kind].toLowerCase()}`}
-                icon={X}
-                size="icon-xs"
-                disabled={disabled}
-                onClick={onRemove}
-              />
-            )}
           </div>
         }
       >
@@ -55,6 +39,8 @@ export function AttachmentPreview({
 
 /** What goes with the question, each part removable, and what was removed offered back. */
 export function AttachmentsField(props: {
+  requestName?: string;
+  project: string;
   attachments: ApiAttachment[];
   reused: ApiAttachment[];
   /** The parts this exchange has that were removed. */
@@ -67,22 +53,56 @@ export function AttachmentsField(props: {
   disabled: boolean;
 }) {
   const { attachments, removed, disabled } = props;
+  const [expanded, setExpanded] = useState<ApiAttachment['kind']>();
+  const preview = attachments.find((part) => part.kind === expanded);
   const remove = ({ kind }: ApiAttachment) =>
     kind === 'project' ? props.onRemoveProject : () => props.onToggle(kind);
   return (
     <section aria-label="Attached context" className="grid gap-2">
-      <h3 className="font-medium text-sm">Attached context</h3>
       {attachments.length > 0 ? (
-        <ul className="grid gap-1.5">
-          {attachments.map((each) => (
-            <AttachmentPreview
-              key={each.kind}
-              attachment={each}
-              onRemove={remove(each)}
-              disabled={disabled}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="flex min-w-0 flex-wrap gap-1">
+            {attachments.map((each) => {
+              const { kind, text } = each;
+              const label =
+                kind === 'request'
+                  ? props.requestName || text.split('\n')[0]
+                  : kind === 'project'
+                    ? props.project
+                    : text.split('\n')[0];
+              const onRemove = remove(each);
+              return (
+                <li
+                  key={kind}
+                  className="flex min-w-0 max-w-full items-center rounded-md border bg-panel text-xs"
+                >
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    className="min-w-0 shrink gap-1 px-1.5 font-normal"
+                    aria-label={`Inspect ${kind}`}
+                    aria-expanded={expanded === kind}
+                    onClick={() => setExpanded(expanded === kind ? undefined : kind)}
+                  >
+                    <span className="text-muted-foreground">{names[kind]}</span>
+                    <span className="truncate">{label}</span>
+                  </Button>
+                  {onRemove && (
+                    <IconButton
+                      label={`Remove ${names[kind].toLowerCase()}`}
+                      icon={X}
+                      size="icon-xs"
+                      disabled={disabled}
+                      onClick={onRemove}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {preview && <MessageText>{preview.text}</MessageText>}
+        </>
       ) : props.reused.length ? null : (
         <p className="text-muted-foreground text-xs">Only your question will be sent.</p>
       )}

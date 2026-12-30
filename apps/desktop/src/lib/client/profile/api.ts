@@ -89,16 +89,37 @@ export const apiCommands = {
     () => ['api', 'export'],
     (collection) => JSON.stringify(collection),
   ),
+  'api.reconcile': commandWithStdin<
+    (Pick<ApiImport, 'sourceKind' | 'references'> & { postmanId?: string })[],
+    NonNullable<ApiImport['references']>[]
+  >(
+    () => ['api', 'plan'],
+    (sources) => JSON.stringify({ sources }),
+  ),
   'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
     () => ['api', 'plan'],
     (data) => JSON.stringify(data),
   ),
+  /** Rechecks a captured response, sending nothing. A contract adds what its project's file promises. */
   'api.check': commandWithStdin<
-    { checks: ApiCheck[]; response: ApiResponse },
-    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[] }
+    {
+      checks: ApiCheck[];
+      response: ApiResponse;
+      contract?: Code & { file: string; method: string; url: string };
+    },
+    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[]; note: string | null }
   >(
-    () => ['api', 'check'],
-    (data) => JSON.stringify(data),
+    ({ contract }) => ['api', 'check', ...codeArgs(contract ?? {})],
+    ({ checks, response, contract }) =>
+      JSON.stringify({
+        checks,
+        response,
+        contract: contract && {
+          file: contract.file,
+          method: contract.method,
+          url: contract.url,
+        },
+      }),
   ),
   'api.snippet': commandWithStdin<
     {

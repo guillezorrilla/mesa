@@ -93,9 +93,13 @@ impl Exchange {
     }
 }
 
-pub(in crate::api) fn recheck(response: &mut Response, tests: &[Check]) -> Vec<Suggestion> {
+pub(in crate::api) fn recheck(
+    response: &mut Response,
+    tests: &[Check],
+    contract: Vec<Check>,
+) -> Vec<Suggestion> {
     project(response, Vec::new(), tests, checks::Source::Capture);
-    checks::suggest(tests, response)
+    checks::suggest(tests, response, contract)
 }
 
 // Prepare both forms once per exchange, including for a long-lived stream.

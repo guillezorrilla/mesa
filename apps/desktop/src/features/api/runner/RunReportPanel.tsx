@@ -32,12 +32,15 @@ export function RunReportPanel({
   report: ApiRunReport;
   collection: ApiCollection;
 }) {
+  const passed = report.steps.length - report.failed;
+  const left = report.planned - report.steps.length;
   return (
     <>
       <p role="status" className="flex flex-wrap items-baseline gap-3">
         <strong>{states[report.state]}</strong>
         <span className="text-muted-foreground tabular-nums">
-          {report.steps.length} of {report.planned} steps, {report.failed} failed
+          {passed} of {report.planned} passed, {report.failed} failed
+          {left > 0 && `, ${left} not run`}
         </span>
       </p>
       {(report.state === 'cancelled' || report.state === 'timeout') && (
@@ -73,7 +76,7 @@ export function RunReportPanel({
                 {step.elapsedMs == null ? '-' : `${step.elapsedMs} ms`}
                 {step.waitMs && <p className="text-muted-foreground">Waited {step.waitMs} ms</p>}
               </TableCell>
-              <TableCell>
+              <TableCell className="min-w-40 whitespace-normal break-words">
                 {step.error && (
                   <ErrorLine>
                     {errors[step.error]}

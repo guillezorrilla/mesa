@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { methodColor } from './editor/methodColor';
 import { folderParts, groupRequests } from './requestFolders';
 
-const indent = (depth: number) => 8 + depth * 12;
+const indent = (depth: number) => 4 + depth * 12;
 
 /**
  * A collection's requests nested by their slash-delimited folder. A folder closes on a click, and
@@ -40,7 +40,7 @@ export function RequestTree(props: {
             <Button
               size="sm"
               variant="ghost"
-              className="w-full justify-start gap-2 aria-current:bg-picked"
+              className="w-full justify-start gap-2 font-normal text-[13px] aria-current:bg-picked"
               style={{ paddingLeft: indent(depth) }}
               aria-current={selected?.id === request.id}
               title={[parent, request.name].filter(Boolean).join('/')}
@@ -48,8 +48,8 @@ export function RequestTree(props: {
             >
               <span
                 className={
-                  (request.client ? 'w-16 ' : 'w-10 ') +
-                  'shrink-0 truncate text-left font-mono text-[10px] font-semibold ' +
+                  (request.client ? 'w-16 ' : 'w-12 ') +
+                  'shrink-0 truncate text-right font-mono text-[11px] font-semibold ' +
                   methodColor(request.method)
                 }
               >
@@ -69,9 +69,8 @@ export function RequestTree(props: {
                 expanded={expanded}
                 indent={indent(depth)}
                 icon={{ open: FolderOpen, closed: Folder }}
-                trailing={inside.length}
                 title={path}
-                className="h-8 rounded-md pr-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="h-8 rounded-md pr-2 text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 onClick={toggle}
               />
               {expanded && rows(inside, path, depth + 1)}

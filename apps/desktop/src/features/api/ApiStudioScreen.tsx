@@ -83,7 +83,7 @@ function Workbench({
   const [libraryOverride, setLibraryOverride] = useState<boolean>();
   const panel = libraryOverride ?? width >= 820;
   const { machine } = usePlace();
-  const { thread, change, readBy } = useThreads(
+  const threads = useThreads(
     [workspace.id, s.source?.project, s.source?.checkout, request?.id],
     [s.activeEnv, s.last?.id],
   );
@@ -92,7 +92,7 @@ function Workbench({
     s.change(next);
   };
   const ask = (kind: ApiAskKind) => {
-    change(() => ({ kind }));
+    threads.change(() => ({ kind }));
     setDialog('ask');
   };
   const close = () => setDialog(undefined);
@@ -120,7 +120,8 @@ function Workbench({
       )}
       <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
       <div className="flex min-h-0 flex-1">
-        {panel && <StudioLibrary key={workspace.id} studio={s} create={create} />}
+        {/* The runner dialog must survive responsive sidebar changes. */}
+        <StudioLibrary key={workspace.id} studio={s} create={create} visible={panel} />
         <div className="flex min-w-0 flex-1 flex-col">
           <StudioTabs studio={s} toggleLibrary={() => setLibraryOverride(!panel)} create={create} />
           {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
@@ -223,6 +224,7 @@ function Workbench({
                   setDefaults={s.setDefaults}
                   authorization={collection.authorization}
                   askResponse={ask}
+                  source={s.source}
                   onSend={s.send}
                   askTests={() => ask('tests')}
                   response={s.last?.response}
@@ -282,14 +284,13 @@ function Workbench({
           collection={collection}
           add={s.add}
           edit={s.edit}
+          importSpec={() => setDialog('import')}
           close={close}
         />
       )}
       {dialog === 'ask' && (
         <AskDialog
-          thread={thread}
-          change={change}
-          readBy={readBy}
+          {...threads}
           source={s.source}
           projects={projects}
           sessions={sessions}

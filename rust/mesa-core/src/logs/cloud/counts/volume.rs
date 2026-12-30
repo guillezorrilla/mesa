@@ -9,9 +9,11 @@ use serde_json::{Map, Value, json};
 use crate::cli::dispatch::Call;
 use crate::logs::cloud::counts::monitoring_filter::{Mapped, monitoring_filter};
 use crate::logs::cloud::gcloud::Error;
+use crate::logs::cloud::noise;
 use crate::logs::cloud::query as q;
 use crate::logs::cloud::query::{Query, SERVICE_LABELS, severity_rank};
 use crate::logs::cloud::since;
+use crate::shared::at_once::at_once;
 
 const METRIC: &str = "logging.googleapis.com/log_entry_count";
 /// Bar widths for the series, in seconds: the first giving at most 60 bars over the range.
@@ -70,12 +72,13 @@ fn not_counted(why: &str, warnings: Vec<Value>) -> Value {
     json!({"counted": false, "why": why, "severities": [], "series": [], "stepMs": 0, "warnings": warnings})
 }
 
-/// `filterFor`: the Monitoring filter for `query` in one project, or why it cannot be one.
+/// `filterFor`: the Monitoring filters for `query` in one project, whose counts add up, or why it has
+/// none.
 fn filter_for(
     gcp: &Value,
     query: &Query,
     names: Option<&[String]>,
-) -> Result<Result<String, String>, Error> {
+) -> Result<Result<Vec<String>, String>, Error> {
     let fields = query.fields.as_ref().is_some_and(|f| !f.is_empty());
     let given = |v: &Option<String>| v.as_deref().is_some_and(|t| !t.is_empty());
     if given(&query.text) || given(&query.trace) || fields {
@@ -86,30 +89,18 @@ fn filter_for(
     // A quoted value JSON.parse would throw on is a term Monitoring cannot count.
     let mapped = |f: &str| monitoring_filter(f).unwrap_or_else(|| Mapped::Unmapped(f.to_owned()));
     let env = q::env_of(gcp, query.env.as_deref())?;
-    let env_filter = match &env {
-        Some(env) => mapped(q::envs(gcp)[env].as_str().unwrap_or_default()),
-        None => Mapped::Filter(String::new()),
-    };
-    let env_filter = match env_filter {
-        Mapped::Filter(f) => f,
-        Mapped::Unmapped(term) => {
-            let why = format!(
-                "{term} in the env {}'s filter cannot be counted by Cloud Monitoring",
-                env.unwrap_or_default()
-            );
-            return Ok(Err(why));
-        }
-    };
-    let own = match query.filter.as_deref().filter(|f| !f.is_empty()) {
-        Some(f) => mapped(f),
-        None => Mapped::Filter(String::new()),
-    };
-    let own = match own {
-        Mapped::Filter(f) => f,
-        Mapped::Unmapped(term) => {
-            return Ok(Err(format!("{term} cannot be counted by Cloud Monitoring")));
-        }
-    };
+    let envs = q::envs(gcp);
+    let env_filter = env.as_ref().and_then(|env| envs[env].as_str());
+    let env_filter = env_filter.unwrap_or_default();
+    if let Mapped::Unmapped(term) = mapped(env_filter) {
+        let env = env.unwrap_or_default();
+        let why = format!("{term} in the env {env}'s filter cannot be counted by Cloud Monitoring");
+        return Ok(Err(why));
+    }
+    let own = query.filter.as_deref().unwrap_or_default();
+    if let Mapped::Unmapped(term) = mapped(own) {
+        return Ok(Err(format!("{term} cannot be counted by Cloud Monitoring")));
+    }
     let names = names.unwrap_or_default();
     if let Some(label) = gcp["service"]
         .as_str()
@@ -118,38 +109,33 @@ fn filter_for(
         let why = format!("services are named by {label}, a label Cloud Monitoring does not keep");
         return Ok(Err(why));
     }
-    let quoted: Vec<String> = names
-        .iter()
-        .map(|n| crate::shared::formats::js_json::compact(&json!(n)))
-        .collect();
-    let service = if names.is_empty() {
-        String::new()
-    } else {
-        let each: Vec<String> = SERVICE_LABELS
-            .iter()
-            .map(|(path, _, _)| format!("{path} = one_of({})", quoted.join(", ")))
-            .collect();
-        format!("({})", each.join(" OR "))
-    };
-    let severity = match &query.severity {
-        Some(s) => {
-            let upto =
-                &q::SEVERITIES[..(severity_rank(&s.to_uppercase()) + 1).min(q::SEVERITIES.len())];
-            let names: Vec<String> = upto.iter().map(|s| format!("\"{s}\"")).collect();
-            format!("metric.labels.severity = one_of({})", names.join(", "))
-        }
-        None => String::new(),
-    };
-    let mut parts = vec![format!("metric.type = \"{METRIC}\"")];
-    for f in [env_filter, own, service, severity] {
-        if !f.is_empty() {
-            parts.push(format!("({f})"));
-        }
+    let quoted: Vec<String> = names.iter().map(|n| q::quoted(n)).collect();
+    let mut parts = vec![env_filter.to_owned(), own.to_owned()];
+    if !names.is_empty() {
+        let each = SERVICE_LABELS.map(|(path, _, _)| format!("{path}=({})", quoted.join(" OR ")));
+        parts.push(each.join(" OR "));
+    }
+    if let Some(severity) = &query.severity {
+        parts.push(format!("severity>={severity}"));
     }
     if !query.all {
-        parts.push(crate::logs::cloud::noise::own_services_monitoring());
+        parts.push(noise::own_services_counted());
     }
-    Ok(Ok(parts.join(" AND ")))
+    parts.retain(|part| !part.is_empty());
+    let whole: Vec<String> = parts.iter().map(|part| format!("({part})")).collect();
+    let filters = match mapped(&whole.join(" AND ")) {
+        Mapped::Filters(filters) => filters,
+        Mapped::Unmapped(_) => {
+            let why = "the filter takes more than Cloud Monitoring can count at once";
+            return Ok(Err(why.into()));
+        }
+    };
+    let metric = format!("metric.type = \"{METRIC}\"");
+    let of_metric = |filter: &String| match filter.is_empty() {
+        true => metric.clone(),
+        false => format!("{metric} AND {filter}"),
+    };
+    Ok(Ok(filters.iter().map(of_metric).collect()))
 }
 
 /// `cloudVolume`.
@@ -182,28 +168,36 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Result<Value, Error> {
             .iter()
             .position(|p| p == project)
             .unwrap_or_default();
-        let mut params = vec![
-            ("filter", filters[at].as_str()),
-            ("interval.startTime", start.as_str()),
-            ("interval.endTime", end.as_str()),
-            ("aggregation.alignmentPeriod", step_text.as_str()),
-            ("aggregation.perSeriesAligner", "ALIGN_DELTA"),
-            ("aggregation.crossSeriesReducer", "REDUCE_SUM"),
-        ];
-        let groups = [
-            "metric.label.severity",
-            "resource.type",
-            "resource.label.container_name",
-            "resource.label.service_name",
-            "resource.label.module_id",
-        ];
-        params.extend(groups.iter().map(|g| ("aggregation.groupByFields", *g)));
-        let url = format!(
-            "https://monitoring.googleapis.com/v3/projects/{}/timeSeries?{}",
-            crate::shared::net::http::encode_uri_component(project),
-            crate::logs::cloud::google::search_params(&params)
-        );
-        crate::logs::cloud::google::get(project, &url, Some(&token))
+        let read = |filter: &String| {
+            let mut params = vec![
+                ("filter", filter.as_str()),
+                ("interval.startTime", start.as_str()),
+                ("interval.endTime", end.as_str()),
+                ("aggregation.alignmentPeriod", step_text.as_str()),
+                ("aggregation.perSeriesAligner", "ALIGN_DELTA"),
+                ("aggregation.crossSeriesReducer", "REDUCE_SUM"),
+            ];
+            let groups = [
+                "metric.label.severity",
+                "resource.type",
+                "resource.label.container_name",
+                "resource.label.service_name",
+                "resource.label.module_id",
+            ];
+            params.extend(groups.iter().map(|g| ("aggregation.groupByFields", *g)));
+            let url = format!(
+                "https://monitoring.googleapis.com/v3/projects/{}/timeSeries?{}",
+                crate::shared::net::http::encode_uri_component(project),
+                crate::logs::cloud::google::search_params(&params)
+            );
+            crate::logs::cloud::google::get(project, &url, Some(&token))
+        };
+        let read = at_once(filters[at].iter(), read);
+        // Their counts add up, so one that is missing is a failure, not a smaller count.
+        if read.len() < filters[at].len() {
+            return Err(("internal", "a count's read failed".into(), None));
+        }
+        read.into_iter().collect::<Result<Vec<_>, _>>()
     });
     let (done, warnings) = read?;
     if done.is_empty() {
@@ -218,14 +212,13 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Result<Value, Error> {
     let mut by_service: Vec<(String, Value)> = Vec::new();
     let mut by_time: Vec<(String, f64, f64)> = Vec::new();
     let error_rank = severity_rank("ERROR");
-    for (project, body) in &done {
-        let series = match body.get("timeSeries").filter(|v| !v.is_null()) {
-            None => Vec::new(),
-            Some(Value::Array(s)) => s.clone(),
-            // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
-            Some(_) => Vec::new(),
-        };
-        for s in &series {
+    for (project, bodies) in &done {
+        // A shape Google does not send reads as none, as JS's `?? []` would pass it on.
+        let series = bodies
+            .iter()
+            .filter_map(|body| body["timeSeries"].as_array())
+            .flatten();
+        for s in series {
             let severity = match s
                 .get("metric")
                 .and_then(|m| m.get("labels"))
@@ -237,6 +230,10 @@ pub(crate) fn volume(gcp: &Value, query: &Query) -> Result<Value, Error> {
                 Some(_) => "DEFAULT".to_owned(),
             };
             let rtype = s.get("resource").and_then(|r| r.get("type"));
+            // Monitoring cannot leave a resource type out itself.
+            if !query.all && rtype.and_then(Value::as_str).is_some_and(noise::is_noisy) {
+                continue;
+            }
             let kind = SERVICE_LABELS
                 .iter()
                 .find(|l| rtype.and_then(Value::as_str) == Some(l.1));

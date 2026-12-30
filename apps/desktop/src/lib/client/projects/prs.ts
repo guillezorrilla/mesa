@@ -1,4 +1,5 @@
 import type {
+  Agent,
   CheckLog,
   KeptPrList,
   MergeMethod,
@@ -19,7 +20,7 @@ import type {
   ReviewVoice,
   SessionReview,
 } from '@mesa/core';
-import { at, command, commandWith } from '../spec';
+import { at, command, commandWith, commandWithStdin } from '../spec';
 
 /** What `mesa prs start` answers: the session it opened, or the review of that PR already running. */
 type ReviewStarted = { session: string; guard: 'deny-rules' | 'prompt' } & (
@@ -45,6 +46,8 @@ export type WhichPr = { branch: string } | { number: number };
 
 /** Lines of one side of a file; `line` is the last one of a range. */
 export type LinesPlace = { path: string; line: number; from?: number; side: 'old' | 'new' };
+/** A question about lines and its answer. */
+export type PrAskTurn = { question: string; answer: string };
 /** Where a new draft goes: on lines, or in a thread. */
 export type DraftPlace = LinesPlace | { replyTo: string };
 
@@ -217,20 +220,32 @@ export const prsCommands = {
   ),
   /**
    * Asks the project's agent about lines of the PR or, with no question, for my review's summary from my
-   * drafts. It can only answer, and nothing is kept or sent. `id` names it for prs.cancelAsk.
+   * drafts. It can only answer, and nothing is kept or sent. `id` names it for prs.cancelAsk; `agent`
+   * answers instead of the project's; `earlier` are the turns it follows up.
    */
-  'prs.ask': commandWith<
-    PrRef & { id: string; about?: { place: LinesPlace; text: string } },
+  'prs.ask': commandWithStdin<
+    PrRef & {
+      id: string;
+      about?: { place: LinesPlace; text: string };
+      agent?: Agent;
+      earlier?: PrAskTurn[];
+    },
     PrAnswer
-  >(({ project, number, id, about }) => [
-    'prs',
-    'ask',
-    ...(about ? [`--text=${about.text}`, ...linesFlags(about.place)] : ['--summary']),
-    `--id=${id}`,
-    '--',
-    project,
-    String(number),
-  ]),
+  >(
+    ({ project, number, id, about, agent, earlier }) => [
+      'prs',
+      'ask',
+      ...(about ? [`--text=${about.text}`, ...linesFlags(about.place)] : ['--summary']),
+      ...(agent ? [`--agent=${agent}`] : []),
+      ...(earlier ? ['--follow-up'] : []),
+      `--id=${id}`,
+      '--',
+      project,
+      String(number),
+    ],
+    ({ earlier }) =>
+      earlier && JSON.stringify(earlier.map(({ question, answer }) => ({ question, answer }))),
+  ),
   /** Ends a question that runs, and its agent with it; not `cancelled` when none does. */
   'prs.cancelAsk': commandWith<PrRef & { id: string }, { cancelled: boolean }>(
     ({ project, number, id }) => ['prs', 'ask', `--cancel=${id}`, '--', project, String(number)],

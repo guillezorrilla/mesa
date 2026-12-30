@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { SplitButton } from '@/components/controls/SplitButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,8 @@ export function NoteField(props: {
   initial?: string;
   /** What its button says. */
   save?: string;
+  /** Who else it can go to, behind an arrow on its button. */
+  saveMenu?: ReactNode;
   /** At the start of its last line. */
   hint?: string;
   busy: boolean;
@@ -53,6 +56,11 @@ export function NoteField(props: {
   const save = () => {
     if (canSave) props.onSave(text);
   };
+  const words = (
+    <>
+      {props.save ?? 'Save'} <Kbd>⌘↵</Kbd>
+    </>
+  );
   return (
     <div
       className={cn(
@@ -95,9 +103,21 @@ export function NoteField(props: {
         >
           Cancel
         </Button>
-        <Button size="sm" disabled={!canSave} onClick={save}>
-          {props.save ?? 'Save'} <Kbd>⌘↵</Kbd>
-        </Button>
+        {props.saveMenu ? (
+          <SplitButton
+            menuLabel="Choose who to ask"
+            menu={props.saveMenu}
+            disabled={busy}
+            blocked={!canSave}
+            onClick={save}
+          >
+            {words}
+          </SplitButton>
+        ) : (
+          <Button size="sm" disabled={!canSave} onClick={save}>
+            {words}
+          </Button>
+        )}
       </div>
     </div>
   );

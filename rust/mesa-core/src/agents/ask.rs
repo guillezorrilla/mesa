@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::agents::antigravity::guarded;
 use crate::agents::command::label;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -49,11 +50,6 @@ const CODEX: [&str; 20] = [
     "include_environment_context=false",
 ];
 
-/// Antigravity's settings for a short text-only ask (auto-name): ask before every tool, and
-/// deny files, commands and MCP servers. Antigravity cannot turn off search_web, so strict asks
-/// over untrusted PR code (`ask` / `allowed`) still refuse it.
-pub(crate) const ANTIGRAVITY_SETTINGS: &str = r#"{"agentMode":"","toolPermission":"request-review","permissions":{"allow":[],"deny":["command(*)","read_file(*)","write_file(*)","edit_file(*)","mcp(*)","read_url(*)","execute_url(*)"]}}"#;
-
 pub(crate) fn codex_args(model: Option<&str>, effort: Option<&str>, tail: &[&str]) -> Vec<String> {
     let own = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     let mut args = own(&[
@@ -77,8 +73,8 @@ pub(crate) fn codex_args(model: Option<&str>, effort: Option<&str>, tail: &[&str
     args
 }
 
-/// The program and arguments that hold `agent` to answering, the question on its stdin; none for one
-/// that cannot be held to it.
+/// The program and arguments that hold `agent` to answering, the question on its stdin; none for
+/// Antigravity, which only its guard holds to it (`guarded::ask`).
 fn command(agent: &str, model: &str) -> Option<(&'static str, Vec<String>)> {
     let own = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     match agent {
@@ -92,17 +88,10 @@ fn command(agent: &str, model: &str) -> Option<(&'static str, Vec<String>)> {
     }
 }
 
-/// Refuses an ask the company does not let Mesa make, or that `agent` cannot be held to.
+/// Refuses an ask the company does not let Mesa make.
 pub(crate) fn allowed(agent: &str) -> Result<(), Failure> {
     crate::profile::managed::rules::on("headless.enabled")?;
-    crate::profile::managed::agents::starts(agent)?;
-    match command(agent, "") {
-        Some(_) => Ok(()),
-        None => Err(Failure::usage(format!(
-            "{} cannot be held to answering only, so Mesa asks it nothing here: this works in projects that use Claude Code or Codex",
-            label(agent)
-        ))),
-    }
+    crate::profile::managed::agents::starts(agent)
 }
 
 /// How long a cancel waits for an ask that is only starting.
@@ -201,15 +190,19 @@ pub(crate) fn ask(
     name: Option<&Named>,
 ) -> Result<String, Failure> {
     allowed(agent)?;
-    let Some((program, args)) = command(agent, model) else {
-        return Err(Failure::internal("this agent cannot be asked"));
-    };
     let folder = folder(call)?;
     let stopped = || name.is_some_and(Named::cancelled);
     let cancelled = || Err(Failure::usage("the question was cancelled"));
     if stopped() {
         return cancelled();
     }
+    if agent == "antigravity" {
+        let said = guarded::ask(&folder.join("guarded"), prompt, seconds, &stopped);
+        return if stopped() { cancelled() } else { said };
+    }
+    let Some((program, args)) = command(agent, model) else {
+        return Err(Failure::internal("this agent cannot be asked"));
+    };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let folder = folder.to_string_lossy();
     // Its hooks, were any to run, are no session's.
@@ -276,7 +269,7 @@ pub(crate) fn ask_cheap_until(
                 "--output-format".into(),
                 "json".into(),
                 "--settings".into(),
-                ANTIGRAVITY_SETTINGS.into(),
+                guarded::SETTINGS.into(),
                 "--print-timeout".into(),
                 format!("{seconds}s"),
             ],
@@ -299,28 +292,13 @@ pub(crate) fn ask_cheap_until(
     );
     let said = answered(label(agent), seconds, ran)?;
     if agent == "antigravity" {
-        let parsed =
-            crate::agents::reading::run_result::antigravity(&said).map_err(Failure::internal)?;
-        if parsed.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-            let why = parsed
-                .get("reason")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Antigravity CLI gave no answer");
-            return Err(Failure::internal(why));
-        }
-        let text = parsed
-            .get("output")
-            .and_then(|v| v.as_str())
-            .unwrap_or_default();
-        if text.trim().is_empty() {
-            return Err(Failure::internal("Antigravity CLI gave no answer"));
-        }
-        return Ok(text.to_owned());
+        return guarded::words(&said);
     }
     Ok(said)
 }
 
-fn answered(name: &str, seconds: u64, ran: Option<Outcome>) -> Result<String, Failure> {
+/// What a run of `name` printed, or why there is nothing.
+pub(super) fn answered(name: &str, seconds: u64, ran: Option<Outcome>) -> Result<String, Failure> {
     let failed = |why: String| Err(Failure::internal(why));
     match ran {
         Some(Outcome::Done(said)) if !said.trim().is_empty() => Ok(said),

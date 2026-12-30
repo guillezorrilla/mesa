@@ -469,6 +469,7 @@ test('Errors: incidents and lone groups on the left, the origin open on the righ
   const asked = calls.filter((argv) => argv[2] === 'ask').at(-1);
   expect(asked).toContain('--agent=codex');
   expect(asked).toContain('--project=tide-tables-123');
+  expect(asked?.some((arg) => arg.startsWith('--group=tide-tables-123/'))).toBe(true);
   expect(asked?.join(' ')).toContain('"TideTableNotFoundException: no table for station"');
   expect(q('[aria-label="Ask about this error"]')?.textContent).toContain('One incident');
   await click(q('[aria-label="Ask about this error"] button[title="Show this entry"]'));
@@ -618,11 +619,12 @@ test('Explorer: fields add or exclude clauses, Show matching narrows, repeats fo
   await attached();
   const asked = calls.filter((argv) => argv[2] === 'ask').at(-1) ?? [];
   expect(asked).toContain('--allow-prod');
+  expect(asked.some((arg) => /^--entry=tide-tables-123\/a1@\d{4}-/.test(arg))).toBe(true);
   expect(asked).toContain('--agent=antigravity');
   expect(asked.some((arg) => arg.startsWith('--stream='))).toBe(false);
   await pickAgent('Mesa default');
   expect(q('[aria-label="Log agent: Claude, Mesa default"]')).toBeDefined();
-  expect(asked.at(-1)).toBe('About the selected entries [a1]: Root cause of this timeout');
+  expect(asked.at(-1)).toBe('Root cause of this timeout');
   expect(view().ask).toBe('c1');
 });
 
@@ -958,20 +960,20 @@ test('Explorer: literal search, recent and suggested queries run without asking 
   await renderWithMesa(<Harness mode="explorer" query={{ since: '6h' }} />, bridge);
   await attached();
   const search = q<HTMLInputElement>('[aria-label="Search or ask about logs"]');
-  const submit = q('form[aria-label="Search logs"] button[type="submit"]');
+  const submit = () => q('form[aria-label="Search logs"] button[type="submit"]');
   expect(q('[aria-label="Query"]')).toBeUndefined();
   expect(q('[aria-label="Claude"]')).toBeUndefined();
   const before = reads(calls, 'gcp');
   await fill(search, 'what failed?');
-  expect(submit?.textContent).toBe('Ask Claude');
+  expect(submit()?.textContent).toBe('Ask Claude');
   expect(reads(calls, 'gcp')).toBe(before);
   const mode = q<HTMLSelectElement>('select[aria-label="Search mode"]');
   if (!mode) throw new Error('missing search mode');
   mode.value = 'search';
   mode.dispatchEvent(new Event('change', { bubbles: true }));
   await attached();
-  expect(submit?.textContent).toBe('Search');
-  await click(submit);
+  expect(submit()?.textContent).toBe('Search');
+  await click(submit());
   await attached();
   expect(lastRead(calls)).toContain('--text=what failed?');
   expect(reads(calls, 'gcp')).toBe(before + 1);
@@ -999,4 +1001,21 @@ test('Explorer: literal search, recent and suggested queries run without asking 
   await click(q('button[title="Run (Cmd+Enter)"]'));
   await attached();
   expect(lastRead(calls)).toContain(`--filter=${either}`);
+});
+
+test('a question from the search box opens the panel at once, and leaves the choices beside it', async () => {
+  localStorage.setItem('mesa.logs.default.agent', '"codex"');
+  const { bridge, calls } = keptBridge();
+  const asking: typeof bridge = (args, stdin) =>
+    args.includes('ask') ? new Promise(() => {}) : bridge(args, stdin);
+  await renderWithMesa(<Harness mode="explorer" query={{ severity: 'error' }} />, asking);
+  await attached();
+  await fill(q<HTMLInputElement>('[aria-label="Search or ask about logs"]'), 'what failed?');
+  await click(q('form[aria-label="Search logs"] button[type="submit"]'));
+  await attached();
+  expect(q('[aria-label="Conversation"] [aria-busy="true"]')?.textContent).toContain(
+    'what failed?',
+  );
+  expect(q<HTMLSelectElement>('[aria-label="Minimum severity"]')?.value).toBe('error');
+  expect(reads(calls, 'ask')).toBe(0);
 });

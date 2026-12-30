@@ -42,3 +42,14 @@ The Logs tab reported "no signed-in account" while the same shell's `gcloud` wor
 - Mesa may run two fixed commands for a person, never text taken from an error, and an agent in a Mesa window is refused both:
   - `gcloud auth login` (`mesa logs login`): it opens the browser, waits up to 3 minutes, and answers reauthentication too. It changes only the person's own gcloud sign-in, which they finish in the browser.
   - `gcloud services enable clouderrorreporting.googleapis.com --project <id>` (`mesa logs enable`): it changes the GCP project, so it runs only after a confirmation that names the project.
+
+## Addendum, 2026-12-30: an Ask reads what the question is about (#1912)
+
+A question about selected entries sent their ids and the newest page of the range, so an entry older than that page was an id the agent had to look up, and a busy service filled the 60 KB with repeats.
+
+- `mesa logs ask --entry <project>/<id>[@<time>]` reads each entry by its insert id, whole, and what surrounds it instead of the newest page: its trace, else its request id, its service just before and after, and any service's errors in that minute. These are more `gcloud logging read` calls, in parallel and as bounded as the others. `--group` puts an error group first with its variants, values and linked groups. The filters read by `--entry` keep the env, and prod is confirmed as before.
+- Cloud Monitoring counts a filter as several, whose counts are added. It refuses `NOT resource.type`, an OR of anything but restrictions of one kind, and a label the resource type lacks, so an env of a cluster or a Cloud Run service got HTTP 400 and no counts. `counts/apart.rs` splits such a filter into parts no entry is in twice, and Mesa leaves infrastructure's types out itself. Checked on 2026-12-30 against the entries of the same six hours: 464 counted, 464 read.
+- A broad question's entries that differ only in ids, numbers and values are one line with a count.
+- A follow-up is a run of its own, so it gets the earlier turns and the entries they cited that its own read lacks. Leaving those out would save little and lose the evidence.
+
+Evidence: on 2026-12-30, on the owner's beta environment with Claude Opus 5.5. For two entries, the prompt went from 61,400 characters to 29,600 and 19,100, the run from 0.59 and 0.73 USD to 0.29 and 0.22, and the agent needed no query of its own where it had run one or more. Both answers named the request's steps in order. A broad question went from 61,400 characters and 0.55 USD to 23,700 and 0.23, with the same findings. One run each, so the costs are indicative.

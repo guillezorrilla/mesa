@@ -2,6 +2,7 @@
 mod artifacts;
 mod drift;
 mod edit;
+mod expect;
 mod native;
 mod snapshot;
 
@@ -15,6 +16,7 @@ use crate::api::checkout;
 use crate::cli::{dispatch::Call, output::Failure};
 use crate::profile::{config, context};
 use crate::shared::{hash::sha256, state::create_atomic};
+pub(super) use expect::{Promise, Target, expect, operation, same_path};
 use snapshot::Snapshot;
 
 #[derive(Default, Deserialize, PartialEq)]

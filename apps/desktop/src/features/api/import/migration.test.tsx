@@ -8,6 +8,7 @@ import {
   choose,
   click,
   envelope,
+  failure,
   fakeBridge,
   fakePlatform,
   fill,
@@ -17,6 +18,7 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
+import { initialSettings } from '../editor/settings';
 
 async function previewFiles(files: File[]) {
   await click(button('Import'));
@@ -30,7 +32,19 @@ async function previewFiles(files: File[]) {
 }
 
 test('migration roundtrip previews, cancels, replaces and restores the prior draft', async () => {
-  const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests: [], variables: [] };
+  const requests = ['capture', 'consume'].map((id) => ({
+    id,
+    name: id,
+    method: 'GET',
+    folder: '',
+    postmanId: id,
+    url: 'https://example.invalid',
+    body: '',
+    headers: [],
+    description: '',
+    settings: initialSettings,
+  }));
+  const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests, variables: [] };
   const environment = {
     id: 'e',
     name: 'Bay',
@@ -58,6 +72,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
                 {
                   ...collection,
                   id: 'new-c',
+                  requests: [...requests].reverse().map((r) => ({ ...r, id: `new-${r.id}` })),
                   name: 'Ships',
                   description: 'Incoming',
                   variables: [{ key: 'port', value: '8080', enabled: true, description: '' }],
@@ -86,7 +101,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
           targetId: 'c',
           name: 'Ships',
           matchKind: 'postmanId',
-          requestIds: {},
+          requestIds: { 'new-capture': 'capture', 'new-consume': 'consume' },
         },
         {
           id: 'new-e',
@@ -139,6 +154,12 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     ]);
     expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
     expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
+    expect(find('api-import')[0]?.textContent).toContain('2 of 2 selected');
+    await click(button('Compare with Fleet'));
+    expect(find('api-import')[0]?.textContent).toContain('Request order changed');
+    await click(button('Compare with Bay'));
+    expect(find('api-import')[0]?.textContent).toContain('Local variable only: host');
+    expect(find('api-import')[0]?.textContent).not.toContain('local-canary');
     expect(button('Add to workspace')?.disabled).toBe(true);
   }
   await preview();
@@ -181,7 +202,11 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   const report = platform.pasteboard[0] ?? '';
   expect(report).not.toMatch(/local-canary|Ships|Bay|fleet\.json|bad\.txt/);
   expect(JSON.parse(report).entries).toMatchObject([
-    { entry: 1, items: [{ action: 'replace', matchKind: 'postmanId' }] },
+    {
+      entry: 1,
+      disabledScriptMarkers: { count: 2, status: 'Preserved inertly' },
+      items: [{ action: 'replace', matchKind: 'postmanId' }],
+    },
     { entry: 2, items: [{ action: 'replace', matchKind: 'name' }] },
     { entry: 3, failed: true },
   ]);
@@ -190,13 +215,15 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     info: { name: 'API templates' },
   });
   await click(button('Import details'));
-  expect(document.body.textContent).toContain('Disabled scripts (2)');
+  expect(find('api-import-report')[0]?.textContent).toContain('Disabled scripts (2)');
+  await click(button('Done'));
+  expect(find('api-import-report')).toHaveLength(0);
   expect(plans.join('')).not.toContain('local-canary');
   expect(document.body.textContent).not.toContain('local-canary');
   expect(writes).toEqual([]);
   await click(button('Save all'));
   expect(writes[0]?.workspaces[0]).toMatchObject({
-    collections: [{ id: 'c', name: 'Ships' }],
+    collections: [{ id: 'c', name: 'Ships', requests: [{ id: 'consume' }, { id: 'capture' }] }],
     environments: [{ id: 'e', variables: [] }],
   });
   await fill(description(), 'More recent edits');
@@ -228,16 +255,39 @@ test('migration roundtrip plans each destination separately and undoes both in o
   }));
   const writes: ApiLibrary[] = [];
   const plans: ApiPlanInput[] = [];
+  const inventories: string[] = [];
   const { bridge } = fakeBridge({
     'api list': () => envelope({ revision: 3, activeWorkspace: 'West', workspaces }),
     'api import': (_, input) => {
       const { name } = JSON.parse(input ?? '{}');
+      if (name === 'Empty')
+        return envelope({
+          sourceKind: 'Workspace',
+          collections: [],
+          environments: [],
+          warnings: ['This Postman index lists no resources.'],
+        });
+      if (name === 'Index')
+        return envelope({
+          collections: [],
+          environments: [],
+          warnings: [],
+          sourceKind: 'Workspace',
+          references: [
+            { kind: 'Environment', status: 'Missing', postmanId: 'opaque-id' },
+            { kind: 'Collection', status: 'Missing' },
+            { kind: 'Monitor', status: 'Unsupported' },
+            { kind: 'Environment', status: 'Requires access' },
+          ],
+        });
       return envelope({
         collections: [],
+        sourceKind: 'Environment',
         environments: [
           name === 'Bay'
             ? {
                 ...env(name),
+                postmanId: 'opaque-id',
                 variables: [
                   { key: 'login', value: 'hidden-canary', enabled: true, description: '' },
                 ],
@@ -249,8 +299,25 @@ test('migration roundtrip plans each destination separately and undoes both in o
       });
     },
     'api plan': (_, input) => {
+      const { sources } = JSON.parse(input ?? '{}');
+      if (sources) {
+        inventories.push(input ?? '');
+        return envelope([
+          [],
+          [],
+          [
+            { kind: 'Environment', status: 'In export', file: 2 },
+            { kind: 'Collection', status: 'Missing' },
+            { kind: 'Monitor', status: 'Unsupported' },
+            { kind: 'Environment', status: 'Requires access' },
+          ],
+          [],
+        ]);
+      }
       const plan = JSON.parse(input ?? '{}') as ApiPlanInput;
       plans.push(plan);
+      if (plans.length === 1 && plan.incoming.environments.length === 2)
+        return failure('Interrupted preview');
       return envelope(
         plan.incoming.environments.map(({ id, name }) => ({
           id,
@@ -268,20 +335,43 @@ test('migration roundtrip plans each destination separately and undoes both in o
       return envelope({ ...library, revision: library.revision + 1 });
     },
   });
+  const platform = fakePlatform();
   await renderWithMesa(
     <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
     bridge,
-    fakePlatform(),
+    platform,
   );
   await attached();
   const file = (name: string) => new File([JSON.stringify({ name, values: [] })], `${name}.json`);
-  await previewFiles([file('Port'), file('Bay')]);
+  const port = file('Port');
+  Object.defineProperty(port, 'webkitRelativePath', { value: 'Export/West/Port.json' });
+  const bay = file('Bay');
+  const index = file('Index');
+  Object.defineProperty(bay, 'webkitRelativePath', { value: 'Export/East/Bay.json' });
+  Object.defineProperty(index, 'webkitRelativePath', { value: 'Export/East/index.json' });
+  const empty = file('Empty');
+  Object.defineProperty(empty, 'webkitRelativePath', { value: 'Export/West/empty.json' });
+  await previewFiles([port, bay, index, empty]);
+  expect(inventories).toHaveLength(1);
+  expect(inventories[0]).not.toMatch(/canary|Bay|Port|Export/);
+  expect(JSON.parse(inventories[0] ?? '{}').sources[1]).toEqual({
+    sourceKind: 'Environment',
+    postmanId: 'opaque-id',
+  });
+  expect(document.body.textContent).toContain('Interrupted preview');
+  expect(writes).toHaveLength(0);
+  await click(button('Try again'));
+  await attached();
+  expect(document.body.textContent).toContain('1 missing');
+  expect(document.body.textContent).toContain('This Postman index lists no resources.');
+  expect(document.body.textContent).not.toContain('No definitions found.');
+  expect(document.body.textContent).toContain('Requires access');
   expect(plans.at(-1)?.incoming.environments).toEqual([
     env('Port'),
-    { ...env('Bay'), variables: [{ key: 'login' }] },
+    { ...env('Bay'), postmanId: 'opaque-id', variables: [{ key: 'login' }] },
   ]);
   plans.length = 0;
-  await choose(labelled('Destination for 2. Bay.json'), 'East');
+  await choose(labelled('Destination for folder East'), 'East');
   await attached();
   expect(plans).toHaveLength(2);
   for (const [local, incoming] of [
@@ -294,12 +384,33 @@ test('migration roundtrip plans each destination separately and undoes both in o
         incoming: {
           collections: [],
           environments: [
-            incoming === 'Bay' ? { ...env('Bay'), variables: [{ key: 'login' }] } : env(incoming),
+            incoming === 'Bay'
+              ? { ...env('Bay'), postmanId: 'opaque-id', variables: [{ key: 'login' }] }
+              : env(incoming),
           ],
         },
       }),
     );
   }
+  await click(button('Copy preview report'));
+  expect(writes).toHaveLength(0);
+  const report = platform.pasteboard[0] ?? '';
+  expect(report).not.toMatch(/opaque-id|canary|East|Bay|Port/);
+  expect(JSON.parse(report).entries).toMatchObject([
+    { entry: 1, destination: 1 },
+    { entry: 2, destination: 2 },
+    {
+      entry: 3,
+      destination: 2,
+      references: [
+        { file: 2 },
+        { status: 'Missing' },
+        { status: 'Unsupported' },
+        { status: 'Requires access' },
+      ],
+    },
+    { entry: 4, destination: 1, failed: false },
+  ]);
   await click(button('Add to 2 workspaces'));
   expect(writes).toHaveLength(0);
   await click(button('Save all'));

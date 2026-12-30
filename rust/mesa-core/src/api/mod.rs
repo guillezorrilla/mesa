@@ -143,6 +143,7 @@ impl Request {
 struct CheckInput {
     checks: Vec<Check>,
     response: Response,
+    contract: Option<contract::Target>,
 }
 
 fn input() -> Result<String, Failure> {
@@ -240,25 +241,62 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             (document, text)
         }
         "api plan" => {
-            let plan: import::plan::Input = serde_json::from_str(&input()?).map_err(|_| {
+            #[derive(Deserialize)]
+            #[serde(untagged, deny_unknown_fields)]
+            enum Plan {
+                Sources { sources: Vec<import::index::Source> },
+                Choices(import::plan::Input),
+            }
+            let plan: Plan = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe workspace and incoming inventories with optional all and choices on stdin.")
             })?;
-            let rows = plan.plan().map_err(Failure::usage)?;
-            (
-                json!(rows),
-                format!("Planned {} items. Nothing saved.", rows.len()),
-            )
+            match plan {
+                Plan::Sources { sources } => {
+                    let groups = import::index::reconcile(sources).map_err(Failure::usage)?;
+                    (
+                        json!(groups),
+                        format!("Reconciled {} files. Nothing saved.", groups.len()),
+                    )
+                }
+                Plan::Choices(plan) => {
+                    let rows = plan.plan().map_err(Failure::usage)?;
+                    (
+                        json!(rows),
+                        format!("Planned {} items. Nothing saved.", rows.len()),
+                    )
+                }
+            }
         }
         "api contract" => contract::run(call, &input()?)?,
         "api check" => {
             let CheckInput {
                 checks,
                 mut response,
+                contract,
             } = serde_json::from_str(&input()?).map_err(|_| {
-                Failure::usage("Pipe JSON containing checks and a captured response on stdin.")
+                Failure::usage("Pipe JSON containing checks, a captured response and an optional contract on stdin.")
             })?;
             model::valid_checks(&checks).map_err(Failure::usage)?;
-            let suggestions = transport::recheck(&mut response, &checks);
+            let contract::Promise {
+                checks: promised,
+                note,
+            } = match (contract, call.flag("project")) {
+                (None, _) => contract::Promise::default(),
+                (Some(_), "") => {
+                    return Err(Failure::usage(
+                        "Choose the project that holds the contract with --project.",
+                    ));
+                }
+                (Some(target), project) => {
+                    let checkout = match crate::git::command::selected_checkout(call, project) {
+                        Ok(checkout) => checkout,
+                        Err(code) => return Ok(code),
+                    };
+                    let root = checkout["path"].as_str().unwrap_or_default();
+                    contract::expect(root, &target, &response)?
+                }
+            };
+            let suggestions = transport::recheck(&mut response, &checks, promised);
             let outcomes = response.outcomes;
             let passed = outcomes.iter().filter(|o| o.passed).count();
             let text = outcomes
@@ -272,8 +310,12 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 })
                 .collect::<String>();
             (
-                json!({"outcomes": outcomes, "suggestions": suggestions}),
-                format!("{passed} of {} tests passed.{text}", outcomes.len()),
+                json!({"outcomes": outcomes, "suggestions": suggestions, "note": note}),
+                format!(
+                    "{passed} of {} tests passed.{text}{}",
+                    outcomes.len(),
+                    note.map_or(String::new(), |note| format!("\n{note}"))
+                ),
             )
         }
         "api run" | "api cancel" => return runner::answer(call, &input()?),

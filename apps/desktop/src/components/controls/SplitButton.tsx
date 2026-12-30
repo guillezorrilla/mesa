@@ -7,7 +7,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dr
 /** A button that does the usual thing, joined to a chevron whose menu (`menu`) holds the rest. */
 export function SplitButton(props: {
   children: ReactNode;
-  onClick: () => void;
+  onClick?: () => void;
+  /** `submit` sends the form it is in. */
+  type?: 'submit';
   /** Names the chevron for readers. */
   menuLabel: string;
   menu: ReactNode;
@@ -25,6 +27,7 @@ export function SplitButton(props: {
   return (
     <div className="flex">
       <Button
+        type={props.type ?? 'button'}
         size={size}
         variant={variant}
         className={cn('rounded-r-none', props.wide && 'min-w-0 flex-1')}

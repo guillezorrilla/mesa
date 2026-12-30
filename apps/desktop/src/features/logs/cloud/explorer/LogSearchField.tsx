@@ -1,11 +1,13 @@
 import { CLOUD_SEVERITIES } from '@mesa/core/browser';
-import { Search, Sparkles } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { CloudFilters } from '@/lib/client/projects/logs';
 import { useResetState } from '@/lib/useResetState';
+import { askedWords } from '../entries/cloudLines';
+import { LogAskButton } from '../LogAskButton';
 import { useLogAgent } from '../useLogAgent';
 import { useSlashFocus } from './useSlashFocus';
 
@@ -34,9 +36,11 @@ export function LogSearchField(props: {
       <form
         aria-label="Search logs"
         className="flex min-w-0 items-center gap-2 [&_[data-slot=native-select-wrapper]]:w-auto"
-        action={async () => {
+        // No action: one holds back the panel the answer streams in, and resets the selects.
+        onSubmit={(event) => {
+          event.preventDefault();
           if (ask) {
-            if (value && !props.busy) await props.onAsk(value);
+            if (value && !props.busy) void props.onAsk(value);
           } else props.onSearch({ ...filters, text: value || undefined });
         }}
       >
@@ -75,17 +79,25 @@ export function LogSearchField(props: {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <Button type="submit" disabled={ask && (!value || props.busy)} className="min-w-32">
-          {ask ? <Sparkles aria-hidden /> : <Search aria-hidden />}
-          <span id="log-search-action" aria-live="polite">
-            {ask ? `Ask ${name}` : 'Search'}
-          </span>
-        </Button>
+        {ask ? (
+          <LogAskButton size="default" busy={props.busy} empty={!value} />
+        ) : (
+          <Button type="submit" className="min-w-32">
+            <Search aria-hidden />
+            Search
+          </Button>
+        )}
+        <span id="log-search-action" aria-live="polite" className="sr-only">
+          {ask ? `Ask ${name}` : 'Search'}
+        </span>
       </form>
       {ask && (
         <p className="-my-1 text-xs text-muted-foreground" role="status">
-          {name} reads recent logs matching your filters and gets the IDs of selected entries.
-          Choose Search only to find these words instead.
+          {name} reads{' '}
+          {props.selected
+            ? `${askedWords(props.selected)} and what surrounds them`
+            : 'recent logs matching your filters'}
+          . Choose Search only to find these words instead.
         </p>
       )}
       {props.selected > 0 && (

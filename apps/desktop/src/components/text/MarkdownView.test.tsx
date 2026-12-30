@@ -142,3 +142,12 @@ test('live code fields keep many short lines plain while colouring small inputs'
   expect(colour.mock.calls).toEqual([['[]', 'json']]);
   expect(view.querySelector('code')?.textContent).toBe(body);
 });
+
+test('with `words`, what only looks like a tag stays as written, and a real tag keeps its words', async () => {
+  const text =
+    'From <ip> for <email> in `List<String>` and List<String>, <b>twice</b>\n\n<pod-name>\n\n<!-- <seen> -->\n\n<details><summary>Logs from <ip></summary></details>';
+  const view = await shown(<MarkdownView words text={text} />);
+  expect(view.textContent?.replace(/\s+/g, ' ')).toBe(
+    'From <ip> for <email> in List<String> and List<String>, twice <pod-name> Logs from <ip>',
+  );
+});

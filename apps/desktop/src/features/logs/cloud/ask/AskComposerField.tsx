@@ -1,6 +1,7 @@
-import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useResetState } from '@/lib/useResetState';
+import { askedWords } from '../entries/cloudLines';
+import { LogAskButton } from '../LogAskButton';
 import type { Investigation } from './askInvestigations';
 
 const PROMPTS = [
@@ -11,7 +12,7 @@ const PROMPTS = [
 ];
 
 /**
- * Where the person asks Claude about the logs: quick investigations, quick prompts, a question
+ * Where the person asks an agent about the logs: quick investigations, quick prompts, a question
  * (Cmd+Enter asks), and how many selected entries go with it. `draft` starts the question when it
  * changes (Ask about this).
  */
@@ -69,9 +70,7 @@ export function AskComposerField(props: {
       <Textarea
         aria-label="Question about the logs"
         placeholder={
-          props.selected
-            ? `Ask about the ${props.selected} selected ${props.selected === 1 ? 'entry' : 'entries'}`
-            : 'Ask about these entries'
+          props.selected ? `Ask about ${askedWords(props.selected)}` : 'Ask about these entries'
         }
         className="min-h-16 text-sm"
         value={question}
@@ -86,12 +85,10 @@ export function AskComposerField(props: {
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-muted-foreground">
           {props.selected
-            ? `Asks about the ${props.selected} selected ${props.selected === 1 ? 'entry' : 'entries'}`
+            ? `Asks about ${askedWords(props.selected)}`
             : 'Reads the query and its results'}
         </span>
-        <Button type="submit" size="sm" disabled={props.busy || !question.trim()}>
-          {props.busy ? 'Asking' : 'Ask'}
-        </Button>
+        <LogAskButton size="sm" busy={props.busy} empty={!question.trim()} />
       </div>
     </form>
   );

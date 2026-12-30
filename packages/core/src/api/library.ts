@@ -136,7 +136,12 @@ export type ApiCheck =
   | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
 export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
 export type ApiOutcome = { label: string; passed: boolean; expected: string; actual: string };
-export type ApiSuggestion = { check: ApiCheck; outcome: ApiOutcome };
+/** A proposed test and how it does on the captured response; one from the contract may fail. */
+export type ApiSuggestion = {
+  check: ApiCheck;
+  outcome: ApiOutcome;
+  from: 'contract' | 'response';
+};
 export type ApiSettings = {
   timeoutMs: number;
   followRedirects: boolean;
@@ -200,6 +205,26 @@ export type ApiResponse = {
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   warnings: string[];
   credentialVariables?: string[];
+  sourceKind?: 'Collection' | 'Environment' | 'Globals' | 'Workspace';
+  workspaceId?: string;
+  resources?: {
+    scope: 'collection' | 'folder' | 'request';
+    kind: 'Disabled script marker' | 'Script source' | 'Saved example' | 'Authorization';
+    status: 'Preserved inertly' | 'Skipped' | 'Unsupported' | 'Requires access';
+  }[];
+  references?: {
+    kind:
+      | 'Collection'
+      | 'Environment'
+      | 'Globals'
+      | 'Monitor'
+      | 'Mock'
+      | 'Hosted API'
+      | 'Workspace';
+    status: 'Requires access' | 'Missing' | 'Unsupported' | 'In export' | 'Multiple files';
+    file?: number;
+    postmanId?: string;
+  }[];
   unsupported?: Record<string, number>;
   handoff?: { workspace: string; revision: number; author: string };
 };

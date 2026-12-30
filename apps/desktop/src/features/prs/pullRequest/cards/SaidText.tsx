@@ -1,6 +1,6 @@
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { externalLink } from '@/components/text/markdown/externalLink';
-import { READING } from '@/components/text/prose';
+import { NEW_LINES, READING } from '@/components/text/prose';
 import { cn } from '@/lib/utils';
 
 /**
@@ -12,7 +12,8 @@ export function SaidText({ text, row }: { text: string; row?: boolean }) {
     <div
       className={cn(
         READING,
-        'text-foreground [&>:first-child]:mt-0 [&_br]:hidden [&_:is(p,li:not(:has(>:is(p,ul,ol,pre,input))))]:whitespace-pre-line',
+        NEW_LINES,
+        'text-foreground [&>:first-child]:mt-0',
         // The height too, as a code block has lines that the clamp does not count.
         row &&
           'line-clamp-3 max-h-[3lh] space-y-0 text-[13px] leading-5 [&_:not(pre)>code]:py-0 [&_:not(pre)>code]:text-xs [&_:is(h1,h2,h3)]:mt-0 [&_:is(h1,h2,h3)]:text-[13px] [&_pre]:p-1',

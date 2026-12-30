@@ -1,6 +1,7 @@
 import type { ApiAskKind, ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { useState } from 'react';
 import type { RunsWith } from '@/features/models/modelItems';
+import { useAct } from '@/lib/calls/useAct';
 
 /** One question as it was sent, with the context it carried then. */
 export type Turn = {
@@ -98,7 +99,9 @@ export function useThreads(request: (string | undefined)[], exchange: (string | 
           .map(({ kind }) => kind)
           .filter((kind) => name === key || kind === 'request'),
       );
-  return { thread: read(all), change, readBy };
+  // A modal can replace the drawer while its session is still opening.
+  const submission = useAct();
+  return { thread: read(all), change, readBy, submission };
 }
 
 /** The newest version of each part agent session `agentSessionId` still has, however many turns ago. */
