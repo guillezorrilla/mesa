@@ -49,7 +49,7 @@ impl Reply {
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum Next {
+pub(super) enum StepBranch {
     Next,
     Pass,
     Fail,
@@ -64,8 +64,8 @@ pub(super) struct Step {
     map: String,
     /// Its text. Empty accepts any value.
     equals: String,
-    on_true: Next,
-    on_false: Next,
+    on_true: StepBranch,
+    on_false: StepBranch,
 }
 
 /// What one call sent and got back.
@@ -78,7 +78,7 @@ pub(super) struct Taken {
     pub(super) status: Option<u16>,
     pub(super) unmatched: bool,
     value: Option<String>,
-    pub(super) branch: Option<Next>,
+    pub(super) branch: Option<StepBranch>,
 }
 
 impl Taken {
@@ -166,7 +166,7 @@ pub(super) fn validate(examples: &[Reply], steps: &[Step]) -> Result<(), Failure
     }
     if steps
         .last()
-        .is_some_and(|s| s.on_true == Next::Next || s.on_false == Next::Next)
+        .is_some_and(|s| s.on_true == StepBranch::Next || s.on_false == StepBranch::Next)
     {
         return refuse("End the last flow call with pass or fail.");
     }
@@ -238,8 +238,8 @@ pub(super) fn run(
         let branch = taken.branch;
         input = taken.value.clone().unwrap_or_default();
         calls.push(taken);
-        if branch != Some(Next::Next) {
-            return (calls, branch == Some(Next::Pass));
+        if branch != Some(StepBranch::Next) {
+            return (calls, branch == Some(StepBranch::Pass));
         }
     }
     (calls, false)
