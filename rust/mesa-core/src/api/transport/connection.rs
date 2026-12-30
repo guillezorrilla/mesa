@@ -4,7 +4,7 @@ use crate::api::{Settings, model::token};
 use crate::shared::net::http::quoted;
 use serde::Deserialize;
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Connection {
     pub origin: Option<String>,
@@ -12,11 +12,12 @@ pub(crate) struct Connection {
     proxy: Option<String>,
     private_ca: Option<String>,
     client_cert: Option<String>,
+    unix_socket: Option<String>,
     #[serde(default)]
     pub cookies: Vec<Cookie>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Cookie {
     pub key: String,
@@ -26,11 +27,20 @@ pub(crate) struct Cookie {
 }
 
 impl Connection {
+    /// Confirms where private values may go, and supplies nothing else.
+    pub(in crate::api) fn to(origin: String) -> Self {
+        Self {
+            origin: Some(origin),
+            ..Default::default()
+        }
+    }
+
     pub(in crate::api) fn protocol_origin(&self) -> Result<Option<&str>, &'static str> {
         if self.credentials.is_some()
             || self.proxy.is_some()
             || self.private_ca.is_some()
             || self.client_cert.is_some()
+            || self.unix_socket.is_some()
             || !self.cookies.is_empty()
         {
             return Err(
@@ -52,6 +62,7 @@ impl Connection {
             || settings.proxy
             || settings.private_ca
             || settings.client_cert
+            || settings.unix_socket
             || self.origin.is_some())
             && self.origin.as_deref() != Some(&origin)
         {
@@ -93,6 +104,19 @@ impl Connection {
                 return Err(invalid.into());
             }
             config.push_str(&format!("{option} = {}\n", quoted(path)));
+        }
+        if settings.unix_socket {
+            let invalid = "Use the absolute path of a Unix domain socket on This Mac and no proxy.";
+            let path = self.unix_socket.as_deref().ok_or(invalid)?;
+            // The kernel's own limit. A longer path would reach another socket or none.
+            if settings.proxy
+                || !path.starts_with('/')
+                || path.len() > 103
+                || path.chars().any(char::is_control)
+            {
+                return Err(invalid.into());
+            }
+            config.push_str(&format!("unix-socket = {}\n", quoted(path)));
         }
         if settings.cookies {
             let mut names = std::collections::HashSet::new();

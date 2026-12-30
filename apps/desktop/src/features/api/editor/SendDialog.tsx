@@ -4,6 +4,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Uploads } from './body/useUploads';
+import { ConnectionFields } from './ConnectionFields';
 import { CredentialFields } from './CredentialFields';
 import { schemeLabels } from './send/authorization';
 import { CookieFields } from './send/CookieFields';
@@ -110,22 +111,7 @@ export function SendDialog({
             )}
           </Label>
         ))}
-        {fields.map(([key, label]) => (
-          <Label key={key} htmlFor={`connection-${key}`} className="grid gap-1 text-sm">
-            {label}
-            <Input
-              id={`connection-${key}`}
-              autoComplete="off"
-              required
-              spellCheck={false}
-              placeholder={
-                key === 'proxy' ? 'http://proxy.example:8080' : 'Absolute path on This Mac'
-              }
-              value={material[key] ?? ''}
-              onChange={(event) => setMaterial({ ...material, [key]: event.target.value })}
-            />
-          </Label>
-        ))}
+        <ConnectionFields fields={fields} material={material} change={setMaterial} />
         {!request.client && request.settings.cookies && (
           <CookieFields cookies={cookies} change={setCookies} />
         )}

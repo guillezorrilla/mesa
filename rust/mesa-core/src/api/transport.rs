@@ -35,7 +35,7 @@ pub(super) fn origin(request: &Request, variables: &[Pair]) -> Result<url::Origi
     Ok(Resolved::new(request, variables, &[])?.url.origin())
 }
 
-/// Runs and loopback mocks never receive per-send files, credentials or connection material.
+/// Loopback mocks and local checks never receive per-send files, credentials or connection material.
 pub(super) fn send_until(
     request: &Request,
     variables: &[Pair],
@@ -50,9 +50,18 @@ pub(super) fn send_until(
         files: vec![],
         attempt: None,
     };
-    let response = send(&input, stopped)?;
+    send_complete(&input, stopped, &mut |_| {})
+}
+
+/// A send whose interrupted response is a failure. `received` sees the response before masking.
+pub(super) fn send_complete(
+    input: &super::SendInput,
+    stopped: &dyn Fn() -> bool,
+    received: &mut dyn FnMut(&Response),
+) -> Result<Response, String> {
+    let response = exchange(input, stopped, received)?;
     if let Some(reason) = response.exchange.as_ref().and_then(|x| x.interrupted) {
-        return Err(failure(request, reason.into()));
+        return Err(failure(&input.request, reason.into()));
     }
     Ok(response)
 }
@@ -85,6 +94,14 @@ fn negotiated(request: &Request) -> bool {
 pub(super) fn send(
     send: &super::SendInput,
     stopped: &dyn Fn() -> bool,
+) -> Result<Response, String> {
+    exchange(send, stopped, &mut |_| {})
+}
+
+fn exchange(
+    send: &super::SendInput,
+    stopped: &dyn Fn() -> bool,
+    received: &mut dyn FnMut(&Response),
 ) -> Result<Response, String> {
     let request = &send.request;
     request.validate()?;
@@ -153,6 +170,7 @@ pub(super) fn send(
             let checks = if exchange.incomplete {
                 &[][..]
             } else {
+                received(&response);
                 request.checks.as_slice()
             };
             response.exchange = Some(exchange);

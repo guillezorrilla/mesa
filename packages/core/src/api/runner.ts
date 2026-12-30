@@ -1,4 +1,4 @@
-import type { ApiCollection, ApiPair } from './library.js';
+import type { ApiCollection, ApiConnection, ApiPair } from './library.js';
 
 export type ApiRun = {
   collection: ApiCollection;
@@ -6,7 +6,10 @@ export type ApiRun = {
   folder: string;
   order: string[];
   captures: Record<string, string>;
-  dataset?: { format: 'csv' | 'json'; text: string };
+  dataset?: { format: 'csv' | 'json' | 'ndjson'; text: string };
+  /** Private values for `connection.origin` only, never saved or reported. */
+  once?: ApiPair[];
+  connection?: ApiConnection;
   bail: boolean;
   timeoutMs: number;
   runId: string;

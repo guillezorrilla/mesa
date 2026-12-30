@@ -9,8 +9,9 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { requestFolders } from '../requestFolders';
 import { useDataset } from './useDataset';
+import { useRunAccess } from './useRunAccess';
 
-export type RunTab = 'requests' | 'data' | 'results';
+export type RunTab = 'requests' | 'data' | 'access' | 'results';
 
 export function useCollectionRun(collection: ApiCollection, environment?: ApiEnvironment) {
   const call = useCall();
@@ -41,6 +42,11 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     (r) => !folder || r.folder === folder || r.folder.startsWith(`${folder}/`),
   );
   const selected = scoped.filter((r) => !excluded.includes(r.id));
+  const access = useRunAccess(
+    collection,
+    [...collection.variables, ...(environment?.variables ?? [])],
+    selected,
+  );
   const blocked = selected.find((r) => r.client || r.requiresScript || r.runnerHooks?.blocked);
 
   const canRun = !running && !blocked && selected.length > 0 && data.status === 'ready';
@@ -86,6 +92,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
         }),
       ),
       dataset: data.text.trim() ? { format: data.format, text: data.text } : undefined,
+      ...access.plan,
     };
     start(async () => {
       const result = await call('api.run', plan);
@@ -137,7 +144,12 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     captures,
     setCaptures,
     data,
-    dirty: data.text !== ran.text || captures !== ran.captures || timeout !== ran.timeout,
+    access,
+    dirty:
+      access.typed ||
+      data.text !== ran.text ||
+      captures !== ran.captures ||
+      timeout !== ran.timeout,
     tab,
     setTab,
     timeout,

@@ -147,6 +147,8 @@ export type ApiRequest = {
   runnerHooks?: {
     input?: { name: string; source: string } | null;
     output?: { name: string; source: string } | null;
+    /** Further captures of the same response. */
+    saves?: { name: string; source: string }[];
     waitMs?: number;
     showStatus?: boolean;
     blocked?: 'script' | 'package' | 'completion' | 'visualizer' | null;
@@ -154,7 +156,10 @@ export type ApiRequest = {
 };
 export type ApiCheck =
   | { kind: 'status'; value: number }
+  /** Codes or classes separated by commas, such as `200, 201` or `2xx`. */
+  | { kind: 'statusIn'; value: string }
   | { kind: 'withinMs'; value: number }
+  | { kind: 'bodyContains'; value: string }
   | { kind: 'jsonPointer'; value: string }
   /** An empty `equals` accepts any value. */
   | { kind: 'header'; value: { name: string; equals: string } }
@@ -183,6 +188,7 @@ export type ApiSettings = {
   proxy?: boolean;
   privateCa?: boolean;
   clientCert?: boolean;
+  unixSocket?: boolean;
   cookies?: boolean;
   tls?: string;
 };
@@ -208,6 +214,7 @@ export type ApiConnection = {
   proxy?: string;
   privateCa?: string;
   clientCert?: string;
+  unixSocket?: string;
   cookies?: ApiCookie[];
 };
 export type ApiExchange = {

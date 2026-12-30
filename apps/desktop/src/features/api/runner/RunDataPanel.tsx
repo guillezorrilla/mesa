@@ -21,10 +21,11 @@ export function RunDataPanel({ data }: { data: Dataset }) {
             aria-label="Dataset format"
             size="sm"
             value={data.format}
-            onChange={(e) => data.setFormat(e.target.value === 'csv' ? 'csv' : 'json')}
+            onChange={(e) => data.setFormat(e.target.value as typeof data.format)}
           >
             <option value="csv">CSV</option>
             <option value="json">JSON</option>
+            <option value="ndjson">NDJSON</option>
           </NativeSelect>
         </div>
       </div>
@@ -37,7 +38,11 @@ export function RunDataPanel({ data }: { data: Dataset }) {
         value={data.text}
         onChange={(e) => data.setText(e.target.value)}
         placeholder={
-          data.format === 'csv' ? 'ship,port\nKelp,West' : '[{"ship":"Kelp","port":"West"}]'
+          {
+            csv: 'ship,port\nKelp,West',
+            json: '[{"ship":"Kelp","port":"West"}]',
+            ndjson: '{"ship":"Kelp","port":"West"}',
+          }[data.format]
         }
       />
       <p className="text-xs text-muted-foreground">

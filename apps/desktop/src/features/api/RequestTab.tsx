@@ -17,6 +17,7 @@ function definition({
   const {
     input = null,
     output = null,
+    saves = [],
     waitMs = 0,
     showStatus = false,
     blocked = null,
@@ -28,6 +29,7 @@ function definition({
     requiresScript,
     input,
     output,
+    saves,
     waitMs,
     showStatus,
     blocked,

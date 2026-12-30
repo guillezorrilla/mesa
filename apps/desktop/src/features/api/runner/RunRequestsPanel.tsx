@@ -93,7 +93,9 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
               </span>
               {request.runnerHooks?.output ? (
                 <span className="min-w-0 wrap-anywhere text-xs">
-                  Capture {request.runnerHooks.output.source} as {request.runnerHooks.output.name}
+                  {[request.runnerHooks.output, ...(request.runnerHooks.saves ?? [])]
+                    .map((b) => `Capture ${b.source} as ${b.name}`)
+                    .join(', ')}
                 </span>
               ) : (
                 <Input
@@ -121,7 +123,7 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
                   {[
                     request.runnerHooks.input &&
                       `Map column ${request.runnerHooks.input.source} to ${request.runnerHooks.input.name}`,
-                    request.runnerHooks.output && 'Use capture in the next request only',
+                    request.runnerHooks.output && 'Captures last for this run',
                     request.runnerHooks.waitMs && `Wait ${request.runnerHooks.waitMs} ms`,
                     request.runnerHooks.showStatus && 'Show HTTP status',
                   ]

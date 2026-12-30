@@ -20,6 +20,8 @@ fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'sta
         let hooks = &r.runner_hooks;
         // Handoffs omit checks. A failed response must never become eligible for capture.
         let capture_only = r.checks.is_empty()
+            && hooks.saves.is_empty()
+            && hooks.captures().all(super::Binding::valid_output)
             && matches!(
                 hooks,
                 super::RunnerHooks {
@@ -27,7 +29,8 @@ fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'sta
                     input: None,
                     wait_ms: 0,
                     show_status: false,
-                    blocked: None
+                    blocked: None,
+                    ..
                 }
             );
         r.requires_script || !(hooks.empty() || allow_capture && capture_only)

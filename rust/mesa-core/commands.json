@@ -190,8 +190,16 @@
     },
     {
       "name": "api run",
-      "summary": "Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation",
+      "summary": "Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail, runId and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation",
       "example": "cat run.json | mesa api run --json"
+    },
+    {
+      "name": "api report",
+      "summary": "Print the data of a finished run on stdin as a junit or html file, without names or payloads",
+      "args": [
+        "format"
+      ],
+      "example": "jq .data result.json | mesa api report junit"
     },
     {
       "name": "api cancel",

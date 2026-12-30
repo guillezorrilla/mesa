@@ -3,10 +3,12 @@ import type { ApiCheck, ApiJsonType } from '@mesa/core/browser';
 export const maxChecks = 32;
 export const kinds: Record<ApiCheck['kind'], string> = {
   status: 'Status equals',
+  statusIn: 'Status is one of',
   header: 'Header equals',
   jsonType: 'JSON type is',
   jsonEquals: 'JSON value equals',
   jsonPointer: 'JSON contains path',
+  bodyContains: 'Body contains',
   withinMs: 'Response within (ms)',
 };
 /** A check as a row reads it: what it looks at, how it compares, and what it expects. */
@@ -17,6 +19,10 @@ export function wordsOf({
   switch (kind) {
     case 'status':
       return ['Status code', 'equals', String(value)];
+    case 'statusIn':
+      return ['Status code', 'is one of', value];
+    case 'bodyContains':
+      return ['Body', 'contains', value];
     case 'withinMs':
       return ['Response time', 'within', `${value} ms`];
     case 'header':
@@ -54,6 +60,10 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
   switch (kind) {
     case 'status':
       return { kind, value: 200 };
+    case 'statusIn':
+      return { kind, value: '2xx' };
+    case 'bodyContains':
+      return { kind, value: '' };
     case 'withinMs':
       return { kind, value: 500 };
     case 'jsonPointer':
@@ -75,6 +85,14 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
   switch (kind) {
     case 'status':
       return within(value, 100, 599) ? undefined : 'Use a status from 100 to 599.';
+    case 'statusIn':
+      return value.split(',').every((code) => /^[1-5](\d\d|xx)$/.test(code.trim()))
+        ? undefined
+        : 'List statuses such as 200, 201 or 2xx.';
+    case 'bodyContains':
+      return value && new TextEncoder().encode(value).length <= 512
+        ? undefined
+        : 'Enter up to 512 bytes of text to find in the body.';
     case 'withinMs':
       return within(value, 1, 2 ** 32 - 1) ? undefined : 'Use a whole number of milliseconds.';
     case 'header':

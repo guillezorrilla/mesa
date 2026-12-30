@@ -78,7 +78,7 @@ export function RequestPanel({
         : undefined;
   const problem = hookProblem || uploads.problem || bodyProblem(request.bodyDraft);
   const { inherited, names, scheme } = sendDetails(request, variables, authorization);
-  const { proxy, privateCa, clientCert, cookies } = request.settings;
+  const { proxy, privateCa, clientCert, unixSocket, cookies } = request.settings;
   const pinned = exchanges?.entries.find((row) => row.pinned);
   const onSend = () => {
     if (problem) return;
@@ -91,6 +91,7 @@ export function RequestPanel({
       proxy ||
       privateCa ||
       clientCert ||
+      unixSocket ||
       cookies
     )
       setDialog('send');

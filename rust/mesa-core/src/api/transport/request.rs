@@ -240,6 +240,21 @@ enum Field {
     Form,
 }
 
+/// Postman's generated variables that need no word lists. Each use gets a new value.
+fn generated(name: &str) -> Option<String> {
+    use crate::shared::state;
+    match name {
+        "$guid" | "$randomUUID" => state::uuid(),
+        "$timestamp" => Some((state::now_ms() / 1000).to_string()),
+        "$isoTimestamp" => Some(state::iso(state::now_ms())),
+        "$randomInt" => {
+            let bytes = crate::shared::random::bytes::<4>().ok()?;
+            Some((u32::from_le_bytes(bytes) % 1001).to_string())
+        }
+        _ => None,
+    }
+}
+
 // Expand once. A value that happens to contain a template is literal data.
 fn expand(
     mut text: &str,
@@ -258,9 +273,15 @@ fn expand(
     while let Some((before, rest)) = text.split_once("{{") {
         let (name, after) = rest.split_once("}}").ok_or("Unclosed request variable.")?;
         append(before)?;
-        let value = vars
-            .get(name.trim())
-            .ok_or("Define all request variables before sending.")?;
+        let made;
+        let value = match vars.get(name.trim()) {
+            Some(value) => *value,
+            None => {
+                made =
+                    generated(name.trim()).ok_or("Define all request variables before sending.")?;
+                &made
+            }
+        };
         // Keep the literal separators and existing escapes, encoding only inserted data.
         if matches!(field, Field::Url) && before.contains('?') {
             field = Field::Form;

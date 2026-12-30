@@ -4,7 +4,7 @@ use crate::api::{Auth, Scheme};
 use crate::shared::net::http::quoted;
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(untagged, deny_unknown_fields, rename_all_fields = "camelCase")]
 pub(crate) enum Credentials {
     Jwt {

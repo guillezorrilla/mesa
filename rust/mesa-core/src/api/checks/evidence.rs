@@ -18,7 +18,7 @@ impl Source {
         result: &mut Outcome,
     ) {
         let unavailable = match check {
-            Check::Status(_) | Check::WithinMs(_) => return,
+            Check::Status(_) | Check::StatusIn(_) | Check::WithinMs(_) => return,
             Check::Header { name, equals } => {
                 let mut present = false;
                 let mut hidden = false;
@@ -35,6 +35,15 @@ impl Source {
                 !present || !equals.is_empty()
             }
             _ if response.body == MASK => true,
+            // What a mask replaced may have held the text, and a live verdict already counted it.
+            Check::BodyContains(text) => {
+                if !response.body.contains(MASK)
+                    || response.body.contains(text.as_str()) && !MASK.contains(text.as_str())
+                {
+                    return;
+                }
+                true
+            }
             Check::JsonPointer(p)
             | Check::JsonType { pointer: p, .. }
             | Check::JsonEquals { pointer: p, .. } => {

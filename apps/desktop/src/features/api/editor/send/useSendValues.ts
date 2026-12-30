@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { protocolScheme } from '../../protocol/client';
 import { effectiveVariables, needsValue } from '../variables/scope';
 import { initialCredentials } from './authorization';
+import { connectionFields } from './connectionFields';
 import { namesIn, placeholder } from './sendDetails';
 
 /** What one send is given: its values, credentials and connection, dropped when the destination moves. */
@@ -21,13 +22,7 @@ export function useSendValues(
   const [credentials, setCredentials] = useState(() => initialCredentials(scheme));
   const [cookies, setCookies] = useState<ApiCookie[]>([]);
   const [material, setMaterial] = useState<Partial<ApiConnection>>({});
-  const fields = (
-    [
-      ['proxy', 'HTTP proxy origin'],
-      ['privateCa', 'Private CA file'],
-      ['clientCert', 'Client certificate with key'],
-    ] as const
-  ).filter(([key]) => !request.client && request.settings[key]);
+  const fields = connectionFields([request]);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const extra = names.map((key) => ({
     key,

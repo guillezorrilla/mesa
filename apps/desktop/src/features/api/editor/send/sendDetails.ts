@@ -2,6 +2,9 @@ import type { ApiAuthorization, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { effectiveVariables, needsValue } from '../variables/scope';
 import { isAuth } from './authorization';
 
+/** Values Mesa makes for each send, by the names Postman gives them. */
+const generated = new Set(['$guid', '$randomUUID', '$timestamp', '$isoTimestamp', '$randomInt']);
+
 export const placeholder = /\{\{([^{}]+)\}\}/g;
 
 export function namesIn(field: string) {
@@ -23,7 +26,7 @@ function missingNames(request: ApiRequest, variables: ApiPair[]) {
   const names = new Set<string>();
   for (const field of fields) {
     for (const key of namesIn(field)) {
-      if (key && needsValue(known.get(key)?.row.value)) names.add(key);
+      if (key && !generated.has(key) && needsValue(known.get(key)?.row.value)) names.add(key);
     }
   }
   // An unrelated environment default must never silently become a credential.

@@ -1,13 +1,17 @@
 //! Replay in row-major order. Only structural coordinates and check outcomes leave the run.
+mod access;
 mod dataset;
 mod plan;
+pub(super) mod report;
 mod step;
 
 use crate::agents::ask::{self, Named, Scope};
+use crate::api::Pair;
 use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
 };
+use access::{Access, Captures};
 use plan::Plan;
 use serde::Deserialize;
 use serde_json::json;
@@ -79,19 +83,33 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
     };
     let mut variables = plan.collection.variables.clone();
-    variables.extend_from_slice(&plan.variables);
-    let mut reserved = std::collections::HashSet::new();
-    if !plan.captures.is_empty() {
-        reserved.insert("previous");
+    variables.append(&mut plan.variables);
+    let access = Access {
+        once: std::mem::take(&mut plan.once)
+            .into_iter()
+            .filter(|v| v.enabled)
+            .collect(),
+        connection: std::mem::take(&mut plan.connection),
+    };
+    if !access.once.is_empty() && access.connection.origin.is_none() {
+        return Err(Failure::usage(
+            "Supply connection.origin with once. Private values go to that origin only.",
+        ));
     }
+    let mut captured: Vec<&str> = vec![];
     for (index, request) in &steps {
-        if let Some(binding) = &request.runner_hooks.output {
+        let path = format!("/collection/requests/{index}");
+        let mut names = vec![];
+        if plan.captures.contains_key(&request.id) {
+            names.push("previous");
+        }
+        for binding in request.runner_hooks.captures() {
             if binding.name == "previous" && !plan.captures.is_empty() {
                 return Err(Failure::usage(format!(
-                    "/collection/requests/{index} - The name previous is reserved for step captures."
+                    "{path} - The name previous is reserved for step captures."
                 )));
             }
-            reserved.insert(&binding.name);
+            names.push(&binding.name);
         }
         for (row, data) in rows.iter().enumerate() {
             if let Some(reason) = stop_reason() {
@@ -99,52 +117,68 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             }
             let mapped = step::mapped_input(request, data).map_err(|_| {
                 Failure::usage(format!(
-                    "/collection/requests/{index} - Missing mapped column in row {}. Nothing sent.",
+                    "{path} - Missing mapped column in row {}. Nothing sent.",
                     row + 1
                 ))
             })?;
-            let inputs = variables.iter().chain(data).chain(&mapped);
-            if !crate::api::transport::public_headers(&request.headers, inputs) {
-                return Err(Failure::usage(format!(
-                    "/collection/requests/{index} - Use an individual send to confirm credential or unresolved header names in row {}. Nothing sent.",
-                    row + 1
-                )));
-            }
+            let inputs: Vec<Pair> = variables
+                .iter()
+                .chain(data)
+                .chain(&mapped)
+                .cloned()
+                .collect();
+            access.preflight(request, &inputs, &captured, &path, row + 1)?;
         }
+        captured.append(&mut names);
     }
-    if variables
+    // A capture replaces a saved variable, as in Postman. Anything else of its name is a mistake.
+    if rows
         .iter()
-        .chain(rows.iter().flatten())
-        .any(|p| p.enabled && reserved.contains(p.key.trim()))
+        .flatten()
+        .chain(&access.once)
+        .any(|p| captured.contains(&p.key.trim()))
+        || captured.contains(&"previous")
+            && variables
+                .iter()
+                .any(|p| p.enabled && p.key.trim() == "previous")
         || steps
             .iter()
             .filter_map(|(_, r)| r.runner_hooks.input.as_ref())
-            .any(|b| reserved.contains(b.name.as_str()))
+            .any(|b| captured.contains(&b.name.as_str()))
     {
         return Err(Failure::usage(
-            "A capture name conflicts with a variable, column or input mapping.",
+            "A capture name conflicts with a private value, column or input mapping.",
         ));
     }
-    let base = variables.len();
+    let mut held = Captures::default();
     let mut results = Vec::new();
     let mut failed = 0;
     let mut state = "passed";
-    'run: for (row, data) in rows.into_iter().enumerate() {
-        variables.truncate(base);
-        variables.extend(data);
+    'run: for (row, data) in rows.iter().enumerate() {
+        let mut inputs = variables.clone();
+        inputs.extend_from_slice(data);
         let mut previous = None;
-        for &(index, request) in &steps {
+        for (index, request) in &steps {
             if let Some(reason) = stop_reason() {
                 state = reason;
                 break 'run;
             }
-            let response = step::send(request, &mut variables, base, previous.take(), &|| {
-                stop_reason().is_some()
-            });
+            let mut mapped: Vec<Pair> = step::mapped_input(request, data)
+                .map_err(Failure::usage)?
+                .into_iter()
+                .collect();
+            mapped.extend(previous.take());
+            let ready = held.send(request, &access, inputs.clone(), mapped);
+            held.renew(request);
+            let (response, origin) = match ready {
+                Ok((input, origin)) => (step::send(&input, &|| stop_reason().is_some()), origin),
+                Err(reason) => (Err(reason.into()), String::new()),
+            };
             let stopped = stop_reason();
             let capture = plan.captures.get(&request.id).map(String::as_str);
-            let (mut result, next) = step::report(request, response, stopped, capture);
+            let (mut result, next, taken) = step::report(request, response, stopped, capture);
             previous = next;
+            held.store(taken, &origin);
             result["row"] = json!(row + 1);
             result["requestIndex"] = json!(index);
             let passed = result["passed"] == true;

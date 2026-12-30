@@ -33,6 +33,17 @@ export function CheckFields({
         onChange={(e) => change({ kind, value: Number(e.target.value) })}
       />
     );
+  if (kind === 'statusIn' || kind === 'bodyContains')
+    return (
+      <Input
+        {...field}
+        className="font-mono"
+        aria-label={`Expected value ${n}`}
+        placeholder={kind === 'statusIn' ? '200, 201 or 2xx' : 'Text in the body'}
+        value={value}
+        onChange={(e) => change({ kind, value: e.target.value })}
+      />
+    );
   if (kind === 'jsonPointer')
     return (
       <Input

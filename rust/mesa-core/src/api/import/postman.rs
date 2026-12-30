@@ -1,7 +1,10 @@
+mod body;
+mod parts;
+
 use super::events::Events;
 use super::{
-    Budget, Collection, Pair, Request, Settings, Value, address, contains_credentials, id,
-    placeholder, secret_in, sensitive, text, warn,
+    Budget, Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in, text,
+    warn,
 };
 
 use crate::api::{Import, ImportResource, store::credential_header};
@@ -35,7 +38,11 @@ pub(super) fn collection(doc: &Value, preview: &mut Import) -> Result<Collection
         &mut description,
         preview,
         &mut traversal,
-        (None, &Events::default()),
+        &Inherited {
+            auth: None,
+            events: Events::default(),
+            settings: parts::postman_settings(),
+        },
     )?;
     let warnings = &mut preview.warnings;
     if traversal.extension_paths > 0 {
@@ -122,12 +129,21 @@ pub(super) fn pairs(
     pairs
 }
 
-fn auth(node: &Value) -> Option<&str> {
+/// The node that decides authorization and the kind it names.
+type AuthNode<'a> = (&'a Value, &'a str);
+
+fn auth(node: &Value) -> Option<AuthNode<'_>> {
     match node["auth"]["type"].as_str() {
         Some("inherit") => None,
-        None if !node["auth"].is_null() => Some("unknown"),
-        kind => kind,
+        None if !node["auth"].is_null() => Some((node, "unknown")),
+        kind => kind.map(|kind| (node, kind)),
     }
+}
+
+struct Inherited<'a> {
+    auth: Option<AuthNode<'a>>,
+    events: Events,
+    settings: Settings,
 }
 
 fn omitted(
@@ -180,7 +196,7 @@ fn omitted(
         warn(warnings, "Skipped saved responses.");
     }
     if !node["auth"].is_null()
-        && !matches!(auth(node), Some("noauth"))
+        && !matches!(auth(node), Some((_, "noauth")))
         && node["auth"]["type"] != "inherit"
     {
         record("Authorization", "Requires access")?;
@@ -188,10 +204,6 @@ fn omitted(
             warnings,
             "Removed Postman credentials. Review inherited authentication before sending.",
         );
-    }
-    if node.get("protocolProfileBehavior").is_some() {
-        omit(unsupported, "Custom request settings");
-        warn(warnings, "Used default request settings.");
     }
     Ok(())
 }
@@ -223,14 +235,14 @@ impl Traversal {
     }
 }
 
-fn items(
-    node: &Value,
+fn items<'a>(
+    node: &'a Value,
     path: &str,
     requests: &mut Vec<Request>,
     description: &mut String,
     preview: &mut Import,
     traversal: &mut Traversal,
-    (inherited, inherited_events): (Option<&str>, &Events),
+    above: &Inherited<'a>,
 ) -> Result<(), String> {
     traversal.extensions(node, path, &mut preview.unsupported);
     omitted(
@@ -243,8 +255,16 @@ fn items(
         preview,
         description,
     )?;
-    let inherited = auth(node).or(inherited);
-    let events = inherited_events.inherit(node);
+    let inherited = Inherited {
+        auth: auth(node).or(above.auth),
+        events: above.events.inherit(node),
+        settings: parts::settings(
+            node,
+            &above.settings,
+            &mut preview.warnings,
+            &mut preview.unsupported,
+        ),
+    };
     for (index, item) in node["item"].as_array().into_iter().flatten().enumerate() {
         let item_path = format!("{path}/item/{index}");
         let name = item["name"]
@@ -268,7 +288,7 @@ fn items(
                 description,
                 preview,
                 traversal,
-                (inherited, &events),
+                &inherited,
             )?;
             traversal.folder.truncate(start);
             continue;
@@ -284,19 +304,19 @@ fn items(
         omitted(request, "request", preview, description)?;
         let warnings = &mut preview.warnings;
         let unsupported = &mut preview.unsupported;
-        let url = &request["url"];
+        let source = &request["url"];
         let raw = request
             .as_str()
-            .or_else(|| url.as_str())
-            .or_else(|| url["raw"].as_str());
+            .or_else(|| source.as_str())
+            .or_else(|| source["raw"].as_str());
         let Some(raw) = raw.filter(|s| !s.trim().is_empty()) else {
             omit(unsupported, "Requests without URLs");
             warn(warnings, "Skipped requests without a raw URL.");
             continue;
         };
-        if url.get("variable").is_some() || item.get("variable").is_some() {
-            omit(unsupported, "Request or URL variable lists");
-            warn(warnings, "Skipped request and URL variables.");
+        if item.get("variable").is_some() {
+            omit(unsupported, "Request variable lists");
+            warn(warnings, "Skipped request variables.");
         }
         let description = request.get("description").unwrap_or(&item["description"]);
         let url = address(raw, warnings);
@@ -304,6 +324,9 @@ fn items(
             omit(unsupported, "Requests with unsafe URLs");
             continue;
         }
+        let shown = name.replace(raw, &url);
+        let url = parts::path(url, &source["variable"], unsupported);
+        let params = parts::params(&url, &source["query"], warnings, unsupported);
         let method = request["method"]
             .as_str()
             .unwrap_or("GET")
@@ -313,7 +336,7 @@ fn items(
             warn(warnings, "Skipped requests with invalid HTTP methods.");
             continue;
         }
-        let events = events.inherit(item).inherit(request);
+        let events = inherited.events.inherit(item).inherit(request);
         let requires_script = events.hooks.blocked.is_some();
         if let Some(reason) = events.hooks.blocked {
             omit(unsupported, "Requests blocked by unsupported scripts");
@@ -326,100 +349,47 @@ fn items(
             if events.hooks.output.is_some() {
                 warn(
                     warnings,
-                    "Captured variables are available only to the next request in this row. Collection values are never updated.",
+                    "Captured variables last for one collection run. Saved collection and environment values are never updated.",
                 );
             }
         }
         traversal
             .budget
             .request(traversal.folder.len() + events.expansion_bytes())?;
-        let body = body(&request["body"], warnings, unsupported);
+        let body = body::read(&request["body"], warnings, unsupported);
         let mut headers = pairs(&request["header"], warnings, unsupported);
-        let auth = auth(request).or_else(|| auth(item)).or(inherited);
-        let template = match auth {
-            Some("bearer") => Some("Bearer {{token}}"),
-            Some("basic") => Some("Basic {{credentials}}"),
-            _ => None,
-        };
-        if let Some(value) = template
-            && !headers
-                .iter()
-                .any(|h| h.key.eq_ignore_ascii_case("authorization"))
-        {
-            headers.push(Pair {
-                key: "Authorization".into(),
-                value: value.into(),
-                enabled: false,
-                description: "Relink this Postman authorization before enabling it.".into(),
-            });
+        let auth = auth(request)
+            .or_else(|| auth(item))
+            .or(inherited.auth)
+            .and_then(|(node, kind)| parts::sign_in(node, kind).apply(&mut headers));
+        if auth.is_some() {
             warn(
                 warnings,
                 "Choose an authorization type and supply credentials locally before sending.",
             );
         }
-        if !body.is_empty()
-            && request["body"]["options"]["raw"]["language"] == "json"
-            && !headers
-                .iter()
-                .any(|h| h.enabled && h.key.eq_ignore_ascii_case("content-type"))
-        {
-            headers.push(Pair {
-                key: "Content-Type".into(),
-                value: "application/json".into(),
-                enabled: true,
-                description: String::new(),
-            });
-        }
+        body.header(&mut headers);
+        let settings = parts::settings(item, &inherited.settings, warnings, unsupported);
+        let settings = parts::settings(request, &settings, warnings, unsupported);
         requests.push(Request {
             client: None,
             id: id()?,
             postman_id: identity(&item["id"]),
-            name: name.replace(raw, &url),
+            name: shown,
             folder: traversal.folder.clone(),
             method,
             url,
             headers,
-            body,
+            body: body.text,
             description: text(description).into(),
-            settings: Settings::default(),
-            auth: auth
-                .is_some_and(|kind| kind != "noauth")
-                .then_some(crate::api::Auth::Blocked),
+            settings,
+            auth,
             checks: events.checks,
-            params: vec![],
-            body_draft: None,
+            params,
+            body_draft: body.draft,
             requires_script,
             runner_hooks: events.hooks,
         });
     }
     Ok(())
-}
-
-fn body(body: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported) -> String {
-    if body.is_null() {
-        return String::new();
-    }
-    if body["disabled"] == true || body["mode"] != "raw" || !body["raw"].is_string() {
-        omit(unsupported, "Disabled or non-raw bodies");
-        warn(warnings, "Skipped disabled or non-raw request bodies.");
-        return String::new();
-    }
-    let raw = text(&body["raw"]);
-    let sensitive_body = serde_json::from_str::<Value>(raw).map_or_else(
-        |_| {
-            sensitive(raw)
-                || url::form_urlencoded::parse(raw.as_bytes())
-                    .any(|(k, v)| sensitive(&k) && !placeholder(&v))
-        },
-        |json| contains_credentials(&json),
-    );
-    if sensitive_body || secret_in(raw.as_bytes()).is_some() {
-        omit(unsupported, "Bodies with possible credentials");
-        warn(
-            warnings,
-            "Skipped request bodies that may contain credentials.",
-        );
-        return String::new();
-    }
-    raw.into()
 }

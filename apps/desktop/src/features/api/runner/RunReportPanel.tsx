@@ -2,6 +2,7 @@ import type { ApiCollection, ApiRunReport } from '@mesa/core/browser';
 import { Download } from 'lucide-react';
 import { CopyField } from '@/components/controls/CopyField';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { useToast } from '@/components/status/Toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+import { useCall } from '@/lib/calls/useCommand';
 import { useSaveText } from '@/lib/calls/useSaveText';
 
 const states = {
@@ -37,6 +39,13 @@ export function RunReportPanel({
   collection: ApiCollection;
 }) {
   const save = useSaveText();
+  const call = useCall();
+  const toast = useToast();
+  async function convert(format: 'junit' | 'html') {
+    const result = await call('api.report', { format, report });
+    if (!result.ok) return toast(result.error.message);
+    await save(`api-run-report.${format === 'junit' ? 'xml' : 'html'}`, result.data.text);
+  }
   const json = JSON.stringify(report, null, 2);
   const passed = report.steps.length - report.failed;
   const left = report.planned - report.steps.length;
@@ -59,6 +68,12 @@ export function RunReportPanel({
         >
           <Download aria-hidden />
           Export sanitized JSON
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void convert('junit')}>
+          Export JUnit
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void convert('html')}>
+          Export HTML
         </Button>
       </div>
       {(report.state === 'cancelled' || report.state === 'timeout') && (

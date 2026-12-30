@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 pub struct RunnerHooks {
     pub input: Option<Binding>,
     pub output: Option<Binding>,
+    /// Further captures of the same response. `output` holds the first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saves: Vec<Binding>,
     pub wait_ms: u16,
     pub show_status: bool,
     pub blocked: Option<Unsupported>,
@@ -46,7 +49,6 @@ fn key(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-        && !super::sensitive(value)
         && crate::decisions::guardrail::patterns::secret_in(value.as_bytes()).is_none()
 }
 
@@ -55,8 +57,17 @@ pub(super) fn valid_path(path: &str) -> bool {
 }
 
 impl Binding {
-    pub(super) fn valid_output(&self) -> bool {
+    fn valid(&self) -> bool {
         key(&self.name) && valid_path(&self.source)
+    }
+
+    /// A run may hold a private capture in memory. A handoff may not even name one.
+    pub(super) fn valid_output(&self) -> bool {
+        self.valid() && !self.private()
+    }
+
+    pub(super) fn private(&self) -> bool {
+        super::sensitive(&self.name) || self.source.split('.').any(super::sensitive)
     }
 }
 
@@ -67,10 +78,24 @@ impl RunnerHooks {
 
     pub fn valid(&self) -> bool {
         self.wait_ms <= 1000
-            && self
-                .input
-                .as_ref()
-                .is_none_or(|b| key(&b.name) && key(&b.source) && b.name != "previous")
-            && self.output.as_ref().is_none_or(Binding::valid_output)
+            && self.input.as_ref().is_none_or(|b| {
+                key(&b.name)
+                    && key(&b.source)
+                    && !super::sensitive(&b.name)
+                    && !super::sensitive(&b.source)
+                    && b.name != "previous"
+            })
+            && self.saves.len() < 16
+            && (self.output.is_some() || self.saves.is_empty())
+            && self.captures().all(Binding::valid)
+            && self.captures().enumerate().all(|(i, b)| {
+                self.captures()
+                    .take(i)
+                    .all(|earlier| earlier.name != b.name)
+            })
+    }
+
+    pub fn captures(&self) -> impl Iterator<Item = &Binding> {
+        self.output.iter().chain(&self.saves)
     }
 }

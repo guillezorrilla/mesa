@@ -166,7 +166,10 @@ pub struct Request {
 )]
 pub enum Check {
     Status(u16),
+    /// Codes or classes separated by commas, such as `200, 201` or `2xx`.
+    StatusIn(String),
     WithinMs(u32),
+    BodyContains(String),
     JsonPointer(String),
     /// Empty `equals` accepts any value.
     Header {
@@ -296,6 +299,8 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub client_cert: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unix_socket: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cookies: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tls: Option<String>,
@@ -318,6 +323,7 @@ impl Default for Settings {
             proxy: false,
             private_ca: false,
             client_cert: false,
+            unix_socket: false,
             cookies: false,
             tls: None,
             connect_ms: None,
