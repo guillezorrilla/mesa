@@ -15,12 +15,9 @@ import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { MenuRow } from '@/components/controls/MenuRow';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
-import { ActionDialog } from '@/components/layout/ActionDialog';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
-import { Input } from '@/components/ui/input';
 import { LocalAutomation } from './automation/LocalAutomation';
-import { clients, ProtocolField } from './protocol/ProtocolField';
 import { RequestTree } from './RequestTree';
 import { CollectionRunner } from './runner/CollectionRunDialog';
 import { StudioHistory } from './StudioHistory';
@@ -227,73 +224,5 @@ export function StudioLibrary({
         <LocalAutomation />
       </div>
     </aside>
-  );
-}
-
-export function NewDialog({
-  studio: s,
-  kind,
-  folder,
-  copy,
-  close,
-}: {
-  studio: Studio;
-  kind: NewKind;
-  folder?: string;
-  copy?: ApiEnvironment;
-  close: () => void;
-}) {
-  const [name, setName] = useState(copy ? `${copy.name} copy` : '');
-  const [protocol, setProtocol] = useState('GraphQL');
-  const [path, setPath] = useState(folder ?? '');
-  const title = kind === 'request' ? 'New protocol request' : (copy ? 'Duplicate ' : 'New ') + kind;
-  const list =
-    kind === 'workspace'
-      ? s.workspaces
-      : kind === 'collection'
-        ? s.workspace.collections
-        : kind === 'environment'
-          ? s.workspace.environments
-          : [];
-  const exists = list.some((item) => item.name === name.trim());
-  return (
-    <ActionDialog
-      testId="api-new"
-      title={title}
-      description={
-        kind === 'workspace'
-          ? 'Group related collections and environments.'
-          : `Add to ${kind === 'request' ? ((s.collection ?? s.workspace.collections[0])?.name ?? 'My collection') : s.workspace.name}.`
-      }
-      onCancel={close}
-      submit={{
-        testId: 'api-create',
-        label: copy ? 'Duplicate' : 'Create',
-        disabled: !name.trim() || exists,
-      }}
-      error={exists ? 'Choose a different name.' : undefined}
-      onSubmit={() => {
-        s.create(kind, name.trim(), path.trim(), copy?.variables, clients[protocol]);
-        close();
-      }}
-    >
-      <div className="grid gap-3">
-        <Input
-          aria-label="Name"
-          placeholder="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        {kind === 'request' && <ProtocolField value={protocol} onChange={setProtocol} />}
-        {kind === 'request' && (
-          <Input
-            aria-label="Folder"
-            placeholder="Folder (optional)"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-          />
-        )}
-      </div>
-    </ActionDialog>
   );
 }

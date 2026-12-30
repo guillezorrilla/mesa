@@ -190,7 +190,7 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
-      <SideWindow window={studio.side} shown={studioShown}>
+      <SideWindow window={studio.side} shown={studioShown} layerClassName="studio-layer">
         <KeptScreen shown={studioShown}>
           <ApiStudioScreen
             studioWindow={studio}

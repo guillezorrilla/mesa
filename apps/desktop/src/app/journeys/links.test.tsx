@@ -194,11 +194,13 @@ test('a request link prefills Studio only after review and waits for explicit pr
     }),
   );
   expect(byTestId('api-import')).toHaveLength(0);
+  expect(byTestId('shared-request-dialog')[0]?.closest('.studio-layer')).toBeNull();
   await click(byTestId('shared-request-review')[0]);
   await attached();
   expect(byTestId('shared-request-dialog')).toHaveLength(0);
   const text = document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]');
   expect(JSON.parse(text?.value ?? '')).toEqual(template);
+  expect(byTestId('api-import')[0]?.closest('.studio-layer')).toBeTruthy();
   expect(byTestId('api-import-submit')[0]?.textContent).toBe('Preview import');
   expect(calls.filter((args) => args[1] === 'api').map((args) => args[2])).toEqual(['list']);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);

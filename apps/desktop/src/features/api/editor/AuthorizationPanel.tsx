@@ -5,25 +5,10 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { SettingRow } from '@/features/settings/SettingRow';
 import { SettingSection } from '@/features/settings/SettingSection';
-
-export const schemeLabels = {
-  basic: 'Basic',
-  digest: 'Digest',
-  ntlm: 'NTLM',
-  awsSigV4: 'AWS Signature V4',
-  jwt: 'JWT (HS256)',
-  oauth1: 'OAuth 1.0 (HMAC-SHA1)',
-  oauth2: 'OAuth 2.0 access token',
-  oauth2Pkce: 'Local OAuth 2.0 (PKCE)',
-  hawk: 'Hawk (SHA-256)',
-  edgeGrid: 'Akamai EdgeGrid',
-  asap: 'ASAP (RS256)',
-} satisfies Record<ApiAuthScheme, string>;
+import { isAuth, KEY_NOTE, namesAuthorization, schemeLabels } from './send/authorization';
 
 type Kind = 'none' | 'bearer' | 'encoded' | 'key' | 'signed';
 
-// Keep recognizing a custom API key header after the user renames X-API-Key.
-const KEY_NOTE = 'API key authorization';
 const start: Record<Exclude<Kind, 'none'>, Pick<ApiPair, 'key' | 'value' | 'description'>> = {
   signed: { key: 'Authorization', value: '{{signedHeader}}', description: 'Signed authorization' },
   bearer: { key: 'Authorization', value: 'Bearer {{token}}', description: '' },
@@ -36,13 +21,6 @@ const guides = {
   encoded: 'username:password already encoded as Base64, without the word Basic',
   key: 'the API key',
 };
-
-const namesAuthorization = (row: ApiPair) => row.key.trim().toLowerCase() === 'authorization';
-export const isAuth = (row: ApiPair) =>
-  row.enabled &&
-  (namesAuthorization(row) ||
-    row.key.trim().toLowerCase() === 'x-api-key' ||
-    row.description === KEY_NOTE);
 
 function read(row: ApiPair) {
   const match = /^(?:(bearer|basic)\s+)?\{\{\s*([^{}\s][^{}]*)\}\}$/i.exec(row.value.trim());

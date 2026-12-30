@@ -334,13 +334,17 @@
 }
 
 :root[data-theme="dark"] [data-api-studio],
-:root[data-theme="dark"] [data-slot="dialog-content"]:has([data-studio-dialog]) {
+:root[data-theme="dark"] .studio-layer {
   --background: var(--workspace-surface);
   --panel: var(--workspace-raised);
   --card: var(--workspace-inset);
   --track: var(--workspace-surface);
   --border: var(--workspace-border);
   --accent: var(--workspace-border);
+}
+
+:root[data-theme="dark"] .studio-layer {
+  --popover: var(--workspace-raised);
 }
 
 /* Chat workspace, including the adjacent panel. Keep terminal colors independent. */
@@ -355,7 +359,7 @@
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="dialog-content"]
-  ) {
+  ):not(:where(.studio-layer *)) {
   --background: var(--workspace-inset);
   --foreground: #ecf0f3;
   --panel: var(--workspace-surface);
@@ -382,7 +386,7 @@
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="dialog-content"]
-  ) {
+  ):not(:where(.studio-layer *)) {
   --background: #fcfcfd;
   --foreground: #19212a;
   --panel: #f4f6f8;
@@ -424,7 +428,7 @@
       [data-slot="dropdown-menu-content"],
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="dialog-content"]
-    )[data-state="open"],
+    )[data-state="open"]:not(:where(.studio-layer *)),
   [data-chat-workspace] [aria-label="Chat tools"] {
     animation: chat-enter 150ms ease-out;
   }

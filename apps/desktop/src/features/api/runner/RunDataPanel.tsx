@@ -1,3 +1,4 @@
+import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { UploadField } from '../editor/body/UploadField';
@@ -7,9 +8,9 @@ export function RunDataPanel({ data }: { data: Dataset }) {
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="api-run-data" className="mr-auto font-medium">
+        <Label htmlFor="api-run-data" className="mr-auto font-medium">
           Dataset (optional)
-        </label>
+        </Label>
         <UploadField
           label="Dataset file"
           file={data.file}
