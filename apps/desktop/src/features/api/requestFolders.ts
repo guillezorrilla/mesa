@@ -1,12 +1,14 @@
 import type { ApiRequest } from '@mesa/core/browser';
 
+const maxParents = 5;
+
 // Keep deep imported paths reachable in the narrow sidebar without unbounded recursion.
 export function folderParts(folder: string) {
   const parts = [];
   for (const segment of folder.matchAll(/[^/]+/g)) {
     const name = segment[0].trim();
     if (!name) continue;
-    if (parts.length === 5) {
+    if (parts.length === maxParents) {
       parts.push(folder.slice(segment.index).trim());
       break;
     }
@@ -26,4 +28,16 @@ export function groupRequests(requests: ApiRequest[], folderOf: (r: ApiRequest) 
   }
   if (!groups.get('')?.length) groups.delete('');
   return groups;
+}
+
+// Use the exact saved path when selecting a run or an authorization scope.
+export function requestFolders(requests: ApiRequest[]) {
+  const folders = new Set<string>();
+  for (const { folder } of requests) {
+    for (let end = folder.indexOf('/'); end >= 0; end = folder.indexOf('/', end + 1)) {
+      if (end) folders.add(folder.slice(0, end));
+    }
+    if (folder) folders.add(folder);
+  }
+  return [...folders];
 }

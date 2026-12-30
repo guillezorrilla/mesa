@@ -1,0 +1,270 @@
+//! Local leads only. A matching line is not proof a test passed or that a case is absent.
+use super::{Ask, Code, Kind};
+use crate::api::{Check, import::openapi};
+use crate::decisions::guardrail::patterns::secret_in;
+use crate::projects::files::checked_file;
+use crate::shared::{formats::yaml, process};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+#[derive(Serialize)]
+pub(super) struct Coverage {
+    matches: Vec<Reference>,
+    gaps: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct Reference {
+    path: String,
+    line: usize,
+    status: Option<u16>,
+}
+
+impl Coverage {
+    pub fn summary(&self) -> String {
+        let mut lines = vec!["Local test references (not run, coverage unverified):".to_owned()];
+        for hit in &self.matches {
+            let status = hit.status.map_or(String::new(), |n| format!(" HTTP {n}"));
+            lines.push(format!("{}:{}{status}", hit.path, hit.line));
+        }
+        lines.extend(
+            self.gaps
+                .iter()
+                .map(|gap| format!("No matching assertion found: {gap}")),
+        );
+        lines.join("\n")
+    }
+}
+
+fn same_path(pattern: &str, actual: &str) -> bool {
+    let mut parts = actual.trim_end_matches('/').split('/');
+    pattern.split('/').all(|part| {
+        parts
+            .next()
+            .is_some_and(|v| v == part || (!v.is_empty() && super::sanitize::parameter(part)))
+    }) && parts.next().is_none()
+}
+
+fn contract(root: &str, file: &str, method: &str, path: &str) -> Option<Vec<u16>> {
+    if ![".json", ".yaml", ".yml"]
+        .iter()
+        .any(|ext| file.ends_with(ext))
+    {
+        return None;
+    }
+    let file = checked_file(root, file)?.ok()?;
+    if std::fs::metadata(&file).ok()?.len() > 8 << 20 {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    let doc = serde_json::from_str::<Value>(&text)
+        .ok()
+        .or_else(|| yaml::parse(&text))?;
+    if !doc["openapi"].as_str()?.starts_with("3.") {
+        return None;
+    }
+    let (_, responses) = doc["paths"]
+        .as_object()?
+        .iter()
+        .filter_map(|(key, item)| {
+            if !key.starts_with('/') || !item[method].is_object() {
+                return None;
+            }
+            let (base, _) = openapi::server(&doc, item, &item[method]);
+            // Bound expansion of a shared server URL across many operations.
+            if base.len() > 8192 || key.len() > 8192 {
+                return None;
+            }
+            let pattern = openapi::join(super::sanitize::parts(base).1, key);
+            let pattern = pattern.trim_end_matches('/');
+            same_path(pattern, path).then_some((pattern == path, &item[method]))
+        })
+        .max_by_key(|(exact, _)| *exact)?;
+    let responses = responses["responses"].as_object()?;
+    Some(
+        responses
+            .keys()
+            .filter_map(|code| code.parse().ok())
+            .filter(|code| (100..=599).contains(code))
+            .take(8)
+            .collect(),
+    )
+}
+
+fn test_file(file: &str) -> bool {
+    let name = file.rsplit('/').next().unwrap_or_default();
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    if !matches!(
+        extension,
+        "js" | "jsx"
+            | "ts"
+            | "tsx"
+            | "mts"
+            | "mjs"
+            | "py"
+            | "rb"
+            | "go"
+            | "rs"
+            | "php"
+            | "java"
+            | "cs"
+            | "kt"
+            | "swift"
+            | "exs"
+            | "scala"
+    ) {
+        return false;
+    }
+    file.split('/')
+        .any(|dir| matches!(dir, "test" | "tests" | "spec" | "specs" | "__tests__"))
+        || stem.starts_with("test_")
+        || [".test", ".spec", "_test", "_spec", "Test", "Tests", "Spec"]
+            .iter()
+            .any(|end| stem.ends_with(end))
+}
+
+fn reference(raw: &[u8], method: &str, path: &str) -> Option<Reference> {
+    if raw.len() > 4096 {
+        return None;
+    }
+    let mut fields = std::str::from_utf8(raw).ok()?.splitn(3, '\0');
+    let file = fields.next()?;
+    let line = fields.next()?.parse().ok()?;
+    let text = fields.next()?.trim();
+    if file.len() > 180
+        || !file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b))
+        || file.split('/').any(|s| s.starts_with('.'))
+        || !test_file(file)
+        || sensitive_path(file)
+        || ["//", "#", "*"]
+            .iter()
+            .any(|prefix| text.starts_with(prefix))
+    {
+        return None;
+    }
+    let tokens: Vec<_> = text
+        .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
+        .filter(|s| !s.is_empty())
+        .collect();
+    let operation = tokens
+        .windows(2)
+        .position(|pair| pair[0].eq_ignore_ascii_case(method) && same_path(path, pair[1]))?;
+    let status = tokens[operation + 2..].windows(2).find_map(|p| {
+        matches!(
+            p[0],
+            "expect" | "assertStatus" | "status" | "status_code" | "toBe"
+        )
+        .then(|| p[1].parse::<u16>().ok())
+        .flatten()
+        .filter(|code| (100..=599).contains(code))
+    });
+    Some(Reference {
+        path: file.to_owned(),
+        line,
+        status,
+    })
+}
+
+fn sensitive_path(path: &str) -> bool {
+    secret_in(path.as_bytes()).is_some() || path.split('/').any(crate::api::sensitive)
+}
+
+pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
+    if ask.kind != Kind::Tests || ask.sent.is_some() {
+        return None;
+    }
+    let request = ask.request.as_ref()?;
+    let method = request.method.to_ascii_lowercase();
+    if !matches!(
+        method.as_str(),
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
+    ) {
+        return None;
+    }
+    let path = super::sanitize::parts(&request.url).1.trim_end_matches('/');
+    if !path.starts_with('/') || path.len() > 512 {
+        return None;
+    }
+    let mut expected = ask
+        .contract
+        .as_ref()
+        .and_then(|file| contract(&code.root, file, &method, path))
+        .unwrap_or_default()
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    for test in &request.checks {
+        if let Check::Status(status) = test {
+            expected.insert(*status);
+        }
+    }
+    let observed = ask.response.as_ref().map(|r| r.status);
+    let mut missing = expected.clone();
+    missing.extend(observed);
+    let mut matches = vec![];
+    // The path stays in this process. Only a standard HTTP method goes into argv.
+    let args = [
+        "-C",
+        &code.root,
+        "-c",
+        "core.fsmonitor=false",
+        "grep",
+        "--untracked",
+        "--no-recurse-submodules",
+        "--no-textconv",
+        "--no-color",
+        "-I",
+        "-n",
+        "-z",
+        "-i",
+        "-F",
+        "-e",
+        &method,
+        "--",
+        "*test*",
+        "*spec*",
+        "*Test.*",
+        "*Tests.*",
+        "*Spec.*",
+    ];
+    let ended = process::run_lines("git", &args, 4, &|| false, &mut |raw| {
+        if let Some(hit) = reference(raw, &method, path) {
+            if hit.status.is_some_and(|status| missing.remove(&status)) {
+                matches.insert(0, hit);
+                matches.truncate(6);
+            } else if matches.len() < 6 {
+                matches.push(hit);
+            }
+        }
+    })
+    .ok()?;
+    if !matches!(ended, process::Lines::Ended(Some(0 | 1), _)) {
+        return None;
+    }
+    let gaps = observed
+        .filter(|status| missing.remove(status))
+        .into_iter()
+        .chain(missing)
+        .take(4)
+        .map(|status| {
+            let case = match status {
+                200..=299 => "Valid request",
+                400 | 422 => "Invalid input at the validation boundary",
+                401 => "Missing credentials",
+                403 => "Insufficient permission",
+                404 => "Unknown resource",
+                _ => "Reproduce the response",
+            };
+            if expected.contains(&status) {
+                format!("{case}, expect HTTP {status}.")
+            } else {
+                format!("{case}, observed HTTP {status}. Verify the expected status.")
+            }
+        })
+        .collect();
+    Some(Coverage { matches, gaps })
+}

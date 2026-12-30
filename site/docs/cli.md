@@ -133,11 +133,54 @@ Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request fr
 
 Example: `cat request.json | mesa api protocol --json`
 
+### `mesa api check`
+
+Test a captured response against checks JSON from stdin and suggest more checks, without sending a request
+
+Example: `cat checks.json | mesa api check --json`
+
+### `mesa api run`
+
+Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
+
+Example: `cat run.json | mesa api run --json`
+
+### `mesa api cancel`
+
+Stop a collection run, local check, webhook capture or diagnosis by its runId on stdin
+
+Example: `echo '{"runId":"fixture-1"}' | mesa api cancel --json`
+
 ### `mesa api snippet`
 
-Print a redacted cURL template from request and variables JSON on stdin without sending it
+Print a redacted client template from request, variables and optional language on stdin without sending it
 
 Example: `cat request.json | mesa api snippet --json`
+
+### `mesa api investigate [--project <string>] [--checkout <string>]`
+
+Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request
+
+- `--project <string>`: Attach this registered project and its revision
+- `--checkout <string>`: Use this linked worktree of the project
+
+Example: `cat exchange.json | mesa api investigate --project lantern-cove --json`
+
+### `mesa api proposal [--project <string>] [--checkout <string>] [--revision <string>]`
+
+Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing
+
+- `--project <string>`: The registered project the question attached
+- `--checkout <string>`: Use this linked worktree of the project
+- `--revision <string>`: The revision the question attached; a different one now makes the reply stale
+
+Example: `cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json`
+
+### `mesa api automation`
+
+Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)
+
+Example: `echo '{"action":"inspect"}' | mesa api automation --json`
 
 ## archive
 

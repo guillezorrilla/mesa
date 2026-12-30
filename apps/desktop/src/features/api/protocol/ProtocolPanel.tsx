@@ -41,7 +41,17 @@ export function ProtocolPanel({
   const socket = 'expected' in client;
   const streaming = client.kind === 'SSE' || socket;
   const busy = run.state === 'Running';
-  const { names, inherited } = sendDetails(request, variables, collection.authorization);
+  const { names, inherited, scheme } = sendDetails(request, variables, collection.authorization);
+  const inheritedHeader = inherited && typeof inherited[1] !== 'string' ? inherited : undefined;
+  const needsAuth =
+    !!scheme || request.auth === 'blocked' || (request.auth === 'inherit' && !inheritedHeader);
+  const problem = needsAuth
+    ? 'Choose a header in Authorization or select No auth.'
+    : request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data'
+      ? 'File and multipart bodies require an HTTP request.'
+      : request.runnerHooks || request.requiresScript
+        ? 'This protocol client cannot run request scripts or hooks.'
+        : undefined;
   const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
     void run.send(request, variables, extra, collection.authorization, connection);
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
@@ -92,7 +102,7 @@ export function ProtocolPanel({
         ) : (
           <Button
             size="lg"
-            disabled={!request.url.trim()}
+            disabled={!!problem || !request.url.trim()}
             onClick={() => (names.length ? setPrompt(true) : submit())}
           >
             <SendHorizontal />
@@ -110,6 +120,7 @@ export function ProtocolPanel({
               : 'Loopback IPs only on this Mac.'}{' '}
         No redirects. Timeout {request.settings.timeoutMs / 1000} s.
       </div>
+      {problem && <ErrorLine className="px-5">{problem}</ErrorLine>}
       <TabLine
         label="Protocol request"
         look="pill"
@@ -126,16 +137,13 @@ export function ProtocolPanel({
       >
         {tab === 'auth' && (
           <AuthorizationPanel
+            headersOnly
             headers={request.headers}
-            auth={request.auth}
+            auth={needsAuth ? 'blocked' : request.auth}
             inherited={
-              inherited
-                ? `Using ${inherited[0] || collection.name}`
-                : 'Set authorization on the collection or folder before sending.'
+              inheritedHeader ? `Using ${inheritedHeader[0] || collection.name}` : undefined
             }
-            onChange={(headers, inherit) =>
-              onChange({ ...request, headers, auth: inherit ? 'inherit' : undefined })
-            }
+            onChange={(headers, auth) => onChange({ ...request, headers, auth })}
           />
         )}
         {tab === 'headers' && <PairTable rows={request.headers} onChange={headers} />}
@@ -185,7 +193,7 @@ export function ProtocolPanel({
         </form>
       )}
       <EventPanel events={run.events} state={run.state} error={run.error} />
-      {prompt && (
+      {prompt && !problem && (
         <SendDialog
           request={request}
           variables={variables}

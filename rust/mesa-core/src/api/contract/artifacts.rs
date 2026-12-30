@@ -30,6 +30,8 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
         let template = path.replace('{', "{{").replace('}', "}}");
         let request = Request {
             client: None,
+            requires_script: false,
+            runner_hooks: Default::default(),
             id: new_uuid()?,
             name: label.clone(),
             method: method.into(),

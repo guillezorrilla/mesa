@@ -262,4 +262,17 @@ fn api_workspace_sharing() {
     selection["destination"] = json!({"repository":west,"file":blocked});
     assert_eq!(write(&selection)["error"]["code"], "usage");
     assert!(!west.join(blocked).exists());
+
+    // A handoff cannot drop an imported hook and turn a guarded request into a plain send.
+    mixed["revision"] = json!(4);
+    let requests = &mut mixed["workspaces"][0]["collections"][1]["requests"];
+    requests.as_array_mut().unwrap().truncate(1);
+    requests[0]["runnerHooks"] = json!({"waitMs":100});
+    assert_eq!(save(&mixed)["data"]["revision"], 5);
+    assert!(
+        export(5, false)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("runner hooks")
+    );
 }

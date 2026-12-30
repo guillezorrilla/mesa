@@ -5,7 +5,7 @@ Each command family, with its subcommands. Global flags: --profile, --json, --he
 - about: licenses
 - adopt
 - agents: models, accounts, sign-in, trust, welcome
-- api: list, save, import, contract, send, handoff, share, schema, protocol, snippet
+- api: list, save, import, contract, send, handoff, share, schema, protocol, check, run, cancel, snippet, investigate, proposal, automation
 - archive
 - attach
 - awake

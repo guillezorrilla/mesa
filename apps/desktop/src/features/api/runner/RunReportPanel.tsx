@@ -1,0 +1,102 @@
+import type { ApiCollection, ApiRunReport } from '@mesa/core/browser';
+import { CopyField } from '@/components/controls/CopyField';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Badge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+
+const states = {
+  passed: 'Passed',
+  failed: 'Failed',
+  bailed: 'Stopped at first failure',
+  cancelled: 'Cancelled',
+  timeout: 'Run timed out',
+};
+const errors = {
+  request: 'Request failed',
+  capture: 'Could not capture value',
+  cancelled: 'Cancelled',
+  timeout: 'Time limit reached',
+};
+
+export function RunReportPanel({
+  report,
+  collection,
+}: {
+  report: ApiRunReport;
+  collection: ApiCollection;
+}) {
+  return (
+    <>
+      <p role="status" className="flex flex-wrap items-baseline gap-3">
+        <strong>{states[report.state]}</strong>
+        <span className="text-muted-foreground tabular-nums">
+          {report.steps.length} of {report.planned} steps, {report.failed} failed
+        </span>
+      </p>
+      {(report.state === 'cancelled' || report.state === 'timeout') && (
+        <p className="text-muted-foreground">
+          A request already sent may still have changed the server. Check before running again.
+        </p>
+      )}
+      <Table aria-label="Run results" className="tabular-nums">
+        <TableHeader className="bg-panel">
+          <TableRow>
+            <TableHead>Row</TableHead>
+            <TableHead>Request</TableHead>
+            <TableHead>HTTP</TableHead>
+            <TableHead>Time</TableHead>
+            <TableHead>Checks</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {report.steps.map((step) => (
+            <TableRow key={`${step.row}-${step.requestIndex}`}>
+              <TableCell>{step.row}</TableCell>
+              <TableCell className="max-w-44 whitespace-normal break-words">
+                {collection.requests[step.requestIndex]?.name}
+              </TableCell>
+              <TableCell>
+                {step.statusView && step.status ? (
+                  <Badge variant="secondary">HTTP {step.status}</Badge>
+                ) : (
+                  (step.status ?? '-')
+                )}
+              </TableCell>
+              <TableCell>
+                {step.elapsedMs == null ? '-' : `${step.elapsedMs} ms`}
+                {step.waitMs && <p className="text-muted-foreground">Waited {step.waitMs} ms</p>}
+              </TableCell>
+              <TableCell>
+                {step.error && <ErrorLine>{errors[step.error]}</ErrorLine>}
+                {!step.error && !step.outcomes.length && 'No checks'}
+                {step.outcomes.map((check, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: The immutable report can contain identical checks.
+                  <div key={i}>
+                    {check.passed ? (
+                      <p className="text-state-done">Passed - {check.label}</p>
+                    ) : (
+                      <ErrorLine>Failed - {check.label}</ErrorLine>
+                    )}
+                  </div>
+                ))}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <details className="min-w-0">
+        <summary className="mb-2 cursor-pointer text-sm focus-visible:outline-ring">
+          Sanitized JSON report
+        </summary>
+        <CopyField multiline value={JSON.stringify(report, null, 2)} testId="api-run-json" />
+      </details>
+    </>
+  );
+}

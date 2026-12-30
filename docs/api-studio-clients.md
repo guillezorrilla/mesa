@@ -16,7 +16,7 @@ The protocol clients run on This Mac with literal loopback IPs, without redirect
 | Kafka | Unavailable | No bootstrap connection, broker discovery, produce or consume |
 | Other local transports | Loopback TCP through the listed protocols | No Unix socket, serial port or arbitrary process access |
 | Databases | Unavailable | No database credentials, queries or writes |
-| File interactions | Explicit definition imports and GraphQL schema selection. HTTP binary and multipart drafts retain file names for export | No standalone filesystem client, file upload from drafts or automatic .proto import reads |
+| File interactions | Explicit definition imports and GraphQL schema selection. HTTP binary and multipart sends use explicitly selected files | No standalone filesystem client, protocol file upload or automatic .proto import reads |
 | AI requests | The HTTP editor can start a requested agent session with selected context | No dedicated model client or automatic handoff of protocol events |
 | MCP | Unavailable | No server launch, connection or tool invocation |
 | Toolsets | Unavailable | No discovery, installation or execution |

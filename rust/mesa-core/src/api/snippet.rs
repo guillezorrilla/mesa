@@ -58,7 +58,7 @@ fn address(raw: &str) -> Result<String, String> {
     Ok(out)
 }
 
-fn header_value(row: &Pair) -> &str {
+pub(super) fn header_value(row: &Pair) -> &str {
     let value = row.value.trim();
     if value.is_empty() || placeholder(value) {
         return value;
@@ -99,7 +99,7 @@ enum Language {
 pub(super) struct Input {
     pub(super) request: Request,
     #[serde(default)]
-    pub(super) authorization: std::collections::BTreeMap<String, Pair>,
+    pub(super) authorization: super::Authorization,
     #[serde(rename = "variables", default)]
     _variables: Vec<Pair>,
     #[serde(default)]
@@ -136,6 +136,9 @@ fn render_request(request: &Request, language: Language) -> Result<Export, Strin
     let url = address(&request.url)?;
     let mut headers = vec![];
     let mut notes = vec![];
+    if matches!(request.auth, Some(super::Auth::Curl(_))) {
+        notes.push("Configure authentication in your client. One-time credentials are omitted.");
+    }
     let mut unique = std::collections::HashSet::new();
     for row in request.headers.iter().filter(|row| row.enabled) {
         if row.key.is_empty() && row.value.is_empty() {
@@ -161,7 +164,7 @@ fn render_request(request: &Request, language: Language) -> Result<Export, Strin
     let file = request
         .body_draft
         .as_ref()
-        .filter(|draft| draft.requires_files());
+        .filter(|draft| draft.is_upload());
     if file.is_some() && (language != Language::Curl || method == "HEAD") {
         return Err(
             "Choose cURL and a method other than HEAD for multipart or file export.".into(),
@@ -218,7 +221,7 @@ fn curl(request: &Request, template: Template) -> Result<String, String> {
     if let Some(draft) = request
         .body_draft
         .as_ref()
-        .filter(|draft| draft.requires_files())
+        .filter(|draft| draft.is_upload())
     {
         if matches!(draft.mode, Mode::Binary) {
             lines.push("--data-binary '@<FILE>'".into());

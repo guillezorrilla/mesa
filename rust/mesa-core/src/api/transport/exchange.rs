@@ -1,12 +1,11 @@
 //! Only this projection leaves the transport. Never attach the draft or resolved curl input.
 use super::{Resolved, Response};
-use crate::api::{Settings, sensitive};
-use crate::decisions::guardrail::patterns::secret_in;
+use crate::api::{Check, MASK, Settings, Suggestion, checks, credential_text, sensitive};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[path = "redaction.rs"]
-mod redaction;
+pub(super) mod redaction;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,17 +73,23 @@ impl Exchange {
             route,
             secure: hop.url.scheme() == "https",
             settings: settings.clone(),
-            input_bytes: hop.body.len(),
+            input_bytes: hop
+                .upload
+                .as_ref()
+                .map_or(hop.body.len(), |upload| upload.bytes.len()),
             hops: Vec::new(),
         }
     }
 }
 
-const MASK: &str = "[redacted]";
+pub(in crate::api) fn recheck(response: &mut Response, tests: &[Check]) -> Vec<Suggestion> {
+    project(response, Vec::new(), tests, checks::Source::Capture);
+    checks::suggest(tests, response)
+}
 
 // Prepare both forms once per exchange, including for a long-lived stream.
 fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'static str> {
-    private.retain(|v| !v.is_empty());
+    private.retain(|v| !v.is_empty() && v != MASK);
     private.sort_unstable();
     private.dedup();
     if private.len() > 64 {
@@ -96,9 +101,7 @@ fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'sta
             private.push(encoded);
         }
     }
-    Ok(move |text: &str| {
-        private.iter().any(|v| text.contains(v)) || secret_in(text.as_bytes()).is_some()
-    })
+    Ok(move |text: &str| private.iter().any(|v| text.contains(v)) || credential_text(text))
 }
 
 // Protocol messages can be objects or JSON embedded in text frames.
@@ -127,15 +130,8 @@ fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
                 }
             }
         }
-        Value::String(text)
-            if hidden(text)
-                || text
-                    .trim_start()
-                    .to_ascii_lowercase()
-                    .starts_with("bearer ") =>
-        {
-            *text = MASK.into()
-        }
+        Value::String(text) if hidden(text) => *text = MASK.into(),
+        Value::Number(n) if hidden(&n.to_string()) => *value = Value::String(MASK.into()),
         Value::String(text) if text.trim_start().starts_with(['{', '[']) => {
             match redaction::scrub(text, hidden) {
                 Ok(Some(safe)) => *text = safe,
@@ -147,9 +143,20 @@ fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
     }
 }
 
-pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
+pub(super) fn redact(response: &mut Response, private: Vec<String>, tests: &[Check]) {
+    project(response, private, tests, checks::Source::Live);
+}
+
+fn project(
+    response: &mut Response,
+    mut private: Vec<String>,
+    tests: &[Check],
+    source: checks::Source,
+) {
+    // Test the received values. A mask changes both the JSON type and any paths beneath it.
+    let mut outcomes = checks::evaluate(tests, response, source);
     for row in &response.headers {
-        if row.key == "set-cookie"
+        if row.key.eq_ignore_ascii_case("set-cookie")
             && let Some((_, value)) = row
                 .value
                 .split(';')
@@ -162,14 +169,16 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
     }
     let private = private_text(private);
     let unsafe_text = |text: &str| private.as_ref().map_or(true, |hidden| hidden(text));
+    let mut changed = false;
     if let Some(body) = redaction::body(response, &unsafe_text) {
+        changed = true;
         response.body = body;
     }
     for row in &mut response.headers {
         if unsafe_text(&row.key) {
             row.key = MASK.into();
             row.value = MASK.into();
-        } else if row.key == "set-cookie" {
+        } else if row.key.eq_ignore_ascii_case("set-cookie") {
             let name = row.value.split_once('=').map_or("", |(name, _)| name);
             row.value = if crate::api::model::token(name) && !unsafe_text(name) {
                 format!("{name}={MASK}")
@@ -178,17 +187,36 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
             };
         } else if sensitive(&row.key)
             || matches!(
-                row.key.as_str(),
+                row.key.to_ascii_lowercase().as_str(),
                 "location" | "www-authenticate" | "proxy-authenticate"
             )
             || unsafe_text(&row.value)
         {
             row.value = MASK.into();
+        } else {
+            continue;
         }
+        changed = true;
     }
-    for outcome in &mut response.outcomes {
-        if unsafe_text(&outcome.label) {
+    if changed {
+        checks::protect_display(tests, response, &mut outcomes);
+    }
+    for (check, outcome) in tests.iter().zip(&mut outcomes) {
+        if let Check::Header { equals, .. } | Check::JsonEquals { equals, .. } = check
+            && unsafe_text(equals)
+        {
             outcome.label = MASK.into();
+            outcome.expected = MASK.into();
+        }
+        for text in [
+            &mut outcome.label,
+            &mut outcome.expected,
+            &mut outcome.actual,
+        ] {
+            if unsafe_text(text) {
+                *text = MASK.into();
+            }
         }
     }
+    response.outcomes = outcomes;
 }

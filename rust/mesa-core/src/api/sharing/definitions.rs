@@ -166,6 +166,15 @@ impl Collection {
                 "Workspace handoffs support HTTP requests only. Select collections without protocol clients.",
             );
         }
+        if item
+            .requests
+            .iter()
+            .any(|r| r.requires_script || !r.runner_hooks.empty())
+        {
+            return Err(
+                "Workspace handoffs cannot preserve scripts or runner hooks. Choose a collection without them.",
+            );
+        }
         Ok(Self {
             name: item.name,
             variables: item
@@ -246,6 +255,8 @@ impl Collection {
                     .any(|h| api::store::credential_header(&h.key, ""));
             requests.push(api::Request {
                 client: None,
+                requires_script: false,
+                runner_hooks: Default::default(),
                 id: id()?,
                 name: r.name,
                 method: r.method,
@@ -303,7 +314,7 @@ fn restored_query_filters_keep_separators_when_send_values_are_encoded() {
         enabled: true,
         description: String::new(),
     });
-    let resolved = api::transport::Resolved::new(&request, &vars).unwrap();
+    let resolved = api::transport::Resolved::new(&request, &vars, &[]).unwrap();
     assert_eq!(
         resolved.url.as_str(),
         "https://example.test/ships?page=2&name=a%26b%3Dc"

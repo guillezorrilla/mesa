@@ -14,6 +14,7 @@ import {
   fakePlatform,
   fill,
   labelled,
+  radio,
   renderWithMesa,
   tab,
 } from '@/lib/testing';
@@ -47,7 +48,23 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
         id: 'w',
         name: 'Local',
         environments: [],
-        collections: [{ id: 'c', name: 'Fleet', requests: [], variables: [], description: '' }],
+        collections: [
+          {
+            id: 'c',
+            name: 'Fleet',
+            requests: [],
+            variables: [],
+            description: '',
+            authorization: {
+              '': {
+                key: 'Authorization',
+                value: 'Bearer {{token}}',
+                enabled: true,
+                description: '',
+              },
+            },
+          },
+        ],
       },
     ],
   };
@@ -62,7 +79,11 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
   });
   const { follows, sent, platform, push } = protocolHost();
   const open = async () => {
-    await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge, platform);
+    await renderWithMesa(
+      <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+      bridge,
+      platform,
+    );
     await attached();
   };
   const field = (label: string) =>
@@ -96,7 +117,13 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
   await click(button('Save all'));
   await open();
   expect(field('Request body')?.value).toBe(query);
+  await click(tab('Authorization'));
+  expect(radio('Digest')).toBeUndefined();
+  expect(radio('AWS Signature V4')).toBeUndefined();
+  await click(radio('Inherit'));
   await click(button('Send'));
+  await fill('api-once-0', 'fixture-only');
+  await click(button('Send request'));
   await push(
     { type: 'ready' },
     { type: 'ready' },
@@ -106,7 +133,14 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
   expect(sent).toHaveLength(1);
   expect(JSON.parse(sent[0] ?? '').request.client.variables).toBe('{"id":42}');
   expect(output()).toContain('Buoy');
+  expect(JSON.parse(sent[0] ?? '')).toMatchObject({
+    request: { auth: 'inherit' },
+    authorization: { '': { value: 'Bearer {{token}}' } },
+    once: [{ key: 'token', value: 'fixture-only' }],
+    connection: { origin: 'http://127.0.0.1:8000' },
+  });
   expect(output()).toContain('No speed');
+  await click(radio('No auth'));
   await click(button('Send'));
   await click(button('Cancel'));
   await push({ type: 'ready' }, { type: 'graphql', data: 'stale' });

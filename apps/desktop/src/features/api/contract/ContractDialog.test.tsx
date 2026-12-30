@@ -98,7 +98,10 @@ test('contract drift reviews local changes, rejects stale exports and adds only 
       return envelope(review);
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+    bridge,
+  );
   await attached();
   await click(button('Contract'));
   expect(button('Review changes')?.disabled).toBe(true);

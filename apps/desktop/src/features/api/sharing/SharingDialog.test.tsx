@@ -97,7 +97,23 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     'api list': () =>
       envelope({
         revision: actions.length ? 5 : 4,
-        workspaces: [{ id: 'west', name: 'Harbor', collections: [local, mixed], environments: [] }],
+        workspaces: [
+          {
+            id: 'west',
+            name: 'Harbor',
+            collections: [
+              local,
+              mixed,
+              {
+                ...local,
+                id: 'hooks',
+                name: 'With hooks',
+                requests: [{ ...local.requests[0], id: 'with-hooks', runnerHooks: { waitMs: 20 } }],
+              },
+            ],
+            environments: [],
+          },
+        ],
       }),
     'api share': (_, input) => {
       const action = JSON.parse(input ?? '');
@@ -117,13 +133,15 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
       input === platform.pasteboard[0] ? envelope(draft) : failure('Wrong handoff'),
   });
   const byId = await renderWithMesa(
-    <ApiStudioScreen projects={[]} onSession={() => {}} />,
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
     bridge,
     platform,
   );
   await attached();
   await click(button('Handoff'));
-  expect(byId('api-sharing')[0]?.textContent).toContain('Only HTTP collections can be shared.');
+  expect(byId('api-sharing')[0]?.textContent).toContain(
+    'Only HTTP collections without scripts or runner hooks can be shared.',
+  );
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Author label"]'), 'Bea');
   await click(button('Preview handoff'));
   expect(byId('api-sharing')[0]?.textContent).toContain('Library changed from v4 to v5');

@@ -1,0 +1,67 @@
+import type { ApiCheck, ApiJsonType } from '@mesa/core/browser';
+
+export const maxChecks = 32;
+export const kinds: Record<ApiCheck['kind'], string> = {
+  status: 'Status equals',
+  header: 'Header equals',
+  jsonType: 'JSON type is',
+  jsonEquals: 'JSON value equals',
+  jsonPointer: 'JSON contains path',
+  withinMs: 'Response within (ms)',
+};
+export const jsonTypes: ApiJsonType[] = ['object', 'array', 'string', 'number', 'boolean', 'null'];
+
+export const keyOf = (check: ApiCheck) => JSON.stringify(check);
+
+/** A new check of `kind`, keeping the path when the old one had it. */
+export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
+  const pointer =
+    from?.kind === 'jsonPointer'
+      ? from.value
+      : from?.kind === 'jsonType' || from?.kind === 'jsonEquals'
+        ? from.value.pointer
+        : '/id';
+  switch (kind) {
+    case 'status':
+      return { kind, value: 200 };
+    case 'withinMs':
+      return { kind, value: 500 };
+    case 'jsonPointer':
+      return { kind, value: pointer };
+    case 'header':
+      return { kind, value: { name: 'content-type', equals: '' } };
+    case 'jsonType':
+      return { kind, value: { pointer, type: 'string' } };
+    case 'jsonEquals':
+      return { kind, value: { pointer, equals: '""' } };
+  }
+}
+
+const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+const badPath = (path: string) => !/^(\/([^~]|~[01])*)?$/.test(path) || path.length > 512;
+
+/** What to correct as it is typed. Mesa's own rules have the last word when it runs or saves. */
+export function problemOf({ kind, value }: ApiCheck): string | undefined {
+  switch (kind) {
+    case 'status':
+      return within(value, 100, 599) ? undefined : 'Use a status from 100 to 599.';
+    case 'withinMs':
+      return within(value, 1, 2 ** 32 - 1) ? undefined : 'Use a whole number of milliseconds.';
+    case 'header':
+      return /^[\w!#$%&'*+.^`|~-]+$/.test(value.name) ? undefined : 'Enter a valid header name.';
+    case 'jsonPointer':
+      return !value || badPath(value) ? 'Use a path such as /items/0/id.' : undefined;
+    case 'jsonType':
+    case 'jsonEquals':
+      if (badPath(value.pointer))
+        return 'Use a path such as /items/0/id, or leave it empty for the whole body.';
+      if (kind === 'jsonEquals') {
+        try {
+          JSON.parse(value.equals);
+        } catch {
+          return 'Use JSON for the value, such as 42, true or "open".';
+        }
+      }
+  }
+  return undefined;
+}

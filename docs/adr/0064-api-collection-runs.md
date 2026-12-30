@@ -1,0 +1,68 @@
+# ADR-0064: API Studio translates a bounded subset of Postman events
+
+Status: accepted
+Date: 2026-12-29
+
+## Context
+
+Issue #1891 needs the same ordered HTTP exchanges and assertions on the desktop and in user-run CI. A collection may come from someone else. The desktop can call Mesa commands and the CLI can reach the profile. Neither is an isolation boundary for imported code. Silently dropping a setup or test hook can change a request or turn a failure into a pass.
+
+## Decision
+
+Imports translate a closed set of Postman 2.1 events to typed Rust operations. Mesa never evaluates JavaScript. It never retains source, test titles, package arguments or markup. A request inherits events from the collection, nested folders, item and request, in that order. The importer must recognize each complete enabled event. If any part is unsupported, it discards all partial conversions for that request and records a reason.
+
+Rust checks every selected request before starting curl. A blocked request stops the entire selection, including earlier steps. The CLI identifies the item by JSON pointer into the submitted collection. Desktop shows the local folder and request name. A single send refuses runner-only operations. A status assertion on its own becomes an ordinary editable check. Reimport earlier collections to pick up events discarded by older versions.
+
+| Capability | Desktop and local or user-run CI |
+| --- | --- |
+| Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
+| HTTP application tests | CSV or JSON rows, one-step scalar capture, bail, cancellation, time limit |
+| Pre-request hooks | One dataset column mapped to a variable for this request |
+| Post-response hooks | Up to 32 status assertions, one named scalar capture, one status view and bounded completion waits |
+| Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
+| Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |
+| Visualizers | One fixed status template rendered as a native Mesa badge. No HTML, custom templates or browser scripts |
+
+### Accepted examples
+
+The following invented Postman event lines illustrate the grammar. The first line belongs to a prerequest event. The other lines belong to a test event.
+
+```js
+pm.variables.set('ship', pm.iterationData.get('item'));
+pm.test('created', function(done) { pm.response.to.have.status(201); setTimeout(done, 5); });
+const _ = require('lodash');
+pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));
+pm.visualizer.set('{{status}}', {status: pm.response.code});
+```
+
+The importer also accepts a direct dotted response lookup, `pm.variables.set('orderId', pm.response.json().data.id)`, and a status assertion using `pm.expect(pm.response.code).to.equal(201)`. Tests may use an arrow function. The importer accepts arrays of source lines, with semicolons between statements. Unsupported syntax, missing completion, unrecognized packages and incompatible visualizers block the request. Disabled events are ignored.
+
+### Isolation and limits
+
+Only the configured HTTP request can reach the network. Hooks have no process, file, environment, clock, profile, UI or transport interface. The run reads mapped inputs only from the current data row. Mapped values cannot choose a different origin. Output comes from the redacted JSON response after checks pass. All captures last only until the next selected request in the same row. Nothing writes back to the collection or environment. Select trusted destinations and datasets, since a request can transmit a mapped value to its configured server.
+
+The import budget includes inherited operations. Each scope accepts up to 16 events, each with up to 128 lines and 8 KiB. Identifiers are bounded and reject sensitive names. Rust validates the typed mappings again on save and run, including hand-written plans. An inherited request may wait a total of 1000 ms after a response. Each wait checks cancellation and the run deadline at most 10 ms apart. Cancellation cannot undo a completed write. The report exposes status and wait time, never template text or mapped values.
+
+Any future general script runtime needs a separate decision covering process isolation, explicit capabilities, package provenance, CPU and memory limits, asynchronous completion, cancellation and safe rendering.
+
+## Run contract
+
+Pipe JSON to `mesa api run --json`. Supply a Mesa `collection` object from `api list` or an import preview. All other fields are optional. This example assembles a plan from an invented local collection file using jq.
+
+```sh
+jq '{collection: ., folder: "Fleet", runId: "fixture-1", bail: true,
+     dataset: {format: "csv", text: "ship\none\ntwo\n"}}' collection.json |
+  mesa api run --json
+```
+
+- A folder includes descendants. Default order is the collection array. An explicit `order` lists every selected request ID once. Each row runs in that order. Without data there is one iteration.
+- Enabled `variables` pairs override collection variables. Dataset columns override both. JSON dataset text is an array of objects with scalar string, boolean or number values. Use trusted data because variables can set destinations.
+- `captures` maps request IDs to JSON pointers. A successful step can provide a scalar of up to 64 KiB as `{{previous}}` to the next step in that row. The capture cannot change its origin. It is cleared on failure and at row boundaries.
+- Requests with inherited or unresolved authorization, credential headers or per-send connection material require an individual send. File and multipart drafts require an individual send so the user can confirm the files. Redacted response values cannot be chained.
+- The runner accepts up to 8 MiB of input, 128 columns, 1,000 steps total and `timeoutMs` up to 300000 (default). Per-request timeouts and transport size limits still apply. A failure stops the run when `bail` is true. HTTP status is an assertion only when configured.
+- Supply a unique `runId` of 1 to 64 letters, digits or hyphens for cancellation. From the same profile, pipe `{"runId":"fixture-1"}` to `mesa api cancel --json`. Cancellation stops the active curl and later requests. It cannot undo an exchange already sent.
+- A valid run returns a report in `data`, including failures. Exit codes are 0 for passing, 1 for failed or bailed, 2 for invalid or unsupported input, 9 for the run timeout and 130 for cancellation. Rows start at 1. Each `requestIndex` starts at 0 in the original collection. Reports omit names, IDs, URLs, payloads, headers, variables, pointer text, raw transport errors and script source.
+
+## Evidence
+
+The CLI cases `api_collection_run` and `api_collection_run_hooks` use a fixture home and a fake curl. The hooks case checks inherited mappings, unavailable packages, unsupported templates, completion deadlines and cancellation. The desktop case `collection run` uses the shared test bridge. Both check the second row's HTTP 422 against an expected 200. These are isolated fixtures. Live execution, CI infrastructure and a script runtime are outside this evidence.

@@ -133,7 +133,7 @@ export function SharingDialog({ studio, close, restore }: Props & { close: () =>
                 {c.name} ({c.requests.length})
                 {!s.supported.has(c.id) && (
                   <span className="text-muted-foreground text-xs">
-                    Only HTTP collections can be shared.
+                    Only HTTP collections without scripts or runner hooks can be shared.
                   </span>
                 )}
               </Label>

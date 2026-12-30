@@ -1,16 +1,19 @@
-//! A single explicit send. Only the resolved request goes to curl, on stdin.
+//! A single explicit send. curl gets configuration on stdin and upload bytes on a separate pipe.
+mod auth;
 mod connection;
 mod exchange;
 mod request;
+mod upload;
 
 pub(crate) use connection::Connection;
 pub use exchange::Exchange;
-pub(super) use exchange::scrub;
 use exchange::{Hop, Timing};
+pub(super) use exchange::{recheck, scrub};
+pub(super) use request::{Resolved, public_headers};
+pub(super) use upload::Selection;
 
 use super::{Pair, Request, Response};
 use crate::shared::{net::http, process};
-pub(super) use request::Resolved;
 use std::process::Command;
 use std::time::Instant;
 use url::Url;
@@ -23,6 +26,28 @@ const TIMEOUT: &str = "Request timed out.";
 pub(super) const CONFIRM_ORIGIN: &str = "Confirm the resolved origin for this send.";
 const CANCELLED: &str = "Request cancelled.";
 
+pub(super) fn origin(request: &Request, variables: &[Pair]) -> Result<url::Origin, String> {
+    Ok(Resolved::new(request, variables, &[])?.url.origin())
+}
+
+/// Runs and loopback mocks never receive per-send files, credentials or connection material.
+pub(super) fn send_until(
+    request: &Request,
+    variables: &[Pair],
+    stopped: &dyn Fn() -> bool,
+) -> Result<Response, String> {
+    let input = super::SendInput {
+        request: request.clone(),
+        variables: variables.to_vec(),
+        once: vec![],
+        connection: Connection::default(),
+        authorization: Default::default(),
+        files: vec![],
+        attempt: None,
+    };
+    send(&input, stopped)
+}
+
 pub(super) fn send(
     send: &super::SendInput,
     stopped: &dyn Fn() -> bool,
@@ -32,12 +57,18 @@ pub(super) fn send(
     crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;
     let mut variables = send.variables.clone();
     variables.extend_from_slice(&send.once);
-    let mut hop = Resolved::new(request, &variables)?;
+    let mut hop = Resolved::new(request, &variables, &send.files)?;
     let settings = &request.settings;
-    let private = !send.once.is_empty()
-        || send.request.auth.is_some()
-        || (send.attempt.is_some() && !hop.private.is_empty());
+    let private = hop.upload.is_some()
+        || !send.once.is_empty()
+        || request.auth.is_some()
+        || !hop.private.is_empty();
     send.connection.apply(&mut hop, settings, private)?;
+    auth::apply(
+        request.auth.as_ref(),
+        send.connection.credentials.as_ref(),
+        &mut hop,
+    )?;
     let mut exchange = Exchange::new(&hop, settings);
     let started = Instant::now();
     let mut remaining = settings.max_redirects;
@@ -56,17 +87,17 @@ pub(super) fn send(
         if !settings.follow_redirects
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
         {
-            response.outcomes = super::checks::evaluate(&request.checks, &response);
             hop.private.extend(
-                send.once
+                send.variables
                     .iter()
-                    .chain(&send.variables)
-                    .filter(|v| v.enabled && super::sensitive(&v.key))
+                    .filter(|v| super::sensitive(&v.key))
+                    .chain(&send.once)
+                    .filter(|v| v.enabled)
                     .map(|v| v.value.clone()),
             );
             hop.private
                 .extend(send.connection.cookies.iter().map(|c| c.value.clone()));
-            exchange::redact(&mut response, hop.private);
+            exchange::redact(&mut response, hop.private, &request.checks);
             response.exchange = Some(exchange);
             return Ok(response);
         }
@@ -114,7 +145,10 @@ fn execute(
     }
     let mut command = Command::new(process::program(http::CURL));
     command.env_clear().args(["-q", "-K", "-"]);
-    let (out, timing) = match process::capture_until(
+    if let Some(upload) = &hop.upload {
+        upload.pipe(&mut command, &mut input)?;
+    }
+    let (out, timing, header_bytes) = match process::capture_until(
         &mut command,
         remaining.div_ceil(1000) + 1,
         Some(&input),
@@ -122,10 +156,16 @@ fn execute(
         stopped,
     ) {
         Some(process::Launched::Done(status, out, err)) if status.success() => {
-            (out, Timing::read(&err))
+            let header_bytes = std::str::from_utf8(&err)
+                .ok()
+                .and_then(|text| text.split_whitespace().nth(5)?.parse::<usize>().ok());
+            (out, Timing::read(&err), header_bytes)
         }
         Some(process::Launched::Done(status, _, _)) => {
             return Err(match status.code() {
+                Some(2 | 4 | 26) if send.connection.credentials.is_some() => {
+                    "Check that the installed curl supports this authentication method."
+                }
                 Some(28) => TIMEOUT,
                 Some(35 | 51 | 58 | 60 | 77) => "TLS handshake or certificate verification failed.",
                 Some(63) => "Response exceeds the 4 MiB limit.",
@@ -138,7 +178,13 @@ fn execute(
         }
         _ => return Err("Could not start curl.".into()),
     };
-    let (response, protocol) = parse(&out, elapsed())?;
+    let negotiated = matches!(
+        send.request.auth,
+        Some(super::Auth::Curl(
+            super::Scheme::Digest | super::Scheme::Ntlm
+        ))
+    );
+    let (response, protocol) = parse(&out, elapsed(), header_bytes.filter(|_| negotiated))?;
     exchange.hops.push(Hop {
         method: hop.method.into(),
         status: response.status,
@@ -178,6 +224,7 @@ fn redirect(
     {
         hop.method = "GET";
         hop.body.clear();
+        hop.upload = None;
     }
     Ok(true)
 }
@@ -204,7 +251,11 @@ fn endpoint(raw: &str, from: Option<&Url>) -> Result<Url, String> {
 }
 
 // Only skip interim responses. A redirect body can itself begin with "HTTP/".
-fn parse(out: &[u8], elapsed_ms: u64) -> Result<(Response, &[u8]), String> {
+fn parse(
+    out: &[u8],
+    elapsed_ms: u64,
+    negotiated_headers: Option<usize>,
+) -> Result<(Response, &[u8]), String> {
     let invalid = "Invalid or oversized HTTP response.";
     let mut rest = out;
     let mut remaining = MAX_HEADERS;
@@ -217,7 +268,12 @@ fn parse(out: &[u8], elapsed_ms: u64) -> Result<(Response, &[u8]), String> {
         rest = &rest[end + 4..];
         remaining -= end + 4;
         let (status, headers) = http::head_of(&String::from_utf8_lossy(head)).ok_or(invalid)?;
-        if (100..200).contains(&status) && status != 101 {
+        // Only curl can distinguish a challenge from a final 401 with an HTTP-looking body.
+        if ((100..200).contains(&status) && status != 101)
+            || (status == 401
+                && negotiated_headers.is_some_and(|size| size > out.len() - rest.len())
+                && rest.starts_with(b"HTTP/"))
+        {
             continue;
         }
         if rest.len() > MAX_RESPONSE {
@@ -259,8 +315,8 @@ mod tests {
             "settings":crate::api::Settings::default()
         }))
         .unwrap();
-        let mut hop = Resolved::new(&request, &[]).unwrap();
-        let (mut response, _) = parse(b"HTTP/2 307\r\nLocation: /next\r\n\r\n", 0).unwrap();
+        let mut hop = Resolved::new(&request, &[], &[]).unwrap();
+        let (mut response, _) = parse(b"HTTP/2 307\r\nLocation: /next\r\n\r\n", 0, None).unwrap();
         assert!(redirect(&mut hop, &response, 0, false).is_err());
         assert!(redirect(&mut hop, &response, 2, false).unwrap());
         assert_eq!(hop.url.path(), "/next");
@@ -286,7 +342,7 @@ mod tests {
         }
         let out =
             b"HTTP/1.1 100 Continue\r\n\r\nHTTP/2 302\r\nLocation: /x\r\n\r\nHTTP/2 200\r\n\r\n";
-        let (response, _) = parse(out, 10).unwrap();
+        let (response, _) = parse(out, 10, None).unwrap();
         assert_eq!(response.status, 302);
         assert_eq!(response.body, "HTTP/2 200\r\n\r\n");
     }

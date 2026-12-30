@@ -1032,6 +1032,7 @@ dependencies = [
  "cli-help",
  "codex-appserver-events",
  "csv",
+ "data-encoding",
  "defuddle",
  "diff-lines",
  "flate2",

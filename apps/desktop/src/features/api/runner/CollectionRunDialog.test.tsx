@@ -1,0 +1,202 @@
+// @vitest-environment happy-dom
+import type { ApiRequest, ApiRun } from '@mesa/core/browser';
+import { act, useState } from 'react';
+import { expect, test } from 'vitest';
+import {
+  attached,
+  button,
+  choose,
+  click,
+  deferred,
+  envelope,
+  fakeBridge,
+  fill,
+  labelled,
+  renderWithMesa,
+} from '@/lib/testing';
+import { ApiStudioScreen } from '../ApiStudioScreen';
+import { initialSettings } from '../editor/settings';
+import { CollectionRunner } from './CollectionRunDialog';
+
+const request = (id: string, folder: string): ApiRequest => ({
+  id,
+  name: id,
+  folder,
+  method: 'GET',
+  url: 'https://private-host.invalid/{{ship}}',
+  headers: [],
+  body: '',
+  description: '',
+  settings: initialSettings,
+  checks: [{ kind: 'status', value: 200 }],
+});
+
+test('collection run blocks scripts, orders a folder, shows row two and cancels a repeat', async () => {
+  const scope = 'Fleet/A/B/C/D/E';
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [
+      {
+        ...request('Finish', `${scope}/East`),
+        runnerHooks: { input: { name: 'label', source: 'ship' }, waitMs: 5, showStatus: true },
+      },
+      request('Start', `${scope}/West`),
+      {
+        ...request('Events', 'Streaming'),
+        client: { kind: 'SSE', lastEventId: '', eventName: '' },
+      },
+      {
+        ...request('Blocked', `${scope}2`),
+        requiresScript: true,
+        runnerHooks: { blocked: 'package' },
+      },
+    ],
+  };
+  const workspace = { id: 'w', name: 'Local', collections: [collection], environments: [] };
+  const step = (row: number, requestIndex: number, status = 200) => ({
+    row,
+    requestIndex,
+    status,
+    statusView: requestIndex === 0,
+    waitMs: requestIndex === 0 ? 5 : undefined,
+    elapsedMs: 15,
+    bytes: 10,
+    passed: status === 200,
+    outcomes: [{ label: 'Status equals 200', passed: status === 200 }],
+  });
+  const report = {
+    state: 'failed',
+    planned: 4,
+    failed: 1,
+    steps: [step(1, 1), step(1, 0), step(2, 1), step(2, 0, 422)],
+  };
+  const pending = deferred();
+  const runs: ApiRun[] = [];
+  let cancelled: unknown;
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      return runs.length === 1 ? envelope(report) : pending.promise;
+    },
+    'api cancel': (_, input) => {
+      cancelled = JSON.parse(input ?? '');
+      pending.resolve(envelope({ state: 'cancelled', planned: 4, failed: 0, steps: [] }));
+      return envelope({ cancelled: true });
+    },
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  await click(button('Run collection'));
+  expect(document.body.textContent).toContain('The runner cannot send SSE requests');
+  expect(button('Send requests')?.disabled).toBe(true);
+  await choose(labelled('Run scope'), 'Fleet');
+  expect(document.body.textContent).toContain(
+    `A required package is unavailable at Harbor/${scope}2/Blocked`,
+  );
+  expect(button('Send requests')?.disabled).toBe(true);
+  expect(runs).toHaveLength(0);
+  const selector = labelled('Run scope') as HTMLSelectElement;
+  expect([...selector.options].filter((o) => o.value === scope)).toHaveLength(1);
+  await choose(selector, scope);
+  expect(document.body.textContent).toContain('Map column ship to label');
+  await click(labelled('Move Start up'));
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Capture JSON path from Start"]'),
+    '/id',
+  );
+  const text = 'ship\nprivate-one\nprivate-two';
+  await fill('api-run-data', text);
+  await click(button('Send requests'));
+  expect(runs[0]).toMatchObject({
+    folder: scope,
+    order: ['Start', 'Finish'],
+    captures: { Start: '/id' },
+    dataset: { format: 'csv', text },
+    bail: false,
+  });
+  const row = labelled('Run results')?.querySelector('tbody tr:last-child');
+  expect(row?.firstElementChild?.textContent).toBe('2');
+  expect(row?.textContent).toContain('Finish');
+  expect(row?.textContent).toContain('HTTP 422');
+  expect(row?.textContent).toContain('Waited 5 ms');
+  expect(row?.textContent).toContain('Failed - Status equals 200');
+  const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
+  expect(JSON.parse(json)).toEqual(report);
+  expect(json).not.toContain('private-');
+
+  await click(button('Edit run'));
+  await click(labelled('Stop on failure'));
+  await click(button('Send requests'));
+  expect(runs[1]?.bail).toBe(true);
+  expect(runs[1]?.runId).not.toBe(runs[0]?.runId);
+  await click(button('Cancel run'));
+  expect(cancelled).toEqual({ runId: runs[1]?.runId });
+  expect(document.body.textContent).toContain('Cancelled');
+  expect(calls.some((args) => args.includes('save') || args.includes('send'))).toBe(false);
+});
+
+test('collection run uses the reviewed requests and environment through a same-ID library refresh', async () => {
+  const original = request('Reviewed', '');
+  const changed = {
+    ...original,
+    method: 'DELETE',
+    name: 'Replacement',
+    url: 'https://replacement.invalid/{{ship}}',
+    settings: { ...original.settings, verifyTls: false },
+  };
+  let refresh: () => void;
+  function Screen() {
+    const [updated, setUpdated] = useState(false);
+    refresh = () => setUpdated(true);
+    const name = updated ? 'Updated' : 'Original';
+    return (
+      <CollectionRunner
+        disabled={false}
+        collection={{
+          id: 'c',
+          name: 'Fleet',
+          description: '',
+          variables: [],
+          requests: [updated ? changed : original],
+        }}
+        environment={{
+          id: 'e',
+          name,
+          variables: [{ key: 'ship', value: name, enabled: true, description: '' }],
+        }}
+      />
+    );
+  }
+  const runs: ApiRun[] = [];
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      return envelope({
+        state: 'passed',
+        planned: 1,
+        failed: 0,
+        steps: [{ row: 1, requestIndex: 0, passed: true, outcomes: [] }],
+      });
+    },
+  });
+  await renderWithMesa(<Screen />, bridge);
+  await click(button('Run collection'));
+  await act(async () => refresh());
+  expect(document.body.textContent).not.toContain('TLS verification off');
+  await click(button('Send requests'));
+  expect(runs[0]?.collection.requests).toEqual([original]);
+  expect(runs[0]?.variables[0]?.value).toBe('Original');
+  expect(labelled('Run results')?.textContent).toContain('Reviewed');
+  expect(document.body.textContent).toContain('with Original.');
+  await click(button('Close'));
+  await click(button('Run collection'));
+  expect(document.body.textContent).toContain('TLS verification off');
+  expect(document.body.textContent).toContain('with Updated.');
+});

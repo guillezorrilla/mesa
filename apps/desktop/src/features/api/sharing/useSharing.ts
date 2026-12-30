@@ -11,7 +11,9 @@ export function useSharing({ workspace, revision, workspaceDirty }: Studio) {
   const [author, setAuthor] = useState('');
   const [includePaths, setIncludePaths] = useState(false);
   const supported = new Set(
-    workspace.collections.filter((c) => c.requests.every((r) => !r.client)).map((c) => c.id),
+    workspace.collections
+      .filter((c) => c.requests.every((r) => !r.client && !r.runnerHooks && !r.requiresScript))
+      .map((c) => c.id),
   );
   const [selected, setSelected] = useState(() => [...supported]);
   const [destination, setDestination] = useState<typeof locationFields>();

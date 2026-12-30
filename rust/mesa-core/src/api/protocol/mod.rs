@@ -130,11 +130,20 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         authorization,
         connection,
         once,
+        files,
         ..
     } = serde_json::from_str(source)
         .map_err(|_| "Pipe JSON containing a client request and variables.")?;
     variables.extend_from_slice(&once);
     request.validate()?;
+    if !files.is_empty()
+        || request
+            .body_draft
+            .as_ref()
+            .is_some_and(super::BodyDraft::is_upload)
+    {
+        return Err("Use an HTTP request for file or multipart uploads.".into());
+    }
     let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
     let mut header = |key: &str, value: &str| {
         request.headers.push(Pair {
@@ -192,10 +201,29 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     request.settings.verify_tls = true;
     // The transport checks all preceding headers against the inherited one.
     request
-        .authorize(&authorization)
+        .prepare_send(&authorization)
         .map_err(|err| err.message)?;
+    if matches!(request.auth, Some(super::Auth::Curl(_))) {
+        return Err("Use header authorization for protocol clients.".into());
+    }
+    let origin = connection.protocol_origin()?;
     let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
-    let mut resolved = Resolved::new(&request, &variables)?;
+    let mut resolved = Resolved::new(&request, &variables, &[])?;
+    match client {
+        Client::GraphQL {
+            operation_name,
+            variables,
+            ..
+        } => {
+            let body = graphql::payload(&resolved.body, operation_name, variables)?;
+            resolved.set_json_body(body);
+        }
+        Client::Soap { .. } => {
+            soap::fault(&resolved.body)?;
+        }
+        Client::Sse { .. } => resolved.body.clear(),
+        _ => {}
+    }
     let confirm = !resolved.private.is_empty() || !once.is_empty();
     let mut private = std::mem::take(&mut resolved.private);
     private.extend(
@@ -206,28 +234,16 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     let scrub = super::transport::scrub(private)?;
     let emit = &mut |mut event: Value| {
         for (key, value) in event.as_object_mut().unwrap() {
-            if !matches!(key.as_str(), "type" | "direction") {
+            if !matches!(key.as_str(), "type" | "direction")
+                && (key == "data" || !value.is_number())
+            {
                 scrub(value);
             }
         }
         emit(event)
     };
     let timeout = request.settings.timeout_ms;
-    match client {
-        Client::GraphQL {
-            operation_name,
-            variables,
-            ..
-        } => {
-            resolved.body = graphql::payload(&resolved.body, operation_name, variables)?;
-        }
-        Client::Soap { .. } => {
-            soap::fault(&resolved.body)?;
-        }
-        Client::Sse { .. } => resolved.body.clear(),
-        _ => {}
-    }
-    let addr = wire::validate(&resolved, connection.origin.as_deref(), confirm)?;
+    let addr = wire::validate(&resolved, origin, confirm)?;
     match client {
         Client::WebSocket { expected } => {
             websocket::send(resolved, addr, timeout, expected, None, follow, emit)

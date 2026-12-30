@@ -17,6 +17,7 @@ icu_collator = "=2.3.0"
 icu_normalizer = "=2.3.0"
 icu_properties = "=2.3.0"
 sha2 = "0.10"
+data-encoding = "2"
 url = "=2.5.8"
 git-path = { path = "../crates/git-path" }
 diff-lines = { path = "../crates/diff-lines" }

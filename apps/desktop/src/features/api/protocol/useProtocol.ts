@@ -1,4 +1,10 @@
-import type { ApiConnection, ApiEvent, ApiPair, ApiRequest } from '@mesa/core/browser';
+import type {
+  ApiAuthorization,
+  ApiConnection,
+  ApiEvent,
+  ApiPair,
+  ApiRequest,
+} from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 
@@ -61,7 +67,7 @@ export function useProtocol(confirmOrigin: () => void) {
     request: ApiRequest,
     variables: ApiPair[],
     once: ApiPair[],
-    authorization?: Record<string, ApiPair>,
+    authorization?: ApiAuthorization,
     connection?: ApiConnection,
   ) {
     if (current.current) return;

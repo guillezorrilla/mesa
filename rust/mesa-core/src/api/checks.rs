@@ -1,5 +1,14 @@
 //! Evaluate saved expectations against the final response. No scripts or shell commands.
-use super::{Check, Outcome, Response};
+mod evidence;
+mod suggest;
+
+use super::{Check, JsonType, MASK, Outcome, Response, credential_text, sensitive};
+use serde_json::Value;
+
+pub(super) use evidence::{Source, protect_display};
+pub(super) use suggest::suggest;
+
+const SHOWN: usize = 200;
 
 impl Check {
     pub(super) fn validate(&self) -> Result<(), String> {
@@ -8,72 +17,290 @@ impl Check {
                 Err("Expected status must be 100 to 599.".into())
             }
             Self::WithinMs(0) => Err("Enter a positive response time.".into()),
-            Self::JsonPointer(p)
-                if !p.starts_with('/')
-                    || p.len() > 512
-                    || p.split('~')
-                        .skip(1)
-                        .any(|part| !part.starts_with(['0', '1'])) =>
+            Self::Header { name, .. } if !super::model::token(name) => {
+                Err("Enter a valid header name.".into())
+            }
+            Self::Header { name, equals }
+                if !equals.is_empty() && (sensitive(name) || credential_text(equals)) =>
             {
+                Err("Leave the value of a private header empty to check that it is present.".into())
+            }
+            Self::JsonPointer(p) if p.is_empty() => {
                 Err("Enter a JSON pointer such as /data/0/id.".into())
+            }
+            Self::JsonPointer(p) | Self::JsonType { pointer: p, .. } => pointer(p),
+            Self::JsonEquals { pointer: p, equals } => {
+                pointer(p)?;
+                let expected = serde_json::from_str(equals).map_err(
+                    |_| r#"Enter the expected value as JSON, such as 42, true or "open"."#,
+                )?;
+                if private(p, &expected) {
+                    return Err("Check the type of a private field instead of its value.".into());
+                }
+                if imprecise(&expected) {
+                    return Err("This number exceeds the precision of an exact JSON check. Check its type instead.".into());
+                }
+                Ok(())
             }
             _ => Ok(()),
         }
     }
 }
 
-pub(super) fn evaluate(checks: &[Check], response: &Response) -> Vec<Outcome> {
-    let json = checks
+// An empty pointer is the whole body.
+fn pointer(p: &str) -> Result<(), String> {
+    if (!p.is_empty() && !p.starts_with('/'))
+        || p.len() > 512
+        || p.split('~')
+            .skip(1)
+            .any(|part| !part.starts_with(['0', '1']))
+    {
+        return Err("Enter a JSON pointer such as /data/0/id.".into());
+    }
+    Ok(())
+}
+
+fn response_json(checks: &[Check], response: &Response) -> Option<Value> {
+    checks
         .iter()
-        .any(|c| matches!(c, Check::JsonPointer(_)))
-        .then(|| serde_json::from_str::<serde_json::Value>(&response.body).ok())
-        .flatten();
+        .any(|c| {
+            matches!(
+                c,
+                Check::JsonPointer(_) | Check::JsonType { .. } | Check::JsonEquals { .. }
+            )
+        })
+        .then(|| serde_json::from_str::<Value>(&response.body).ok())
+        .flatten()
+}
+
+pub(super) fn evaluate(checks: &[Check], response: &Response, source: Source) -> Vec<Outcome> {
+    let json = response_json(checks, response);
     checks
         .iter()
         .map(|check| {
-            let (label, passed) = match check {
-                Check::Status(code) => (format!("Status equals {code}"), response.status == *code),
-                Check::WithinMs(ms) => (
-                    format!("Response within {ms} ms"),
-                    response.elapsed_ms <= u64::from(*ms),
-                ),
-                Check::JsonPointer(pointer) => (
-                    format!("JSON contains {pointer}"),
-                    json.as_ref()
-                        .and_then(|body| body.pointer(pointer))
-                        .is_some(),
-                ),
-            };
-            Outcome { label, passed }
+            let mut result = outcome(check, response, json.as_ref());
+            if matches!(source, Source::Capture) {
+                source.protect(check, response, json.as_ref(), &mut result);
+            }
+            result
         })
         .collect()
 }
 
+fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome {
+    let field = |p: &str| json.and_then(|body| body.pointer(p));
+    let absent = |p: &str| json.map_or("The body is not JSON".into(), |body| missing(body, p));
+    let (label, expected, actual, passed) = match check {
+        Check::Status(code) => (
+            format!("Status equals {code}"),
+            code.to_string(),
+            response.status.to_string(),
+            response.status == *code,
+        ),
+        Check::WithinMs(ms) => (
+            format!("Response within {ms} ms"),
+            format!("{ms} ms or less"),
+            format!("{} ms", response.elapsed_ms),
+            response.elapsed_ms <= u64::from(*ms),
+        ),
+        Check::Header { name, equals } => {
+            let values: Vec<&str> = response
+                .headers
+                .iter()
+                .filter(|h| h.key.eq_ignore_ascii_case(name))
+                .map(|h| h.value.as_str())
+                .collect();
+            let any = equals.is_empty();
+            (
+                if any {
+                    format!("Header {name} is present")
+                } else {
+                    format!("Header {name} equals {equals}")
+                },
+                if any {
+                    "Any value".into()
+                } else {
+                    clip(equals)
+                },
+                if values.is_empty() {
+                    "Missing".into()
+                } else if sensitive(name) {
+                    "Hidden".into()
+                } else {
+                    clip(&values.join(", "))
+                },
+                if any {
+                    !values.is_empty()
+                } else {
+                    values.contains(&equals.trim())
+                },
+            )
+        }
+        Check::JsonPointer(p) => (
+            format!("JSON contains {p}"),
+            "Any value".into(),
+            field(p).map_or_else(|| absent(p), |v| shown(p, v)),
+            field(p).is_some(),
+        ),
+        Check::JsonType { pointer: p, r#type } => (
+            format!("{} is {}", place(p), r#type.name()),
+            r#type.name().into(),
+            field(p).map_or_else(
+                || absent(p),
+                |v| match v {
+                    Value::Object(_) | Value::Array(_) | Value::Null => {
+                        JsonType::of(v).name().into()
+                    }
+                    _ => format!("{}: {}", JsonType::of(v).name(), shown(p, v)),
+                },
+            ),
+            field(p).is_some_and(|v| JsonType::of(v) == *r#type),
+        ),
+        Check::JsonEquals { pointer: p, equals } => (
+            format!("{} equals {}", place(p), clip(equals)),
+            clip(equals),
+            field(p).map_or_else(|| absent(p), |v| shown(p, v)),
+            field(p).is_some_and(|v| {
+                !imprecise(v) && serde_json::from_str::<Value>(equals).is_ok_and(|e| e == *v)
+            }),
+        ),
+    };
+    Outcome {
+        label,
+        passed,
+        expected,
+        actual,
+    }
+}
+
+fn place(pointer: &str) -> &str {
+    if pointer.is_empty() { "Body" } else { pointer }
+}
+
+fn clip(text: &str) -> String {
+    match text.char_indices().nth(SHOWN) {
+        Some((end, _)) => format!("{}...", &text[..end]),
+        None => text.into(),
+    }
+}
+
+fn shown(pointer: &str, value: &Value) -> String {
+    if private(pointer, value) {
+        "Hidden".into()
+    } else if imprecise(value) {
+        "Number exceeds exact precision".into()
+    } else {
+        clip(&value.to_string())
+    }
+}
+
+// serde_json keeps i64 and u64 intact, but silently falls back to f64 outside that range.
+pub(super) fn imprecise(value: &Value) -> bool {
+    match value {
+        Value::Number(n) if n.is_f64() => n
+            .as_f64()
+            .is_some_and(|n| n.abs() >= 9_007_199_254_740_992.0),
+        Value::Object(fields) => fields.values().any(imprecise),
+        Value::Array(items) => items.iter().any(imprecise),
+        _ => false,
+    }
+}
+
+pub(super) fn private(pointer: &str, value: &Value) -> bool {
+    fn holds(value: &Value) -> bool {
+        match value {
+            Value::Object(fields) => fields
+                .iter()
+                .any(|(key, v)| sensitive(key) || credential_text(key) || holds(v)),
+            Value::Array(items) => items.iter().any(holds),
+            Value::String(text) => text == MASK || credential_text(text),
+            _ => false,
+        }
+    }
+    pointer
+        .split('/')
+        .any(|part| sensitive(&part.replace("~1", "/").replace("~0", "~")))
+        || holds(value)
+}
+
+// Name the nearest parent that exists, so a typo and an empty list read differently.
+fn missing(body: &Value, pointer: &str) -> String {
+    let mut at = pointer;
+    while let Some((parent, _)) = at.rsplit_once('/') {
+        if let Some(value) = body.pointer(parent) {
+            let found = match value {
+                Value::Object(fields) if !fields.is_empty() => {
+                    let names: Vec<&str> = fields.keys().map(String::as_str).collect();
+                    format!("has {}", clip(&names.join(", ")))
+                }
+                Value::Array(items) => format!("is an array of {}", items.len()),
+                Value::Object(_) => "is an empty object".into(),
+                other => format!("is {}", JsonType::of(other).name()),
+            };
+            return format!("Missing. {} {found}", place(parent));
+        }
+        at = parent;
+    }
+    "Missing".into()
+}
+
+#[cfg(test)]
+mod regression;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::Pair;
+
     #[test]
-    fn reports_each_expectation_and_accepts_null_as_present() {
+    fn api_test_coverage_shows_expected_and_actual_without_private_values() {
         let response = Response {
-            status: 201,
+            status: 422,
             elapsed_ms: 25,
-            headers: vec![],
-            body: r#"{"items":[null]}"#.into(),
-            bytes: 16,
+            headers: vec![Pair {
+                key: "set-cookie".into(),
+                value: "tide=invented".into(),
+                enabled: true,
+                description: String::new(),
+            }],
+            body: r#"{"items":[null],"count":"2","token":"invented"}"#.into(),
+            bytes: 47,
             outcomes: vec![],
             exchange: None,
         };
-        let checks = [
-            Check::Status(200),
-            Check::WithinMs(25),
-            Check::JsonPointer("/items/0".into()),
-            Check::JsonPointer("/items/1".into()),
+        let checks: Vec<Check> = serde_json::from_value(serde_json::json!([
+            {"kind":"status","value":200},
+            {"kind":"withinMs","value":25},
+            {"kind":"jsonPointer","value":"/items/0"},
+            {"kind":"jsonPointer","value":"/items/1"},
+            {"kind":"header","value":{"name":"Set-Cookie","equals":""}},
+            {"kind":"jsonType","value":{"pointer":"/count","type":"number"}},
+            {"kind":"jsonEquals","value":{"pointer":"/count","equals":"\"2\""}},
+            {"kind":"jsonType","value":{"pointer":"/token","type":"string"}},
+        ]))
+        .unwrap();
+        assert!(checks.iter().all(|c| c.validate().is_ok()));
+        let results: Vec<(bool, String)> = evaluate(&checks, &response, Source::Live)
+            .into_iter()
+            .map(|r| (r.passed, r.actual))
+            .collect();
+        let expected = [
+            (false, "422"),
+            (true, "25 ms"),
+            (true, "null"),
+            (false, "Missing. /items is an array of 1"),
+            (true, "Hidden"),
+            (false, "string: \"2\""),
+            (true, "\"2\""),
+            (true, "string: Hidden"),
         ];
-        let results = evaluate(&checks, &response);
-        assert_eq!(
-            results.iter().map(|r| r.passed).collect::<Vec<_>>(),
-            [false, true, true, false]
-        );
-        assert!(Check::JsonPointer("/items/~2".into()).validate().is_err());
+        assert_eq!(results, expected.map(|(ok, said)| (ok, said.to_owned())));
+        for (pointer, equals) in [("/count", "open"), ("/token", "\"x\""), ("/items/~2", "1")] {
+            let check = Check::JsonEquals {
+                pointer: pointer.into(),
+                equals: equals.into(),
+            };
+            assert!(check.validate().is_err(), "{pointer}");
+        }
     }
 }
