@@ -18,8 +18,6 @@ export type Turn = {
   after?: string;
   /** A completed answer from the same transcript turn as the submitted prompt. */
   reply?: string;
-  /** The context use, in percent, read with its answer: a later drop is a compaction. */
-  contextUsed?: number;
   /** Stopped from here, so what the agent had written is no answer. */
   stopped?: boolean;
   /** A correction taken from its answer, and the draft before it. */
@@ -34,6 +32,10 @@ export type Conversation = {
   checkout?: string;
   runsWith: RunsWith;
   turns: Turn[];
+  /** The last context use read, in percent. */
+  contextUsed?: number;
+  /** How many turns were asked before the last compaction seen: their context is not relied on. */
+  compacted?: number;
 };
 /** What Ask AI holds for one exchange until the studio closes. */
 export type Thread = {
@@ -85,26 +87,47 @@ export function useThreads(request: (string | undefined)[], exchange: (string | 
           : now.chosen,
       };
     });
-  return { thread: read(all), change };
+  /** The parts `session` read: of this exchange, and the request from any exchange of it. */
+  const readBy = (session?: string) =>
+    Object.entries(all.threads)
+      .filter(([name]) => name.startsWith(place.slice(0, -1)))
+      .flatMap(([name, { conversations }]) =>
+        conversations
+          .filter((each) => each.session === session)
+          .flatMap((each) => each.turns.flatMap((turn) => turn.attachments))
+          .map(({ kind }) => kind)
+          .filter((kind) => name === key || kind === 'request'),
+      );
+  return { thread: read(all), change, readBy };
 }
 
-/**
- * The newest version of each part agent session `agentSessionId` still has, however many turns ago
- * it read it. A context use that fell, or went away, was compacted: what came before is not relied on.
- */
-export function carriedParts(turns: Turn[], agentSessionId?: string, contextUsed?: number) {
-  let carried = new Map<ApiAttachment['kind'], ApiAttachment>();
-  let used: number | undefined;
-  for (const turn of turns) {
-    if (turn.agentSessionId && turn.agentSessionId !== agentSessionId) continue;
-    for (const part of turn.attachments) carried.set(part.kind, part);
-    if (used !== undefined && turn.contextUsed !== undefined && turn.contextUsed < used)
-      carried = new Map();
-    used = turn.contextUsed ?? used;
-  }
-  if (used !== undefined && (contextUsed ?? 0) < used) carried = new Map();
-  return carried;
+/** The newest version of each part agent session `agentSessionId` still has, however many turns ago. */
+export function carriedParts(conversation?: Conversation, agentSessionId?: string) {
+  const turns = conversation?.turns.slice(conversation.compacted ?? 0) ?? [];
+  return new Map(
+    turns
+      .filter((turn) => !turn.agentSessionId || turn.agentSessionId === agentSessionId)
+      .flatMap((turn) => turn.attachments)
+      .map((part) => [part.kind, part]),
+  );
 }
+
+/** A context use that fell, or went away, was compacted: only later turns are relied on again. */
+export const changeContext = (
+  thread: Thread,
+  session: string,
+  used?: number,
+): Pick<Thread, 'conversations'> => ({
+  conversations: thread.conversations.map((each) =>
+    each.session === session
+      ? {
+          ...each,
+          contextUsed: used,
+          compacted: (used ?? 0) < (each.contextUsed ?? 0) ? each.turns.length : each.compacted,
+        }
+      : each,
+  ),
+});
 
 export const changeTurn = (
   thread: Thread,

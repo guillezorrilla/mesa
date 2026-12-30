@@ -13,7 +13,7 @@ import { warningOf } from '@/components/status/Toast';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import { type Change, carriedParts, type Thread, type Turn } from './threads';
+import { type Change, carriedParts, type Thread, type Turn, type useThreads } from './threads';
 import { useAnswer } from './useAnswer';
 
 // Upload labels, multipart values and inactive body editors never belong to an investigation.
@@ -33,6 +33,7 @@ function investigationRequest(request?: ApiRequest): ApiRequest | undefined {
 export type AskProps = {
   thread: Thread;
   change: Change;
+  readBy: ReturnType<typeof useThreads>['readBy'];
   /** The project and worktree the collection was drafted from. */
   source?: { project: string; checkout?: string; file?: string };
   projects: ProjectRow[];
@@ -88,11 +89,7 @@ export function useAsk(props: AskProps) {
   const row = active ? sessions.find((each) => each.id === active.session) : holder;
   useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
-  const carried = carriedParts(
-    active?.turns ?? [],
-    row?.agentSessionId,
-    row?.managed ? row.context?.used : undefined,
-  );
+  const carried = carriedParts(active, row?.agentSessionId);
   const known =
     previous?.reply &&
     row?.managed &&
@@ -248,10 +245,11 @@ export function useAsk(props: AskProps) {
     message: { ask: { ...ask, question }, code },
     has,
     attached,
-    /** Removed here, yet the agent read it earlier in this conversation. */
+    /** Removed here, yet the session this question goes to read it earlier. */
     remembered: (part: 'request' | 'response') =>
-      !attached(part) &&
-      !!active?.turns.some((turn) => turn.attachments.some((a) => a.kind === part)),
+      !attached(part) && props.readBy(active?.session ?? holder?.id).includes(part),
+    /** A new conversation in this checkout goes to the session that holds it. */
+    held: !!checkout,
     toggle: (part: 'request' | 'response') =>
       change(({ detached }) => ({
         detached: detached.includes(part)

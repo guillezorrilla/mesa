@@ -62,58 +62,44 @@ pub struct Code {
     root: String,
     branch: Option<String>,
     revision: Option<String>,
-    /// A print of the uncommitted changes, `clean` without any.
-    edits: String,
-    changed: usize,
+    /// A print of the uncommitted changes, `clean` without any; none when git could not say.
+    edits: Option<String>,
+    changed: Option<usize>,
 }
 
 impl Code {
     pub fn at(project: &str, root: &str) -> Result<Self, Failure> {
-        let status = said(
-            root,
-            &[
-                "-c",
-                "core.fsmonitor=false",
-                "status",
-                "--porcelain",
-                "--untracked-files=normal",
-            ],
-        )?;
-        let edits = status.as_ref().map_or("clean".into(), |status| {
-            let diff = git(
-                root,
-                &[
-                    "-c",
-                    "core.fsmonitor=false",
-                    "diff",
-                    "--no-ext-diff",
-                    "HEAD",
-                ],
-            );
-            let diff = diff.and_then(Result::ok).unwrap_or_default();
-            let new = untracked(root);
-            sha256(format!("{status}\n{diff}\n{new}").as_bytes())[..12].to_owned()
-        });
+        let args = [
+            "-c",
+            "core.fsmonitor=false",
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+        ];
+        let status = git(root, &args).and_then(Result::ok);
+        let edits = status.as_deref().and_then(|status| edits(root, status));
         Ok(Self {
             project: project.to_owned(),
             root: root.to_owned(),
             branch: said(root, &["branch", "--show-current"])?,
             revision: said(root, &["rev-parse", "--verify", "--quiet", "HEAD"])?,
             edits,
-            changed: status.map_or(0, |text| text.lines().count()),
+            changed: status.map(|text| text.lines().count()),
         })
     }
 
-    /// What an answer is about: the commit, `+`, and `clean` or a print of uncommitted changes.
+    /// What an answer is about: the commit, `+`, and `clean`, a print of uncommitted changes, or
+    /// `unverified`, which no later look matches.
     pub fn version(&self) -> Option<String> {
         let revision = self.revision.as_deref()?;
-        Some(format!("{revision}+{}", self.edits))
+        let edits = self.edits.as_deref().unwrap_or("unverified");
+        Some(format!("{revision}+{edits}"))
     }
 
     /// Whether the code moved since `asked`. A bare commit says nothing of uncommitted changes.
     pub fn moved(&self, asked: &str) -> bool {
         if asked.contains('+') {
-            self.version().as_deref() != Some(asked)
+            self.edits.is_none() || self.version().as_deref() != Some(asked)
         } else {
             self.revision.as_deref() != Some(asked)
         }
@@ -126,20 +112,41 @@ impl Code {
             self.branch.as_deref().unwrap_or("detached"),
             self.revision.as_deref().unwrap_or("no commits"),
             self.changed
+                .map_or("unknown".into(), |count| count.to_string())
         )
     }
 }
 
+/// A print of the uncommitted changes `status` lists, none when any of them cannot be read.
+fn edits(root: &str, status: &str) -> Option<String> {
+    if status.trim().is_empty() {
+        return Some("clean".into());
+    }
+    let args = [
+        "-c",
+        "core.fsmonitor=false",
+        "diff",
+        "--no-ext-diff",
+        "HEAD",
+    ];
+    let diff = git(root, &args)?.ok()?;
+    let new = untracked(root)?;
+    Some(sha256(format!("{status}\n{diff}\n{new}").as_bytes())[..12].to_owned())
+}
+
 /// Each untracked file with its size and time of change, never opened: it can be large or a pipe.
-fn untracked(root: &str) -> String {
+fn untracked(root: &str) -> Option<String> {
     let args = ["ls-files", "--others", "--exclude-standard", "-z"];
-    let files = git(root, &args).and_then(Result::ok).unwrap_or_default();
+    let files = git(root, &args)?.ok()?;
     files
         .split_terminator('\0')
         .map(|name| {
-            let seen = std::fs::symlink_metadata(std::path::Path::new(root).join(name)).ok();
-            let seen = seen.map(|file| (file.len(), file.modified().ok()));
-            format!("{name:?} {seen:?}\n")
+            let file = std::fs::symlink_metadata(std::path::Path::new(root).join(name)).ok()?;
+            Some(format!(
+                "{name:?} {} {:?}\n",
+                file.len(),
+                file.modified().ok()?
+            ))
         })
         .collect()
 }

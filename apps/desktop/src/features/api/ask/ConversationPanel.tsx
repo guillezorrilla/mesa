@@ -149,7 +149,7 @@ function TurnView({
         <Working>Waiting for the answer...</Working>
       ) : (
         <p className="text-muted-foreground text-xs">
-          No finished answer. Open the session to see where it stopped.
+          No finished answer confirmed here. Open the session to see what it wrote.
         </p>
       )}
       <FoldGroup name="Context sent" count={turn.attachments.length} folded>

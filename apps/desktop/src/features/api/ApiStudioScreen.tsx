@@ -75,7 +75,7 @@ function Workbench({
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const { machine } = usePlace();
-  const { thread, change } = useThreads(
+  const { thread, change, readBy } = useThreads(
     [workspace.id, s.source?.project, s.source?.checkout, request?.id],
     [s.activeEnv, s.last?.id],
   );
@@ -265,6 +265,7 @@ function Workbench({
         <AskDialog
           thread={thread}
           change={change}
+          readBy={readBy}
           source={s.source}
           projects={projects}
           sessions={sessions}

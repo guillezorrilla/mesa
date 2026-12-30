@@ -14,17 +14,19 @@ import { AskDialog } from '../AskDialog';
 import { useThreads } from './threads';
 
 const at = '2026-09-25T12:01:00.000Z';
+const later = '2026-09-25T12:02:00.000Z';
 const checkout = '/work/review';
 const question = 'Why was the order refused?';
 const answer = 'The handler requires a note.';
 const other = 'Unrelated answer';
 
 function Draft() {
-  const { thread, change } = useThreads(['draft']);
+  const { thread, change, readBy } = useThreads(['draft']);
   return (
     <AskDialog
       thread={{ ...thread, kind: 'investigate' }}
       change={change}
+      readBy={readBy}
       source={{ project: 'lantern-cove', checkout }}
       request={{
         id: 'a',
@@ -48,7 +50,7 @@ function Draft() {
         managedRow('reef', {
           worktree: { path: checkout, branch: 'review' },
           lastState: { state: 'idle', confidence: 1, at, source: 'hook' },
-          lastReply: { text: other, at },
+          lastReply: { text: answer, at },
         }),
       ]}
       onRequest={() => {}}
@@ -82,8 +84,8 @@ test('a held checkout uses its session, matching the submitted turn before handi
               ...earlier,
               { id: 'ours', from: 'you', text: question, turnId: 't1', at },
               { id: 'reply', from: 'agent', text: answer, turnId: 't1', at },
-              { id: 'other', from: 'you', text: 'Different task', turnId: 't2', at },
-              { id: 'last', from: 'agent', text: other, turnId: 't2', at },
+              { id: 'other', from: 'you', text: 'Different task', turnId: 't2', at: later },
+              { id: 'last', from: 'agent', text: other, turnId: 't2', at: later },
             ]
           : earlier,
       }),

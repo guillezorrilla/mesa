@@ -53,7 +53,8 @@ export function ProposalPanel(props: {
   if (data?.kind === 'stale')
     return (
       <Notice tone="warning" title="Inconclusive: the code changed">
-        The project's code changed after this question. Ask again to check the current code.
+        The project's code changed after this question, or could not be compared. Ask again to check
+        the current code.
       </Notice>
     );
   if (data?.kind === 'fix' && !general)

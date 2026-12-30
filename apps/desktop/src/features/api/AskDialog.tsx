@@ -180,7 +180,12 @@ export function AskDialog(
           attachments={s.preview.attachments}
           reused={s.reused}
           removed={removed}
-          remembered={removed.some(s.remembered)}
+          remembered={
+            removed.some(s.remembered) &&
+            (s.held
+              ? 'Start a new conversation in Main checkout to leave it out.'
+              : 'Start a new conversation to leave it out.')
+          }
           onToggle={s.toggle}
           onRemoveProject={s.active ? undefined : () => s.project.onChange(GENERAL_PROJECT)}
           disabled={s.acting}

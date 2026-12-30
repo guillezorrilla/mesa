@@ -7,12 +7,14 @@ import {
   attached,
   button,
   click,
+  deferred,
   envelope,
   fakeBridge,
   fill,
   labelled,
   managedRow,
   PROJECTS,
+  radio,
   renderWithMesa,
 } from '@/lib/testing';
 import { AskDialog } from '../AskDialog';
@@ -38,10 +40,11 @@ const request: ApiRequest = {
 const response = { status: 422, elapsedMs: 1, bytes: 2, headers: [], body: '{}', outcomes: [] };
 const text = () => document.body.textContent ?? '';
 const goal = () => document.querySelector<HTMLTextAreaElement>('#api-ask-goal');
-const time = (minute: number) => `2026-09-25T12:0${minute}:00.000Z`;
+const time = (minute: number) => `2026-09-25T12:${String(minute).padStart(2, '0')}:00.000Z`;
 
 let show: (rows: TreeRow[]) => void = () => {};
 let respond: (exchange: string) => void = () => {};
+let write: (request: ApiRequest) => void = () => {};
 const seen = async (
   state: 'idle' | 'working' | 'waiting-permission',
   reply?: [string, number],
@@ -51,6 +54,7 @@ const seen = async (
     show([
       managedRow('reef', {
         agentSessionId: 'native',
+        worktree: { path: '/work/review', branch: 'review' },
         lastState: { state, confidence: 1, at: time(reply?.[1] ?? 1), source: 'hook' },
         ...(used && { context: { used, window: 200_000, at: time(5), source: 'transcript' } }),
         ...(reply && { lastReply: { text: reply[0], at: time(reply[1]) } }),
@@ -59,22 +63,25 @@ const seen = async (
   );
   await attached();
 };
-function Draft({ onRequest }: { onRequest: (request: ApiRequest) => void }) {
+function Draft(props: { onRequest: (request: ApiRequest) => void; checkout?: string }) {
+  const [draft, setDraft] = useState(request);
+  write = setDraft;
   const [sessions, setSessions] = useState<TreeRow[]>([]);
   const [exchange, setExchange] = useState('first');
   show = setSessions;
   respond = setExchange;
-  const { thread, change } = useThreads(['w', 'a'], ['', exchange]);
+  const { thread, change, readBy } = useThreads(['w', 'a'], ['', exchange]);
   return (
     <AskDialog
       thread={{ ...thread, kind: 'investigate' }}
       change={change}
-      source={{ project: 'lantern-cove' }}
-      request={request}
+      readBy={readBy}
+      source={{ project: 'lantern-cove', checkout: props.checkout }}
+      request={draft}
       response={response}
       projects={PROJECTS}
       sessions={sessions}
-      onRequest={onRequest}
+      onRequest={props.onRequest}
       onFile={() => {}}
       onSession={() => {}}
       close={() => {}}
@@ -82,10 +89,14 @@ function Draft({ onRequest }: { onRequest: (request: ApiRequest) => void }) {
   );
 }
 
-/** A session that answers each prompt with the next of `answers`, a minute after the last. */
-function fixture(answers: string[]) {
+/**
+ * A session that answers each prompt with the next of `answers`, two minutes apart. After prompt
+ * `elsewhere` it was given another task in its own session.
+ */
+function fixture(answers: string[], elsewhere?: number) {
   const prompts: string[] = [];
   let kind = 'request';
+  let held: Promise<unknown> | undefined;
   const { bridge, calls } = fakeBridge({
     'api investigate': (args, input) => {
       const { question, request, response, known = [] } = JSON.parse(input ?? '{}');
@@ -104,8 +115,9 @@ function fixture(answers: string[]) {
         prompt: question ? [question, ...attachments.map((each) => each.text)].join('|') : null,
       });
     },
-    'api proposal': (_, input) =>
-      envelope(
+    'api proposal': async (_, input) => {
+      await held;
+      return envelope(
         kind === 'request'
           ? {
               kind,
@@ -113,7 +125,8 @@ function fixture(answers: string[]) {
               request: { ...JSON.parse(input ?? '{}').request, body: '{"note":"x"}' },
             }
           : { kind },
-      ),
+      );
+    },
     open: (args) => {
       prompts.push(args.find((arg) => arg.startsWith('--goal='))?.slice(7) ?? '');
       return envelope({ id: 'reef', agentSessionId: 'native' });
@@ -130,20 +143,29 @@ function fixture(answers: string[]) {
         messages: prompts.flatMap((prompt, index) => [
           { id: `p${index}`, from: 'you', text: prompt, at: time(index * 2) },
           { id: `a${index}`, from: 'agent', text: answers[index], at: time(index * 2) },
+          ...(index === elsewhere
+            ? [
+                { id: 'other', from: 'you', text: 'Another task', at: time(index * 2 + 1) },
+                { id: 'done', from: 'agent', text: 'Done.', at: time(index * 2 + 1) },
+              ]
+            : []),
         ]),
       }),
   });
-  return { bridge, calls, prompts, move: () => (kind = 'stale') };
+  return {
+    bridge,
+    calls,
+    prompts,
+    move: () => (kind = 'stale'),
+    hold: (until: Promise<unknown>) => (held = until),
+  };
 }
 
 test('investigate retest takes no paused or stopped answer, and sends its context again', async () => {
-  const { bridge, prompts } = fixture([
-    'Let me look.',
-    'Reading more.',
-    'A note is required.',
-    'No.',
-    'Yes.',
-  ]);
+  const { bridge, prompts } = fixture(
+    ['Let me look.', 'Reading more.', 'A note is required.', 'No.', 'Yes.', 'Maybe.'],
+    1,
+  );
   await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
   await attached();
   await fill(goal(), 'Why?');
@@ -171,6 +193,9 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   // Interrupted in its own session: the last finished turn is older than this prompt.
   await seen('idle', ['An older answer', 1]);
   expect(text()).not.toContain('Reading more.');
+  // A later task finished in that session, which says nothing of this turn.
+  await seen('idle', ['Done.', 3]);
+  expect(text()).not.toContain('Reading more.');
   await fill(goal(), 'Try again');
   await click(button('Send follow-up'));
   await attached();
@@ -189,9 +214,22 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   expect(labelled('Remove request')).toBeUndefined();
   await seen('idle', ['No.', 7], 10);
   expect(labelled('Remove request')).toBeDefined();
+  await seen('idle', ['No.', 7], 60);
+  expect(labelled('Remove request')).toBeDefined();
   await click(button('Send follow-up'));
   await attached();
   expect(prompts[4]).toBe('Still?|POST /orders|HTTP 422|cove');
+
+  // What was sent after a compaction stays, though its answer's use is below the one before it.
+  await seen('idle', ['Yes.', 9], 65);
+  await seen('idle', ['Yes.', 9], 11);
+  await fill(goal(), 'Sure?');
+  await click(button('Send follow-up'));
+  await attached();
+  expect(prompts[5]).toBe('Sure?|POST /orders|HTTP 422|cove');
+  await seen('idle', ['Maybe.', 11], 12);
+  expect(text()).toContain('Already in this conversation: request, response, project.');
+  expect(labelled('Remove request')).toBeUndefined();
 });
 
 test('investigate retest keeps removed context out of a new response and rechecks the code on Apply', async () => {
@@ -228,4 +266,62 @@ test('investigate retest keeps removed context out of a new response and recheck
   expect(text()).toContain('Inconclusive: the code changed');
   expect(prompts).toHaveLength(1);
   expect(calls.some((args) => args[1] === 'api' && args[2] === 'send')).toBe(false);
+});
+
+test('investigate retest drops an Apply whose draft changed or whose dialog closed meanwhile', async () => {
+  const applied: ApiRequest[] = [];
+  const { bridge, hold } = fixture(['Add a note.']);
+  let close: () => void = () => {};
+  function Closable() {
+    const [open, setOpen] = useState(true);
+    close = () => setOpen(false);
+    return open && <Draft onRequest={(next) => applied.push(next)} />;
+  }
+  await renderWithMesa(<Closable />, bridge);
+  await attached();
+  await fill(goal(), 'Why?');
+  await click(button('Start session'));
+  await seen('idle', ['Add a note.', 1]);
+
+  const edited = deferred();
+  hold(edited.promise);
+  await click(button('Apply to draft'));
+  await act(async () => write({ ...request, body: '{"mine":true}' }));
+  await act(async () => edited.resolve(undefined));
+  await attached();
+  expect(applied).toEqual([]);
+
+  const closed = deferred();
+  hold(closed.promise);
+  await click(button('Apply to draft'));
+  await act(async () => close());
+  await act(async () => closed.resolve(undefined));
+  await attached();
+  expect(applied).toEqual([]);
+});
+
+test('investigate retest warns when a new conversation returns to the session holding the checkout', async () => {
+  const { bridge, prompts } = fixture(['Add a note.', 'Yes.']);
+  await renderWithMesa(<Draft onRequest={() => {}} checkout="/work/review" />, bridge);
+  await seen('idle');
+  await fill(goal(), 'Why?');
+  await click(button('Ask in existing session'));
+  await seen('idle', ['Add a note.', 1]);
+  await click(button('New conversation'));
+  await attached();
+  expect(button('Ask in existing session')).toBeDefined();
+  expect(text()).not.toContain('already read what you removed');
+  await click(labelled('Remove request'));
+  await attached();
+  expect(text()).toContain(
+    'The agent already read what you removed. Start a new conversation in Main checkout to leave it out.',
+  );
+  // The request is known to that session from any response to it.
+  await act(async () => respond('second'));
+  await attached();
+  expect(text()).toContain('already read what you removed');
+  await click(radio('Main checkout'));
+  await attached();
+  expect(text()).not.toContain('already read what you removed');
+  expect(prompts).toHaveLength(1);
 });

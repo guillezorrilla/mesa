@@ -1,5 +1,5 @@
 import type { ApiProposal, ApiRequest } from '@mesa/core/browser';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { Conversation, Turn } from './threads';
 
@@ -19,6 +19,8 @@ export function useProposal(
 ) {
   const call = useCall();
   const [read, setRead] = useState<Read>();
+  /** The proposal on screen; none once the dialog closes. */
+  const shown = useRef<string>(undefined);
   const key =
     answer && turn.kind === 'investigate'
       ? JSON.stringify({
@@ -30,19 +32,25 @@ export function useProposal(
   useEffect(() => {
     if (!key) return;
     let current = true;
+    shown.current = key;
     void load(call, key).then((next) => {
       if (current) setRead(next);
     });
     return () => {
       current = false;
+      shown.current = undefined;
     };
   }, [call, key]);
   if (!key || read?.key !== key) return;
   return {
     ...read,
-    /** Read again just before acting on it: false, and shown, when the code moved meanwhile. */
+    /**
+     * Read again just before acting on it: false when the code moved meanwhile, which then shows,
+     * or when the dialog closed or the draft or answer changed.
+     */
     confirm: async () => {
       const next = await load(call, key);
+      if (shown.current !== key) return false;
       setRead(next);
       return JSON.stringify(next) === JSON.stringify(read);
     },

@@ -876,6 +876,20 @@ fn api_investigate_retest() {
     assert_eq!(propose(version, fix)["kind"], "fix");
     live.write("code/lantern-cove/draft.rs", "// a second version");
     assert_eq!(propose(version, fix)["kind"], "stale");
+
+    // Changes git cannot read are never confirmed, even when it fails the same way twice.
+    for failing in ["*' diff '*", "*' ls-files '*"] {
+        live.tool(
+            "git",
+            &format!(
+                "case \" $* \" in {failing}) exit 1 ;; esac\nPATH=/usr/bin:/bin\nexec git \"$@\"\n"
+            ),
+        );
+        let unread = ask(&project, json!({"kind":"investigate","question":"Why?"}));
+        let version = unread["data"]["revision"].as_str().unwrap();
+        assert!(version.ends_with("+unverified"), "{version}");
+        assert_eq!(propose(version, fix)["kind"], "stale");
+    }
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 
