@@ -49,11 +49,11 @@ To create a file, repeat the share request with the preview's `data` object as `
 
 ## Merge changes from another checkout
 
-Choose Merge on a collection that matches one local collection by name. Mesa lists requests and variable names that were added, edited or removed, with both routes. Nothing is selected at first, and Apply stays off until you accept a change. Applying changes the open draft only. Undo import restores the collection as it was, and Save all writes it.
+Choose Merge on a collection that matches one local collection by name. Mesa lists requests and variable names that were added, edited or removed, with both routes. An edit also shows the headers, body template and capture each side holds where they differ. A literal value is named, never shown. Nothing is selected at first, and Apply stays off until you accept a change. Applying changes the open draft only. Undo import restores the collection as it was, and Save all writes it.
 
 An accepted edit replaces only the listed parts. The local host, credentials and any path segment the handoff masks stay as they are. A query containing credentials stays local because the masked filters cannot identify the credential. A replaced query or body arrives as a template to fill in, and new headers arrive disabled. Descriptions, folders, checks and settings are never touched. Requests that use a protocol client, a script or other runner hooks are kept.
 
-For From Git revision, enter the commit both copies started from as the Starting revision. Mesa then marks where each change was made. If the starting revision has no unique collection with that name, choose another revision or explicitly clear it to compare without a base. Work done only here cannot be removed or overwritten, and a field changed on both sides is marked Conflict. Without a starting revision every difference is offered, including removal of requests that exist only here, so read each one. A change to a masked path segment or to a literal body or header value cannot be detected.
+For From Git revision, enter the commit both copies started from as the Starting revision. Mesa then marks where each change was made. If the starting revision has no unique collection with that name, choose another revision or explicitly clear it to compare without a base. Work done only here cannot be removed or overwritten, and a field changed on both sides is marked Conflict. A path is also marked when the starting revision masks a segment that now differs, as an edit made here would be hidden. The bulk action leaves out conflicts, repeated names and removals without a starting revision, so check those one at a time. Without a starting revision every difference is offered, including removal of requests that exist only here, so read each one. A change to a masked path segment or to a literal body or header value cannot be detected.
 
 Restored headers are disabled, and a disabled header is not exported. Turn them on before sharing a copy back, or the other side sees them as removed.
 
@@ -75,15 +75,19 @@ The focused desktop case `workspace sharing` passed locally with the shared fake
 
 A second desktop case accepts one of two edits, checks that Apply stays off with none accepted, saves the merge and restores the saved collection with Undo import. It uses the fake bridge, so it does not exercise the Rust comparison.
 
-The CLI fixture `api_workspace_sharing_reconciles_two_checkouts` awaits CI. Two disposable profiles edit one handoff. It checks each side of the comparison, refusal of a local-only removal, retained private values, a stale save, a changed source and a return to the previous revision.
+A third desktop case checks that the bulk action leaves out conflicts, repeated names and removals of unknown origin.
 
-The CLI fixture `api_workspace_sharing` awaits CI. It uses disposable Git repositories and invented values to check file creation, canary exclusion, stale inputs, restoration from a pinned revision, preservation of environment values and rejection of unsafe package fields. Require a nonzero count for each command.
+The CLI fixture `api_workspace_sharing_reconciles_two_checkouts` passed on CI with #1930. Two disposable profiles edit one handoff. It checks each side of the comparison, refusal of a local-only removal, retained private values, a stale save, a changed source and a return to the previous revision.
+
+The CLI fixture `api_workspace_sharing_shows_both_sides_of_a_masked_conflict` awaits CI. It checks the text of both sides, a masked starting path and that a private host and header value stay out.
+
+The CLI fixture `api_workspace_sharing` passed on CI with #1930. It uses disposable Git repositories and invented values to check file creation, canary exclusion, stale inputs, restoration from a pinned revision, preservation of environment values and rejection of unsafe package fields. Require a nonzero count for each command.
 
 ```sh
 (cd rust && cargo test -p mesa-cli --test app api_workspace_sharing)
 pnpm exec vitest run apps/desktop/src/features/api -t "workspace sharing"
 ```
 
-On 2026-12-30 two disposable profiles and one local checkout ran the export, file creation, canary, overwrite refusal, changed source, earlier commit, stale save and recovery steps with a debug build of 4999bb460. That build predates Merge.
+On 2026-12-30 two disposable profiles and one local checkout ran the export, file creation, canary, overwrite refusal, changed source, earlier commit, stale save and recovery steps with a debug build of 4999bb460, and again with network access denied on a later debug build of unrecorded commit. Both builds predate Merge.
 
 Live verification of Merge in the app remains open. With two isolated profiles and checkouts offline, export a saved collection, inspect the file for canaries, commit it locally and edit the same request on both sides. Cancel and reopen, change the source after preview and check that Add refuses it. Repeat with a changed destination. Copy only the accepted collection, then recover a removed collection from the earlier commit and verify that unrelated drafts survive.

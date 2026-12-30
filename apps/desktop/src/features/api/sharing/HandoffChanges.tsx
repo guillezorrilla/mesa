@@ -28,7 +28,7 @@ function Side({ name, text }: { name: string; text?: string }) {
   return (
     <span className="grid grid-cols-[4rem_minmax(0,1fr)] font-normal text-muted-foreground">
       <span>{name}</span>
-      <span className="font-mono">{text}</span>
+      <span className="whitespace-pre-line font-mono">{text}</span>
     </span>
   );
 }
@@ -47,6 +47,11 @@ function Change({ change }: { change: ApiHandoffChange }) {
   );
 }
 
+// A bulk action never settles a conflict, adds a second copy or removes work of unknown origin.
+function clear({ acceptable, kind, side }: ApiHandoffChange) {
+  return acceptable && side !== 'both' && kind !== 'ambiguous' && (kind !== 'removed' || !!side);
+}
+
 /** Both sides of each difference. Nothing is taken from the handoff until it is checked. */
 export function HandoffChanges({
   name,
@@ -62,7 +67,8 @@ export function HandoffChanges({
   if (!changes.length)
     return <p className="text-xs">No differences to merge. Masked values are not compared.</p>;
   const open = changes.filter((c) => c.acceptable).map((c) => c.id);
-  const all = open.length > 0 && open.every((id) => accepted.includes(id));
+  const bulk = changes.filter(clear).map((c) => c.id);
+  const all = bulk.every((id) => accepted.includes(id));
   return (
     <fieldset className="grid min-w-0 gap-2 text-xs">
       <legend className="sr-only">Changes to {name}</legend>
@@ -70,12 +76,22 @@ export function HandoffChanges({
         <p aria-live="polite" className="tabular-nums">
           {accepted.length} of {open.length} accepted
         </p>
-        {open.length > 1 && (
-          <Button type="button" size="sm" variant="ghost" onClick={() => accept(all ? [] : open)}>
-            {all ? 'Clear all' : 'Accept all'}
+        {open.length > 1 && bulk.length > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => accept(all ? [] : Array.from(new Set([...accepted, ...bulk])))}
+          >
+            {all ? 'Clear all' : bulk.length < open.length ? 'Accept clear changes' : 'Accept all'}
           </Button>
         )}
       </div>
+      {bulk.length < open.length && (
+        <p>
+          Check conflicts, repeated names and removals without a starting revision one at a time.
+        </p>
+      )}
       <p className="text-muted-foreground">
         Accepted edits keep your host and credentials. A replaced query or body arrives as a
         template to fill in, and new headers arrive disabled. Undo import restores this collection.

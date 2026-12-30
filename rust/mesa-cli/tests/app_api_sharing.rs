@@ -537,3 +537,61 @@ fn api_workspace_sharing_keeps_local_credentials_and_separates_change_ids() {
         assert_eq!(merged["collection"], expected);
     }
 }
+
+#[test]
+fn api_workspace_sharing_shows_both_sides_of_a_masked_conflict() {
+    let live = Live::new();
+    let private = "fixture-only-value";
+    let header =
+        |key: &str, value: &str| json!({"key":key,"value":value,"enabled":true,"description":""});
+    let collection = |url: String, headers: Value, body: &str| {
+        json!({"id":"fleet","name":"Fleet","description":"","variables":[],"requests":[{
+            "id":"list","name":"List","folder":"","description":"","method":"GET","url":url,
+            "headers":headers,"body":body,"settings":{"timeoutMs":30000,"followRedirects":false,
+                "maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}}]})
+    };
+    let review = |local: &Value, incoming: &Value, base: Option<&Value>| {
+        let mut input = json!({"local":local,"incoming":incoming});
+        if let Some(base) = base {
+            input["base"] = json!([base]);
+        }
+        let input = json!({"reconcile":input}).to_string();
+        let result = live.said(&["api", "handoff", "--json"], &input, &[]);
+        assert_eq!(result["ok"], true, "{result}");
+        let changes = result["data"]["changes"].clone();
+        assert!(!changes.to_string().contains(private));
+        assert_eq!(changes.as_array().unwrap().len(), 1, "{changes}");
+        changes[0].clone()
+    };
+
+    // The base masks its path, so an edit made here is not visible in it.
+    let base = collection("{{baseUrl}}/{{path1}}".into(), json!([]), "");
+    let shown = collection("{{baseUrl}}/ships".into(), json!([]), "");
+    let edited = collection(format!("https://{private}.invalid/boats"), json!([]), "");
+    let change = review(&edited, &shown, Some(&base));
+    assert_eq!(change["fields"], json!(["path"]));
+    assert_eq!(change["side"], "both");
+    // An untouched restored copy still holds the mask.
+    assert_eq!(review(&base, &shown, Some(&base))["side"], "incoming");
+
+    let local = collection(
+        format!("https://{private}.invalid/ships"),
+        json!([header("X-Region", "{{west}}"), header("X-Shop", private)]),
+        "",
+    );
+    let incoming = collection(
+        "{{baseUrl}}/ships".into(),
+        json!([header("X-Region", "{{east}}")]),
+        "{{payload}}",
+    );
+    let change = review(&local, &incoming, None);
+    assert_eq!(change["fields"], json!(["headers", "body"]));
+    assert_eq!(
+        change["local"],
+        "GET {{baseUrl}}/ships\nX-Region: {{west}}\nX-Shop (value not shown)\nNo body"
+    );
+    assert_eq!(
+        change["incoming"],
+        "GET {{baseUrl}}/ships\nX-Region: {{east}}\nBody {{payload}}"
+    );
+}
