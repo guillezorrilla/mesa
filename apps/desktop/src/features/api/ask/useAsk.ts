@@ -22,6 +22,7 @@ export type AskProps = {
   projects: ProjectRow[];
   sessions: readonly TreeRow[];
   request?: ApiRequest;
+  sent?: ApiAsk['sent'];
   response?: ApiResponse;
   error?: string;
 };
@@ -76,7 +77,7 @@ export function useAsk(props: AskProps) {
   const ask: ApiAsk = {
     ...(known.length ? { known } : {}),
     kind,
-    ...(attached('request') ? { request } : {}),
+    ...(attached('request') ? (props.sent ? { sent: props.sent } : { request }) : {}),
     ...(attached('response') ? { response, error: response ? undefined : error } : {}),
   };
   const code = general ? {} : { project, checkout };

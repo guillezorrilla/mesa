@@ -104,12 +104,17 @@ export function AskDialog(
           </ul>
         </FoldGroup>
       )}
+      {props.sent && (
+        <p className="text-muted-foreground text-xs">
+          The draft changed. This question uses the original exchange and excludes your edits.
+        </p>
+      )}
       {s.active && (
         <ConversationPanel
           key={s.active.session}
           conversation={s.active}
           row={sessions.find((row) => row.id === s.active?.session)}
-          request={request}
+          request={props.sent && !s.active.turns.at(-1)?.applied ? undefined : request}
           onRequest={props.onRequest}
           onTurn={(turn, patch) =>
             change((now) => changeTurn(now, s.active?.session ?? '', turn, patch))

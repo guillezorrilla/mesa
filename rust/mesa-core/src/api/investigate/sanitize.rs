@@ -227,11 +227,29 @@ fn body(text: &str, refused: bool, failed_fields: &[&str]) -> String {
     format!("Body shape{sample}: {shown}")
 }
 
+fn method(text: &str) -> &str {
+    if identifier(text) && token(text) {
+        text
+    } else {
+        "[method]"
+    }
+}
+
+pub(super) fn sent(sent: &super::Sent) -> String {
+    let verb = method(&sent.method);
+    let path = sent.route.as_deref().map(route).unwrap_or_default();
+    let bytes = sent
+        .input_bytes
+        .map_or(String::new(), |n| format!(" ({n} bytes)"));
+    format!("{verb} [host]{path}{bytes}\nOriginal exchange. The edited draft is excluded.")
+}
+
 pub fn request(request: &Request) -> String {
-    let method = Some(request.method.as_str())
-        .filter(|method| identifier(method) && token(method))
-        .unwrap_or("[method]");
-    let mut lines = vec![format!("{method} {}", address(&request.url))];
+    let mut lines = vec![format!(
+        "{} {}",
+        method(&request.method),
+        address(&request.url)
+    )];
     for row in request
         .headers
         .iter()

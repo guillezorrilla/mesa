@@ -89,7 +89,10 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
       });
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+    bridge,
+  );
   await attached();
   const response = () => document.querySelector('section[aria-label="Response"]')?.textContent;
   await click(button('Send'));

@@ -1,9 +1,9 @@
 import type {
   ApiCheck,
   ApiCollection,
-  ApiOutcome,
   ApiConnection,
   ApiEnvironment,
+  ApiOutcome,
   ApiPair,
   ApiRequest,
   ApiResponse,
@@ -114,11 +114,13 @@ export function useExchanges(
     setRunning(undefined);
   }
   function rechecked(response: ApiResponse, checked: ApiCheck[], outcomes: ApiOutcome[]) {
-    setHistory((old) => old.map((item) =>
-      item.id === last?.id && item.response === response
-        ? { ...item, response: { ...response, outcomes }, checked }
-        : item,
-    ));
+    setHistory((old) =>
+      old.map((item) =>
+        item.id === last?.id && item.response === response
+          ? { ...item, response: { ...response, outcomes }, checked }
+          : item,
+      ),
+    );
   }
   async function cancel() {
     if (!running || running.stopping) return;

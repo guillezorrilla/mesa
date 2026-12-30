@@ -123,7 +123,11 @@ export function ResponsePanel({
           </>
         )}
         {ask && (result || (error && !busy)) && (
-          <Button size="sm" variant="outline" onClick={() => ask(investigate ? 'investigate' : 'ask')}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => ask(investigate ? 'investigate' : 'ask')}
+          >
             <Sparkles />
             {investigate ? 'Investigate' : 'Ask about response'}
           </Button>

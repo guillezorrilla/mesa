@@ -1,6 +1,6 @@
 //! Only this projection leaves the transport. Never attach the draft or resolved curl input.
 use super::{Resolved, Response};
-use crate::api::{Settings, sensitive};
+use crate::api::{Check, Settings, checks, sensitive};
 use crate::decisions::guardrail::patterns::secret_in;
 use serde::{Deserialize, Serialize};
 
@@ -84,7 +84,7 @@ impl Exchange {
 
 const MASK: &str = "[redacted]";
 
-pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
+pub(super) fn redact(response: &mut Response, mut private: Vec<String>, tests: &[Check]) {
     for row in &response.headers {
         if row.key == "set-cookie"
             && let Some((_, value)) = row
@@ -136,8 +136,14 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
             row.value = MASK.into();
         }
     }
+    // Use the same captured values as offline rechecks. Never expose a clipped secret as actual.
+    response.outcomes = checks::evaluate(tests, response);
     for outcome in &mut response.outcomes {
-        for text in [&mut outcome.label, &mut outcome.expected, &mut outcome.actual] {
+        for text in [
+            &mut outcome.label,
+            &mut outcome.expected,
+            &mut outcome.actual,
+        ] {
             if unsafe_text(text) {
                 *text = MASK.into();
             }

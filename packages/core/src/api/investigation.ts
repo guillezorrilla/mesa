@@ -8,6 +8,8 @@ export type ApiAsk = {
   /** Previously sent in this conversation. Only exact sanitized matches are omitted. */
   known?: ApiAttachment[];
   request?: ApiRequest;
+  /** The safe projection of a previous send when the draft has since changed. */
+  sent?: { method: string; route?: string; inputBytes?: number };
   response?: ApiResponse;
   error?: string;
 };

@@ -64,7 +64,6 @@ pub(super) fn send(
         if !settings.follow_redirects
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
         {
-            response.outcomes = super::checks::evaluate(&request.checks, &response);
             hop.private.extend(
                 send.once
                     .iter()
@@ -74,7 +73,7 @@ pub(super) fn send(
             );
             hop.private
                 .extend(send.connection.cookies.iter().map(|c| c.value.clone()));
-            exchange::redact(&mut response, hop.private);
+            exchange::redact(&mut response, hop.private, &request.checks);
             response.exchange = Some(exchange);
             return Ok(response);
         }

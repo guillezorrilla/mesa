@@ -112,6 +112,13 @@ fn apply(request: &mut Request, change: &Change) -> Result<(&'static str, Option
 }
 
 fn in_body(request: &mut Request, change: &Change) -> Result<Option<String>, String> {
+    if request
+        .body_draft
+        .as_ref()
+        .is_some_and(|draft| !matches!(draft.mode, crate::api::Mode::Raw))
+    {
+        return Err("Apply this change in the body editor to preserve the draft format.".into());
+    }
     let missing = "The correction names a body field this request does not have room for.";
     let mut body: Value = match request.body.trim() {
         "" => json!({}),

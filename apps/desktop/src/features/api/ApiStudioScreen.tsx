@@ -154,7 +154,12 @@ function Workbench({
           <Save />
           {s.pending ? 'Working...' : 'Save all'}
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => ask('ask')}>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={s.exchanges.sending}
+          onClick={() => ask('ask')}
+        >
           <Sparkles />
           Ask AI
         </Button>
@@ -339,6 +344,15 @@ function Workbench({
           projects={projects}
           sessions={sessions}
           request={request}
+          sent={
+            s.exchanges.stale && s.last
+              ? {
+                  method: s.last.method,
+                  route: s.last.response?.exchange?.route,
+                  inputBytes: s.last.response?.exchange?.inputBytes,
+                }
+              : undefined
+          }
           response={s.last?.response}
           error={s.last?.error}
           onRequest={s.change}

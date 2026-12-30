@@ -25,9 +25,18 @@ pub struct Ask {
     #[serde(default)]
     known: Vec<Attachment>,
     pub request: Option<Request>,
+    sent: Option<Sent>,
     pub response: Option<Response>,
     /// Why no response came.
     pub error: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Sent {
+    method: String,
+    route: Option<String>,
+    input_bytes: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -77,7 +86,9 @@ impl Code {
 /// The exact sanitized attachments, and the exact prompt once there is a question.
 pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
     let mut attached = Vec::new();
-    if let Some(request) = &ask.request {
+    if let Some(sent) = &ask.sent {
+        attached.push(("request", sanitize::sent(sent)));
+    } else if let Some(request) = &ask.request {
         attached.push(("request", sanitize::request(request)));
     }
     if let Some(response) = &ask.response {

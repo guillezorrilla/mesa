@@ -92,7 +92,7 @@ function TurnView({
     { ...props.conversation, general },
     turn,
     last ? answer : undefined,
-    props.request,
+    turn.applied ? undefined : props.request,
   );
   const proposal = read?.data?.kind;
   const rendered =

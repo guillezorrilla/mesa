@@ -237,7 +237,7 @@ export function RequestPanel({
               checked={exchanges?.last?.checked}
               onRechecked={exchanges?.rechecked}
               change={(checks) => onChange({ ...request, checks })}
-              ask={askTests}
+              ask={exchanges?.sending ? undefined : askTests}
               response={busy ? undefined : response}
             />
           )}

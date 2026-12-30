@@ -80,9 +80,11 @@ test('investigate retest keeps the removed project out, the conversation with it
     'api send': () =>
       envelope({ status: 422, elapsedMs: 32, bytes: 2, headers: [], body: '{}', outcomes: [] }),
     'api investigate': (args, input) => {
-      const { kind, question, request, response, known = [] } = JSON.parse(input ?? '{}');
+      const { kind, question, request, sent, response, known = [] } = JSON.parse(input ?? '{}');
       const project = args.find((arg) => arg.startsWith('--project='));
+      if (sent) expect(request).toBeUndefined();
       const attachments = [
+        ...(sent ? [{ kind: 'request', text: `${sent.method} original exchange` }] : []),
         ...(request
           ? [
               {
@@ -193,6 +195,7 @@ test('investigate retest keeps the removed project out, the conversation with it
   await click(button('Apply to draft'));
   await attached();
   expect(dialog()).toContain('Correction applied');
+  expect(dialog()).toContain('POST original exchange');
   expect(labelled('Remove request')).toBeDefined();
   expect(labelled('Remove response')).toBeUndefined();
   await click(labelled('Remove request'));

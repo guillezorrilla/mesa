@@ -12,7 +12,7 @@ import { SuggestDialog } from './checks/SuggestDialog';
 type Props = {
   checks: ApiCheck[];
   change: (checks: ApiCheck[]) => void;
-  ask: () => void;
+  ask?: () => void;
   response?: ApiResponse;
   /** The checks that the response's outcomes answer, in their order. */
   checked?: ApiCheck[];
@@ -49,7 +49,7 @@ export function TestsPanel(props: Props) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="mr-auto font-medium">Run on send</h3>
-        <Button type="button" size="sm" variant="ghost" onClick={props.ask}>
+        <Button type="button" size="sm" variant="ghost" onClick={props.ask} disabled={!props.ask}>
           <Sparkles aria-hidden />
           Ask AI
         </Button>

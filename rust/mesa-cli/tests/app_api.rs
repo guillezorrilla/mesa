@@ -322,7 +322,12 @@ esac"#);
             .contains("conflicting")
     );
     assert_eq!(hits(), 0);
+    draft["request"]["checks"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"header","value":{"name":"X-Echo","equals":""}}));
     let first = call(&draft);
+    assert_eq!(first["data"]["outcomes"][1]["actual"], "[redacted]");
     draft["attempt"] = json!("second");
     draft["request"]["body"] = json!("corrected");
     let second = call(&draft);
@@ -676,6 +681,15 @@ fn api_investigate_retest() {
     assert!(prompt.contains("```mesa-request") && prompt.contains("```mesa-fix"));
     assert!(!prompt.contains("Start the answer"));
     assert_eq!(asked["data"]["finding"]["kind"], "validation");
+
+    let previous = ask(
+        &[],
+        json!({"kind":"investigate","request":request,
+            "sent":{"method":"PUT","route":"/api/:segment","inputBytes":15},"response":refused}),
+    );
+    let original = previous["data"]["attachments"][0]["text"].as_str().unwrap();
+    assert!(original.contains("PUT [host]/api/:segment (15 bytes)"));
+    assert!(!original.contains("POST"));
 
     // The new response stays visible even after a large page of data. Only exact matches drop out.
     let mut large = refused.clone();
