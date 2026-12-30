@@ -237,6 +237,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         }
         // The normal send gate records the refusal and its decision in the receipt.
     }
+    let before = queue::inbox(call, id).unwrap_or_default();
     let sent = if let Some(send_id) = &send_id {
         match photos::send(call, row, text, yes, &images, send_id) {
             Ok(_) => return Ok(json!({"status":"sent", "sendId":send_id})),
@@ -253,6 +254,13 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         Ok(result) if result["waiting"] == "uncertain" => {
             Ok(json!({"status": "uncertain", "reason": crate::sessions::input::handoff::UNCERTAIN}))
         }
+        Ok(result)
+            if result["waiting"] == "hook"
+                && row["agent"] == "claude"
+                && taken(call, id, &before) =>
+        {
+            Ok(json!({"status": "sent"}))
+        }
         Ok(result) if result["waiting"] == "hook" => {
             Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
         }
@@ -267,6 +275,23 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
             Ok(json!({"status": status, "reason": check["reason"]}))
         }
         Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
+    }
+}
+
+/// How long a reply waits for an idle Claude Terminal's wake hook, well inside the phone's 10 s.
+const WAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Whether the hook took what was queued for `id` since `before`.
+fn taken(call: &Call, id: &str, before: &std::collections::HashSet<String>) -> bool {
+    let started = std::time::Instant::now();
+    loop {
+        if crate::sessions::input::queue::inbox(call, id).is_some_and(|now| now.is_subset(before)) {
+            return true;
+        }
+        if started.elapsed() >= WAKE_WAIT {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 

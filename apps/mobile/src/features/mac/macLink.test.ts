@@ -1,4 +1,4 @@
-import { newKeyPair, webSocketConnect } from '@mesa/core/phone';
+import { newKeyPair, sealMessage, sideKeys, webSocketConnect } from '@mesa/core/phone';
 import { afterEach, expect, test, vi } from 'vitest';
 import { macLink } from './macLink';
 
@@ -17,13 +17,15 @@ function setup() {
   const send = vi.fn();
   const connect = vi.mocked(webSocketConnect).mockClear();
   connect.mockImplementation(() => ({ send, close: vi.fn() }));
+  const phone = newKeyPair();
+  const mac = newKeyPair();
   const link = macLink(
     {
       pairingId: 'tide',
       broker: 'https://broker.test',
       phoneToken: 'phone',
-      privateKey: newKeyPair().privateKey,
-      macKey: newKeyPair().publicKey,
+      privateKey: phone.privateKey,
+      macKey: mac.publicKey,
       sentSeq: 0,
       takenSeq: 0,
     },
@@ -35,7 +37,13 @@ function setup() {
   if (!relay) throw new Error('missing relay');
   relay.open();
   relay.message('{"t":"ready","ping":true}');
-  return { link, relay, send, connect };
+  const keys = sideKeys({
+    side: 'mac',
+    privateKey: mac.privateKey,
+    peerPublicKey: phone.publicKey,
+    pairingId: 'tide',
+  });
+  return { link, relay, send, connect, keys };
 }
 
 test('a live relay polls past missing presence answers and fresh evidence clears a failed listing', async () => {
@@ -79,6 +87,21 @@ test('a missed pong logs one immediate redial and leaves no delayed retry behind
   await vi.advanceTimersByTimeAsync(2000);
   expect(connect).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(1000);
+  expect(connect).toHaveBeenCalledTimes(3);
+  link.close();
+});
+
+test('a socket the Mac was heard on is dialed again at once, a second drop after three seconds', async () => {
+  const { link, relay, connect, keys } = setup();
+  const box = sealMessage(keys, 1, new Date(), { kind: 'text', text: 'Tide' });
+  relay.message(JSON.stringify({ t: 'msg', id: 1, box }));
+  relay.close();
+  await vi.advanceTimersByTimeAsync(250);
+  expect(connect).toHaveBeenCalledTimes(2);
+  connect.mock.calls[1]?.[1].close();
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(connect).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1);
   expect(connect).toHaveBeenCalledTimes(3);
   link.close();
 });

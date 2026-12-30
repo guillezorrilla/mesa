@@ -166,7 +166,12 @@ test('relay probes run every 15 seconds for a minute then every minute and suppo
   const dial = vi.fn();
   const paths = directPath(
     { now: Date.now, wait },
-    { askDirect: () => asked.push(Date.now() - at.getTime()), dial, undial: () => {} },
+    {
+      askDirect: () => asked.push(Date.now() - at.getTime()),
+      dial,
+      undial: () => {},
+      release: () => {},
+    },
     { path: () => {}, remember },
   );
   paths.start();
@@ -184,6 +189,25 @@ test('relay probes run every 15 seconds for a minute then every minute and suppo
   paths.nudge();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(asked.at(-1)).toBe(135_000);
+});
+
+test('a slow first dial holds sends for 450 ms and goes on until its second is up', async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ now: at });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const box = { askDirect: vi.fn(), dial: vi.fn(), undial: vi.fn(), release: vi.fn() };
+  const paths = directPath({ now: Date.now, wait }, box, { path: () => {} }, oldUrl);
+  paths.start();
+  expect(box.dial).toHaveBeenCalledWith([oldUrl], true, true);
+  await vi.advanceTimersByTimeAsync(450);
+  expect(box.release).toHaveBeenCalledOnce();
+  expect(box.undial).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(550);
+  expect(box.undial).toHaveBeenCalledOnce();
+  paths.stop();
 });
 
 test('a box both paths deliver is taken once, and one the relay delivers late is still taken', () => {

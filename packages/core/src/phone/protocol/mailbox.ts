@@ -331,6 +331,11 @@ export function mailbox(
         dialing.push(mine);
       }
     },
+    /** Ends a dial's hold: sends go by the broker while it goes on. */
+    release() {
+      holding = false;
+      flush();
+    },
     /** Lets the direct path and any dial go: sends go by the broker. */
     undial() {
       const old = [...dialing, ...(direct ? [direct.socket] : [])];

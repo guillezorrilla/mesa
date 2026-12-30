@@ -1,5 +1,4 @@
 import type { SendResult } from '@mesa/core/phone';
-import Clock from 'lucide-react-native/icons/clock';
 import ShieldQuestion from 'lucide-react-native/icons/shield-question';
 import { View } from 'react-native';
 import { ErrorNote } from '@/components/ErrorNote';
@@ -10,7 +9,7 @@ import { sendNoteText } from './sendNoteText';
 
 /**
  * What the last send came to: an error, the guardrail's block (no override from here), its ask
- * with Send anyway, in the waiting colour, or a queued reply.
+ * with Send anyway, in the waiting colour.
  */
 export function SendNote({
   outcome,
@@ -24,13 +23,6 @@ export function SendNote({
   if (!text) return null;
   const status = outcome.result?.status;
   if (status === 'blocked' || status === 'uncertain') return <ErrorNote text={text} />;
-  if (status === 'queued')
-    return (
-      <View className="flex-row items-center gap-2" accessible accessibilityLiveRegion="polite">
-        <Icon as={Clock} className="size-4 text-muted-foreground" />
-        <Text variant="muted">{text}</Text>
-      </View>
-    );
   return (
     // The alert is the text alone, so Send anyway stays its own button for VoiceOver.
     <View className="gap-3 rounded-xl border border-state-waiting/40 bg-state-waiting/10 p-3">

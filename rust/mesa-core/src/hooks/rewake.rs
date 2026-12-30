@@ -24,15 +24,20 @@ pub(crate) fn notify(dir: &Path, id: &str) {
 
 pub(crate) fn install(ctx: &Ctx, id: &str, hooks: &mut Value) {
     let path = signal(Path::new(&ctx.sessions), id);
-    let watch = json!({"hookSpecificOutput":{"hookEventName":"SessionStart","watchPaths":[path]}});
-    let setup = format!(
-        "printf '%s' {}",
-        crate::shared::process::shell_word(&watch.to_string())
-    );
+    let watch = |event: &str| {
+        let watch = json!({"hookSpecificOutput":{"hookEventName":event,"watchPaths":[path]}});
+        let print = format!(
+            "printf '%s' {}",
+            crate::shared::process::shell_word(&watch.to_string())
+        );
+        json!({"type":"command","command":print})
+    };
     let command = format!("{} hook claude --continues 2>/dev/null", words(&ctx.me));
     let wake = json!({"type":"command","command":command,"asyncRewake":true});
     // Also check at startup for a send that arrived before the watcher.
-    hooks["SessionStart"] = json!([{"hooks":[{"type":"command","command":setup},wake]}]);
+    hooks["SessionStart"] = json!([{"hooks":[watch("SessionStart"),wake]}]);
+    // Claude Code drops the watch when a command changes folder, even one it resets.
+    hooks["CwdChanged"] = json!([{"hooks":[watch("CwdChanged")]}]);
     hooks["FileChanged"] = json!([{"hooks":[wake]}]);
 }
 

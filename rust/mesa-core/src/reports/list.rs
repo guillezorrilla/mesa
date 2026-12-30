@@ -94,11 +94,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 } else if !crate::reports::delivery::hook_ready(call, r, &pending) {
                     "The guardrail or hook size limit prevents automatic delivery. Read pending news with mesa reports --json"
                 } else if let Some(confidence) = wake
-                    && let Some(thread) = crate::agents::codex::queue::idle(
-                        call,
-                        r,
-                        crate::agents::codex::queue::Purpose::Reports,
-                    )
+                    && let Some(thread) = crate::agents::codex::queue::idle(call, r)
                     && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
                     && let Ok(Some(pane)) = crate::sessions::window::tmux::found_window(call, r)
                     && pane["dead"] != true

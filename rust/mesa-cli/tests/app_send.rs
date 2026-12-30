@@ -277,7 +277,21 @@ esac"#,
                 assert_eq!(waiting["data"]["waiting"], "hook");
                 assert!(!live.read("native").contains(event));
             }
-            live.write(&log, "");
+            // A whole turn of its own since the marker shows which conversation this is.
+            let turn: Vec<_> = [
+                ("SessionIdentityAmbiguous", ""),
+                ("UserPromptSubmit", ""),
+                ("SessionStart", "compact"),
+                ("Stop", ""),
+            ]
+            .map(|(event, source)| {
+                json!({"event":event, "at":"2026-01-01T11:00:00.000Z", "agent":agent,
+                    "mesaSessionId":id, "agentSessionId":native,
+                    "payload":{"session_id":native,"turn_id":"turn","source":source}})
+                .to_string()
+            })
+            .into();
+            live.write(&log, &(turn.join("\n") + "\n"));
             live.json(&["send", id, "After backlog", "--json"], &[]);
             assert!(live.read("native").ends_with(
                 "SessionIdentityChanged\n\nSessionIdentityAmbiguous\n\nAfter backlog\n"

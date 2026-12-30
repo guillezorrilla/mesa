@@ -17,6 +17,8 @@ import type { KeptAnswer, KeptAnswers, KeptCall, KeptMethod } from './kept/keptA
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** How long after a dropped socket the app dials again, while it is in front. */
 const REDIAL_MS = 3000;
+/** The same after a socket that worked: most drops are a blip (orca's first retry). */
+const QUICK_REDIAL_MS = 250;
 
 /**
  * The phone's line to the Mac (ADR-0027): the Pairing's mailbox over the broker's socket or the
@@ -42,6 +44,8 @@ export function macLink(
   };
   let heardAt: number | undefined;
   let wanted = false;
+  // The Mac was heard since the last redial.
+  let worked = false;
   let opened: string | undefined;
   const log = callLog(Date.now);
   let saved = pairing;
@@ -56,6 +60,7 @@ export function macLink(
       offline,
       message: (message) => {
         offline(false);
+        worked = true;
         heardAt = Date.now();
         if (message.kind !== 'update') return;
         for (const listener of updates) listener(message);
@@ -66,7 +71,9 @@ export function macLink(
       },
       relayLost: () => log.redialed('relay'),
       closed: () => {
-        if (wanted) setTimeout(() => wanted && line.connect(), REDIAL_MS);
+        if (wanted)
+          setTimeout(() => wanted && line.connect(), worked ? QUICK_REDIAL_MS : REDIAL_MS);
+        worked = false;
       },
       taken: (takenSeq) => update({ takenSeq }),
       remember: (directUrl) => update({ directUrl }),
