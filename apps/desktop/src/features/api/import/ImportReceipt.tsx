@@ -3,7 +3,15 @@ import { Button } from '@/components/ui/button';
 import { useCopyText } from '@/lib/calls/useCopyText';
 import type { ImportReport } from './review';
 
-export function ImportReceipt({ report, undo }: { report: ImportReport; undo: () => void }) {
+export function ImportReceipt({
+  report,
+  undo,
+  workspaceCount,
+}: {
+  report: ImportReport;
+  undo: () => void;
+  workspaceCount: number;
+}) {
   const copy = useCopyText();
   const relink = 'Restore local variables and credentials. Review disabled headers before sending.';
   return (
@@ -43,6 +51,7 @@ export function ImportReceipt({ report, undo }: { report: ImportReport; undo: ()
         <p className="text-muted-foreground text-xs">{relink}</p>
       </FoldGroup>
       <p role="status" className="text-muted-foreground text-xs tabular-nums">
+        {workspaceCount > 1 && `Undo affects all ${workspaceCount} workspaces. This workspace: `}
         {report.counts}
       </p>
     </div>

@@ -50,6 +50,31 @@ pub(super) fn document(input: &str) -> Result<(Value, bool), String> {
 }
 
 pub fn parse(input: &str) -> Result<Import, String> {
+    let mut preview = definition(input)?;
+    for collection in &preview.collections {
+        let names = super::store::credential_names(&collection.requests);
+        preview
+            .credential_variables
+            .extend(names.into_iter().map(str::to_owned));
+        let mut query_names = std::collections::HashSet::new();
+        for request in &collection.requests {
+            if let Some((_, query)) = request
+                .url
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_once('?')
+            {
+                super::store::query_credentials(query, &mut query_names)
+                    .map_err(|_| "Remove credentials from the request URL.")?;
+            }
+        }
+        preview.credential_variables.extend(query_names);
+    }
+    Ok(preview)
+}
+
+fn definition(input: &str) -> Result<Import, String> {
     let source = input.trim_start_matches('\u{feff}').trim_start();
     if source.split_ascii_whitespace().next() == Some("curl") {
         if input.len() > SOURCE_LIMIT {

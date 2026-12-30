@@ -425,6 +425,20 @@ fn api_migration_roundtrip() {
             false
         );
     }
+    let split = call(
+        "import",
+        r#"{
+        "info":{"name":"Routes"},
+        "item":[{"name":"List","request":{"method":"GET",
+            "header":[{"key":"Authorization","value":"Basic {{login}}"}],
+            "url":"https://example.invalid/list?token={{access}}"
+        }}]
+    }"#,
+    );
+    assert_eq!(
+        split["data"]["credentialVariables"],
+        json!(["access", "login"])
+    );
     let events = call(
         "import",
         r#"{

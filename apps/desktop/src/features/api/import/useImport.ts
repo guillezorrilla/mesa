@@ -3,7 +3,7 @@ import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { SessionDraft } from '../sessionDraft';
 import type { locationFields } from '../sharing/HandoffFields';
-import type { Preview } from './review';
+import { type Preview, protectBatch } from './review';
 import { usePlan } from './usePlan';
 
 type Source = 'files' | 'paste' | 'migration';
@@ -20,8 +20,15 @@ function encoded(file: File) {
 
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
+const fileLabel = (name: string, index: number, total: number) =>
+  total > 1 ? `${index + 1}. ${name}` : name;
 
-export function useImport(workspace: ApiWorkspace, revision: number, draft?: SessionDraft) {
+export function useImport(
+  workspace: ApiWorkspace,
+  revision: number,
+  draft: SessionDraft | undefined,
+  workspaces: ApiWorkspace[],
+) {
   const call = useCall();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
@@ -35,7 +42,7 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
   const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
   const [progress, setProgress] = useState(0);
 
-  const plan = usePlan(workspace, preview);
+  const plan = usePlan(workspace, preview, workspaces);
   const [allowPartial, setAllowPartial] = useState(false);
 
   function choose(list: FileList | string) {
@@ -83,11 +90,14 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
           if (!form.isConnected) return;
           const result = await call('api.archive', bytes);
           if (!result.ok) return setError(result.error.message);
-          const entries = result.data;
+          const entries = protectBatch(result.data);
+          const handoff = entries.some((p) => p.data?.handoff);
           setPreview(
-            entries.some((p) => p.data?.handoff)
-              ? entries.map((p, index) => (index === 0 ? { ...p, definition: bytes } : p))
-              : entries,
+            entries.map((entry, index) => ({
+              ...entry,
+              file: fileLabel(entry.file, index, entries.length),
+              definition: handoff && index === 0 ? bytes : undefined,
+            })),
           );
         } catch {
           setError('Could not read ZIP.');
@@ -98,7 +108,7 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
       for (const input of files.length ? files : [text]) {
         if (!form.isConnected) return;
         const label = typeof input === 'string' ? 'Pasted definition' : path(input);
-        const file = files.length > 1 ? `${results.length + 1}. ${label}` : label;
+        const file = fileLabel(label, results.length, files.length);
         setProgress(results.length + 1);
         if (typeof input !== 'string' && !/\.(json|ya?ml|curl)$/i.test(input.name)) {
           results.push({ file, error: 'Expected a JSON, YAML or cURL file.' });
@@ -123,11 +133,15 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
           results.push({ file, error: 'Could not read this file as UTF-8.' });
         }
       }
-      setPreview(results);
+      setPreview(protectBatch(results));
     });
   }
 
-  function apply(form: HTMLFormElement, accept: () => void) {
+  function apply(form: HTMLFormElement, commit: () => boolean) {
+    function accept() {
+      if (!commit())
+        setError('The destination changed. Review the updated import before adding drafts.');
+    }
     if (!preview?.some((p) => p.data?.handoff)) return accept();
     setError('');
     start(async () => {
@@ -171,20 +185,25 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
     });
   }
 
-  function back() {
-    setPreview(undefined);
+  function resetChoices() {
     plan.reset();
     setError('');
     setAllowPartial(false);
   }
-  const result = plan.summary;
+  const summaries = plan.summaries?.map((summary) => ({
+    ...summary,
+    allowPartial,
+    setAllowPartial,
+    planning: plan.pending,
+    fileCount: draft || git || files.length ? summary.groups.length : 0,
+  }));
   const disabled =
     pending ||
     plan.pending ||
     !!plan.error ||
-    (result
-      ? (!result.draft.collections.length && !result.draft.environments.length) ||
-        (result.failed > 0 && !allowPartial)
+    (preview
+      ? !summaries?.some(({ draft }) => draft.collections.length || draft.environments.length) ||
+        (!allowPartial && summaries.some(({ failed }) => failed > 0))
       : git
         ? !git.repository.trim() || !git.file.trim()
         : !files.length && !text.trim());
@@ -206,23 +225,17 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
       setMode(next);
     },
   };
-  const summary = result && {
-    ...result,
-    allowPartial,
-    setAllowPartial,
-    pick: plan.pick,
-    setAll: plan.setAll,
-    planning: plan.pending,
-    fileCount: draft || git || files.length ? result.groups.length : 0,
-  };
   return {
-    resetChoices: () => {
+    resetChoices,
+    destinationFor: plan.destinationFor,
+    assign: (index: number, workspaceId: string) => {
+      if (pending) return;
       setError('');
-      plan.reset();
       setAllowPartial(false);
+      plan.assign(index, workspaceId);
     },
     selection,
-    summary,
+    summaries,
     pending,
     planning: plan.pending,
     error: error || plan.error,
@@ -230,7 +243,10 @@ export function useImport(workspace: ApiWorkspace, revision: number, draft?: Ses
     disabled,
     inspect,
     apply,
-    back,
+    back: () => {
+      setPreview(undefined);
+      resetChoices();
+    },
     preview,
     retry: plan.retry,
   };

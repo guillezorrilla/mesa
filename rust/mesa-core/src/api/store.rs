@@ -96,7 +96,7 @@ fn credentials(private: bool, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn query_credentials(query: &str, names: &mut HashSet<String>) -> Result<(), Failure> {
+pub(super) fn query_credentials(query: &str, names: &mut HashSet<String>) -> Result<(), Failure> {
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
         if sensitive(&key) {
             credentials(true, &value)?;

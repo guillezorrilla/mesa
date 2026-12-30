@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ApiDraft, ApiLibrary, ApiRequest } from '@mesa/core/browser';
+import type { ApiDraft, ApiLibrary, ApiRequest, ApiWorkspace } from '@mesa/core/browser';
 import { act } from 'react';
 import { expect, test } from 'vitest';
 import { attached, button, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
@@ -71,6 +71,83 @@ test('undoing an unrelated import saves only tabs and selections that survived r
   const saved = writes[0]?.workspaces[0];
   expect(saved?.view).toEqual({ current: kept.id, tabs: [kept.id], activeEnv: 'e' });
   expect(saved?.collections).toEqual([{ ...collection, requests: [kept] }]);
+});
+
+test('a migration batch undoes from either workspace only after newer imports and edits are resolved', async () => {
+  const west: ApiWorkspace = {
+    id: 'west',
+    name: 'West',
+    collections: [collection],
+    environments: [],
+    view: { current: kept.id, tabs: [kept.id] },
+  };
+  const original = { id: 'e', name: 'Original', variables: [] };
+  const east: ApiWorkspace = {
+    id: 'east',
+    name: 'East',
+    collections: [],
+    environments: [original],
+  };
+  const incoming = { ...original, name: 'Incoming' };
+  const added = { ...collection, id: 'new', requests: [route('tide')] };
+  const first = {
+    workspace: west,
+    draft: { collections: [added], environments: [], warnings: [] },
+    report: { counts: 'West report', details: [], entries: [] },
+  };
+  const second = {
+    workspace: east,
+    draft: { collections: [], environments: [incoming], warnings: [] },
+    report: { counts: 'East report', details: [], entries: [] },
+  };
+  let studio!: Studio;
+  function Screen() {
+    studio = useStudio({ revision: 1, workspaces: [west, east] });
+    return null;
+  }
+  await renderWithMesa(<Screen />, fakeBridge({}).bridge);
+  await act(async () => studio.migrate([first, first]));
+  expect(studio.dirty).toBe(false);
+  await act(async () => studio.migrate([first, second]));
+  expect(studio.importReport).toBe(first.report);
+  expect(studio.importWorkspaceCount).toBe(2);
+  await act(async () => studio.open(removed));
+  await act(async () => studio.edit({ ...collection, description: 'Keep this edit' }));
+  await act(async () => studio.switchWorkspace(east.id));
+  expect(studio.importReport).toBe(second.report);
+  expect(studio.environment).toEqual(incoming);
+
+  await act(async () =>
+    studio.migrate({
+      ...second,
+      workspace: studio.workspace,
+      draft: { ...second.draft, environments: [{ ...incoming, id: 'extra' }] },
+    }),
+  );
+  await act(async () => studio.switchWorkspace(west.id));
+  await act(async () => studio.undoImport());
+  expect(studio.error).toContain('newer import in East');
+  expect(studio.workspace.collections).toContain(added);
+  await act(async () => studio.switchWorkspace(east.id));
+  await act(async () => studio.undoImport());
+  expect(studio.importWorkspaceCount).toBe(2);
+  await act(async () => studio.editEnvironment({ ...incoming, name: 'Edited' }));
+  await act(async () => studio.switchWorkspace(west.id));
+  await act(async () => studio.undoImport());
+  expect(studio.error).toContain('Undo would discard your edits');
+  expect(studio.workspace.collections).toContain(added);
+
+  await act(async () => studio.switchWorkspace(east.id));
+  expect(studio.environment?.name).toBe('Edited');
+  await act(async () => studio.editEnvironment(incoming));
+  await act(async () => studio.undoImport());
+  expect(studio.workspace.environments).toEqual([original]);
+  expect(studio.importReport).toBeUndefined();
+  await act(async () => studio.switchWorkspace(west.id));
+  expect(studio.importReport).toBeUndefined();
+  expect(studio.workspace.collections).toEqual([{ ...collection, description: 'Keep this edit' }]);
+  expect(studio.request?.id).toBe(removed.id);
+  expect(studio.tabs).toEqual([kept, removed]);
 });
 
 test('a partial scan retains owners until the retirement review replaces them', async () => {

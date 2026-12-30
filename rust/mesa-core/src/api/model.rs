@@ -402,6 +402,9 @@ pub struct Response {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Import {
+    // Names only. Other files in the same export may provide their values.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub credential_variables: std::collections::BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handoff: Option<super::sharing::Origin>,
     pub collections: Vec<Collection>,

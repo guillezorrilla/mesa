@@ -13,6 +13,30 @@ export type Choices = Pick<ApiPlanInput, 'all' | 'choices'>;
 export type ImportReport = ReturnType<typeof review>['report'];
 export type Migration = { workspace: ApiWorkspace; draft: ApiImport; report: ImportReport };
 
+// Classify the whole export before a user can separate a credential reference and its value.
+// Only mutate fresh CLI previews, never a workspace, session draft or previously reviewed file.
+export function protectBatch(files: Preview[]) {
+  const keys = new Set(files.flatMap((f) => f.data?.credentialVariables ?? []));
+  if (!keys.size || files.length < 2) return files;
+  for (const { data } of files) {
+    if (!data) continue;
+    let cleared = false;
+    for (const group of [...data.environments, ...data.collections]) {
+      for (const row of group.variables) {
+        if (!row.value || !keys.has(row.key.trim())) continue;
+        row.value = '';
+        row.enabled = false;
+        cleared = true;
+      }
+    }
+    if (cleared)
+      data.warnings.push(
+        'Cleared variables used for credentials in this export. Relink them locally.',
+      );
+  }
+  return files;
+}
+
 export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function inventory({

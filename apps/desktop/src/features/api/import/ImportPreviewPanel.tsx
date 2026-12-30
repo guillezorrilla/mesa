@@ -1,15 +1,13 @@
-import type { ApiImportAction, ApiWorkspace } from '@mesa/core/browser';
+import type { ApiImportAction } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import { HandoffReviewPanel } from '../sharing/HandoffReviewPanel';
 import { count } from './review';
 import type { ImportState } from './useImport';
 
 type BulkAction = ApiImportAction | 'mixed';
-type Summary = NonNullable<ImportState['summary']>;
+type Summary = NonNullable<ImportState['summaries']>[number];
 type Row = Summary['groups'][number]['rows'][number];
 
 const bulkLabel = 'Apply to all';
@@ -101,16 +99,13 @@ export function ImportPreviewPanel({
   groups,
   draft,
   report,
-  failed,
   replaced,
-  allowPartial,
-  setAllowPartial,
   pick,
   planning,
   setAll,
   fileCount,
   workspace,
-}: Summary & { workspace: ApiWorkspace }) {
+}: Summary) {
   const rows = groups.flatMap((g) => g.rows);
   const first = rows[0]?.action;
   return (
@@ -122,15 +117,6 @@ export function ImportPreviewPanel({
           {count(draft.warnings.length, 'warning')}
         </p>
       </div>
-      {failed > 0 && failed < groups.length && (
-        <Label>
-          <Checkbox
-            checked={allowPartial}
-            onCheckedChange={(checked) => setAllowPartial(checked === true)}
-          />
-          Skip {count(failed, 'file')} that could not be imported
-        </Label>
-      )}
       {rows.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto">{bulkLabel}</span>
