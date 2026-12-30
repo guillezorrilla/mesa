@@ -102,12 +102,57 @@
 <li><code>--checkout &lt;string&gt;</code>: Select a linked worktree path</li>
 </ul>
 <p>Example: <code>mesa api draft lantern-cove --json</code></p>
+<h3 id="mesa-api-contract"><code>mesa api contract</code></h3>
+<p>Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests</p>
+<p>Example: <code>echo '{&quot;repository&quot;:&quot;/work/fleet&quot;,&quot;spec&quot;:&quot;api.yaml&quot;,&quot;base&quot;:&quot;main&quot;}' | mesa api contract --json</code></p>
 <h3 id="mesa-api-send"><code>mesa api send</code></h3>
 <p>Send one HTTP request using request and variables JSON from stdin without saving them</p>
 <p>Example: <code>cat request.json | mesa api send --json</code></p>
+<h3 id="mesa-api-handoff"><code>mesa api handoff</code></h3>
+<p>Preview a workspace handoff from a local Git repository, file and optional target revision on stdin</p>
+<p>Example: <code>echo '{&quot;repository&quot;:&quot;/work/fleet&quot;,&quot;file&quot;:&quot;fleet.mesa-api.json&quot;,&quot;target&quot;:&quot;HEAD&quot;}' | mesa api handoff --json</code></p>
+<h3 id="mesa-api-share"><code>mesa api share</code></h3>
+<p>Preview a sanitized handoff from workspace ID, revision and author. Repeat with reviewed data and destination to create a new checkout file</p>
+<p>Example: <code>cat export.json | mesa api share --json</code></p>
+<h3 id="mesa-api-schema"><code>mesa api schema</code></h3>
+<p>List query templates from local GraphQL introspection JSON on stdin</p>
+<p>Example: <code>cat schema.json | mesa api schema --json</code></p>
+<h3 id="mesa-api-protocol"><code>mesa api protocol [--follow]</code></h3>
+<p>Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin</p>
+<ul>
+<li><code>--follow</code>: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects</li>
+</ul>
+<p>Example: <code>cat request.json | mesa api protocol --json</code></p>
+<h3 id="mesa-api-check"><code>mesa api check</code></h3>
+<p>Test a captured response against checks JSON from stdin and suggest more checks, without sending a request</p>
+<p>Example: <code>cat checks.json | mesa api check --json</code></p>
+<h3 id="mesa-api-run"><code>mesa api run</code></h3>
+<p>Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation</p>
+<p>Example: <code>cat run.json | mesa api run --json</code></p>
+<h3 id="mesa-api-cancel"><code>mesa api cancel</code></h3>
+<p>Stop a collection run, local check, webhook capture or diagnosis by its runId on stdin</p>
+<p>Example: <code>echo '{&quot;runId&quot;:&quot;fixture-1&quot;}' | mesa api cancel --json</code></p>
 <h3 id="mesa-api-snippet"><code>mesa api snippet</code></h3>
-<p>Print a redacted cURL template from request and variables JSON on stdin without sending it</p>
+<p>Print a redacted client template from request, variables and optional language on stdin without sending it</p>
 <p>Example: <code>cat request.json | mesa api snippet --json</code></p>
+<h3 id="mesa-api-investigate"><code>mesa api investigate [--project &lt;string&gt;] [--checkout &lt;string&gt;]</code></h3>
+<p>Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request</p>
+<ul>
+<li><code>--project &lt;string&gt;</code>: Attach this registered project and its revision</li>
+<li><code>--checkout &lt;string&gt;</code>: Use this linked worktree of the project</li>
+</ul>
+<p>Example: <code>cat exchange.json | mesa api investigate --project lantern-cove --json</code></p>
+<h3 id="mesa-api-proposal"><code>mesa api proposal [--project &lt;string&gt;] [--checkout &lt;string&gt;] [--revision &lt;string&gt;]</code></h3>
+<p>Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing</p>
+<ul>
+<li><code>--project &lt;string&gt;</code>: The registered project the question attached</li>
+<li><code>--checkout &lt;string&gt;</code>: Use this linked worktree of the project</li>
+<li><code>--revision &lt;string&gt;</code>: The revision the question attached; a different one now makes the reply stale</li>
+</ul>
+<p>Example: <code>cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json</code></p>
+<h3 id="mesa-api-automation"><code>mesa api automation</code></h3>
+<p>Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)</p>
+<p>Example: <code>echo '{&quot;action&quot;:&quot;inspect&quot;}' | mesa api automation --json</code></p>
 <h2 id="archive">archive</h2>
 <h3 id="mesa-archive"><code>mesa archive &lt;session&gt; [more...]</code></h3>
 <p>End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed</p>
@@ -452,10 +497,10 @@
 <p>One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, what waits while it is paused, and under asks where it can be asked, by whom, and what keeps a place from asking</p>
 <p>Example: <code>mesa bots show scout</code></p>
 <h3 id="mesa-bots-set"><code>mesa bots set &lt;name&gt; [pairs...] [--check] [--widen]</code></h3>
-<p>Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.&lt;jira, github, clickup, linear or bitbucket&gt; (on or off: whether the label bot:&lt;name&gt;, or a comment that starts with @mesa &lt;name&gt;, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode</p>
+<p>Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.&lt;jira, github, clickup, linear or bitbucket&gt; (on or off: whether the label bot:&lt;name&gt;, or a comment that starts with @mesa &lt;name&gt;, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode</p>
 <ul>
 <li><code>--check</code>: Change nothing: say when each change would apply, and which need --widen</li>
-<li><code>--widen</code>: Agree to a change that lets the bot do more without asking: more workers, or a permissionMode nearer trust than the one chosen</li>
+<li><code>--widen</code>: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen</li>
 </ul>
 <p>Example: <code>mesa bots set scout maxWorkers 2 workerModel sonnet</code></p>
 <h3 id="mesa-bots-remove"><code>mesa bots remove &lt;name&gt; [--stop]</code></h3>
@@ -651,23 +696,24 @@
 <p>Take one line out of a bot's memory, by its number in mesa bots show</p>
 <p>Example: <code>mesa bots forget scout 2</code></p>
 <h3 id="mesa-bots-items"><code>mesa bots items &lt;name&gt; [--all]</code></h3>
-<p>The work a bot owns, as numbered items in four groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, planned and closed (newest first, the last 12)</p>
+<p>The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)</p>
 <ul>
 <li><code>--all</code>: Every closed item, not only the last 12</li>
 </ul>
 <p>Example: <code>mesa bots items scout</code></p>
-<h3 id="mesa-bots-items-add"><code>mesa bots items add &lt;name&gt; &lt;title&gt; --done &lt;string&gt; [--deps &lt;string&gt;]</code></h3>
+<h3 id="mesa-bots-items-add"><code>mesa bots items add &lt;name&gt; &lt;title&gt; --done &lt;string&gt; [--deps &lt;string&gt;] [--next &lt;string&gt;]</code></h3>
 <p>Add an item to a bot's work, with what done means; a worker starts on it with mesa worker &lt;project&gt; --task &lt;id&gt;. For the bot's own sessions and you</p>
 <ul>
 <li><code>--done &lt;string&gt;</code> (required): What must be true for it to be done</li>
 <li><code>--deps &lt;string&gt;</code>: The items it waits on, comma separated, by number or id</li>
+<li><code>--next &lt;string&gt;</code>: Record a finding with a suggested next step for the person</li>
 </ul>
 <p>Example: <code>mesa bots items add scout &quot;Tide chart shows metres&quot; --done &quot;Every height on the chart is in metres, with a test&quot;</code></p>
 <h3 id="mesa-bots-items-show"><code>mesa bots items show &lt;id&gt;</code></h3>
 <p>One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first</p>
 <p>Example: <code>mesa bots items show 41</code></p>
 <h3 id="mesa-bots-items-set"><code>mesa bots items set &lt;id&gt; &lt;key&gt; &lt;value&gt;</code></h3>
-<p>Change an item's title, done (what done means) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops</p>
+<p>Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops</p>
 <p>Example: <code>mesa bots items set 41 done &quot;The chart and the table are in metres&quot;</code></p>
 <h3 id="mesa-bots-items-link"><code>mesa bots items link &lt;id&gt; &lt;url&gt;</code></h3>
 <p>Link a pull request, a ticket or another page to an item, by its https URL</p>
@@ -1911,7 +1957,7 @@
 <p>Example: <code>mesa report done &quot;Counted 12 tide tables; none missing&quot; --files docs/tides.md --details docs/tides-notes.md</code></p>
 <h2 id="reports">reports</h2>
 <h3 id="mesa-reports"><code>mesa reports [session] [--deliver]</code></h3>
-<p>List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks</p>
+<p>List pending child reports. With --deliver, send to idle Chat or supported Codex and Claude Code Terminals and keep other news for agent hooks</p>
 <ul>
 <li><code>--deliver</code>: Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report</li>
 </ul>
@@ -2709,10 +2755,11 @@
 <h3 id="mesa-sessions-config"><code>mesa sessions config &lt;session&gt; [keys...]</code></h3>
 <p>Show the current value of each Claude Code /config key named, as the session's folder reads it; a key with no value saved and no known default is left out</p>
 <p>Example: <code>mesa sessions config a1b2c3d4 verbose theme</code></p>
-<h3 id="mesa-sessions-model"><code>mesa sessions model &lt;session&gt; [model] [--effort &lt;string&gt;]</code></h3>
+<h3 id="mesa-sessions-model"><code>mesa sessions model &lt;session&gt; [model] [--effort &lt;string&gt;] [--restart-since &lt;string&gt;]</code></h3>
 <p>Change a Structured session's model and effort while it runs: Claude Code and Antigravity confirm at once, Codex takes them from its next turn</p>
 <ul>
 <li><code>--effort &lt;string&gt;</code>: The effort level, one of the agent's</li>
+<li><code>--restart-since &lt;string&gt;</code>: Confirm restarting an idle Terminal agent at its lastState.at timestamp with the new model's default effort. Unsent Terminal input is lost</li>
 </ul>
 <p>Example: <code>mesa sessions model a1b2c3d4 opus --effort high</code></p>
 <h3 id="mesa-sessions-mode"><code>mesa sessions mode &lt;session&gt; &lt;mode&gt;</code></h3>

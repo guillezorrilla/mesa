@@ -43,10 +43,7 @@ pub(in crate::api) fn collection(
             );
         }
         for (method, op) in operations {
-            if !matches!(
-                method.as_str(),
-                "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
-            ) {
+            if !super::super::model::openapi_method(method) {
                 continue;
             }
             if !op.is_object() || op.get("$ref").is_some() {
@@ -76,21 +73,13 @@ pub(in crate::api) fn collection(
                     );
                 }
             }
-            let server = [op, item, doc]
-                .into_iter()
-                .find_map(|node| node["servers"].as_array().filter(|s| !s.is_empty()));
-            let base = match server {
-                Some(servers) => {
-                    if servers.len() > 1 || servers[0].get("variables").is_some() {
-                        warn(
-                            warnings,
-                            "Used the first server and omitted server variable defaults.",
-                        );
-                    }
-                    text(&servers[0]["url"])
-                }
-                None => "",
-            };
+            let (base, omitted) = server(doc, item, op);
+            if omitted {
+                warn(
+                    warnings,
+                    "Used the first server and omitted server variable defaults.",
+                );
+            }
             // Braces may double, and the fallback name repeats the path.
             let security = checkout.map(|_| inputs::Security::resolve(doc, op));
             let header_bytes = security.as_ref().map_or(0, inputs::Security::header_bytes);
@@ -101,7 +90,7 @@ pub(in crate::api) fn collection(
             } else {
                 base.into()
             };
-            let url = format!("{}{path}", base.trim_end_matches('/'));
+            let url = join(&base, path);
             let url = address(&url.replace('{', "{{").replace('}', "}}"), warnings);
             if url.is_empty() {
                 continue;
@@ -124,6 +113,7 @@ pub(in crate::api) fn collection(
                     None => id()?,
                 },
                 postman_id: None,
+                client: None,
                 name,
                 method,
                 folder: text(&op["tags"][0]).into(),
@@ -136,6 +126,8 @@ pub(in crate::api) fn collection(
                 checks: vec![],
                 params: vec![],
                 body_draft: None,
+                requires_script: false,
+                runner_hooks: Default::default(),
             };
             if let Some(security) = security {
                 inputs::prepare(&mut request, security, item, op, warnings);
@@ -160,4 +152,49 @@ pub(in crate::api) fn collection(
         variables: vec![],
         requests,
     })
+}
+
+/// Operation and path servers take precedence over the document default.
+pub(in crate::api) fn server<'a>(
+    doc: &'a Value,
+    item: &'a Value,
+    op: &'a Value,
+) -> (&'a str, bool) {
+    let Some(servers) = [op, item, doc]
+        .into_iter()
+        .find_map(|node| node["servers"].as_array().filter(|s| !s.is_empty()))
+    else {
+        return ("", false);
+    };
+    (
+        text(&servers[0]["url"]),
+        servers.len() > 1 || servers[0].get("variables").is_some(),
+    )
+}
+
+pub(in crate::api) fn join(base: &str, path: &str) -> String {
+    format!("{}{path}", base.trim_end_matches('/'))
+}
+
+// Match a saved request against the effective route, never the server's authority or defaults.
+pub(in crate::api) fn route(doc: &Value, item: &Value, op: &Value, path: &str) -> Option<String> {
+    let (base, _) = server(doc, item, op);
+    if base.len() > 8192 || path.len() > 8192 || base.contains(['?', '#', '\\']) {
+        return None;
+    }
+    let prefix = if let Some(rest) = base
+        .strip_prefix("//")
+        .or_else(|| base.split_once("://").map(|(_, rest)| rest))
+    {
+        let end = rest.find('/').unwrap_or(rest.len());
+        if end == 0 || rest[..end].contains('@') {
+            return None;
+        }
+        &rest[end..]
+    } else if base.is_empty() || base.starts_with('/') {
+        base
+    } else {
+        return None;
+    };
+    Some(join(prefix, path))
 }

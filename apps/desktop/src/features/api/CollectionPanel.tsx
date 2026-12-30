@@ -7,7 +7,9 @@ import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
 import { usePostmanExport } from './import/usePostmanExport';
-import { folderParts } from './requestFolders';
+import { requestFolders } from './requestFolders';
+import { CollectionRunner } from './runner/CollectionRunDialog';
+import { canShareTemplates } from './sharing/useSharing';
 import type { Studio } from './useStudio';
 
 export function CollectionPanel({
@@ -21,18 +23,16 @@ export function CollectionPanel({
   const { acting, template } = usePostmanExport();
   const c = s.collection;
   if (!c) return null;
-  const header =
+  const canExport = canShareTemplates(c);
+  const rule =
     c.authorization && Object.hasOwn(c.authorization, folder) ? c.authorization[folder] : undefined;
   const folders = new Set(Object.keys(c.authorization ?? {}));
   if (s.collectionTab === 'authorization')
-    for (const request of c.requests) {
-      const parts = folderParts(request.folder);
-      for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
-    }
+    for (const path of requestFolders(c.requests)) folders.add(path);
   return (
     <>
       <div className="space-y-3 border-b px-5 pt-5 pb-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Boxes className="size-5 text-state-waiting" />
           <h2 className="truncate font-semibold text-lg">{c.name}</h2>
           <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
@@ -41,12 +41,17 @@ export function CollectionPanel({
           <Button
             size="sm"
             variant="outline"
-            title="Replace names, URLs and values with placeholders. Review disabled headers before sending."
-            disabled={acting}
+            title={
+              canExport
+                ? 'Replace names, URLs and values with placeholders. Review disabled headers before sending.'
+                : 'Postman templates support HTTP collections without scripts or runner hooks.'
+            }
+            disabled={acting || !canExport}
             onClick={() => void template(c)}
           >
             Copy Postman v2.1 template
           </Button>
+          <CollectionRunner collection={c} environment={s.active} disabled={s.busy} />
         </div>
         <TabLine
           label="Collection"
@@ -88,13 +93,15 @@ export function CollectionPanel({
             </p>
             <AuthorizationPanel
               key={folder}
-              headers={header ? [header] : []}
-              onChange={(rows) => {
+              headers={rule && typeof rule !== 'string' ? [rule] : []}
+              auth={typeof rule === 'string' ? rule : undefined}
+              onChange={(rows, scheme) => {
+                const next = scheme === 'inherit' ? undefined : (scheme ?? rows[0]);
                 const authorization = { ...c.authorization };
                 delete authorization[folder];
                 s.edit({
                   ...c,
-                  authorization: rows[0] ? { ...authorization, [folder]: rows[0] } : authorization,
+                  authorization: next ? { ...authorization, [folder]: next } : authorization,
                 });
               }}
             />

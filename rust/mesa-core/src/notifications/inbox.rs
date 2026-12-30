@@ -202,12 +202,12 @@ impl Store<'_> {
             distinct.push(entry);
         }
         // One notice per session, its newest; a coordinator's allow keeps its own beside it, and
-        // each plan limit's window, cleanup and arrival in the Company library its own.
+        // each plan limit, cleanup, library arrival and monitor transition keeps its own.
         let key = |e: &Value| {
             let session = e["session"].as_str().unwrap_or_default();
             match e["kind"].as_str() {
                 Some("coordinator") => format!("{session}:coordinator"),
-                Some(kind @ ("limit" | "cleanup" | "library")) => {
+                Some(kind @ ("limit" | "cleanup" | "library" | "automation")) => {
                     format!("{kind}:{}", e["fingerprint"].as_str().unwrap_or_default())
                 }
                 _ => session.to_owned(),
@@ -880,6 +880,20 @@ pub fn cleanup_notice(call: &Call, project: &str, title: &str, branches: &str) -
         "fingerprint": hash20(&format!("cleanup:{project}:{at}")),
         "target": {"kind": "inbox"},
     });
+    outcome(call, &Op::Notice(item, false, Vec::new()))?
+        .ok()
+        .map(|_| ())
+}
+
+/// One local Inbox entry per monitor transition. Do not enqueue phone pushes or banners.
+pub(crate) fn monitor_notice(call: &Call, id: &str, title: &str) -> Option<()> {
+    let item = super::items::automation_item(
+        &json!(crate::shared::state::now_iso()),
+        title.to_owned(),
+        json!("Open Local automation in API Studio to inspect the run."),
+        format!("api-monitor:{id}"),
+        "inbox",
+    );
     outcome(call, &Op::Notice(item, false, Vec::new()))?
         .ok()
         .map(|_| ())

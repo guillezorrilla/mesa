@@ -48,11 +48,12 @@ export function RequestTree(props: {
             >
               <span
                 className={
-                  'w-10 shrink-0 truncate text-left font-mono text-[10px] font-semibold ' +
+                  (request.client ? 'w-16 ' : 'w-10 ') +
+                  'shrink-0 truncate text-left font-mono text-[10px] font-semibold ' +
                   methodColor(request.method)
                 }
               >
-                {request.method}
+                {request.client?.kind ?? request.method}
               </span>
               <span className="truncate">{request.name}</span>
             </Button>

@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Connection {
     pub origin: Option<String>,
+    pub credentials: Option<super::auth::Credentials>,
     proxy: Option<String>,
     private_ca: Option<String>,
     client_cert: Option<String>,
@@ -25,6 +26,20 @@ pub(crate) struct Cookie {
 }
 
 impl Connection {
+    pub(in crate::api) fn protocol_origin(&self) -> Result<Option<&str>, &'static str> {
+        if self.credentials.is_some()
+            || self.proxy.is_some()
+            || self.private_ca.is_some()
+            || self.client_cert.is_some()
+            || !self.cookies.is_empty()
+        {
+            return Err(
+                "Use an HTTP request for per-send credentials, cookies or connection settings.",
+            );
+        }
+        Ok(self.origin.as_deref())
+    }
+
     pub(super) fn apply(
         &self,
         hop: &mut Resolved<'_>,

@@ -58,7 +58,7 @@ fn address(raw: &str) -> Result<String, String> {
     Ok(out)
 }
 
-fn header_value(row: &Pair) -> &str {
+pub(super) fn header_value(row: &Pair) -> &str {
     let value = row.value.trim();
     if value.is_empty() || placeholder(value) {
         return value;
@@ -99,7 +99,7 @@ enum Language {
 pub(super) struct Input {
     pub(super) request: Request,
     #[serde(default)]
-    pub(super) authorization: std::collections::BTreeMap<String, Pair>,
+    pub(super) authorization: super::Authorization,
     #[serde(rename = "variables", default)]
     _variables: Vec<Pair>,
     #[serde(default)]
@@ -120,7 +120,14 @@ struct Template<'a> {
 }
 
 pub(super) fn render(input: Input) -> Result<Export, String> {
-    let request = &input.request;
+    render_request(&input.request, input.language)
+}
+
+pub(super) fn example(request: &Request) -> Result<String, String> {
+    Ok(render_request(request, Language::Curl)?.snippet)
+}
+
+fn render_request(request: &Request, language: Language) -> Result<Export, String> {
     request.validate()?;
     let method = request.method.as_str();
     if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
@@ -129,6 +136,9 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
     let url = address(&request.url)?;
     let mut headers = vec![];
     let mut notes = vec![];
+    if matches!(request.auth, Some(super::Auth::Curl(_))) {
+        notes.push("Configure authentication in your client. One-time credentials are omitted.");
+    }
     let mut unique = std::collections::HashSet::new();
     for row in request.headers.iter().filter(|row| row.enabled) {
         if row.key.is_empty() && row.value.is_empty() {
@@ -141,7 +151,7 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
         unique.insert(row.key.to_ascii_lowercase());
         headers.push((row.key.as_str(), header_value(row)));
     }
-    if unique.len() < headers.len() && input.language == Language::Python {
+    if unique.len() < headers.len() && language == Language::Python {
         notes.push("Requests keeps only the last value of repeated headers.");
     }
     if request.settings.follow_redirects || !request.settings.verify_tls {
@@ -154,8 +164,8 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
     let file = request
         .body_draft
         .as_ref()
-        .filter(|draft| draft.requires_files());
-    if file.is_some() && (input.language != Language::Curl || method == "HEAD") {
+        .filter(|draft| draft.is_upload());
+    if file.is_some() && (language != Language::Curl || method == "HEAD") {
         return Err(
             "Choose cURL and a method other than HEAD for multipart or file export.".into(),
         );
@@ -169,11 +179,11 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
         headers,
         body,
     };
-    let snippet = if input.language == Language::Curl {
+    let snippet = if language == Language::Curl {
         curl(request, template)?
     } else {
         notes.push("Client defaults apply for protocol, timeouts and redirects.");
-        clients::render(template, input.language, &mut notes)?
+        clients::render(template, language, &mut notes)?
     };
     if secret_in(snippet.as_bytes()).is_some() {
         return Err("Remove sensitive values before exporting.".into());
@@ -211,7 +221,7 @@ fn curl(request: &Request, template: Template) -> Result<String, String> {
     if let Some(draft) = request
         .body_draft
         .as_ref()
-        .filter(|draft| draft.requires_files())
+        .filter(|draft| draft.is_upload())
     {
         if matches!(draft.mode, Mode::Binary) {
             lines.push("--data-binary '@<FILE>'".into());

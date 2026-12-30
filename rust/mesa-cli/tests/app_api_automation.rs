@@ -1,0 +1,313 @@
+//! Local mock traffic and a controlled scheduler clock in a fixture profile.
+use crate::common::{Live, holding};
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
+
+fn post(url: &str, suffix: &str) -> String {
+    let (port, path) = url
+        .strip_prefix("http://127.0.0.1:")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let body = r#"{"ok":true,"private":{"details":"invented-secret"}}"#;
+    write!(stream, "POST /{path}{suffix} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: invented-secret\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(!response.contains("invented-secret"));
+    response
+}
+
+fn wait_for(mut ready: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ready() {
+        assert!(
+            start.elapsed() < Duration::from_secs(8),
+            "fixture did not start"
+        );
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+#[test]
+fn api_automation_run() {
+    let live = Live::new();
+    // Allow only the disposable loopback routes, regardless of other curl settings.
+    let loopback = r#"
+config=$(cat)
+port_and_path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127\.0\.0\.1:\([0-9][0-9]*/[a-z]*\)"$|\1|p')
+case "$port_and_path" in
+    */verify)
+        case "$config" in
+            *'request = "POST"'*'data-raw = "{\"ok\":true}"'*) body='{"ok":true}' ;;
+            *'request = "POST"'*'data-raw = "{\"ok\":false}"'*) body='{"ok":false}' ;;
+            *) exit 97 ;;
+        esac
+        exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 --data-raw "$body" "http://127.0.0.1:$port_and_path" ;;
+    */health|*/ready|*/missing) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
+    *) exit 97 ;;
+esac"#;
+    live.tool("curl", loopback);
+    let call = |minute: u8, input: Value| {
+        let time = format!("2026-01-01T00:{minute:02}:00.000Z");
+        let answer = live.said(
+            &["api", "automation", "--json"],
+            &input.to_string(),
+            &[("MESA_TEST_TICK", &time)],
+        );
+        assert!(!answer.to_string().contains("invented-secret"));
+        answer
+    };
+    let configure = |route: &str, ok: bool, retries: u8| {
+        json!({
+            "action":"configure","seconds":60,"retries":retries,"route":route,
+            "example":{"ok":ok,"token":"invented-secret","nested":{"value":"invented-secret"}}
+        })
+    };
+    let act = |minute, action: &str| {
+        let result = call(minute, json!({"action":action}));
+        assert_eq!(result["ok"], true, "{result}");
+        result["data"].clone()
+    };
+    assert_eq!(
+        call(0, configure("https://example.invalid", true, 1))["error"]["code"],
+        "usage"
+    );
+    assert_eq!(
+        call(0, configure("/health", false, 3))["error"]["code"],
+        "usage"
+    );
+    let outside = json!({"action":"run","request":{"client":{"kind":"WebSocket","expected":""}}});
+    assert_eq!(call(0, outside)["error"]["code"], "usage");
+    assert_eq!(call(0, configure("/health", false, 2))["ok"], true);
+    let failed = act(0, "resume");
+    assert_eq!(failed["notification"], "failed", "{failed}");
+    assert_eq!(failed["monitor"]["history"][0]["transition"], "failed");
+    assert_eq!(failed["monitor"]["history"][0]["notification"], "failed");
+    let attempts = failed["monitor"]["history"][0]["attempts"]
+        .as_array()
+        .unwrap();
+    assert_eq!(attempts.len(), 3);
+    assert!(
+        attempts
+            .iter()
+            .all(|a| a["status"] == 503 && a["ok"] == false),
+        "{failed}"
+    );
+    assert_eq!(act(0, "tick")["monitor"], failed["monitor"]);
+    live.write(
+        ".mesa/default/automation-state.yaml",
+        "installed: true\nobservations: {}\nruns: []\n",
+    );
+    let scheduled = |at: &str| {
+        live.json(
+            &["automations", "tick", "--json"],
+            &[("MESA_TEST_TICK", at)],
+        );
+    };
+    scheduled("2026-01-01T00:01:00.000Z");
+    let repeated = act(1, "inspect");
+    assert_eq!(repeated["installed"], true);
+    assert_eq!(repeated["monitor"]["requests"], 6);
+    assert!(repeated["monitor"]["history"][0]["notification"].is_null());
+    assert_eq!(call(1, configure("/missing", true, 2))["ok"], true);
+    let missing = act(2, "tick");
+    assert_eq!(missing["monitor"]["unmatched"], 1);
+    assert_eq!(missing["monitor"]["requests"], 7);
+    let mut recover = configure("/health", true, 2);
+    recover["example"]["failFirst"] = json!(1);
+    assert_eq!(call(2, recover)["ok"], true);
+    let recovery = act(6, "tick");
+    assert_eq!(recovery["monitor"]["missed"], 3);
+    assert_eq!(recovery["monitor"]["requests"], 9);
+    assert_eq!(recovery["notification"], "recovered");
+    assert_eq!(
+        recovery["monitor"]["history"][0]["attempts"][1]["status"],
+        200
+    );
+    let notices = || {
+        let items = live.json(&["notifications", "--json"], &[]);
+        items["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["title"].as_str())
+            .filter(|title| title.starts_with("Local API monitor"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let mut recorded = notices();
+    recorded.sort();
+    assert_eq!(
+        recorded,
+        ["Local API monitor failed", "Local API monitor recovered"]
+    );
+    let paused = act(6, "pause");
+    assert!(paused["monitor"]["nextAt"].is_null());
+    scheduled("2026-01-01T00:09:00.000Z");
+    assert_eq!(act(9, "tick"), paused);
+    assert_eq!(act(9, "run"), paused);
+    assert_eq!(act(9, "inspect"), paused);
+    assert_eq!(notices().len(), 2);
+    let mut plan = configure("/ready", true, 1);
+    plan["flow"] = json!({"endpoint":"/ready","map":"retried","onTrue":"verify","onFalse":"fail"});
+    assert_eq!(call(9, plan.clone())["ok"], true);
+    let failed = act(9, "resume");
+    let first = &failed["monitor"]["history"][0];
+    assert_eq!(first["mapped"], false);
+    assert_eq!(first["branch"], "fail");
+    assert_eq!(failed["notification"], "failed");
+    let mut ask = json!({"action":"diagnose","agent":"codex","approved":false,"id":first["id"],"runId":"agent-1"});
+    live.tool(
+        "codex",
+        r#"cat > "$HOME/input"
+printf 'mapping'"#,
+    );
+    assert_eq!(call(9, ask.clone())["ok"], false);
+    assert!(!live.home.join("input").exists());
+    ask["approved"] = json!(true);
+    let diagnosis = call(9, ask.clone());
+    assert_eq!(diagnosis["data"]["diagnosis"]["agent"], "codex");
+    assert_eq!(
+        diagnosis["data"]["diagnosis"]["output"], "mapping",
+        "{diagnosis}"
+    );
+    assert!(
+        std::fs::read_to_string(live.home.join("input"))
+            .unwrap()
+            .contains(r#""mapped":false"#)
+    );
+    live.tool(
+        "agy",
+        r#"printf '%s' '{"status":"SUCCESS","conversation_id":"d14214bf-73ee-408e-8699-dd276a3951ab","response":"route","duration_seconds":1}'"#,
+    );
+    ask["agent"] = json!("antigravity");
+    assert_eq!(call(9, ask)["data"]["diagnosis"]["output"], "route");
+    plan["example"]["failFirst"] = json!(1);
+    assert_eq!(call(9, plan)["ok"], true);
+    let verified = act(10, "tick");
+    assert_eq!(verified["notification"], "recovered", "{verified}");
+    assert_eq!(
+        verified["monitor"]["history"][0]["verification"]["status"],
+        200
+    );
+    assert_eq!(verified["monitor"]["requests"], 13);
+
+    let capture = || call(11, json!({"action":"capture","runId":"hook-1"}));
+    let listening = || act(11, "inspect")["webhook"]["state"] == "listening";
+    let cancel = |id: &str| {
+        let result = live.said(
+            &["api", "cancel", "--json"],
+            &json!({"runId":id}).to_string(),
+            &[],
+        );
+        assert_eq!(result["data"]["cancelled"], true, "{result}");
+    };
+    std::thread::scope(|scope| {
+        let handler = scope.spawn(capture);
+        wait_for(listening);
+        assert_eq!(act(11, "tick")["monitor"]["requests"], 16);
+        cancel("hook-1");
+        assert_eq!(handler.join().unwrap()["data"]["capture"], "cancelled");
+        assert!(act(11, "inspect")["webhook"].is_null());
+
+        for action in ["replay", "clear"] {
+            let handler = scope.spawn(capture);
+            wait_for(listening);
+            let hook = act(11, "inspect")["webhook"].clone();
+            let url = hook["url"].as_str().unwrap();
+            assert!(post(url, "?invented-secret").starts_with("HTTP/1.1 404"));
+            assert!(post(url, "").starts_with("HTTP/1.1 202"));
+            let event = handler.join().unwrap()["data"]["webhook"].clone();
+            assert_eq!(event["ok"], true);
+            assert!(holding(&live.home, "invented-secret").is_empty());
+            assert_eq!(act(11, "inspect")["webhook"], event);
+            assert_eq!(
+                call(11, json!({"action":"replay","id":"stale"}))["ok"],
+                false
+            );
+            let consume = json!({"action":action,"id":event["id"]});
+            let consumed = call(11, consume.clone());
+            assert_eq!(consumed["ok"], true);
+            if action == "replay" {
+                assert_eq!(consumed["data"]["replay"]["status"], 200, "{consumed}");
+            } else {
+                assert!(consumed["data"]["replay"].is_null());
+            }
+            assert!(act(11, "inspect")["webhook"].is_null());
+            assert_eq!(call(11, consume)["ok"], false);
+        }
+
+        // An unreadable Inbox must not retry a completed check or claim a notice.
+        let ledger = ".mesa/default/automation-state.yaml";
+        let saved = live.read(ledger);
+        let count = notices().len();
+        live.write(ledger, "runs: [");
+        assert_eq!(call(11, configure("/health", false, 0))["ok"], true);
+        let missed = act(11, "run");
+        let failed = &missed["monitor"]["history"][0];
+        assert_eq!(failed["transition"], "failed");
+        assert!(failed["notification"].is_null());
+        assert!(missed["notification"].is_null());
+        assert_eq!(missed["monitor"]["lastCompletedPassed"], false);
+        assert_eq!(act(11, "tick")["monitor"], missed["monitor"]);
+        live.write(ledger, &saved);
+        assert_eq!(notices().len(), count);
+
+        // Migrate an old monitor whose only completed run is about to age out.
+        let mut monitor = missed["monitor"].clone();
+        monitor
+            .as_object_mut()
+            .unwrap()
+            .remove("lastCompletedPassed");
+        let mut prior = failed.clone();
+        prior.as_object_mut().unwrap().remove("transition");
+        prior["notification"] = json!("failed");
+        let mut history = Vec::new();
+        for i in 0..49 {
+            let mut cancelled = prior.clone();
+            cancelled["id"] = json!(format!("cancel-{i}"));
+            cancelled["cancelled"] = json!(true);
+            cancelled["notification"] = Value::Null;
+            history.push(cancelled);
+        }
+        history.push(prior);
+        monitor["history"] = json!(history);
+        live.write(".mesa/default/api-monitor.json", &monitor.to_string());
+        let migrated = act(11, "inspect");
+        let old = &migrated["monitor"]["history"][49];
+        assert_eq!(old["transition"], "failed");
+        assert!(old["notification"].is_null());
+
+        let marker = live.root.join("started");
+        live.tool(
+            "curl",
+            &format!("touch '{}'\nexec sleep 5", marker.display()),
+        );
+        let handler = scope.spawn(|| call(11, json!({"action":"run","runId":"slow"})));
+        wait_for(|| marker.exists());
+        cancel("slow");
+        let result = handler.join().unwrap();
+        let last = &result["data"]["monitor"]["history"][0];
+        assert_eq!(last["cancelled"], true, "{result}");
+        assert!(last["notification"].is_null());
+        assert_eq!(last["attempts"].as_array().unwrap().len(), 1);
+        assert!(last["verification"].is_null());
+        let retained = act(11, "inspect");
+        let history = retained["monitor"]["history"].as_array().unwrap();
+        assert_eq!(history.len(), 50);
+        assert!(history.iter().all(|run| run["cancelled"] == true));
+        assert_eq!(retained["monitor"]["lastCompletedPassed"], false);
+        live.tool("curl", loopback);
+        assert_eq!(call(11, configure("/health", true, 0))["ok"], true);
+        assert_eq!(act(11, "run")["notification"], "recovered");
+        assert_eq!(notices().len(), count + 1);
+    });
+    act(11, "pause");
+    assert!(holding(&live.home, "invented-secret").is_empty());
+}

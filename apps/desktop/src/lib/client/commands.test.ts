@@ -4,6 +4,7 @@ import { aboutCommands } from './mesa/about';
 import { doctorCommands } from './mesa/doctor';
 import { machineMovesCommands } from './mesa/machineMoves';
 import { machinesCommands } from './mesa/machines';
+import { apiCommands } from './profile/api';
 import { decisionsCommands } from './profile/decisions';
 import { impactCommands } from './profile/impact';
 import { notificationsCommands } from './profile/notifications';
@@ -28,6 +29,7 @@ import { sourcesCommands } from './sources/sources';
 test('no command name is defined by two domain tables', () => {
   const names = [
     aboutCommands,
+    apiCommands,
     automationsCommands,
     decisionsCommands,
     doctorCommands,
@@ -53,6 +55,23 @@ test('no command name is defined by two domain tables', () => {
     worktreesCommands,
   ].flatMap(Object.keys);
   expect(names.filter((name, at) => names.indexOf(name) !== at)).toEqual([]);
+});
+
+test('API migration and response checks use separate commands and keep input on stdin', () => {
+  const plan = apiCommands['api.plan'];
+  const check = apiCommands['api.check'];
+  const inventory = { collections: [], environments: [] };
+  const migration = {
+    workspace: inventory,
+    incoming: inventory,
+    choices: { ships: 'copy' as const },
+  };
+  const response = { status: 422, elapsedMs: 2, headers: [], body: 'private', bytes: 7 };
+  const capture = { checks: [], response };
+  expect(plan.argv(migration)).toEqual(['api', 'plan']);
+  expect(plan.stdin?.(migration)).toBe(JSON.stringify(migration));
+  expect(check.argv(capture)).toEqual(['api', 'check']);
+  expect(check.stdin?.(capture)).toBe(JSON.stringify(capture));
 });
 
 test('decisions.keys.set puts the key on stdin and never in argv', () => {

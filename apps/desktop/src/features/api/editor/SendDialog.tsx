@@ -1,4 +1,11 @@
-import type { ApiConnection, ApiCookie, ApiPair, ApiRequest } from '@mesa/core/browser';
+import type {
+  ApiAuthorization,
+  ApiAuthScheme,
+  ApiConnection,
+  ApiCookie,
+  ApiPair,
+  ApiRequest,
+} from '@mesa/core/browser';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -6,6 +13,9 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isAuth, schemeLabels } from './AuthorizationPanel';
+import type { Uploads } from './body/useUploads';
+import { CredentialFields, initialCredentials } from './CredentialFields';
 import { effectiveVariables, needsValue } from './variables/scope';
 
 const placeholder = /\{\{([^{}]+)\}\}/g;
@@ -14,11 +24,16 @@ function namesIn(field: string) {
   return Array.from(field.matchAll(placeholder), (match) => match[1]?.trim());
 }
 
-export function missingNames(request: ApiRequest, variables: ApiPair[]) {
+function missingNames(request: ApiRequest, variables: ApiPair[]) {
   const known = effectiveVariables(variables);
   const fields = [
     request.url,
     request.body,
+    ...(request.bodyDraft?.mode === 'form-data'
+      ? (request.bodyDraft.multipart?.flatMap((row) =>
+          !row.enabled ? [] : row.file ? [row.key] : [row.key, row.value],
+        ) ?? [])
+      : []),
     ...request.headers.filter((h) => h.enabled).flatMap((h) => [h.key, h.value]),
   ];
   const names = new Set<string>();
@@ -27,22 +42,50 @@ export function missingNames(request: ApiRequest, variables: ApiPair[]) {
       if (key && needsValue(known.get(key)?.row.value)) names.add(key);
     }
   }
+  // An unrelated environment default must never silently become a credential.
+  for (const header of request.headers.filter(isAuth)) {
+    for (const key of namesIn(header.value)) if (key) names.add(key);
+  }
   return [...names];
+}
+
+export function sendDetails(
+  request: ApiRequest,
+  variables: ApiPair[],
+  authorization?: ApiAuthorization,
+) {
+  const inherited = Object.entries(authorization ?? {})
+    .filter(
+      ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
+    )
+    .sort(([a], [b]) => b.length - a.length)[0];
+
+  const rule = request.auth === 'inherit' ? inherited?.[1] : request.auth;
+  const scheme = typeof rule === 'string' && rule !== 'blocked' ? rule : undefined;
+  const effective =
+    typeof rule === 'object' ? { ...request, headers: [...request.headers, rule] } : request;
+  return { inherited, scheme, names: missingNames(effective, variables) };
 }
 
 export function SendDialog({
   request,
   variables,
   names,
+  scheme,
+  picks = [],
   close,
   send,
 }: {
   request: ApiRequest;
   variables: ApiPair[];
   names: string[];
+  scheme?: ApiAuthScheme;
+  picks?: Uploads['picks'];
   close: () => void;
   send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
+  const confirmOrigin = request.client && !names.length;
+  const [credentials, setCredentials] = useState(() => initialCredentials(scheme));
   const [cookies, edit] = useState<ApiCookie[]>([]);
   const [material, update] = useState<Partial<ApiConnection>>({});
   const fields = (
@@ -51,7 +94,7 @@ export function SendDialog({
       ['privateCa', 'Private CA file'],
       ['clientCert', 'Client certificate with key'],
     ] as const
-  ).filter(([key]) => request.settings[key]);
+  ).filter(([key]) => !request.client && request.settings[key]);
   const [inputs, set] = useState<string[]>([]);
   const extra = names.map((key, i) => ({
     key,
@@ -61,41 +104,72 @@ export function SendDialog({
   }));
   const map = effectiveVariables([...variables, ...extra]);
   const urlNames = new Set(namesIn(request.url));
+  const socket = request.client?.kind === 'WebSocket' || request.client?.kind === 'Socket.IO';
+  const protocol = socket ? 'ws:' : request.client?.kind === 'MQTT' ? 'mqtt:' : undefined;
   let destination = '';
   try {
     const url = new URL(
       request.url.replace(placeholder, (_, key) => map.get(key.trim())?.row.value ?? ''),
     );
-    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password)
-      destination = url.origin;
+    if (
+      (protocol ? url.protocol === protocol : ['http:', 'https:'].includes(url.protocol)) &&
+      !url.username &&
+      !url.password
+    )
+      destination = protocol === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
   } catch {
     /* A base URL can be one of the missing values. */
   }
   return (
     <ActionDialog
-      title="Values for this send"
+      title={
+        scheme
+          ? `${schemeLabels[scheme]} for this send`
+          : confirmOrigin
+            ? 'Confirm destination'
+            : 'Values for this send'
+      }
       testId="api-send-once"
       kept
-      description="These values are used once. They are never added to the saved request."
+      description={
+        confirmOrigin
+          ? 'This request includes credentials. Confirm the destination before sending.'
+          : 'These values are used once. They are never added to the saved request.'
+      }
       submit={{
         testId: 'api-send-now',
         label: 'Send request',
         disabled:
           !destination ||
+          (credentials &&
+            Object.entries(credentials).some(
+              ([key, value]) => key !== 'sessionToken' && needsValue(value),
+            )) ||
           extra.some((v) => needsValue(v.value)) ||
           fields.some(([key]) => !material[key]) ||
           cookies.some((c) => !c.key || !c.path.startsWith('/')),
       }}
       onSubmit={() => {
         close();
-        send(extra, { ...material, origin: destination, cookies });
+        send(extra, { ...material, origin: destination, cookies, credentials });
       }}
       onCancel={close}
     >
       <div className="space-y-4">
         <div className="break-all font-mono text-sm">
-          {request.method} {destination || 'Enter a valid HTTP or HTTPS destination'}
+          {request.client?.kind ?? request.method}{' '}
+          {destination ||
+            (protocol
+              ? `Enter a ${protocol}// destination`
+              : 'Enter a valid HTTP or HTTPS destination')}
         </div>
+        {credentials && <CredentialFields credentials={credentials} change={setCredentials} />}
+        {picks.map(({ index, file }) => (
+          <p className="break-all text-sm" key={index ?? 'binary'}>
+            {index === undefined ? 'Binary body' : `Field ${index + 1}`} - {file.name} ({file.size}{' '}
+            bytes)
+          </p>
+        ))}
         {names.map((name, i) => (
           <label htmlFor={`api-once-${i}`} className="grid gap-1 break-all text-sm" key={name}>
             {name}
@@ -135,7 +209,7 @@ export function SendDialog({
             />
           </label>
         ))}
-        {request.settings.cookies && (
+        {!request.client && request.settings.cookies && (
           <div className="space-y-2">
             <h4 className="font-medium">Cookies for this origin</h4>
             {cookies.map((row, i) => {
@@ -182,7 +256,7 @@ export function SendDialog({
             </Button>
           </div>
         )}
-        {!request.settings.verifyTls && (
+        {!request.client && !request.settings.verifyTls && (
           <ErrorLine>TLS verification is off for this request.</ErrorLine>
         )}
       </div>

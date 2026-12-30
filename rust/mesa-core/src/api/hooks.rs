@@ -1,0 +1,68 @@
+//! Source-free operations. Only a dataset key and a redacted response path can supply values.
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunnerHooks {
+    pub input: Option<Binding>,
+    pub output: Option<Binding>,
+    pub wait_ms: u16,
+    pub show_status: bool,
+    pub blocked: Option<Unsupported>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    pub name: String,
+    pub source: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unsupported {
+    Script,
+    Package,
+    Visualizer,
+    Completion,
+}
+
+impl Unsupported {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Script => "Unsupported script or hook",
+            Self::Package => {
+                "Unavailable package. Only the built-in lodash.get mapping is supported"
+            }
+            Self::Visualizer => "Unsupported visualizer. Only the status template is supported",
+            Self::Completion => "Unsupported completion. Use done() or setTimeout(done, 0 to 1000)",
+        }
+    }
+}
+
+fn key(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        && !super::sensitive(value)
+        && crate::decisions::guardrail::patterns::secret_in(value.as_bytes()).is_none()
+}
+
+impl RunnerHooks {
+    pub fn empty(&self) -> bool {
+        self == &Self::default()
+    }
+
+    pub fn valid(&self) -> bool {
+        self.wait_ms <= 1000
+            && self
+                .input
+                .as_ref()
+                .is_none_or(|b| key(&b.name) && key(&b.source) && b.name != "previous")
+            && self.output.as_ref().is_none_or(|b| {
+                key(&b.name) && b.source.len() <= 128 && b.source.split('.').all(key)
+            })
+    }
+}

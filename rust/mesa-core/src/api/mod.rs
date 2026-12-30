@@ -1,16 +1,25 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
+pub(crate) mod automation;
+mod checkout;
 mod checks;
+mod contract;
 mod draft;
 mod editor;
 mod export;
+mod hooks;
 pub mod import;
+pub mod investigate;
 mod model;
+pub mod protocol;
+mod runner;
+mod sharing;
 mod snippet;
 mod store;
 pub mod transport;
 
 pub use editor::*;
+pub use hooks::*;
 pub use model::*;
 use store::sensitive;
 
@@ -26,6 +35,15 @@ use crate::cli::output::{Failure, say_data};
 use crate::cli::piped::read_stdin;
 use crate::profile::{config, context};
 
+const MASK: &str = "[redacted]";
+
+fn credential_text(text: &str) -> bool {
+    text.trim_start()
+        .get(..7)
+        .is_some_and(|start| start.eq_ignore_ascii_case("Bearer "))
+        || crate::decisions::guardrail::patterns::secret_in(text.as_bytes()).is_some()
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SendInput {
@@ -34,9 +52,11 @@ struct SendInput {
     #[serde(default)]
     once: Vec<Pair>,
     #[serde(default)]
-    authorization: std::collections::BTreeMap<String, Pair>,
+    authorization: Authorization,
     #[serde(default)]
     connection: transport::Connection,
+    #[serde(default)]
+    files: Vec<transport::Selection>,
     attempt: Option<String>,
 }
 
@@ -47,12 +67,23 @@ struct Cancel {
 }
 
 impl Request {
-    fn authorize(
-        &mut self,
-        authorization: &std::collections::BTreeMap<String, Pair>,
-    ) -> Result<(), Failure> {
+    fn prepare_send(&mut self, authorization: &Authorization) -> Result<(), Failure> {
+        if self.requires_script || self.runner_hooks.blocked.is_some() {
+            return Err(Failure::usage(
+                "Unsupported scripts at /request. Nothing sent.",
+            ));
+        }
+        if !self.runner_hooks.empty() {
+            return Err(Failure::usage(
+                "Use Run collection for imported request hooks. Nothing sent.",
+            ));
+        }
+        self.authorize(authorization)
+    }
+
+    fn authorize(&mut self, authorization: &Authorization) -> Result<(), Failure> {
         match self.auth {
-            None => return Ok(()),
+            None | Some(Auth::Curl(_)) => return Ok(()),
             Some(Auth::Blocked) => {
                 return Err(Failure::usage(
                     "Choose authorization before sending this imported request.",
@@ -72,13 +103,18 @@ impl Request {
             }
             folder = folder.rsplit_once('/').map_or("", |(parent, _)| parent);
         };
+        let header = match header {
+            AuthorizationRule::Curl(scheme) => {
+                self.auth = Some(Auth::Curl(*scheme));
+                return Ok(());
+            }
+            AuthorizationRule::Header(row) => row,
+        };
         store::authorization_name(header).map_err(Failure::usage)?;
         if self.headers.iter().any(|row| {
             row.enabled
                 && (row.key.eq_ignore_ascii_case(&header.key)
-                    || row.key.eq_ignore_ascii_case("authorization")
-                    || row.description == "API key authorization"
-                    || row.key.eq_ignore_ascii_case("x-api-key"))
+                    || store::authorization_header(&row.key, &row.description))
         }) {
             return Err(Failure::usage(
                 "Remove conflicting authorization headers before inheriting.",
@@ -87,6 +123,13 @@ impl Request {
         self.headers.push(header.clone());
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckInput {
+    checks: Vec<Check>,
+    response: Response,
 }
 
 fn input() -> Result<String, Failure> {
@@ -106,6 +149,19 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         Ok::<_, Failure>(PathBuf::from(context::path_of(call, "root")).join("api.json"))
     };
     let (data, text) = match call.name.as_str() {
+        "api handoff" => sharing::read(&input()?)?,
+        "api share" => {
+            if !call.json {
+                return Err(Failure::usage("Use --json for local API sharing."));
+            }
+            (sharing::run(&file()?, &input()?)?, String::new())
+        }
+        "api schema" => return protocol::schema(call, &input()?),
+        "api protocol" => return protocol::run(call),
+        "api automation" => {
+            config::opened(call)?;
+            automation::command(call, &input()?)?
+        }
         "api list" => {
             let library = store::list(&file()?)?;
             let names = library
@@ -176,10 +232,41 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 format!("Planned {} items. Nothing saved.", rows.len()),
             )
         }
+        "api contract" => contract::run(call, &input()?)?,
+        "api check" => {
+            let CheckInput {
+                checks,
+                mut response,
+            } = serde_json::from_str(&input()?).map_err(|_| {
+                Failure::usage("Pipe JSON containing checks and a captured response on stdin.")
+            })?;
+            model::valid_checks(&checks).map_err(Failure::usage)?;
+            let suggestions = transport::recheck(&mut response, &checks);
+            let outcomes = response.outcomes;
+            let passed = outcomes.iter().filter(|o| o.passed).count();
+            let text = outcomes
+                .iter()
+                .filter(|o| !o.passed)
+                .map(|o| {
+                    format!(
+                        "\nFailed: {}. Expected {}, got {}",
+                        o.label, o.expected, o.actual
+                    )
+                })
+                .collect::<String>();
+            (
+                json!({"outcomes": outcomes, "suggestions": suggestions}),
+                format!("{passed} of {} tests passed.{text}", outcomes.len()),
+            )
+        }
+        "api run" | "api cancel" => return runner::answer(call, &input()?),
         "api snippet" => {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")
             })?;
+            if input.request.client.is_some() {
+                return Err(Failure::usage("Snippets require an HTTP request."));
+            }
             input.request.authorize(&input.authorization)?;
             let export = snippet::render(input).map_err(Failure::usage)?;
             (json!(export), export.snippet)
@@ -201,17 +288,10 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut send: SendInput = serde_json::from_str(&raw).map_err(|_| {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
-            send.request.authorize(&send.authorization)?;
-            if send
-                .request
-                .body_draft
-                .as_ref()
-                .is_some_and(BodyDraft::requires_files)
-            {
-                return Err(Failure::usage(
-                    "File and multipart drafts are for export only.",
-                ));
+            if send.request.client.is_some() {
+                return Err(Failure::usage("Use mesa api protocol for this request."));
             }
+            send.request.prepare_send(&send.authorization)?;
             let running = send
                 .attempt
                 .as_deref()
@@ -233,6 +313,49 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                     response.status, response.elapsed_ms, response.bytes
                 ),
             )
+        }
+        "api investigate" | "api proposal" => {
+            let code = match call.flag("project") {
+                "" => None,
+                project => {
+                    let checkout = match crate::git::command::selected_checkout(call, project) {
+                        Ok(checkout) => checkout,
+                        Err(code) => return Ok(code),
+                    };
+                    let root = checkout["path"].as_str().unwrap_or_default();
+                    Some(investigate::Code::at(project, root)?)
+                }
+            };
+            if call.name == "api investigate" {
+                let ask = serde_json::from_str(&input()?).map_err(|_| {
+                    Failure::usage("Pipe JSON with a kind (ask, investigate or tests) and optional question, request, response and error on stdin.")
+                })?;
+                let asked = investigate::ask(&ask, code.as_ref())?;
+                let text = asked["prompt"].as_str().map_or_else(
+                    || {
+                        let rows = asked["attachments"].as_array().into_iter().flatten();
+                        rows.filter_map(|row| row["text"].as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n\n")
+                    },
+                    str::to_owned,
+                );
+                (asked, text)
+            } else {
+                let reply = serde_json::from_str(&input()?).map_err(|_| {
+                    Failure::usage("Pipe JSON with the reply and its optional request on stdin.")
+                })?;
+                let asked = call.flag("revision");
+                let stale = !asked.is_empty()
+                    && code.is_some_and(|code| code.revision.as_deref() != Some(asked));
+                let proposal = investigate::proposal(&reply, stale).map_err(Failure::usage)?;
+                let text = proposal["task"]
+                    .as_str()
+                    .or(proposal["kind"].as_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                (proposal, text)
+            }
         }
         _ => return Err(Failure::usage("Unknown API command.")),
     };

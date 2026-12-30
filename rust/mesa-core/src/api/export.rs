@@ -5,7 +5,27 @@ use std::collections::HashMap;
 
 const SCHEMA: &str = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
 
+// Both formats restore ordinary HTTP templates. Never silently drop a send guard.
+pub(super) fn portable(collection: &Collection) -> Result<(), &'static str> {
+    if collection.requests.iter().any(|r| r.client.is_some()) {
+        return Err(
+            "Templates support HTTP requests only. Select collections without protocol clients.",
+        );
+    }
+    if collection
+        .requests
+        .iter()
+        .any(|r| r.requires_script || !r.runner_hooks.empty())
+    {
+        return Err(
+            "Templates cannot preserve scripts or runner hooks. Choose a collection without them.",
+        );
+    }
+    Ok(())
+}
+
 pub(super) fn postman(collection: &Collection) -> Result<Value, &'static str> {
+    portable(collection)?;
     let mut roots = Vec::new();
     let mut folders = HashMap::new();
     for (index, request) in collection.requests.iter().enumerate() {
@@ -43,7 +63,12 @@ pub(super) fn postman(collection: &Collection) -> Result<Value, &'static str> {
                 .push(json!({"key":key,"disabled":true,"value":format!("{{{{header{n}_{i}}}}}")}));
         }
         row["header"] = Value::Array(headers);
-        if !request.body.is_empty() {
+        if !request.body.is_empty()
+            || request
+                .body_draft
+                .as_ref()
+                .is_some_and(super::BodyDraft::is_upload)
+        {
             row["body"] = json!({"mode":"raw","raw":format!("{{{{body{n}}}}}")});
         }
         let item = json!({"name":format!("{method} request {n}"),"request":row});

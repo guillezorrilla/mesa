@@ -74,7 +74,39 @@ fn token<'a, T: Deserialize<'a>>(text: &'a str) -> Result<(T, usize), ()> {
     Ok((value, read.byte_offset()))
 }
 
-fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<String>, ()> {
+// Record resolved JSON and GraphQL credentials before a server can echo them under another key.
+// Scan each value span separately so repeated keys cannot hide an earlier credential.
+pub(in crate::api::transport) fn credentials(mut text: &str, private: &mut Vec<String>) {
+    while let Some(start) = text.find('"') {
+        text = &text[start..];
+        let Ok((key, len)) = token::<String>(text) else {
+            break;
+        };
+        text = &text[len..];
+        if sensitive(&key)
+            && let Some(rest) = text.trim_start().strip_prefix(':')
+            && let Ok((value, size)) = token::<serde_json::Value>(rest)
+        {
+            collect(value, private);
+            text = &rest[size..];
+        }
+    }
+
+    fn collect(value: serde_json::Value, private: &mut Vec<String>) {
+        use serde_json::Value;
+        match value {
+            Value::Object(fields) => fields
+                .into_iter()
+                .for_each(|(_, child)| collect(child, private)),
+            Value::Array(items) => items.into_iter().for_each(|child| collect(child, private)),
+            Value::String(text) => private.push(text),
+            Value::Number(n) => private.push(n.to_string()),
+            _ => {}
+        }
+    }
+}
+
+pub(super) fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<String>, ()> {
     // Validate without building a map or converting numbers. Only keys can precede a colon.
     serde_json::from_str::<IgnoredAny>(text).map_err(|_| ())?;
     let mut output = String::new();
@@ -85,18 +117,16 @@ fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<Strin
         let (decoded, len) = token::<String>(&text[start..])?;
         pos = start + len;
         if let Some(value) = text[pos..].trim_start().strip_prefix(':') {
+            if unsafe_text(&decoded) {
+                return Ok(Some(MASK.into()));
+            }
             if !sensitive(&decoded) {
                 continue;
             }
             let value = value.trim_start();
             start = text.len() - value.len();
             pos = start + token::<IgnoredAny>(value)?.1;
-        } else if !decoded
-            .trim_start()
-            .to_ascii_lowercase()
-            .starts_with("bearer ")
-            && !unsafe_text(&decoded)
-        {
+        } else if !unsafe_text(&decoded) {
             continue;
         }
         output.push_str(&text[copied..start]);
@@ -115,10 +145,48 @@ fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<Strin
 mod tests {
     use crate::api::transport::{exchange::redact, parse};
 
+    #[test]
+    fn a_live_check_uses_the_received_type_and_keeps_reflected_values_hidden() {
+        use crate::api::{Check, JsonType, transport};
+        let wire = b"HTTP/2 200\r\nSet-Cookie: session=example\r\n\r\n{\"token\":null,\"id\":7}";
+        let (mut response, _) = parse(wire, 0, None).unwrap();
+        let tests = [
+            Check::JsonType {
+                pointer: "/token".into(),
+                r#type: JsonType::String,
+            },
+            Check::JsonType {
+                pointer: "/token".into(),
+                r#type: JsonType::Null,
+            },
+            Check::JsonPointer("/id".into()),
+        ];
+        redact(&mut response, vec![], &tests);
+        assert!(!response.outcomes[0].passed);
+        assert!(response.outcomes[1].passed);
+        transport::recheck(&mut response, &tests);
+        assert!(response.outcomes[0].actual.contains("Unavailable"));
+        assert!(response.outcomes[1].actual.contains("Unavailable"));
+        assert!(response.outcomes[2].passed);
+
+        let secret = "long-private-value".repeat(20);
+        response.body = format!(r#"{{"id":"{secret}"}}"#);
+        redact(&mut response, vec![secret], &tests);
+        assert!(response.outcomes[2].passed);
+        assert_eq!(response.outcomes[2].actual, "Hidden");
+        assert!(
+            !serde_json::to_string(&response)
+                .unwrap()
+                .contains("long-private")
+        );
+        transport::recheck(&mut response, &tests);
+        assert!(response.outcomes[2].actual.contains("Unavailable"));
+    }
+
     fn body(mime: &str, text: &str) -> String {
         let wire = format!("HTTP/2 200\r\nContent-Type: {mime}\r\n\r\n{text}");
-        let (mut response, _) = parse(wire.as_bytes(), 0).unwrap();
-        redact(&mut response, vec!["invented-only".into()]);
+        let (mut response, _) = parse(wire.as_bytes(), 0, None).unwrap();
+        redact(&mut response, vec!["invented-only".into()], &[]);
         response.body
     }
 

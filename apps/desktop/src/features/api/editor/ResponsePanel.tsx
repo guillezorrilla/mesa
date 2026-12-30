@@ -43,7 +43,7 @@ export function ResponsePanel({
   response?: ApiResponse;
   expanded: boolean;
   expand: (value: boolean) => void;
-  ask?: () => void;
+  ask?: (kind: 'ask' | 'investigate') => void;
   exchanges?: Exchanges;
   showTests: () => void;
 }) {
@@ -59,6 +59,7 @@ export function ResponsePanel({
   const headers = tab === 'Headers';
   const body = mode === 'Pretty' && pretty ? pretty : result?.body;
   const failed = result && result.status >= 400;
+  const investigate = failed || error || result?.outcomes?.some((o) => !o.passed);
   const Status = failed ? CircleAlert : CircleCheck;
   return (
     <section
@@ -119,15 +120,17 @@ export function ResponsePanel({
                 }}
               />
             )}
-            {ask && (
-              <Button size="sm" variant="outline" onClick={ask}>
-                <Sparkles />
-                {failed || result.outcomes?.some((o) => !o.passed)
-                  ? 'Investigate'
-                  : 'Ask about response'}
-              </Button>
-            )}
           </>
+        )}
+        {ask && (result || (error && !busy)) && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => ask(investigate ? 'investigate' : 'ask')}
+          >
+            <Sparkles />
+            {investigate ? 'Investigate' : 'Ask about response'}
+          </Button>
         )}
         <IconButton
           label={expanded ? 'Restore editor' : 'Expand response'}

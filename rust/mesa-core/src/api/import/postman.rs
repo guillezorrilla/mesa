@@ -1,3 +1,4 @@
+use super::events::Events;
 use super::{
     Budget, Collection, Pair, Request, Settings, Value, address, contains_credentials, id,
     placeholder, secret_in, sensitive, text, warn,
@@ -35,7 +36,7 @@ pub(super) fn collection(
         warnings,
         &mut Budget::default(),
         unsupported,
-        None,
+        (None, &Events::default()),
     )?;
     let names = credential_names(&requests);
     let mut variables = pairs(&doc["variable"], warnings, unsupported);
@@ -143,26 +144,19 @@ fn auth(node: &Value) -> Option<&str> {
 
 fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &mut Unsupported) {
     for event in node["event"].as_array().into_iter().flatten() {
-        let kind = if event["disabled"] == true || event["script"]["disabled"] == true {
-            "Disabled scripts"
-        } else {
-            "Scripts"
-        };
-        omit(unsupported, kind);
+        if event["disabled"] != true && event["script"]["disabled"] != true {
+            continue;
+        }
+        omit(unsupported, "Disabled scripts");
         // Keep a bounded inventory of stages, never executable text or arbitrary labels.
         let stage = match event["listen"].as_str() {
             Some("prerequest") => "pre-request",
             Some("test") => "test",
             _ => "unknown stage",
         };
-        let status = if kind == "Disabled scripts" {
-            ", disabled"
-        } else {
-            ""
-        };
         warn(
             warnings,
-            &format!("Postman script omitted ({scope}, {stage}{status})."),
+            &format!("Postman script omitted ({scope}, {stage}, disabled)."),
         );
     }
     if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
@@ -192,7 +186,7 @@ fn items(
     warnings: &mut Vec<String>,
     budget: &mut Budget,
     unsupported: &mut Unsupported,
-    inherited: Option<&str>,
+    (inherited, inherited_events): (Option<&str>, &Events),
 ) -> Result<(), String> {
     omitted(
         node,
@@ -205,6 +199,7 @@ fn items(
         unsupported,
     );
     let inherited = auth(node).or(inherited);
+    let events = inherited_events.inherit(node);
     for item in node["item"].as_array().into_iter().flatten() {
         let name = item["name"]
             .as_str()
@@ -227,7 +222,7 @@ fn items(
                 warnings,
                 budget,
                 unsupported,
-                inherited,
+                (inherited, &events),
             )?;
             folder.truncate(start);
             continue;
@@ -264,7 +259,26 @@ fn items(
             warn(warnings, "Skipped requests with invalid HTTP methods.");
             continue;
         }
-        budget.request(folder.len())?;
+        let events = events.inherit(item).inherit(request);
+        let requires_script = events.hooks.blocked.is_some();
+        if let Some(reason) = events.hooks.blocked {
+            omit(unsupported, "Requests blocked by unsupported scripts");
+            warn(warnings, reason.message());
+        } else if !events.hooks.empty() || !events.checks.is_empty() {
+            warn(
+                warnings,
+                "Converted Postman events to checks and runner operations. Script source was discarded.",
+            );
+            if events.hooks.output.is_some() {
+                warn(
+                    warnings,
+                    "Captured variables are available only to the next request in this row. Collection values are never updated.",
+                );
+            }
+        }
+        budget.request(
+            folder.len() + events.checks.len() * 32 + if events.hooks.empty() { 0 } else { 512 },
+        )?;
         let body = body(&request["body"], warnings, unsupported);
         let mut headers = pairs(&request["header"], warnings, unsupported);
         let auth = auth(request).or_else(|| auth(item)).or(inherited);
@@ -303,6 +317,7 @@ fn items(
             });
         }
         requests.push(Request {
+            client: None,
             id: id()?,
             postman_id: identity(&item["id"]),
             name: name.replace(raw, &url),
@@ -316,9 +331,11 @@ fn items(
             auth: auth
                 .is_some_and(|kind| kind != "noauth")
                 .then_some(crate::api::Auth::Blocked),
-            checks: vec![],
+            checks: events.checks,
             params: vec![],
             body_draft: None,
+            requires_script,
+            runner_hooks: events.hooks,
         });
     }
     Ok(())

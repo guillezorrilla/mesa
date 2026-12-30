@@ -128,6 +128,13 @@ pub(super) fn resolve(input: &Value) -> Result<Value, Failure> {
     route(&mine, &mut incoming, old);
     let local = baseline(&mine);
     incoming.settings = mine.settings;
+    // Checkout generation does not own local client choices or imported execution guards.
+    incoming.client = mine.client;
+    incoming.postman_id = mine.postman_id;
+    incoming.requires_script |= mine.requires_script;
+    if !mine.runner_hooks.empty() {
+        incoming.runner_hooks = mine.runner_hooks;
+    }
     if mine.body_draft.is_some() || old.is_none_or(|old| old.body != local.body) {
         incoming.body = mine.body;
         incoming.body_draft = mine.body_draft;

@@ -1,6 +1,8 @@
 import type { ApiWorkspace } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import type { SessionDraft } from '../sessionDraft';
+import type { locationFields } from '../sharing/HandoffFields';
 import type { Preview } from './review';
 import { usePlan } from './usePlan';
 
@@ -19,10 +21,12 @@ function encoded(file: File) {
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
 
-export function useImport(workspace: ApiWorkspace, draft?: Preview) {
+export function useImport(workspace: ApiWorkspace, revision: number, draft?: SessionDraft) {
   const call = useCall();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
+  const [git, setGit] = useState<typeof locationFields>();
+  const [target, setTarget] = useState('');
   const [mode, setMode] = useState<Source>('files');
   const [pasted, setPasted] = useState('');
   const [selected, setSelected] = useState<File[]>([]);
@@ -58,6 +62,19 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     setError('');
     setProgress(1);
     start(async () => {
+      if (git) {
+        const result = await call('api.handoff', { ...git, target: target || undefined });
+        if (!result.ok) return setError(result.error.message);
+        const { draft, snapshot, target: commit } = result.data;
+        setPreview([
+          {
+            file: `${git.repository}/${git.file} at ${commit ?? 'working tree'}`,
+            data: draft,
+            snapshot,
+          },
+        ]);
+        return;
+      }
       const results: Preview[] = [];
       const archive = files[0];
       if (archive && /\.zip$/i.test(archive.name)) {
@@ -66,7 +83,12 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
           if (!form.isConnected) return;
           const result = await call('api.archive', bytes);
           if (!result.ok) return setError(result.error.message);
-          setPreview(result.data);
+          const entries = result.data;
+          setPreview(
+            entries.some((p) => p.data?.handoff)
+              ? entries.map((p, index) => (index === 0 ? { ...p, definition: bytes } : p))
+              : entries,
+          );
         } catch {
           setError('Could not read ZIP.');
         }
@@ -90,13 +112,62 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
           if (result.ok) {
             const data = result.data;
             const empty = !data.collections.length && !data.environments.length;
-            results.push({ file, data, error: empty ? 'No definitions found.' : undefined });
+            results.push({
+              file,
+              data,
+              definition: data.handoff ? definition : undefined,
+              error: empty ? 'No definitions found.' : undefined,
+            });
           } else results.push({ file, error: result.error.message || 'Preview failed.' });
         } catch {
           results.push({ file, error: 'Could not read this file as UTF-8.' });
         }
       }
       setPreview(results);
+    });
+  }
+
+  function apply(form: HTMLFormElement, accept: () => void) {
+    if (!preview?.some((p) => p.data?.handoff)) return accept();
+    setError('');
+    start(async () => {
+      const changed = 'The source changed. Reopen it and review the latest definitions.';
+      if (git) {
+        const result = await call('api.handoff', {
+          ...git,
+          target: target || undefined,
+          snapshot: preview[0]?.snapshot,
+        });
+        if (!result.ok) return setError(result.error.message);
+      } else if (draft?.fileRevision) {
+        const result = await call('files.look', {
+          project: draft.project,
+          checkout: draft.checkout,
+          path: draft.file,
+          known: draft.fileRevision,
+        });
+        if (!result.ok || !result.data.unchanged) return setError(changed);
+      } else {
+        for (const [index, file] of files.entries()) {
+          const prior = preview[index]?.definition;
+          if (!prior) continue;
+          try {
+            const current = /\.zip$/i.test(file.name)
+              ? await encoded(file)
+              : new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+            if (current !== prior) return setError(changed);
+          } catch {
+            return setError(changed);
+          }
+        }
+      }
+      const latest = await call('api.list');
+      if (!latest.ok) return setError(latest.error.message);
+      if (latest.data.revision !== revision)
+        return setError(
+          'The destination changed. Keep your drafts and review the latest library before importing.',
+        );
+      if (form.isConnected) accept();
     });
   }
 
@@ -114,12 +185,18 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     (result
       ? (!result.draft.collections.length && !result.draft.environments.length) ||
         (result.failed > 0 && !allowPartial)
-      : !files.length && !text.trim());
+      : git
+        ? !git.repository.trim() || !git.file.trim()
+        : !files.length && !text.trim());
   const selection = {
     pending,
     files: files.map(path),
     text,
     choose,
+    git,
+    setGit,
+    target,
+    setTarget,
     mode,
     dirty: !!pasted,
     clear: () => setSelected([]),
@@ -136,10 +213,11 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     pick: plan.pick,
     setAll: plan.setAll,
     planning: plan.pending,
-    fileCount: draft || files.length ? result.groups.length : 0,
+    fileCount: draft || git || files.length ? result.groups.length : 0,
   };
   return {
     resetChoices: () => {
+      setError('');
       plan.reset();
       setAllowPartial(false);
     },
@@ -151,6 +229,7 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     progress,
     disabled,
     inspect,
+    apply,
     back,
     preview,
     retry: plan.retry,

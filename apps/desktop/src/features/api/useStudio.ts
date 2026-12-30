@@ -5,6 +5,7 @@ import type {
   ApiLibrary,
   ApiPair,
   ApiPreset,
+  ApiProtocol,
   ApiRequest,
   ApiSettings,
   ApiWorkspace,
@@ -52,7 +53,7 @@ function validView(
   };
 }
 
-export function useStudio(initial: ApiLibrary) {
+export function useStudio(initial: ApiLibrary, reviewing = false) {
   const call = useCall();
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
   const [saved, setSaved] = useState(initial);
@@ -220,7 +221,13 @@ export function useStudio(initial: ApiLibrary) {
     setImports(imports.filter((entry) => entry !== lastImport));
     setError('');
   }
-  function create(kind: NewKind, name: string, folder = '', copy: ApiPair[] = []) {
+  function create(
+    kind: NewKind,
+    name: string,
+    folder = '',
+    copy: ApiPair[] = [],
+    client?: ApiProtocol,
+  ) {
     const id = crypto.randomUUID();
     if (kind === 'workspace') {
       append({ ...first, id, name });
@@ -237,7 +244,8 @@ export function useStudio(initial: ApiLibrary) {
         name,
         folder,
         url: '',
-        method: 'GET',
+        ...(client && { client }),
+        method: client && ['GraphQL', 'SOAP', 'gRPC'].includes(client.kind) ? 'POST' : 'GET',
         description: '',
         headers: [],
         body: '',
@@ -254,7 +262,8 @@ export function useStudio(initial: ApiLibrary) {
   }
   const dirty = workspaces.some(changed);
   const newer = initial.revision > saved.revision;
-  if (newer && !dirty && !pending && !exchanges.busy) adopt(initial);
+  // Keep a review tied to the workspace it opened against until the dialog closes.
+  if (newer && !reviewing && !dirty && !pending && !exchanges.busy) adopt(initial);
 
   function adopt(data: ApiLibrary) {
     setAdoption((previous) => previous + 1);
@@ -316,6 +325,7 @@ export function useStudio(initial: ApiLibrary) {
     open: (row: ApiRequest) => update({ view: openView(row.id) }),
     close,
     receive,
+    add,
     migrate,
     importReport: lastImport?.report,
     undoImport,
@@ -336,6 +346,7 @@ export function useStudio(initial: ApiLibrary) {
     pending,
     busy: exchanges.busy,
     dirty,
+    revision: saved.revision,
     workspaceDirty: changed(workspace),
     canSave: saved !== library,
     tabs: tabs.map((id) => requests.find((r) => r.id === id)).filter((r): r is ApiRequest => !!r),

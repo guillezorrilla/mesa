@@ -6,6 +6,7 @@ use serde_json::Value;
 
 pub(super) mod archive;
 mod curl;
+mod events;
 pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
@@ -16,7 +17,7 @@ const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globa
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
-const REQUEST_LIMIT: usize = 10_000;
+pub(super) const REQUEST_LIMIT: usize = 10_000;
 
 // Charge repeated fields before constructing them. A small source can reuse a
 // long server URL or folder path in thousands of otherwise tiny requests.
@@ -57,6 +58,9 @@ pub fn parse(input: &str) -> Result<Import, String> {
         return curl::parse(source);
     }
     let (doc, is_json) = document(input)?;
+    if is_json && let Some(handoff) = super::sharing::preview(&doc) {
+        return handoff;
+    }
     let mut preview = Import::default();
     let warnings = &mut preview.warnings;
     if doc.get("openapi").is_some() {
@@ -108,7 +112,7 @@ pub fn parse(input: &str) -> Result<Import, String> {
     Ok(preview)
 }
 
-fn id() -> Result<String, String> {
+pub(super) fn id() -> Result<String, String> {
     state::uuid().ok_or_else(|| "Could not generate an import ID.".into())
 }
 

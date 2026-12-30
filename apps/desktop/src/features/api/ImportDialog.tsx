@@ -14,6 +14,7 @@ import type { SessionDraft } from './sessionDraft';
 type Props = {
   draft?: SessionDraft;
   workspace: ApiWorkspace;
+  revision: number;
   workspaces?: ApiWorkspace[];
   add: (items: Migration) => void;
   close: () => void;
@@ -21,6 +22,7 @@ type Props = {
 
 export function ImportDialog({
   workspace: active,
+  revision,
   workspaces = [active],
   add,
   close,
@@ -38,11 +40,12 @@ export function ImportDialog({
     error,
     disabled,
     inspect,
+    apply,
     back,
     preview,
     planning,
     retry,
-  } = useImport(workspace, draft);
+  } = useImport(workspace, revision, draft);
   const label = planning
     ? 'Planning...'
     : summary?.replaced
@@ -66,30 +69,37 @@ export function ImportDialog({
       description={
         preview
           ? `Review drafts for ${workspace.name}. Changes stay local until Save all.`
-          : `Preview Postman v2, OpenAPI 3 or cURL requests in ${workspace.name}.`
+          : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}
-      error={!preview && error}
+      error={(!preview || summary) && error}
       aside={
         !draft &&
         preview && (
-          <Button type="button" variant="ghost" onClick={back}>
+          <Button type="button" variant="ghost" disabled={pending} onClick={back}>
             Back
           </Button>
         )
       }
       submit={{
         testId: 'api-import-submit',
-        label: pending ? `Reading ${progress} of ${selection.files.length || 1}...` : label,
+        label:
+          pending && summary
+            ? 'Checking revision...'
+            : pending
+              ? `Reading ${progress} of ${selection.files.length || 1}...`
+              : label,
         disabled,
         variant: summary?.replaced ? 'destructive' : 'default',
       }}
       onSubmit={(form) => {
         if (disabled) return;
         if (!summary) return inspect(form);
-        add({ workspace, draft: summary.draft, report: summary.report });
-        close();
+        apply(form, () => {
+          add({ workspace, draft: summary.draft, report: summary.report });
+          close();
+        });
       }}
     >
       <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
@@ -113,7 +123,9 @@ export function ImportDialog({
         {!preview ? (
           <ImportSourceField {...selection} />
         ) : summary ? (
-          <ImportPreviewPanel {...summary} />
+          <div inert={pending} className="grid gap-3">
+            <ImportPreviewPanel {...summary} workspace={workspace} />
+          </div>
         ) : error ? (
           <RetryAlert title="Could not plan import" message={error} onRetry={retry} />
         ) : (

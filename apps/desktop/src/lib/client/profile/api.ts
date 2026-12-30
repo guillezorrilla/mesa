@@ -1,20 +1,53 @@
 import type { GitChange } from '@mesa/core';
 import type {
+  ApiAsk,
+  ApiAsked,
+  ApiAuthorization,
+  ApiAutomation,
+  ApiAutomationAction,
+  ApiCheck,
   ApiCollection,
   ApiConnection,
+  ApiContractInput,
+  ApiContractReview,
   ApiDraft,
   ApiImport,
   ApiImportMember,
   ApiLibrary,
+  ApiOutcome,
   ApiPair,
   ApiPlanInput,
   ApiPlanRow,
+  ApiProposal,
+  ApiQuery,
   ApiRequest,
   ApiResponse,
+  ApiRun,
+  ApiRunReport,
+  ApiSuggestion,
+  ApiUpload,
 } from '@mesa/core/browser';
 import { type At, at, command, commandWithStdin } from '../spec';
+import { readHandoff, shareWorkspace } from './apiSharing';
+
+/** The code a question is about: none without a project. */
+type Code = { project?: string; checkout?: string };
+const codeArgs = ({ project, checkout }: Code) => [
+  ...(project ? [`--project=${project}`] : []),
+  ...(project && checkout ? [`--checkout=${checkout}`] : []),
+];
 
 export const apiCommands = {
+  'api.contract': commandWithStdin<ApiContractInput, ApiContractReview>(
+    () => ['api', 'contract'],
+    (input) => JSON.stringify(input),
+  ),
+  'api.share': shareWorkspace,
+  'api.handoff': readHandoff,
+  'api.automation': commandWithStdin<ApiAutomationAction, ApiAutomation>(
+    () => ['api', 'automation'],
+    (action) => JSON.stringify(action),
+  ),
   'api.list': command<ApiLibrary>('api', 'list'),
   'api.draft': commandWithStdin<
     At & { changes: GitChange[]; branch?: string; known?: string; owners?: ApiDraft['owners'] },
@@ -40,6 +73,10 @@ export const apiCommands = {
     () => ['api', 'save'],
     (library) => JSON.stringify(library),
   ),
+  'api.schema': commandWithStdin<string, ApiQuery[]>(
+    () => ['api', 'schema'],
+    (source) => source,
+  ),
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],
     (source) => source,
@@ -56,16 +93,49 @@ export const apiCommands = {
     () => ['api', 'plan'],
     (data) => JSON.stringify(data),
   ),
+  'api.check': commandWithStdin<
+    { checks: ApiCheck[]; response: ApiResponse },
+    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[] }
+  >(
+    () => ['api', 'check'],
+    (data) => JSON.stringify(data),
+  ),
   'api.snippet': commandWithStdin<
     {
       request: ApiRequest;
       variables: ApiPair[];
       language?: string;
-      authorization?: Record<string, ApiPair>;
+      authorization?: ApiAuthorization;
     },
     { snippet: string; notes: string[] }
   >(
     () => ['api', 'snippet'],
+    (data) => JSON.stringify(data),
+  ),
+  /** The sanitized message for an agent; nothing is sent. */
+  'api.investigate': commandWithStdin<Code & { ask: ApiAsk }, ApiAsked>(
+    (code) => ['api', 'investigate', ...codeArgs(code)],
+    ({ ask }) => JSON.stringify(ask),
+  ),
+  /** What an agent's reply proposes; nothing is applied. */
+  'api.proposal': commandWithStdin<
+    Code & { revision?: string; reply: string; request?: ApiRequest },
+    ApiProposal
+  >(
+    ({ revision, ...code }) => [
+      'api',
+      'proposal',
+      ...codeArgs(code),
+      ...(revision ? [`--revision=${revision}`] : []),
+    ],
+    ({ reply, request }) => JSON.stringify({ reply, request }),
+  ),
+  'api.run': commandWithStdin<ApiRun, ApiRunReport>(
+    () => ['api', 'run'],
+    (data) => JSON.stringify(data),
+  ),
+  'api.cancelRun': commandWithStdin<{ runId: string }, { cancelled: boolean }>(
+    () => ['api', 'cancel'],
     (data) => JSON.stringify(data),
   ),
   'api.cancel': commandWithStdin<{ cancel: string }, { cancelled: boolean }>(
@@ -76,8 +146,9 @@ export const apiCommands = {
     {
       request: ApiRequest;
       variables: ApiPair[];
-      authorization?: Record<string, ApiPair>;
+      authorization?: ApiAuthorization;
       attempt: string;
+      files?: ApiUpload[];
       once?: ApiPair[];
       connection?: ApiConnection;
     },

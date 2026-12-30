@@ -1,5 +1,6 @@
 use super::editor::{BodyDraft, EncodedPair, Preset};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -61,7 +62,7 @@ pub struct Collection {
     pub variables: Vec<Pair>,
     pub requests: Vec<Request>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub authorization: std::collections::BTreeMap<String, Pair>,
+    pub authorization: Authorization,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<CollectionOrigin>,
 }
@@ -125,6 +126,8 @@ pub struct Request {
     pub postman_id: Option<String>,
     pub name: String,
     pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<super::protocol::Client>,
     pub method: String,
     pub url: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -139,6 +142,10 @@ pub struct Request {
     pub auth: Option<Auth>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<Check>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub requires_script: bool,
+    #[serde(default, skip_serializing_if = "super::RunnerHooks::empty")]
+    pub runner_hooks: super::RunnerHooks,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -152,6 +159,55 @@ pub enum Check {
     Status(u16),
     WithinMs(u32),
     JsonPointer(String),
+    /// Empty `equals` accepts any value.
+    Header {
+        name: String,
+        equals: String,
+    },
+    JsonType {
+        pointer: String,
+        r#type: JsonType,
+    },
+    /// `equals` is JSON text, so a large ID survives the app's own number type.
+    JsonEquals {
+        pointer: String,
+        equals: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum JsonType {
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    Null,
+}
+
+impl JsonType {
+    pub(super) fn of(value: &Value) -> Self {
+        match value {
+            Value::Object(_) => Self::Object,
+            Value::Array(_) => Self::Array,
+            Value::String(_) => Self::String,
+            Value::Number(_) => Self::Number,
+            Value::Bool(_) => Self::Boolean,
+            Value::Null => Self::Null,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Object => "object",
+            Self::Array => "array",
+            Self::String => "string",
+            Self::Number => "number",
+            Self::Boolean => "boolean",
+            Self::Null => "null",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -159,12 +215,42 @@ pub enum Check {
 pub enum Auth {
     Inherit,
     Blocked,
+    #[serde(untagged)]
+    Curl(Scheme),
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scheme {
+    Basic,
+    Digest,
+    Ntlm,
+    AwsSigV4,
+}
+
+pub type Authorization = std::collections::BTreeMap<String, AuthorizationRule>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AuthorizationRule {
+    Header(Pair),
+    Curl(Scheme),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Outcome {
     pub label: String,
     pub passed: bool,
+    #[serde(default)]
+    pub expected: String,
+    #[serde(default)]
+    pub actual: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Suggestion {
+    pub check: Check,
+    pub outcome: Outcome,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -219,6 +305,35 @@ impl Default for Settings {
     }
 }
 
+pub(super) fn openapi_method(method: &str) -> bool {
+    matches!(
+        method,
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
+    )
+}
+
+/// Keep the fact that an import requires code, never the source.
+pub(super) fn scripted(node: &serde_json::Value) -> bool {
+    node.get("event")
+        .is_some_and(|events| !events.as_array().is_some_and(Vec::is_empty))
+        || other_script(node)
+}
+
+pub(super) fn other_script(node: &serde_json::Value) -> bool {
+    [
+        "script",
+        "scripts",
+        "hooks",
+        "events",
+        "packages",
+        "visualizer",
+        "preRequest",
+        "postResponse",
+    ]
+    .iter()
+    .any(|key| node.get(key).is_some())
+}
+
 pub(super) fn token(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -226,13 +341,22 @@ pub(super) fn token(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
 }
 
+pub(super) fn valid_checks(checks: &[Check]) -> Result<(), String> {
+    if checks.len() > 32 {
+        return Err("Use up to 32 tests per request.".into());
+    }
+    checks.iter().enumerate().try_for_each(|(i, check)| {
+        check
+            .validate()
+            .map_err(|error| format!("Test {}: {error}", i + 1))
+    })
+}
+
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
-        if self.checks.len() > 32 {
-            return Err("Use up to 32 tests per request.".into());
-        }
-        for check in &self.checks {
-            check.validate()?;
+        valid_checks(&self.checks)?;
+        if !self.runner_hooks.valid() {
+            return Err("Invalid runner mapping or completion delay.".into());
         }
         if !token(&self.method) {
             return Err("Enter a valid HTTP method.".into());
@@ -270,6 +394,7 @@ pub struct Response {
     pub headers: Vec<Pair>,
     pub body: String,
     pub bytes: usize,
+    #[serde(default)]
     pub outcomes: Vec<Outcome>,
     pub exchange: Option<super::transport::Exchange>,
 }
@@ -277,6 +402,8 @@ pub struct Response {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Import {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::sharing::Origin>,
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
     pub warnings: Vec<String>,

@@ -1,0 +1,37 @@
+# API Studio contracts and workspace handoffs
+
+## Review a local contract
+
+Choose Contract on this Mac. Enter the absolute Git checkout root, a relative OpenAPI 3 file and the starting branch, tag or commit. Leave the target empty to check uncommitted changes or enter another revision. Mesa reads local JSON and YAML references without fetching or changing the sources. Resolve working tree conflicts first.
+
+Changes lists removed operations, removed response codes, new required parameters, request bodies and top-level JSON fields. The route comparison uses methods and paths. Choose missing requests to append to the selected collection, or use Requests to create an independent draft. Existing requests and their local settings stay intact. Set the base URL and variables before sending.
+
+Inspect the JavaScript templates and search Documentation for methods, routes or response codes. Export Markdown writes the full reference with cURL examples to the local profile. Check route names before sharing. Source descriptions, examples, servers, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
+
+For the CLI, start with a read-only review.
+
+```sh
+printf '%s\n' '{"repository":"/work/fleet","spec":"openapi.yaml","base":"main","target":"next","collection":[{"method":"GET","url":"{{baseUrl}}/ships"}]}' | mesa api contract --json
+```
+
+Repeat with the returned `data.snapshot` as `snapshot` and an `action` of `draft`, `append` or `export`. For `append`, an optional `selected` array names missing operations such as `POST /ships`. A changed input requires another review.
+
+## Share saved definitions
+
+Choose Handoff, enter a public author label and select the collections. Optionally choose a Git checkout and a new relative path ending in `.mesa-api.json`. Review the JSON before copying it or creating the file. Mesa checks the saved revision again and never stages, commits or pushes the file.
+
+A handoff is an unsigned snapshot. Check the author in Git. Revision numbers belong to the source profile and cannot be compared across profiles. The file carries workspace, collection, request, variable and header names, methods and simple template references. Check the names yourself. Literal paths are masked by default. Only opt in after checking paths for IDs or credentials. Hosts, query names and values, fragments, literal header and body values, environments, descriptions, source links, presets, folder structure, checks, transport settings and history stay out.
+
+## Restore an earlier version
+
+Choose Import and open a file, paste JSON or select From Git revision. For Git, supply a checkout root, relative handoff path and branch, tag or commit. Leave the revision empty for the working tree. A changed handoff can also open from the session Git panel.
+
+Compare requests by name. Copy adds a separate draft with fresh IDs, disabled headers and empty variables. Skip leaves a collection out. Each query filter becomes a pair such as `{{queryName1}}={{queryValue1}}`. Fill in the name and value separately, or edit the rows in Params before sending. Older handoffs with `{{query}}` restore one blank pair. Add any other filters in Params. Requests marked as needing authorization stay blocked until you choose how to authenticate. Local-only requests remain in place. Cancel leaves all drafts untouched. The Git source and destination library are checked again before adding the drafts. Save all checks the library revision under lock. A stale save leaves edits open. Preserve edits before reloading. Only exported definitions can be recovered from the handoff.
+
+```sh
+printf '%s\n' '{"workspace":"west","revision":1,"author":"Bea","collections":["fleet"]}' | mesa api share --json
+printf '%s\n' '{"repository":"/work/east","file":"fleet.mesa-api.json","target":"main"}' | mesa api handoff --json
+mesa api import --json < fleet.mesa-api.json
+```
+
+To create a file, repeat the share request with the preview's `data` object as `reviewed` and a `destination` object containing `repository` and `file`. To recheck a Git handoff, repeat the handoff request with the returned `data.snapshot` as `snapshot`. Save accepted drafts with the existing revision-checked `mesa api save` flow.

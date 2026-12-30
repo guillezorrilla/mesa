@@ -45,6 +45,8 @@ function Workspace() {
           draft={draft}
           clearDraft={() => setDraft(undefined)}
           projects={[]}
+          sessions={[]}
+          onFile={() => {}}
           onSession={(id) => {
             expect(id).toBe(session);
             show(false);

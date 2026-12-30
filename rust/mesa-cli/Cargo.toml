@@ -27,3 +27,8 @@ regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 # The fake Slack's Socket Mode server (tests/common/slack.rs), with the crate mesa-core dials with.
 tungstenite = "=0.30.0"
+# Disposable local gRPC Health service in the protocol case.
+tonic = "0.14.11"
+tonic-health = "0.14"
+tokio = { version = "1", features = ["rt", "net", "sync"] }
+tokio-stream = { version = "0.1", features = ["net"] }

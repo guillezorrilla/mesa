@@ -44,6 +44,10 @@ export function draftFor(request: ApiRequest): ApiBodyDraft {
 
 export function mediaType(draft: ApiBodyDraft) {
   switch (draft.mode) {
+    case 'binary':
+      return 'application/octet-stream';
+    case 'form-data':
+      return 'multipart/form-data';
     case 'raw':
       return formats[draft.format];
     case 'GraphQL':
@@ -56,8 +60,6 @@ export function mediaType(draft: ApiBodyDraft) {
 }
 
 export function bodyProblem(draft?: ApiBodyDraft) {
-  if (draft?.mode === 'binary' || draft?.mode === 'form-data')
-    return 'Export with cURL. Only file names are kept. File and multipart drafts cannot be sent.';
   if (
     draft?.mode === 'GraphQL' &&
     draft.variables?.trim() &&

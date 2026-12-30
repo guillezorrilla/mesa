@@ -160,6 +160,7 @@ printf 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n\r\n{"ok":true
     assert!(!snippet.contains("example.invalid") && !snippet.contains("A&B"));
     assert!(!input.exists());
 
+    draft["connection"] = json!({"origin":"https://example.invalid"});
     let response = call("send", &draft);
     assert_eq!(response["status"], 201);
     assert_eq!(response["body"], r#"{"ok":true}"#);
@@ -321,7 +322,12 @@ esac"#);
             .contains("conflicting")
     );
     assert_eq!(hits(), 0);
+    draft["request"]["checks"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"header","value":{"name":"X-Echo","equals":""}}));
     let first = call(&draft);
+    assert_eq!(first["data"]["outcomes"][1]["actual"], "[redacted]");
     draft["attempt"] = json!("second");
     draft["request"]["body"] = json!("corrected");
     let second = call(&draft);
@@ -419,6 +425,25 @@ fn api_migration_roundtrip() {
             false
         );
     }
+    let events = call(
+        "import",
+        r#"{
+        "info":{"name":"Routes"},
+        "event":[{"listen":"test","script":{"exec":"pm.test('canary', () => { pm.response.to.have.status(201); });"}}],
+        "item":[
+            {"name":"Handled","request":"https://example.invalid/one"},
+            {"name":"Blocked","request":"https://example.invalid/two",
+             "event":[{"listen":"test","script":{"exec":["canary();"]}}]}
+        ]
+    }"#,
+    );
+    let items = &events["data"]["collections"][0]["requests"];
+    assert_eq!(items[0]["checks"], json!([{"kind":"status","value":201}]));
+    assert_eq!(items[1]["requiresScript"], true);
+    assert_eq!(
+        events["data"]["unsupported"],
+        json!({"Requests blocked by unsupported scripts": 1})
+    );
     use std::io::{Cursor, Write};
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let collection = r#"{
@@ -468,6 +493,15 @@ fn api_migration_roundtrip() {
     draft["requests"][0]["url"] = json!("https://example.invalid/canary?canary=canary");
     draft["requests"][0]["body"] = json!("canary");
     let template = call("export", &draft.to_string());
+    for (field, value) in [
+        ("client", json!({"kind":"WebSocket","expected":""})),
+        ("requiresScript", json!(true)),
+        ("runnerHooks", json!({"waitMs": 5})),
+    ] {
+        let mut unsafe_template = draft.clone();
+        unsafe_template["requests"][0][field] = value;
+        assert_eq!(call("export", &unsafe_template.to_string())["ok"], false);
+    }
     let imported = call("import", &template["data"].to_string());
     assert_eq!(
         imported["data"]["collections"][0]["requests"][0]["method"],
@@ -861,4 +895,580 @@ fn api_backend_draft_separates_credentials_and_omits_password_examples() {
     assert_eq!(members["headers"][0]["value"], "{{apiKey2}}");
     assert_eq!(members["body"], "{}");
     assert_eq!(request("PATCH")["body"], r#"{"active":true}"#);
+}
+
+#[test]
+fn api_exchange_replay_authentication() {
+    let live = Live::new();
+    let origin = crate::common::http::serve(&live, |request| {
+        let auth = request.header("authorization").unwrap_or_default();
+        let ok = match request.line.split_whitespace().nth(1)? {
+            "/basic" => auth == "Basic YWxpY2U6ZXhhbXBsZQ==",
+            "/digest" if auth.is_empty() => {
+                return Some((
+                    401,
+                    "WWW-Authenticate: Digest realm=\"local\", nonce=\"made-up\", qop=\"auth\"\r\n"
+                        .into(),
+                    vec![],
+                ));
+            }
+            "/digest" => auth.starts_with("Digest ") && auth.contains("response="),
+            "/aws" => {
+                auth.starts_with("AWS4-HMAC-SHA256 Credential=invented-id/")
+                    && auth.contains("/us-east-1/execute-api/aws4_request")
+                    && auth.contains("Signature=")
+                    && request.header("x-amz-security-token") == Some("invented-session")
+            }
+            "/ntlm" => auth.starts_with("NTLM TlRMTVNTUA"),
+            "/key" => request.header("x-shop") == Some("invented-key"),
+            "/bearer" => auth == "Bearer invented-jwt",
+            "/redirect" => {
+                return Some((
+                    307,
+                    "Location: http://127.0.0.1:1/blocked\r\n".into(),
+                    vec![],
+                ));
+            }
+            _ => false,
+        };
+        let echo = request.header("x-shop").unwrap_or(auth);
+        Some((
+            if ok { 200 } else { 403 },
+            format!("X-Echo: {echo}\r\n"),
+            echo.as_bytes().to_vec(),
+        ))
+    });
+    live.tool(
+        "curl",
+        r#"[ "$*" = "-q -K -" ] || exit 97
+input=$(cat)
+case "$input" in
+  *'url = "http://127.0.0.1:'*) printf '%s\n' "$input" | /usr/bin/curl -q --noproxy '*' -K - ;;
+  *) exit 98 ;;
+esac"#,
+    );
+    let mut input = json!({
+        "request":{"id":"r","name":"Check","folder":"A/B","description":"","method":"GET",
+            "url":format!("{origin}/basic"),"headers":[],"body":"","auth":"inherit",
+            "settings":{"timeoutMs":5000,"followRedirects":true,"maxRedirects":2,
+                "verifyTls":true,"httpVersion":"Auto"}},
+        "variables":[], "authorization":{"":"digest","A":"basic"},
+        "connection":{"origin":origin,"credentials":{"username":"alice","password":"example"}}
+    });
+    let send = |data: &serde_json::Value| {
+        let (_, out, err) = live.run(&["api", "send", "--json"], &data.to_string(), &[]);
+        for secret in [
+            "invented-",
+            "alice",
+            "example",
+            "YWxpY2U6",
+            "TlRMTVNTUA",
+            "Signature=",
+            "response=",
+        ] {
+            assert!(!out.contains(secret) && !err.contains(secret));
+        }
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let check = |data: &serde_json::Value| {
+        let reply = send(data);
+        assert_eq!(reply["data"]["status"], 200, "{reply}");
+        assert_eq!(reply["data"]["body"], "[redacted]");
+        assert_eq!(reply["data"]["headers"][0]["value"], "[redacted]");
+    };
+    check(&input);
+    input["connection"]["origin"] = json!("https://other.invalid");
+    assert_eq!(send(&input)["ok"], false);
+    input["connection"]["origin"] = json!(origin);
+    input["request"]["url"] = json!(format!("{origin}/redirect"));
+    assert!(
+        send(&input)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("different origin")
+    );
+    input["request"]["headers"] = json!([{"key":"Authorization","value":"Bearer invented-override","enabled":true,"description":""}]);
+    assert!(
+        send(&input)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting")
+    );
+    input["request"]["headers"] = json!([]);
+    for method in ["digest", "ntlm"] {
+        input["request"]["auth"] = json!(method);
+        input["request"]["url"] = json!(format!("{origin}/{method}"));
+        check(&input);
+    }
+    input["request"]["auth"] = json!("awsSigV4");
+    input["request"]["url"] = json!(format!("{origin}/aws"));
+    input["connection"]["credentials"] = json!({"accessKey":"invented-id","secretKey":"invented-secret",
+        "region":"us-east-1","service":"execute-api","sessionToken":"invented-session"});
+    check(&input);
+    input["connection"]["credentials"]["service"] = json!("bad\nurl");
+    assert_eq!(send(&input)["ok"], false);
+    input["connection"] = json!({"origin":origin});
+    assert_eq!(send(&input)["ok"], false);
+    input["request"]["auth"] = json!("inherit");
+    for (path, key, value) in [
+        ("key", "X-Shop", "{{login}}"),
+        ("bearer", "Authorization", "Bearer {{login}}"),
+    ] {
+        input["authorization"]["A"] = json!({"key":key,"value":value,"enabled":true,"description": if path == "key" {"API key authorization"} else {""}});
+        input["once"] = json!([{"key":"login","value": if path == "key" {"invented-key"} else {"invented-jwt"},"enabled":true,"description":""}]);
+        input["request"]["url"] = json!(format!("{origin}/{path}"));
+        check(&input);
+    }
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_uploads() {
+    use crate::common::{http, touch::base64};
+    let live = Live::new();
+    let path = live.cwd.join("buoy.bin");
+    std::fs::write(&path, b"invented\0\xff").unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let second = live.cwd.join("tag.txt");
+    std::fs::write(&second, b"@literal").unwrap();
+    let (sent, received) = std::sync::mpsc::channel();
+    let origin = http::serve(&live, move |request| {
+        let echo = if request.body.windows(10).any(|part| part == b"secretname") {
+            br#"{"code":"secretname"}"#.to_vec()
+        } else {
+            request.body.clone()
+        };
+        sent.send(request).unwrap();
+        Some((200, String::new(), echo))
+    });
+    live.tool(
+        "curl",
+        &format!(
+            r#"[ "$*" = "-q -K -" ] || exit 97
+config=$(cat)
+case "$config" in
+  *'url = "{origin}/upload"'*) printf '%s\n' "$config" | /usr/bin/curl -q --noproxy '*' -K - ;;
+  *) exit 97 ;;
+esac"#
+        ),
+    );
+    let send = |draft: &serde_json::Value| {
+        let reply = live.said(&["api", "send", "--json"], &draft.to_string(), &[]);
+        assert!(
+            !reply.to_string().contains("invented") && !reply.to_string().contains(&base64(&bytes))
+        );
+        reply
+    };
+    let mut draft = json!({
+        "request":{"id":"r","name":"Upload","folder":"","description":"","method":"POST",
+            "url":format!("{origin}/upload"),"headers":[],"body":"",
+            "bodyDraft":{"mode":"binary","format":"Text","file":path},
+            "settings":{"timeoutMs":5000,"followRedirects":false,"maxRedirects":10,
+                "verifyTls":true,"httpVersion":"Auto"}},
+        "variables":[{"key":"tag","value":"@literal","enabled":true,"description":""}]
+    });
+    assert_eq!(send(&draft)["ok"], false);
+    draft["files"] = json!([{"name":"buoy.bin","base64":base64(&bytes)}]);
+    assert_eq!(send(&draft)["ok"], false);
+    draft["request"]["bodyDraft"]["file"] = json!("buoy.bin");
+    assert_eq!(send(&draft)["error"]["details"]["reason"], "confirm_origin");
+    draft["connection"] = json!({"origin":"https://example.invalid"});
+    assert_eq!(send(&draft)["ok"], false);
+    assert!(received.try_recv().is_err());
+    draft["request"]["auth"] = json!("basic");
+    draft["connection"] =
+        json!({"origin":origin,"credentials":{"username":"alice","password":"example"}});
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]", "{reply}");
+    let investigate = |draft: &serde_json::Value, response: &serde_json::Value| {
+        let input = json!({"kind":"investigate","question":"What happened?",
+            "request": draft["request"],"response":response["data"]});
+        let answer = live.said(&["api", "investigate", "--json"], &input.to_string(), &[]);
+        let prompt = answer["data"]["prompt"].as_str().unwrap();
+        assert!(prompt.contains("POST [host]/upload") && prompt.contains("HTTP "));
+        for private in [
+            "alice",
+            "YWxpY2U6ZXhhbXBsZQ==",
+            "buoy.bin",
+            "tag.txt",
+            "@literal",
+            "hiddenlabel",
+            "secretname",
+            &base64(&bytes),
+        ] {
+            assert!(!answer.to_string().contains(private), "{answer}");
+        }
+    };
+    investigate(&draft, &reply);
+    let binary = received.try_recv().unwrap();
+    assert_eq!(binary.body, bytes);
+    assert_eq!(
+        binary.header("authorization"),
+        Some("Basic YWxpY2U6ZXhhbXBsZQ==")
+    );
+    draft["request"].as_object_mut().unwrap().remove("auth");
+    draft["connection"] = json!({"origin":origin});
+    assert_eq!(
+        binary.header("content-type"),
+        Some("application/octet-stream")
+    );
+    assert_eq!(reply["data"]["exchange"]["inputBytes"], bytes.len());
+
+    draft["request"]["bodyDraft"] = json!({"mode":"form-data","format":"Text","multipart":[
+        {"key":"tag","value":"{{tag}}","enabled":true,"description":""},
+        {"key":"off","value":path,"file":true,"enabled":false,"description":""},
+        {"key":"tag","value":"","enabled":true,"description":""},
+        {"key":"tag","value":"buoy.bin","file":true,"enabled":true,"description":""},
+        {"key":"tag","value":"tag.txt","file":true,"enabled":true,"description":""}
+    ]});
+    let preview = live.said(
+        &["api", "snippet", "--json"],
+        &json!({"request": draft["request"]}).to_string(),
+        &[],
+    );
+    let snippet = preview["data"]["snippet"].as_str().unwrap();
+    assert_eq!(snippet.matches("tag=@<FILE>").count(), 2);
+    assert!(!snippet.contains("buoy.bin") && !snippet.contains("tag.txt"));
+    draft["files"].as_array_mut().unwrap().push(json!({
+        "index":4, "key":"tag", "name":"tag.txt", "base64":base64(&std::fs::read(&second).unwrap())
+    }));
+    draft["files"][0]["key"] = json!("tag");
+    draft["files"][0]["index"] = json!(2);
+    assert_eq!(send(&draft)["ok"], false);
+    draft["files"][0]["index"] = json!(3);
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]", "{reply}");
+    investigate(&draft, &reply);
+    let form = received.try_recv().unwrap();
+    let boundary = form
+        .header("content-type")
+        .unwrap()
+        .strip_prefix("multipart/form-data; boundary=")
+        .unwrap();
+    let field = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"tag\"");
+    let mut expected = format!("{field}\r\n\r\n@literal\r\n{field}\r\n\r\n\r\n{field}; filename=\"buoy.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
+    expected.extend(&bytes);
+    expected.extend(format!("\r\n{field}; filename=\"tag.txt\"\r\nContent-Type: application/octet-stream\r\n\r\n@literal\r\n--{boundary}--\r\n").as_bytes());
+    assert_eq!(form.body, expected);
+    assert_eq!(reply["data"]["exchange"]["inputBytes"], expected.len());
+    draft["files"][0]["base64"] = json!(base64(&vec![0; 1 << 20]));
+    assert!(
+        send(&draft)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("1 MiB")
+    );
+    draft["request"]["bodyDraft"]["multipart"][3]["enabled"] = json!(false);
+    draft["request"]["bodyDraft"]["multipart"][4]["enabled"] = json!(false);
+    assert_eq!(send(&draft)["ok"], false);
+    draft["files"] = json!([]);
+    assert_eq!(send(&draft)["data"]["status"], 200);
+    assert!(received.try_recv().unwrap().body.starts_with(b"--"));
+    // Neutral field names do not make a one-time value safe to echo.
+    draft["once"] = json!([{"key":"tag","value":"hiddenlabel","enabled":true,"description":""}]);
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]");
+    investigate(&draft, &reply);
+    assert!(received.try_recv().unwrap().body.starts_with(b"--"));
+    draft["once"] = json!([]);
+    draft["request"]
+        .as_object_mut()
+        .unwrap()
+        .remove("bodyDraft");
+    draft["request"]["body"] = json!(r#"{"variables":{"password":"secretname"}}"#);
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]");
+    investigate(&draft, &reply);
+    received.try_recv().unwrap();
+    assert!(received.try_recv().is_err());
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_investigate_retest() {
+    let live = Live::new();
+    let request = json!({
+        "id":"r","name":"Add order","folder":"","method":"POST","description":"private-note",
+        "url":"https://private-host.invalid/api/v1/orders/private-id?limit=5&token=private-token",
+        "headers":[
+            {"key":"Authorization","value":"Bearer private-token","enabled":true,"description":""},
+            {"key":"Content-Type","value":"application/json","enabled":true,"description":""}
+        ],
+        "body":r#"{"quantity":"private-value","notes":{"private@mail.invalid":1}}"#,
+        "settings":{"timeoutMs":1000,"followRedirects":false,"maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}
+    });
+    let refused = json!({
+        "status":422,"elapsedMs":12,"bytes":90,"outcomes":[],
+        "headers":[{"key":"set-cookie","value":"private-cookie","enabled":true,"description":""}],
+        "body":r#"{"detail":[{"loc":["body","quantity"],"msg":"private-value","type":"int_type"}]}"#
+    });
+    let ask = |args: &[&str], input: serde_json::Value| {
+        let args = [&["api", "investigate", "--json"], args].concat();
+        live.said(&args, &input.to_string(), &[])
+    };
+    let project = ["--project", "lantern-cove"];
+    let asked = ask(
+        &project,
+        json!({"kind":"investigate","question":"Why?","request":request,"response":refused}),
+    );
+    let prompt = asked["data"]["prompt"].as_str().unwrap();
+    assert!(!asked.to_string().contains("private"), "{asked}");
+    for part in [
+        "POST [host]/api/v1/orders/:segment",
+        "\"quantity\"",
+        "\"int_type\"",
+        "HTTP 422",
+        "Project: lantern-cove",
+    ] {
+        assert!(prompt.contains(part), "no {part} in {prompt}");
+    }
+    let attachments = asked["data"]["attachments"].as_array().unwrap();
+    let preview = ask(
+        &project,
+        json!({"kind":"investigate","request":request,"response":refused}),
+    );
+    assert_eq!(preview["data"]["attachments"], asked["data"]["attachments"]);
+    assert!(preview["data"]["prompt"].is_null());
+    for attachment in attachments {
+        let text = attachment["text"].as_str().unwrap();
+        assert_eq!(prompt.matches(text).count(), 1);
+    }
+    assert!(prompt.contains("exact field") && prompt.contains("smallest correction"));
+    assert!(prompt.contains("```mesa-request") && prompt.contains("```mesa-fix"));
+    assert!(!prompt.contains("Start the answer"));
+    assert_eq!(asked["data"]["finding"]["kind"], "validation");
+
+    let previous = ask(
+        &[],
+        json!({"kind":"investigate","request":request,
+            "sent":{"method":"PUT","route":"/api/:segment","inputBytes":15},"response":refused}),
+    );
+    let original = previous["data"]["attachments"][0]["text"].as_str().unwrap();
+    assert!(original.contains("PUT [host]/api/:segment (15 bytes)"));
+    assert!(!original.contains("POST"));
+
+    // The new response stays visible even after a large page of data. Only exact matches drop out.
+    let mut large = refused.clone();
+    let page = vec![json!({"id":1,"name":"private","value":"private","note":"private"}); 100];
+    large["body"] = json!(
+        json!({"data":page,"detail":[{"loc":["body","quantity"],"type":"int_type"}]}).to_string()
+    );
+    let mut known = attachments.clone();
+    known.push(json!({"kind":"unknown","text":"private-note"}));
+    let follow = ask(
+        &project,
+        json!({
+            "kind":"investigate","question":"Which rule failed?", "known":known,
+            "request":request, "response":large
+        }),
+    );
+    let next_prompt = follow["data"]["prompt"].as_str().unwrap();
+    assert_eq!(follow["data"]["attachments"].as_array().unwrap().len(), 1);
+    assert_eq!(follow["data"]["revision"], asked["data"]["revision"]);
+    assert!(next_prompt.contains("Same masked context: request, project."));
+    assert!(next_prompt.contains("int_type") && next_prompt.contains("(sample)"));
+    assert!(next_prompt.contains("mesa-request") && next_prompt.contains("mesa-fix"));
+    assert!(!next_prompt.contains("private") && !next_prompt.contains("<request>"));
+
+    // A removed project leaves nothing of it, and a 200 of the wrong type is a contract finding.
+    let mut wrong = refused.clone();
+    wrong["status"] = json!(200);
+    wrong["body"] = json!(r#"{"quantity":"private-value"}"#);
+    wrong["outcomes"] = json!([{"label":"JSON contains /id","passed":false}]);
+    let detached = ask(
+        &[],
+        json!({"kind":"investigate","question":"Why?","response":wrong}),
+    );
+    let prompt = detached["data"]["prompt"].as_str().unwrap();
+    assert_eq!(detached["data"]["finding"]["kind"], "contract");
+    assert!(
+        !prompt.contains("lantern-cove") && !prompt.contains("private"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("Test failed: JSON contains /id"),
+        "{prompt}"
+    );
+
+    // A plain question and a coverage question need no proposal format.
+    let plain = ask(&[], json!({"kind":"ask","question":"What is a 422?"}));
+    let plain = plain["data"]["prompt"].as_str().unwrap();
+    assert!(plain.contains("No HTTP") && !plain.contains("mesa-"));
+    let mut outcomes = vec![json!({"label":"Status equals 200","passed":true}); 31];
+    outcomes.push(json!({"label":"JSON contains /meta/count","passed":false}));
+    wrong["outcomes"] = json!(outcomes);
+    wrong["body"] = json!(json!({"data":page,"meta":{"total":20}}).to_string());
+    let tests = ask(
+        &project,
+        json!({"kind":"tests","question":"What is missing?","response":wrong}),
+    );
+    let tests = tests["data"]["prompt"].as_str().unwrap();
+    assert!(tests.contains("existing coverage") && !tests.contains("mesa-"));
+    assert!(
+        tests.contains("Tests passed: 31")
+            && tests.contains("Test failed: JSON contains /meta/count")
+    );
+    assert!(tests.contains(r#""meta":{"total":"<integer>"}"#));
+
+    let secret = format!("Is ghp_{} valid?", "a1".repeat(20));
+    let blocked = ask(&[], json!({"kind":"ask","question":secret}));
+    assert_eq!(blocked["ok"], false);
+    assert!(!blocked.to_string().contains("ghp_"));
+
+    // A correction changes only what it names; code that moved since offers nothing.
+    let reply = "Correct the request.\n```mesa-request\n[{\"in\":\"body\",\"at\":\"/quantity\",\"value\":1},{\"in\":\"query\",\"at\":\"limit\",\"value\":\"10\"}]\n```";
+    let propose = |revision: &str, reply: &str| {
+        let args = [
+            "api",
+            "proposal",
+            "--json",
+            "--project",
+            "lantern-cove",
+            "--revision",
+            revision,
+        ];
+        live.said(
+            &args,
+            &json!({"reply":reply,"request":request}).to_string(),
+            &[],
+        )["data"]
+            .clone()
+    };
+    let revision = asked["data"]["revision"].as_str().unwrap();
+    let proposal = propose(revision, reply);
+    assert_eq!(proposal["changes"][0]["after"], "1", "{proposal}");
+    let next = &proposal["request"];
+    assert!(
+        next["url"]
+            .as_str()
+            .unwrap()
+            .ends_with("?limit=10&token=private-token")
+    );
+    let body: serde_json::Value = serde_json::from_str(next["body"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({"quantity":1,"notes":{"private@mail.invalid":1}})
+    );
+    assert_eq!(next["headers"], request["headers"]);
+    assert_eq!(propose("0000000", reply)["kind"], "stale");
+    let fix = "Backend defect.\n```mesa-fix\nReturn quantity as a number.\n```";
+    assert_eq!(
+        propose(revision, fix)["task"],
+        "Return quantity as a number."
+    );
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_test_coverage_rechecks_a_saved_response_offline() {
+    let live = Live::new();
+    let check = |checks: serde_json::Value| {
+        let response = json!({"status":422,"elapsedMs":32,"bytes":60,
+            "headers":[{"key":"content-type","value":"application/json","enabled":true,"description":""}],
+            "body":r#"{"errors":[{"field":"berth"}],"token":"invented-secret"}"#});
+        let input = json!({"checks":checks,"response":response}).to_string();
+        live.said(&["api", "check", "--json"], &input, &[])
+    };
+    let failing = json!({"kind":"status","value":201});
+    let typed = json!({"kind":"jsonType","value":{"pointer":"/errors","type":"array"}});
+    let first = check(json!([failing, typed]));
+    assert_eq!(
+        first["data"]["outcomes"],
+        json!([
+            {"label":"Status equals 201","passed":false,"expected":"201","actual":"422"},
+            {"label":"/errors is array","passed":true,"expected":"array","actual":"array"},
+        ]),
+        "{first}"
+    );
+    assert!(!first.to_string().contains("invented-secret"));
+
+    // A suggestion never repeats a check or contradicts one that fails, and passes once added.
+    let suggested = first["data"]["suggestions"].as_array().unwrap();
+    let mut all = vec![failing.clone(), typed];
+    for row in suggested {
+        assert_eq!(row["outcome"]["passed"], true, "{row}");
+        assert_ne!(row["check"]["kind"], "status");
+        assert!(!all.contains(&row["check"]));
+        all.push(row["check"].clone());
+    }
+    assert!(all.contains(
+        &json!({"kind":"jsonEquals","value":{"pointer":"/errors/0/field","equals":"\"berth\""}})
+    ));
+    let again = check(json!(all));
+    assert_eq!(again["data"]["suggestions"], json!([]), "{again}");
+    assert_eq!(again["data"]["outcomes"][0]["passed"], false);
+
+    // Only the selected worktree has this route. Its test file is never executed.
+    let checkout = live.home.join("review");
+    let path = checkout.to_str().unwrap();
+    live.git(
+        &live.home.join("code/lantern-cove"),
+        &["worktree", "add", "--detach", path],
+    );
+    live.write(
+        "review/tests/orders.test.js",
+        r#"throw Error("private-code");
+api.get('/v1/orders').expect(422);
+api.post('/v1/orders').expect(201);
+api.post('/v1/orders/bulk').expect(422);"#,
+    );
+    live.write(
+        "review/src/latest.ts",
+        "api.post('/v1/orders').expect(422);",
+    );
+    live.write(
+        "review/openapi.json",
+        r#"{"openapi":"3.0.3","servers":[{"url":"/default"}],"paths":{
+            "/orders":{"servers":[{"url":"/other"}],"post":{
+                "servers":[{"url":"https://example.invalid/v1/"}],
+                "responses":{"201":{},"422":{}}
+            }},
+            "/v1/orders":{"post":{"responses":{"409":{}}}}
+        }}"#,
+    );
+    let input = json!({
+        "kind":"tests", "question":"Which cases are missing?", "contract":"openapi.json",
+        "request":{"id":"r","name":"Orders","folder":"","method":"POST","description":"",
+            "url":"https://example.invalid/v1/orders?key=private-query","headers":[],"body":"",
+            "checks":[failing],"settings":{"timeoutMs":1000,"followRedirects":false,
+            "maxRedirects":0,"verifyTls":true,"httpVersion":"Auto"}},
+        "response":{"status":422,"elapsedMs":32,"bytes":2,"headers":[],"body":"{}",
+            "outcomes":first["data"]["outcomes"]}
+    });
+    let asked = live.said(
+        &[
+            "api",
+            "investigate",
+            "--project",
+            "lantern-cove",
+            "--checkout",
+            path,
+            "--json",
+        ],
+        &input.to_string(),
+        &[],
+    );
+    let data = &asked["data"];
+    assert_eq!(
+        data["coverage"]["matches"],
+        json!([{"path":"tests/orders.test.js","line":3,"status":201}]),
+        "{asked}"
+    );
+    assert_eq!(data["coverage"]["gaps"].as_array().unwrap().len(), 1);
+    assert!(
+        data["coverage"]["gaps"][0]
+            .as_str()
+            .unwrap()
+            .contains("expect HTTP 422")
+    );
+    let prompt = data["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains("tests/orders.test.js:3")
+            && prompt.contains("Test failed: Status equals 201")
+    );
+    assert!(!asked.to_string().contains("private-"));
+    let refused =
+        check(json!([{"kind":"jsonEquals","value":{"pointer":"/token","equals":"\"x\""}}]));
+    assert_eq!(refused["error"]["code"], "usage");
+    assert!(!live.home.join(".mesa/default/api.json").exists());
 }

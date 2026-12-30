@@ -8,7 +8,7 @@ import type {
   ApiWorkspace,
 } from '@mesa/core/browser';
 
-export type Preview = ApiImportMember;
+export type Preview = ApiImportMember & { definition?: string; snapshot?: string };
 export type Choices = Pick<ApiPlanInput, 'all' | 'choices'>;
 export type ImportReport = ReturnType<typeof review>['report'];
 export type Migration = { workspace: ApiWorkspace; draft: ApiImport; report: ImportReport };
@@ -95,6 +95,8 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       const row = byId.get(item.id);
       if (!row) throw new Error('Incomplete import plan. Preview again.');
       const { action, name, targetId, requestIds } = row;
+      if (data?.handoff && action !== 'copy' && action !== 'skip')
+        throw new Error('Handoffs can only be copied or skipped.');
       const local: (ApiCollection | ApiEnvironment)[] =
         'requests' in item ? workspace.collections : workspace.environments;
       const target = local.find((old) => old.id === targetId);
@@ -124,7 +126,7 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
         .filter(Boolean)
         .join(', '),
     );
-    return { file, rows, warnings, omissions, error };
+    return { file, rows, warnings, omissions, error, data };
   });
   const failed = files.filter((f) => f.error).length;
   const unchanged = plan.filter(

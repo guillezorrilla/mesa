@@ -97,7 +97,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   });
   const platform = fakePlatform();
   const find = await renderWithMesa(
-    <ApiStudioScreen projects={[]} onSession={() => {}} />,
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
     bridge,
     platform,
   );

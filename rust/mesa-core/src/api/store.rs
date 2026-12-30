@@ -61,6 +61,12 @@ pub(super) fn credential_header(key: &str, description: &str) -> bool {
     sensitive(key) || description == API_KEY_NOTE
 }
 
+pub(super) fn authorization_header(key: &str, description: &str) -> bool {
+    key.eq_ignore_ascii_case("authorization")
+        || key.eq_ignore_ascii_case("x-api-key")
+        || description == API_KEY_NOTE
+}
+
 pub(super) fn authorization_name(row: &Pair) -> Result<&str, &'static str> {
     if row.enabled
         && super::model::token(&row.key)
@@ -237,12 +243,14 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     .into_iter()
                     .map(str::to_owned),
             );
-            for header in collection.authorization.values() {
-                names.insert(
-                    authorization_name(header)
-                        .map_err(Failure::usage)?
-                        .to_owned(),
-                );
+            for rule in collection.authorization.values() {
+                if let super::AuthorizationRule::Header(header) = rule {
+                    names.insert(
+                        authorization_name(header)
+                            .map_err(Failure::usage)?
+                            .to_owned(),
+                    );
+                }
             }
             for request in &collection.requests {
                 check(&request.id, &request.name)?;

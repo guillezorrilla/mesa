@@ -31,8 +31,8 @@ export function CollectionOverview(props: {
   const query = filter.trim().toLowerCase();
   const { disclosure } = useFilteredGroups(query);
   const shown = collection.requests.filter((request) =>
-    [request.name, request.method, request.url, request.folder].some((text) =>
-      text.toLowerCase().includes(query),
+    [request.name, request.client?.kind ?? request.method, request.url, request.folder].some(
+      (text) => text.toLowerCase().includes(query),
     ),
   );
   const folders = groupRequests(shown, (request) => request.folder);
@@ -122,10 +122,10 @@ function RequestRow(props: { request: ApiRequest; result?: ApiResponse; onOpen: 
       onClick={props.onOpen}
     >
       <span
-        title={request.method}
+        title={request.client?.kind ?? request.method}
         className={cn('truncate font-medium font-mono text-xs', methodColor(request.method))}
       >
-        {request.method}
+        {request.client?.kind ?? request.method}
       </span>
       <span title={request.name} className="truncate">
         {request.name}

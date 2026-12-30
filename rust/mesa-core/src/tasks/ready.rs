@@ -89,13 +89,12 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         })
         .collect();
     let failed = rows.iter().any(|r| r.get("error").is_some());
-    // The step after: end the turn while workers run, or deal with what refused.
     let next = if rows.is_empty() {
         "mesa tasks --ready"
     } else if failed {
         "fix what refused, then mesa worker <project> --ready again"
     } else {
-        "end your turn; each worker reports back"
+        crate::sessions::start::open::WORKER_NEXT
     };
     let mut lines: Vec<String> = rows.iter().map(line).collect();
     if rows.is_empty() {

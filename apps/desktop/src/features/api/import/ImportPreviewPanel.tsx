@@ -1,9 +1,10 @@
-import type { ApiImportAction } from '@mesa/core/browser';
+import type { ApiImportAction, ApiWorkspace } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { HandoffReviewPanel } from '../sharing/HandoffReviewPanel';
 import { count } from './review';
 import type { ImportState } from './useImport';
 
@@ -23,12 +24,14 @@ function PreviewRow({
   row,
   file,
   folded,
+  handoff,
   pick,
   planning,
 }: Pick<Summary, 'pick' | 'planning'> & {
   row: Row;
   file: string;
   folded: boolean;
+  handoff: boolean;
 }) {
   const { item, name, matchKind, target, action } = row;
   const additions = row.additions && new Set(row.additions.requests);
@@ -44,7 +47,7 @@ function PreviewRow({
         </div>
         <SegmentedControl<ApiImportAction>
           label={`Import ${item.name} from ${file}`}
-          options={target ? actions : actions.slice(0, 2)}
+          options={target && !handoff ? actions : actions.slice(0, 2)}
           value={action}
           disabled={planning}
           onChange={(choice) => pick(item.id, choice)}
@@ -106,7 +109,8 @@ export function ImportPreviewPanel({
   planning,
   setAll,
   fileCount,
-}: Summary) {
+  workspace,
+}: Summary & { workspace: ApiWorkspace }) {
   const rows = groups.flatMap((g) => g.rows);
   const first = rows[0]?.action;
   return (
@@ -132,7 +136,11 @@ export function ImportPreviewPanel({
           <span className="mr-auto">{bulkLabel}</span>
           <SegmentedControl<BulkAction>
             label={bulkLabel}
-            options={rows.some((row) => row.target) ? actions : actions.slice(0, 2)}
+            options={
+              !groups.some((g) => g.data?.handoff) && rows.some((row) => row.target)
+                ? actions
+                : actions.slice(0, 2)
+            }
             value={rows.every((r) => r.action === first) ? first : 'mixed'}
             disabled={planning}
             onChange={(action) => {
@@ -148,10 +156,17 @@ export function ImportPreviewPanel({
         </Notice>
       )}
       <div className="divide-y bg-background">
-        {groups.map(({ file, rows, warnings, omissions, error }) => (
+        {groups.map(({ file, rows, warnings, omissions, error, data }) => (
           <section key={file} className="grid gap-2 py-3">
             <h3 className="text-muted-foreground text-xs">{file}</h3>
             {error && <Notice title={error} />}
+            {data?.handoff && (
+              <HandoffReviewPanel
+                handoff={data.handoff}
+                collections={data.collections}
+                workspace={workspace}
+              />
+            )}
             {(warnings.length > 0 || omissions.length > 0) && (
               <Notice tone="warning" title={count(warnings.length, 'warning')}>
                 {omissions.length > 0 && <p>Unsupported items include {omissions.join(', ')}.</p>}
@@ -166,6 +181,7 @@ export function ImportPreviewPanel({
                 row={row}
                 file={file}
                 folded={groups.length > 1}
+                handoff={!!data?.handoff}
                 pick={pick}
                 planning={planning}
               />
