@@ -16,12 +16,14 @@ type CardAnswer = { option: string } | { text: string } | { answers: QuestionAns
 export function usePendingPrompt(session: string, streamed?: PendingPrompt) {
   const call = useCall();
   const { acting, act } = useAct();
+  const [readFailed, setReadFailed] = useState(false);
   const [fetched, setFetched] = useState<PendingPrompt>();
   const [answered, setAnswered] = useState<string>();
   const [pressed, setPressed] = useState<string>();
   const refetch = useCallback(async () => {
     const result = await call('sessions.prompt', { id: session });
     // Not waiting after all (a state read late): nothing to show.
+    setReadFailed(!result.ok);
     setFetched(result.ok ? result.data : undefined);
   }, [call, session]);
   useEffect(() => {
@@ -45,5 +47,5 @@ export function usePendingPrompt(session: string, streamed?: PendingPrompt) {
       if (!streamed) await refetch();
       return { text: result.error.message, tone: 'alert' };
     });
-  return { prompt, acting, pressed, answer };
+  return { prompt, acting, pressed, answer, readFailed, refetch };
 }

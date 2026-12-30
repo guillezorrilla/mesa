@@ -276,6 +276,7 @@ export function useAsk(props: AskProps) {
     write: (text: string) => change((now) => ({ drafts: { ...now.drafts, [kind]: text } })),
     active,
     holder,
+    row,
     working,
     waits,
     acting,

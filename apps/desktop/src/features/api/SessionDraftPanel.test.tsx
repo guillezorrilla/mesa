@@ -153,6 +153,11 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   const row = () => document.querySelector<HTMLButtonElement>('aside li button') ?? undefined;
   expect(row()?.textContent).toContain('Read ships');
   await click(row());
+  const folder = document.querySelector<HTMLInputElement>('[aria-label="Request folder"]');
+  await fill(folder, 'orders/shipments');
+  expect(folder?.title).toBe('orders/shipments');
+  await fill(folder, '');
+  expect(folder?.title).toBe('Folder');
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Request name"]'), 'My ships');
   await click(tab('Body'));
   const body = () => document.querySelector<HTMLTextAreaElement>('[aria-label="JSON body"]');
