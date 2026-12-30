@@ -13,6 +13,10 @@ Commands:
   api list                                        List this profile's API Studio workspaces and return the library with --json
   api save                                        Save API Studio library JSON from stdin if its revision is current
   api import                                      Preview a definition from stdin without saving it or sending requests
+  api archive                                     Preview a Postman ZIP on stdin in memory without sending or saving
+  api export                                      Print a sanitized Postman v2.1 template from one API Studio collection on stdin
+  api plan                                        Plan copy, skip or replace from workspace and incoming inventories on stdin without saving
+  api draft <project>                             Prepare unsent requests from OpenAPI files and route declarations in a project checkout
   api contract                                    Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests
   api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
   api handoff                                     Preview a workspace handoff from a local Git repository, file and optional target revision on stdin

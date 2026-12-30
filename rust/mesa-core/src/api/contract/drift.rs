@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use super::snapshot::Snapshot;
-use crate::api::model::openapi_method;
+use crate::api::{import::openapi, model::openapi_method};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
 
@@ -140,7 +140,14 @@ pub(super) fn operations(
             if !node.is_object() {
                 return Err(invalid());
             }
-            let label = format!("{} {path}", method.to_ascii_uppercase());
+            let effective = openapi::route(doc, item, node, path)
+                .filter(|value| route(value))
+                .ok_or_else(|| {
+                    Failure::usage(
+                        "Use an HTTP server or relative server path with a safe route prefix.",
+                    )
+                })?;
+            let label = format!("{} {effective}", method.to_ascii_uppercase());
             match node["operationId"]
                 .as_str()
                 .filter(|v| !v.trim().is_empty())
@@ -179,7 +186,9 @@ pub(super) fn operations(
             if op.responses.is_empty() {
                 lint.push(format!("{label} has no valid response codes."));
             }
-            routes.insert(label, op);
+            if routes.insert(label, op).is_some() {
+                return Err(Failure::usage("Two operations resolve to the same route."));
+            }
             if routes.len() > 1000 {
                 return Err(Failure::usage("Review up to 1000 operations."));
             }

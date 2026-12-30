@@ -1,12 +1,15 @@
 import { Boxes } from 'lucide-react';
 import { useState } from 'react';
 import { TabLine } from '@/components/controls/TabLine';
+import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
+import { usePostmanExport } from './import/usePostmanExport';
 import { requestFolders } from './requestFolders';
 import { CollectionRunner } from './runner/CollectionRunDialog';
+import { canShareTemplates } from './sharing/useSharing';
 import type { Studio } from './useStudio';
 
 export function CollectionPanel({
@@ -17,8 +20,10 @@ export function CollectionPanel({
   add: (folder: string) => void;
 }) {
   const [folder, setFolder] = useState('');
+  const { acting, template } = usePostmanExport();
   const c = s.collection;
   if (!c) return null;
+  const canExport = canShareTemplates(c);
   const rule =
     c.authorization && Object.hasOwn(c.authorization, folder) ? c.authorization[folder] : undefined;
   const folders = new Set(Object.keys(c.authorization ?? {}));
@@ -27,12 +32,25 @@ export function CollectionPanel({
   return (
     <>
       <div className="space-y-3 border-b px-5 pt-5 pb-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Boxes className="size-5 text-state-waiting" />
           <h2 className="truncate font-semibold text-lg">{c.name}</h2>
           <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
             {c.requests.length} requests
           </span>
+          <Button
+            size="sm"
+            variant="outline"
+            title={
+              canExport
+                ? 'Replace names, URLs and values with placeholders. Review disabled headers before sending.'
+                : 'Postman templates support HTTP collections without scripts or runner hooks.'
+            }
+            disabled={acting || !canExport}
+            onClick={() => void template(c)}
+          >
+            Copy Postman v2.1 template
+          </Button>
           <CollectionRunner collection={c} environment={s.active} disabled={s.busy} />
         </div>
         <TabLine

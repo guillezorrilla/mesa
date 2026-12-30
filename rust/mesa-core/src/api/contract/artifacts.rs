@@ -9,6 +9,8 @@ use crate::shared::state::new_uuid;
 pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), Failure> {
     let mut collection = Collection {
         id: new_uuid()?,
+        postman_id: None,
+        origin: None,
         source: None,
         authorization: Default::default(),
         name: "Contract requests".into(),
@@ -30,6 +32,7 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
         let template = path.replace('{', "{{").replace('}', "}}");
         let request = Request {
             client: None,
+            postman_id: None,
             requires_script: false,
             runner_hooks: Default::default(),
             id: new_uuid()?,

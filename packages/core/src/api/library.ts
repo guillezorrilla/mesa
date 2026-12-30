@@ -10,17 +10,28 @@ export type ApiWorkspace = {
   collections: ApiCollection[];
   environments: ApiEnvironment[];
 };
-export type ApiEnvironment = { id: string; name: string; variables: ApiPair[] };
+export type ApiEnvironment = { id: string; postmanId?: string; name: string; variables: ApiPair[] };
 export type ApiAuthScheme = 'basic' | 'digest' | 'ntlm' | 'awsSigV4';
 export type ApiAuthorization = Record<string, ApiPair | ApiAuthScheme>;
 export type ApiCollection = {
   id: string;
+  postmanId?: string;
   name: string;
   source?: { project: string; checkout?: string; session: string; file: string };
   description: string;
   variables: ApiPair[];
   requests: ApiRequest[];
   authorization?: ApiAuthorization;
+  origin?: {
+    checkout?: string;
+    project: string;
+    session: string;
+    file: string;
+    head: string | null;
+    owners: Record<string, string>;
+    accepted?: Record<string, string>;
+    baselines?: ApiDraft['baselines'];
+  };
 };
 export type ApiPair = { key: string; value: string; enabled: boolean; description: string };
 export type ApiEncodedPair = { part: string; description: string; enabled: boolean };
@@ -76,6 +87,7 @@ export type ApiUpload = { index?: number; key?: string; name: string; base64: st
 export type ApiRequest = {
   client?: ApiProtocol;
   id: string;
+  postmanId?: string;
   name: string;
   folder: string;
   method: string;
@@ -168,5 +180,62 @@ export type ApiResponse = {
 };
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   warnings: string[];
+  unsupported?: Record<string, number>;
   handoff?: { workspace: string; revision: number; author: string };
+};
+export type ApiImportMember = { file: string; data?: ApiImport; error?: string };
+export type ApiImportAction = 'copy' | 'skip' | 'replace' | 'merge';
+type Identity = Pick<ApiRequest, 'id' | 'postmanId'>;
+type Inventory = {
+  collections: (Identity & {
+    name: string;
+    variables: Pick<ApiPair, 'key'>[];
+    requests: (Identity & Pick<ApiRequest, 'name' | 'folder'>)[];
+  })[];
+  environments: (Identity & { name: string; variables: Pick<ApiPair, 'key'>[] })[];
+};
+export type ApiPlanInput = {
+  workspace: Inventory;
+  incoming: Inventory;
+  all?: ApiImportAction;
+  choices?: Record<string, ApiImportAction>;
+};
+export type ApiPlanRow = {
+  id: string;
+  action: ApiImportAction;
+  name: string;
+  matchKind: 'postmanId' | 'name' | 'batch' | 'ambiguous' | 'backend' | 'new';
+  targetId: string | null;
+  requestIds: Record<string, string>;
+  additions?: { requests: string[]; variables: number[] };
+};
+
+/** Detached, unsent checkout requests and their comparison with HEAD. */
+export type ApiDraft = {
+  collection: ApiCollection;
+  revision: string;
+  head: string | null;
+  sources: { path: string; revision?: string; deleted: boolean }[];
+  owners: Record<string, string>;
+  versions: Record<string, string>;
+  baselines: Record<
+    string,
+    {
+      body: string;
+      headers: string;
+      checks: string;
+      base: string;
+      query: string;
+      keys: string[];
+      name: string;
+      folder: string;
+      method: string;
+      description: string;
+    }
+  >;
+  compared: string[];
+  created: number;
+  changed: number;
+  retired: string[];
+  warnings: string[];
 };

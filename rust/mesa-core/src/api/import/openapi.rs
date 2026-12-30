@@ -1,10 +1,24 @@
 use super::{Budget, Collection, Request, Settings, Value, address, id, text, warn};
 
-pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
+mod inputs;
+
+pub(in crate::api) fn collection(
+    doc: &Value,
+    warnings: &mut Vec<String>,
+    checkout: Option<&str>,
+) -> Result<Collection, String> {
+    if !doc["openapi"].as_str().is_some_and(|v| v.starts_with("3.")) {
+        return Err(if checkout.is_some() {
+            "Expected an OpenAPI 3 document."
+        } else {
+            super::UNSUPPORTED
+        }
+        .into());
+    }
     let paths = doc["paths"].as_object().ok_or("Expected OpenAPI paths.")?;
     let mut requests = vec![];
     let mut budget = Budget::default();
-    if doc.get("components").is_some() || doc.get("security").is_some() {
+    if checkout.is_none() && (doc.get("components").is_some() || doc.get("security").is_some()) {
         warn(
             warnings,
             "Skipped OpenAPI components and security settings.",
@@ -18,6 +32,10 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             warn(warnings, "Skipped an invalid OpenAPI path.");
             continue;
         };
+        if checkout.is_some() && path.contains(['?', '#']) {
+            warn(warnings, "Skipped a path containing a query or fragment.");
+            continue;
+        }
         if item.get("$ref").is_some() {
             warn(
                 warnings,
@@ -35,23 +53,25 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 );
                 continue;
             }
-            if item.get("parameters").is_some() || op.get("parameters").is_some() {
-                warn(
-                    warnings,
-                    "Skipped parameter definitions. Fill in path variables before sending.",
-                );
-            }
-            if op.get("requestBody").is_some() {
-                warn(warnings, "Skipped OpenAPI request bodies.");
-            }
-            if ["security", "callbacks", "responses"]
-                .iter()
-                .any(|k| op.get(*k).is_some())
-            {
-                warn(
-                    warnings,
-                    "Skipped OpenAPI security settings, callbacks and response definitions.",
-                );
+            if checkout.is_none() {
+                if item.get("parameters").is_some() || op.get("parameters").is_some() {
+                    warn(
+                        warnings,
+                        "Skipped parameter definitions. Fill in path variables before sending.",
+                    );
+                }
+                if op.get("requestBody").is_some() {
+                    warn(warnings, "Skipped OpenAPI request bodies.");
+                }
+                if ["security", "callbacks", "responses"]
+                    .iter()
+                    .any(|k| op.get(*k).is_some())
+                {
+                    warn(
+                        warnings,
+                        "Skipped OpenAPI security settings, callbacks and response definitions.",
+                    );
+                }
             }
             let (base, omitted) = server(doc, item, op);
             if omitted {
@@ -61,7 +81,9 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 );
             }
             // Braces may double, and the fallback name repeats the path.
-            budget.request(2 * base.len() + 3 * path.len() + 24)?;
+            let security = checkout.map(|_| inputs::Security::resolve(doc, op));
+            let header_bytes = security.as_ref().map_or(0, inputs::Security::header_bytes);
+            budget.request(2 * base.len() + 3 * path.len() + 24 + header_bytes)?;
             let base = if base.is_empty() || base.starts_with('/') {
                 warn(warnings, "Set {{baseUrl}} for relative OpenAPI paths.");
                 format!("{{baseUrl}}{base}")
@@ -77,10 +99,21 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             let name = op["summary"]
                 .as_str()
                 .or_else(|| op["operationId"].as_str())
+                .filter(|s| {
+                    checkout.is_none()
+                        || (!s.trim().is_empty() && super::secret_in(s.as_bytes()).is_none())
+                })
                 .map_or_else(|| format!("{method} {path}"), str::to_owned);
-            requests.push(Request {
+            let mut request = Request {
+                id: match checkout {
+                    Some(key) => format!(
+                        "{key}:{}",
+                        crate::shared::hash::sha256(format!("{method} {path}").as_bytes())
+                    ),
+                    None => id()?,
+                },
+                postman_id: None,
                 client: None,
-                id: id()?,
                 name,
                 method,
                 folder: text(&op["tags"][0]).into(),
@@ -95,13 +128,22 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 body_draft: None,
                 requires_script: false,
                 runner_hooks: Default::default(),
-            });
+            };
+            if let Some(security) = security {
+                inputs::prepare(&mut request, security, item, op, warnings);
+            }
+            requests.push(request);
         }
     }
     Ok(Collection {
-        id: id()?,
+        origin: None,
+        id: match checkout {
+            Some(key) => key.to_owned(),
+            None => id()?,
+        },
         source: None,
         authorization: Default::default(),
+        postman_id: None,
         name: doc["info"]["title"]
             .as_str()
             .unwrap_or("Imported API")
@@ -132,4 +174,27 @@ pub(in crate::api) fn server<'a>(
 
 pub(in crate::api) fn join(base: &str, path: &str) -> String {
     format!("{}{path}", base.trim_end_matches('/'))
+}
+
+// Match a saved request against the effective route, never the server's authority or defaults.
+pub(in crate::api) fn route(doc: &Value, item: &Value, op: &Value, path: &str) -> Option<String> {
+    let (base, _) = server(doc, item, op);
+    if base.len() > 8192 || path.len() > 8192 || base.contains(['?', '#', '\\']) {
+        return None;
+    }
+    let prefix = if let Some(rest) = base
+        .strip_prefix("//")
+        .or_else(|| base.split_once("://").map(|(_, rest)| rest))
+    {
+        let end = rest.find('/').unwrap_or(rest.len());
+        if end == 0 || rest[..end].contains('@') {
+            return None;
+        }
+        &rest[end..]
+    } else if base.is_empty() || base.starts_with('/') {
+        base
+    } else {
+        return None;
+    };
+    Some(join(prefix, path))
 }

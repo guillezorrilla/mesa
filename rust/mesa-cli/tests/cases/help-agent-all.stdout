@@ -95,6 +95,32 @@ Preview a definition from stdin without saving it or sending requests
 
 Example: `cat collection.json | mesa api import --json`
 
+### `mesa api archive`
+
+Preview a Postman ZIP on stdin in memory without sending or saving
+
+Example: `cat export.zip | mesa api archive --json`
+
+### `mesa api export`
+
+Print a sanitized Postman v2.1 template from one API Studio collection on stdin
+
+Example: `cat collection.json | mesa api export`
+
+### `mesa api plan`
+
+Plan copy, skip or replace from workspace and incoming inventories on stdin without saving
+
+Example: `cat inventory.json | mesa api plan --json`
+
+### `mesa api draft <project> [--checkout <string>]`
+
+Prepare unsent requests from OpenAPI files and route declarations in a project checkout
+
+- `--checkout <string>`: Select a linked worktree path
+
+Example: `mesa api draft lantern-cove --json`
+
 ### `mesa api contract`
 
 Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests

@@ -54,7 +54,7 @@ export function UrlField({
   }
 
   return (
-    <div className="relative min-w-0 flex-1 border-l">
+    <div className="@container/url relative min-w-0 flex-1 border-l">
       <Input
         ref={input}
         role="combobox"
@@ -100,7 +100,7 @@ export function UrlField({
       />
       {parts.length > 1 && (
         <div
-          className={`pointer-events-none absolute inset-0 truncate bg-background px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden ${inspect ? 'pr-10' : ''}`}
+          className={`pointer-events-none absolute inset-0 truncate bg-background px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden @max-[11rem]/url:hidden ${inspect ? 'pr-10' : ''}`}
         >
           {parts.map((part, i) => {
             const name = i % 2 ? part.slice(2, -2).trim() : '';

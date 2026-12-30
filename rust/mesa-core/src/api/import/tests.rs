@@ -81,6 +81,13 @@ fn import_guard_limits_shared_paths_before_copying_them() {
         let error = parse(&doc.to_string()).unwrap_err();
         assert!(error.contains("expands beyond"));
     }
+    let secured = serde_json::json!({
+        "openapi":"3.1.0", "paths":paths, "security":[{"access":[]}],
+        "components":{"securitySchemes":{"access":{"type":"apiKey","in":"header","name":long}}}
+    });
+    let error = super::openapi::collection(&secured, &mut vec![], Some("checkout")).unwrap_err();
+    assert!(error.contains("expands beyond"));
+
     let mut budget = super::Budget {
         requests: super::REQUEST_LIMIT,
         bytes: 0,

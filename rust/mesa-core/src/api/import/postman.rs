@@ -1,14 +1,33 @@
 use super::events::Events;
 use super::{
-    Budget, Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in,
-    sensitive, text, warn,
+    Budget, Collection, Pair, Request, Settings, Value, address, contains_credentials, id,
+    placeholder, secret_in, sensitive, text, warn,
 };
 
 use crate::api::store::{credential_header, credential_names};
 
 const CLEARED: &str = "Cleared and disabled literal credentials. Supply them at runtime.";
 
-pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
+type Unsupported = std::collections::BTreeMap<String, usize>;
+
+fn omit(unsupported: &mut Unsupported, kind: &str) {
+    *unsupported.entry(kind.into()).or_default() += 1;
+}
+
+// Keep source identity separate from local IDs. Never echo an arbitrary export field as an ID.
+pub(super) fn identity(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| crate::shared::hash::sha256(v.as_bytes()))
+}
+
+pub(super) fn collection(
+    doc: &Value,
+    warnings: &mut Vec<String>,
+    unsupported: &mut Unsupported,
+) -> Result<Collection, String> {
     let mut requests = vec![];
     items(
         doc,
@@ -16,11 +35,11 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         &mut requests,
         warnings,
         &mut Budget::default(),
-        false,
-        &Events::default(),
+        unsupported,
+        (None, &Events::default()),
     )?;
     let names = credential_names(&requests);
-    let mut variables = pairs(&doc["variable"], warnings);
+    let mut variables = pairs(&doc["variable"], warnings, unsupported);
     for row in &mut variables {
         if names.contains(row.key.as_str()) && !row.value.is_empty() && !placeholder(&row.value) {
             warn(warnings, CLEARED);
@@ -28,23 +47,40 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             row.enabled = false;
         }
     }
+    let mut description = text(&doc["info"]["description"]).to_owned();
+    for note in warnings
+        .iter()
+        .filter(|w| w.starts_with("Postman script omitted"))
+    {
+        if !description.is_empty() {
+            description.push('\n');
+        }
+        description.push_str(note);
+    }
     Ok(Collection {
+        origin: None,
         id: id()?,
         source: None,
         authorization: Default::default(),
+        postman_id: identity(&doc["info"]["_postman_id"]),
         name: doc["info"]["name"]
             .as_str()
             .unwrap_or("Imported collection")
             .into(),
-        description: text(&doc["info"]["description"]).into(),
+        description,
         variables,
         requests,
     })
 }
 
-pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
+pub(super) fn pairs(
+    rows: &Value,
+    warnings: &mut Vec<String>,
+    unsupported: &mut Unsupported,
+) -> Vec<Pair> {
     let Some(rows) = rows.as_array() else {
         if !rows.is_null() {
+            omit(unsupported, "Unsupported header or variable lists");
             warn(
                 warnings,
                 "Skipped unsupported Postman headers or variables.",
@@ -56,6 +92,7 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
     for row in rows {
         let key = text(&row["key"]).trim();
         if key.is_empty() {
+            omit(unsupported, "Unnamed headers or variables");
             warn(warnings, "Skipped unnamed headers or variables.");
             continue;
         }
@@ -64,6 +101,7 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
             Value::Number(_) | Value::Bool(_) => row["value"].to_string(),
             Value::Null => String::new(),
             _ => {
+                omit(unsupported, "Structured values");
                 warn(warnings, "Omitted structured variable values.");
                 String::new()
             }
@@ -96,14 +134,47 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
     pairs
 }
 
-fn omitted(node: &Value, warnings: &mut Vec<String>) {
-    if node.get("auth").is_some() {
+fn auth(node: &Value) -> Option<&str> {
+    match node["auth"]["type"].as_str() {
+        Some("inherit") => None,
+        None if !node["auth"].is_null() => Some("unknown"),
+        kind => kind,
+    }
+}
+
+fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &mut Unsupported) {
+    for event in node["event"].as_array().into_iter().flatten() {
+        if event["disabled"] != true && event["script"]["disabled"] != true {
+            continue;
+        }
+        omit(unsupported, "Disabled scripts");
+        // Keep a bounded inventory of stages, never executable text or arbitrary labels.
+        let stage = match event["listen"].as_str() {
+            Some("prerequest") => "pre-request",
+            Some("test") => "test",
+            _ => "unknown stage",
+        };
         warn(
             warnings,
-            "Choose authorization for requests with Postman authentication before sending.",
+            &format!("Postman script omitted ({scope}, {stage}, disabled)."),
+        );
+    }
+    if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
+        *unsupported.entry("Saved examples".into()).or_default() += examples.len();
+        warn(warnings, "Skipped saved responses.");
+    }
+    if !node["auth"].is_null()
+        && !matches!(auth(node), Some("noauth"))
+        && node["auth"]["type"] != "inherit"
+    {
+        omit(unsupported, "Authentication settings");
+        warn(
+            warnings,
+            "Removed Postman credentials. Review inherited authentication before sending.",
         );
     }
     if node.get("protocolProfileBehavior").is_some() {
+        omit(unsupported, "Custom request settings");
         warn(warnings, "Used default request settings.");
     }
 }
@@ -114,21 +185,26 @@ fn items(
     requests: &mut Vec<Request>,
     warnings: &mut Vec<String>,
     budget: &mut Budget,
-    inherited: bool,
-    inherited_events: &Events,
+    unsupported: &mut Unsupported,
+    (inherited, inherited_events): (Option<&str>, &Events),
 ) -> Result<(), String> {
-    let needs_auth = |node: &Value, inherited| match node["auth"]["type"].as_str() {
-        Some("noauth") => false,
-        None | Some("inherit") if node["auth"].is_null() || node["auth"]["type"] == "inherit" => {
-            inherited
-        }
-        _ => true,
-    };
-    let inherited = needs_auth(node, inherited);
-    omitted(node, warnings);
+    omitted(
+        node,
+        if folder.is_empty() {
+            "collection"
+        } else {
+            "folder"
+        },
+        warnings,
+        unsupported,
+    );
+    let inherited = auth(node).or(inherited);
     let events = inherited_events.inherit(node);
     for item in node["item"].as_array().into_iter().flatten() {
-        let name = item["name"].as_str().unwrap_or("Untitled");
+        let name = item["name"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Untitled");
         if item["item"].is_array() {
             let start = folder.len();
             if start != 0 {
@@ -136,50 +212,97 @@ fn items(
             }
             folder.push_str(name);
             if item.get("variable").is_some() {
+                omit(unsupported, "Folder variable lists");
                 warn(warnings, "Skipped folder variables.");
             }
-            items(item, folder, requests, warnings, budget, inherited, &events)?;
+            items(
+                item,
+                folder,
+                requests,
+                warnings,
+                budget,
+                unsupported,
+                (inherited, &events),
+            )?;
             folder.truncate(start);
             continue;
         }
-        omitted(item, warnings);
+        omitted(item, "request", warnings, unsupported);
         let request = &item["request"];
-        omitted(request, warnings);
+        omitted(request, "request", warnings, unsupported);
         let url = &request["url"];
         let raw = request
             .as_str()
             .or_else(|| url.as_str())
             .or_else(|| url["raw"].as_str());
         let Some(raw) = raw.filter(|s| !s.trim().is_empty()) else {
+            omit(unsupported, "Requests without URLs");
             warn(warnings, "Skipped requests without a raw URL.");
             continue;
         };
         if url.get("variable").is_some() || item.get("variable").is_some() {
+            omit(unsupported, "Request or URL variable lists");
             warn(warnings, "Skipped request and URL variables.");
-        }
-        if item["response"].as_array().is_some_and(|r| !r.is_empty()) {
-            warn(warnings, "Skipped saved responses.");
         }
         let description = request.get("description").unwrap_or(&item["description"]);
         let url = address(raw, warnings);
         if url.is_empty() {
+            omit(unsupported, "Requests with unsafe URLs");
+            continue;
+        }
+        let method = request["method"]
+            .as_str()
+            .unwrap_or("GET")
+            .to_ascii_uppercase();
+        if !crate::api::model::token(&method) {
+            omit(unsupported, "Requests with invalid methods");
+            warn(warnings, "Skipped requests with invalid HTTP methods.");
             continue;
         }
         let events = events.inherit(item).inherit(request);
         let requires_script = events.hooks.blocked.is_some();
         if let Some(reason) = events.hooks.blocked {
+            omit(unsupported, "Requests blocked by unsupported scripts");
             warn(warnings, reason.message());
         } else if !events.hooks.empty() || !events.checks.is_empty() {
             warn(
                 warnings,
-                "Converted Postman events to bounded checks and runner operations. Script source was discarded.",
+                "Converted Postman events to checks and runner operations. Script source was discarded.",
             );
+            if events.hooks.output.is_some() {
+                warn(
+                    warnings,
+                    "Captured variables are available only to the next request in this row. Collection values are never updated.",
+                );
+            }
         }
         budget.request(
             folder.len() + events.checks.len() * 32 + if events.hooks.empty() { 0 } else { 512 },
         )?;
-        let body = body(&request["body"], warnings);
-        let mut headers = pairs(&request["header"], warnings);
+        let body = body(&request["body"], warnings, unsupported);
+        let mut headers = pairs(&request["header"], warnings, unsupported);
+        let auth = auth(request).or_else(|| auth(item)).or(inherited);
+        let template = match auth {
+            Some("bearer") => Some("Bearer {{token}}"),
+            Some("basic") => Some("Basic {{credentials}}"),
+            _ => None,
+        };
+        if let Some(value) = template
+            && !headers
+                .iter()
+                .any(|h| h.key.eq_ignore_ascii_case("authorization"))
+        {
+            headers.push(Pair {
+                key: "Authorization".into(),
+                value: value.into(),
+                enabled: false,
+                description: "Relink this Postman authorization before enabling it.".into(),
+            });
+            warn(
+                warnings,
+                "Choose an authorization type and supply credentials locally before sending.",
+            );
+        }
         if !body.is_empty()
             && request["body"]["options"]["raw"]["language"] == "json"
             && !headers
@@ -196,18 +319,17 @@ fn items(
         requests.push(Request {
             client: None,
             id: id()?,
+            postman_id: identity(&item["id"]),
             name: name.replace(raw, &url),
             folder: folder.clone(),
-            method: request["method"]
-                .as_str()
-                .unwrap_or("GET")
-                .to_ascii_uppercase(),
+            method,
             url,
             headers,
             body,
             description: text(description).into(),
             settings: Settings::default(),
-            auth: needs_auth(request, needs_auth(item, inherited))
+            auth: auth
+                .is_some_and(|kind| kind != "noauth")
                 .then_some(crate::api::Auth::Blocked),
             checks: events.checks,
             params: vec![],
@@ -219,18 +341,26 @@ fn items(
     Ok(())
 }
 
-fn body(body: &Value, warnings: &mut Vec<String>) -> String {
+fn body(body: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported) -> String {
     if body.is_null() {
         return String::new();
     }
     if body["disabled"] == true || body["mode"] != "raw" || !body["raw"].is_string() {
+        omit(unsupported, "Disabled or non-raw bodies");
         warn(warnings, "Skipped disabled or non-raw request bodies.");
         return String::new();
     }
     let raw = text(&body["raw"]);
-    let sensitive_body = serde_json::from_str::<Value>(raw)
-        .map_or_else(|_| sensitive(raw), |json| contains_credentials(&json));
+    let sensitive_body = serde_json::from_str::<Value>(raw).map_or_else(
+        |_| {
+            sensitive(raw)
+                || url::form_urlencoded::parse(raw.as_bytes())
+                    .any(|(k, v)| sensitive(&k) && !placeholder(&v))
+        },
+        |json| contains_credentials(&json),
+    );
     if sensitive_body || secret_in(raw.as_bytes()).is_some() {
+        omit(unsupported, "Bodies with possible credentials");
         warn(
             warnings,
             "Skipped request bodies that may contain credentials.",
@@ -238,19 +368,4 @@ fn body(body: &Value, warnings: &mut Vec<String>) -> String {
         return String::new();
     }
     raw.into()
-}
-
-fn contains_credentials(value: &Value) -> bool {
-    match value {
-        Value::Object(fields) => fields.iter().any(|(key, value)| {
-            sensitive(key) && !value.as_str().is_some_and(placeholder)
-                || contains_credentials(value)
-        }),
-        Value::Array(values) => values.iter().any(contains_credentials),
-        Value::String(s) => {
-            secret_in(s.as_bytes()).is_some()
-                || s.trim_start().to_ascii_lowercase().starts_with("bearer ")
-        }
-        _ => false,
-    }
 }

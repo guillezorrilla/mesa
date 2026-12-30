@@ -1,3 +1,4 @@
+import type { ApiCollection } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useCopyText } from '@/lib/calls/useCopyText';
@@ -5,16 +6,18 @@ import type { DataOf } from '@/lib/client';
 import type { Studio } from '../useStudio';
 import type { locationFields } from './HandoffFields';
 
+export function canShareTemplates(collection: ApiCollection) {
+  return collection.requests.every(
+    (r) => !r.client && !r.requiresScript && !Object.values(r.runnerHooks ?? {}).some(Boolean),
+  );
+}
+
 export function useSharing({ workspace, revision, workspaceDirty }: Studio) {
   const call = useCall();
   const copy = useCopyText();
   const [author, setAuthor] = useState('');
   const [includePaths, setIncludePaths] = useState(false);
-  const supported = new Set(
-    workspace.collections
-      .filter((c) => c.requests.every((r) => !r.client && !r.runnerHooks && !r.requiresScript))
-      .map((c) => c.id),
-  );
+  const supported = new Set(workspace.collections.filter(canShareTemplates).map((c) => c.id));
   const [selected, setSelected] = useState(() => [...supported]);
   const [destination, setDestination] = useState<typeof locationFields>();
   const [preview, setPreview] = useState<DataOf<'api.share'>>();
