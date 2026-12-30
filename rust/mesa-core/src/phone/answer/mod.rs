@@ -237,7 +237,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         }
         // The normal send gate records the refusal and its decision in the receipt.
     }
-    let before = queue::inbox(call, id).unwrap_or_default();
+    let since = crate::shared::state::now_iso();
     let sent = if let Some(send_id) = &send_id {
         match photos::send(call, row, text, yes, &images, send_id) {
             Ok(_) => return Ok(json!({"status":"sent", "sendId":send_id})),
@@ -257,7 +257,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         Ok(result)
             if result["waiting"] == "hook"
                 && row["agent"] == "claude"
-                && taken(call, id, &before) =>
+                && taken(call, id, &result["chars"], &since) =>
         {
             Ok(json!({"status": "sent"}))
         }
@@ -281,11 +281,20 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
 /// How long a reply waits for an idle Claude Terminal's wake hook, well inside the phone's 10 s.
 const WAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// Whether the hook took what was queued for `id` since `before`.
-fn taken(call: &Call, id: &str, before: &std::collections::HashSet<String>) -> bool {
+/// Whether the hook took the `chars` a person queued for `id` at `since` or later: its record says
+/// so (sessions/input/send.rs `recorded`), and a message cancelled meanwhile leaves none there.
+fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> bool {
     let started = std::time::Instant::now();
+    let dir = crate::profile::context::path_of(call, "sessions");
     loop {
-        if crate::sessions::input::queue::inbox(call, id).is_some_and(|now| now.is_subset(before)) {
+        let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id);
+        let events = record.as_ref().and_then(|r| r.get("events")?.as_array());
+        if events.into_iter().flatten().any(|e| {
+            e["type"] == "send"
+                && e["from"].is_null()
+                && e["chars"] == *chars
+                && e["at"].as_str().is_some_and(|at| at >= since)
+        }) {
             return true;
         }
         if started.elapsed() >= WAKE_WAIT {

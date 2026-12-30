@@ -247,6 +247,6 @@ Two kinds of idle Terminal kept every message queued.
 - **Claude Code drops the watch when a command changes folder**, even one it resets ("Shell cwd was reset"). In Claude Code 2.1.358 with a throwaway home and a loopback provider, a wake worked before one such command and two later ones ran no hook. With a CwdChanged hook that returns the same watchPaths, both ran. Mesa now installs that hook beside SessionStart. A Terminal opened before this needs a restart or resume.
 - **A Codex session marked SessionIdentityAmbiguous refused explicit sends forever.** They now follow the rule child reports have: a whole turn of the recorded thread since the marker confirms it. A SessionStart from compaction inside that turn does not break it. SessionIdentityChanged still rules out the queue. This replaces "Explicit sends retain both vetoes" above.
 
-A reply from the phone waits up to three seconds for the Claude hook to take it and then reads as sent. Words a wake hook handed over show in the chat as said, where Claude Code keeps them as a hook error.
+A reply from the phone waits up to three seconds for the Claude hook to take it and then reads as sent. A message the person cancels in that time stays reported as queued. A person's words that a wake hook handed over show in the chat as said, where Claude Code keeps them as a hook error.
 
 Claude Code itself frames those words to the model as a system notification that is not the user's approval. An instruction sent this way starts a turn, but an approval may be asked for again.

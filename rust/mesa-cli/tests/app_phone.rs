@@ -173,8 +173,20 @@ esac"#,
         send("Check the tide")
     });
     assert_eq!(sent["status"], "sent", "{sent}");
-    // No hook answers this one.
-    assert_eq!(send("Then the wind")["status"], "queued");
+    // No hook answers this one, and taking it back is not a delivery.
+    let kept = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let list = || live.json(&["queue", "list", id, "--json"], &[])["data"].clone();
+            until("the queued reply", || list()[0]["id"].is_string());
+            let held = list();
+            live.json(
+                &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
+                &[],
+            );
+        });
+        send("Then the wind")
+    });
+    assert_eq!(kept["status"], "queued", "{kept}");
 }
 
 #[test]

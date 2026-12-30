@@ -44,7 +44,7 @@ export function macLink(
   };
   let heardAt: number | undefined;
   let wanted = false;
-  // The Mac was heard since the last redial.
+  // The Mac was heard on the relay since its last redial.
   let worked = false;
   let opened: string | undefined;
   const log = callLog(Date.now);
@@ -60,7 +60,7 @@ export function macLink(
       offline,
       message: (message) => {
         offline(false);
-        worked = true;
+        if (line.path() === 'relay') worked = true;
         heardAt = Date.now();
         if (message.kind !== 'update') return;
         for (const listener of updates) listener(message);

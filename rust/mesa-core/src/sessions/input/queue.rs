@@ -5,7 +5,6 @@ use super::handoff::{self, Outcome};
 use crate::agents::codex::queue::Thread;
 use crate::cli::dispatch::Call;
 use crate::profile::context;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
@@ -265,13 +264,6 @@ pub fn terminal(call: &Call) -> PathBuf {
     Path::new(&context::path_of(call, "root")).join(TERMINAL)
 }
 
-/// The ids waiting in `session`'s Terminal inbox, none when it does not read.
-pub(crate) fn inbox(call: &Call, session: &str) -> Option<HashSet<String>> {
-    let held = all(&terminal(call)).ok()?;
-    let own = held.iter().filter(|m| m["session"] == session);
-    own.map(|m| m["id"].as_str().map(str::to_owned)).collect()
-}
-
 /// In a Mesa window only the recipient may read or cancel its queued messages.
 fn visible(call: &Call) -> impl Fn(&Value) -> bool {
     let dir = context::path_of(call, "sessions");
@@ -485,7 +477,7 @@ fn batch(
 
 /// Unconfirmed transfers are set aside for review. A refused reply still holds later replies.
 pub(crate) fn next_replies(held: &[Value]) -> impl Iterator<Item = &Value> {
-    let mut tried = HashSet::new();
+    let mut tried = std::collections::HashSet::new();
     held.iter().filter(move |item| {
         item["uncertain"] != true
             && tried.insert(item["session"].as_str().unwrap_or_default())
