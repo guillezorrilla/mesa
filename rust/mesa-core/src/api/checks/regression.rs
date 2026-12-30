@@ -21,7 +21,7 @@ fn offline_suggestions_exclude_credentials_masks_and_conflicting_types() {
         {"kind":"jsonType","value":{"pointer":"/masked","type":"string"}}
     ]))
     .unwrap();
-    let suggestions = transport::recheck(&mut response, &checks);
+    let suggestions = transport::recheck(&mut response, &checks, vec![]);
     assert_eq!(
         response
             .outcomes
@@ -62,7 +62,7 @@ fn exact_checks_keep_u64_but_refuse_rounded_integers_even_in_arrays() {
     assert!(rounded.validate().is_err());
     assert!(check("[18446744073709551617]").validate().is_err());
     let mut response = capture(r#"{"id":18446744073709551615}"#);
-    transport::recheck(&mut response, &[max]);
+    transport::recheck(&mut response, &[max], vec![]);
     assert!(response.outcomes[0].passed);
     let response = capture(r#"{"id":18446744073709551617}"#);
     let outcome = evaluate(&[rounded], &response, Source::Live).remove(0);

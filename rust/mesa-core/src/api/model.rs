@@ -254,6 +254,8 @@ pub struct Outcome {
 pub struct Suggestion {
     pub check: Check,
     pub outcome: Outcome,
+    /// `contract` or `response`: what proposes it.
+    pub from: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

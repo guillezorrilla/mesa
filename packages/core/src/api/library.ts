@@ -120,7 +120,12 @@ export type ApiCheck =
   | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
 export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
 export type ApiOutcome = { label: string; passed: boolean; expected: string; actual: string };
-export type ApiSuggestion = { check: ApiCheck; outcome: ApiOutcome };
+/** A proposed test and how it does on the captured response; one from the contract may fail. */
+export type ApiSuggestion = {
+  check: ApiCheck;
+  outcome: ApiOutcome;
+  from: 'contract' | 'response';
+};
 export type ApiSettings = {
   timeoutMs: number;
   followRedirects: boolean;

@@ -7,7 +7,7 @@ pub(in crate::api) enum Source {
     Capture,
 }
 
-const UNAVAILABLE: &str = "Unavailable (redacted in the captured response)";
+pub(super) const UNAVAILABLE: &str = "Unavailable (redacted in the captured response)";
 
 impl Source {
     pub(super) fn protect(

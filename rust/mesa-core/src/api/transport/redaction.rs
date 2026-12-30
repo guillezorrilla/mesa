@@ -164,7 +164,7 @@ mod tests {
         redact(&mut response, vec![], &tests);
         assert!(!response.outcomes[0].passed);
         assert!(response.outcomes[1].passed);
-        transport::recheck(&mut response, &tests);
+        transport::recheck(&mut response, &tests, vec![]);
         assert!(response.outcomes[0].actual.contains("Unavailable"));
         assert!(response.outcomes[1].actual.contains("Unavailable"));
         assert!(response.outcomes[2].passed);
@@ -179,7 +179,7 @@ mod tests {
                 .unwrap()
                 .contains("long-private")
         );
-        transport::recheck(&mut response, &tests);
+        transport::recheck(&mut response, &tests, vec![]);
         assert!(response.outcomes[2].actual.contains("Unavailable"));
     }
 

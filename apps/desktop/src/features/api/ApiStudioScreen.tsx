@@ -223,6 +223,7 @@ function Workbench({
                   setDefaults={s.setDefaults}
                   authorization={collection.authorization}
                   askResponse={ask}
+                  source={s.source}
                   onSend={s.send}
                   askTests={() => ask('tests')}
                   response={s.last?.response}

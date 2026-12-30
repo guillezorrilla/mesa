@@ -1,5 +1,5 @@
-//! Checks a captured response already passes. Suggestions are never saved or run by themselves.
-use super::{Check, JsonType, MASK, Source, evaluate};
+//! Checks its contract promises or a captured response already passes, never saved or run here.
+use super::{Check, JsonType, MASK, Source, evaluate, evidence::UNAVAILABLE};
 use crate::api::{Response, Suggestion};
 use serde_json::Value;
 
@@ -8,7 +8,19 @@ const DEPTH: usize = 4;
 const LONGEST: usize = 120;
 
 /// Leaves out what `checks` already cover, also when they fail: a failure is kept, not contradicted.
-pub(in crate::api) fn suggest(checks: &[Check], response: &Response) -> Vec<Suggestion> {
+/// What `contract` promises comes first, also when this response breaks it.
+pub(in crate::api) fn suggest(
+    checks: &[Check],
+    response: &Response,
+    contract: Vec<Check>,
+) -> Vec<Suggestion> {
+    let mut promised: Vec<Check> = Vec::new();
+    for new in contract {
+        let known = |old: &Check| covers(old, &new);
+        if new.validate().is_ok() && !checks.iter().any(known) && !promised.iter().any(known) {
+            promised.push(new);
+        }
+    }
     let mut found = vec![Check::Status(response.status)];
     if let Some(header) = response
         .headers
@@ -23,15 +35,40 @@ pub(in crate::api) fn suggest(checks: &[Check], response: &Response) -> Vec<Sugg
     if let Ok(body) = serde_json::from_str(&response.body) {
         fields(String::new(), &body, 0, &mut found);
     }
-    found.retain(|new| new.validate().is_ok() && !checks.iter().any(|old| covers(old, new)));
-    found.truncate(LIMIT);
-    let outcomes = evaluate(&found, response, Source::Capture);
-    found
+    found.retain(|new| {
+        new.validate().is_ok()
+            && !checks.iter().any(|old| covers(old, new))
+            && !promised
+                .iter()
+                .any(|old| covers(old, new) || loosens(old, new))
+    });
+    let from_contract = promised.len();
+    promised.append(&mut found);
+    promised.truncate(LIMIT);
+    let outcomes = evaluate(&promised, response, Source::Capture);
+    promised
         .into_iter()
         .zip(outcomes)
-        .filter(|(_, outcome)| outcome.passed)
-        .map(|(check, outcome)| Suggestion { check, outcome })
+        .enumerate()
+        .map(|(i, (check, outcome))| Suggestion {
+            check,
+            outcome,
+            from: if i < from_contract {
+                "contract"
+            } else {
+                "response"
+            },
+        })
+        // A masked field can neither meet nor break its contract here.
+        .filter(|row| {
+            row.outcome.passed || (row.from == "contract" && row.outcome.actual != UNAVAILABLE)
+        })
         .collect()
+}
+
+/// A contract that promises only the field, such as a nullable one, allows other types.
+fn loosens(contract: &Check, new: &Check) -> bool {
+    matches!((contract, new), (Check::JsonPointer(a), Check::JsonType { pointer: b, .. }) if a == b)
 }
 
 fn covers(old: &Check, new: &Check) -> bool {

@@ -14,7 +14,7 @@ import type { useProposal } from './useProposal';
 
 const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) === JSON.stringify(b);
 
-/** What the person can do with an answer: correct the draft request, or start its fix task. */
+/** What the person can do with an answer: correct the draft request, or start its fix or test task. */
 export function ProposalPanel(props: {
   conversation: Conversation;
   turn: Turn;
@@ -44,7 +44,7 @@ export function ProposalPanel(props: {
         className="justify-self-start"
         onClick={() => props.onSession(fix)}
       >
-        Open fix session
+        {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
       </Button>
     );
   if (read?.error) return <ErrorLine>{read.error}</ErrorLine>;
@@ -155,6 +155,7 @@ function FixTask(props: {
   const { conversation, turn } = props;
   const call = useCall();
   const { act, acting } = useAct();
+  const tests = turn.kind === 'tests';
   const [task, setTask] = useState(props.task);
   const [error, setError] = useState<string>();
   const start = () =>
@@ -187,8 +188,11 @@ function FixTask(props: {
       return warningOf(opened.data);
     });
   return (
-    <section aria-label="Fix task" className="grid gap-2 rounded-lg border bg-panel p-3">
-      <Label htmlFor={`api-fix-${turn.id}`}>Fix task</Label>
+    <section
+      aria-label={tests ? 'Test task' : 'Fix task'}
+      className="grid gap-2 rounded-lg border bg-panel p-3"
+    >
+      <Label htmlFor={`api-fix-${turn.id}`}>{tests ? 'Test task' : 'Fix task'}</Label>
       <Textarea
         id={`api-fix-${turn.id}`}
         rows={5}
@@ -202,15 +206,20 @@ function FixTask(props: {
           {conversation.checkout
             ? acting
               ? 'Sending...'
-              : 'Send fix to this session'
+              : tests
+                ? 'Send tests to this session'
+                : 'Send fix to this session'
             : acting
               ? 'Starting...'
-              : 'Start fix session'}
+              : tests
+                ? 'Start test session'
+                : 'Start fix session'}
         </Button>
         <span className="text-muted-foreground text-xs">
           {conversation.checkout
             ? 'The investigation session will work in this checkout.'
             : 'Runs in a new worktree.'}
+          {tests && ' Repository code runs only after you approve it here.'}
         </span>
       </div>
     </section>
