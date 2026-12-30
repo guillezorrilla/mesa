@@ -183,6 +183,7 @@ export type ApiResponse = {
 };
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   warnings: string[];
+  credentialVariables?: string[];
   unsupported?: Record<string, number>;
   handoff?: { workspace: string; revision: number; author: string };
 };

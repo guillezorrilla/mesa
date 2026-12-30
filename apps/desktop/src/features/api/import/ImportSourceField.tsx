@@ -104,10 +104,7 @@ export function ImportSourceField(state: Selection) {
             <ol className="list-decimal space-y-1 pl-5">
               <li>Export collections and environments from Postman. Include globals separately.</li>
               <li>Choose the ZIP, extracted folder or individual files.</li>
-              <li>
-                Review matches and skip anything meant for another workspace. Import those files
-                separately.
-              </li>
+              <li>Choose a destination for each file, then review matches before adding drafts.</li>
             </ol>
           )}
           <div className="grid justify-items-center gap-2 rounded-md border border-dashed p-4">

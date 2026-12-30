@@ -3,46 +3,111 @@ import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { type Choices, type Preview, planInput, review } from './review';
 
-export function usePlan(workspace: ApiWorkspace, preview?: Preview[]) {
+type Plan = {
+  workspace: ApiWorkspace;
+  files: Preview[];
+  choices: Choices;
+  pending: boolean;
+  summary?: ReturnType<typeof review>;
+  error?: string;
+};
+
+export function usePlan(
+  workspace: ApiWorkspace,
+  preview: Preview[] | undefined,
+  workspaces: ApiWorkspace[],
+) {
   const call = useCall();
-  const [choices, setChoices] = useState<Choices>({});
-  const [result, setResult] = useState<{
-    workspace: ApiWorkspace;
-    preview: Preview[];
-    choices: Choices;
-    summary?: ReturnType<typeof review>;
-    error?: string;
-  }>();
+  const [routes, setRoutes] = useState<Record<number, string>>({});
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const available = new Map(workspaces.filter((w) => !w.archived).map((w) => [w.id, w]));
+  const destination = (index: number) => available.get(routes[index] ?? workspace.id) ?? workspace;
+
+  // A changed file set invalidates that destination's matches and replacement choices.
+  // Compare the actual files and workspace, since the list of workspaces can be rebuilt.
+  const groups = new Map<ApiWorkspace, Preview[]>();
+  preview?.forEach((file, index) => {
+    const target = destination(index);
+    const group = groups.get(target);
+    if (group) group.push(file);
+    else groups.set(target, [file]);
+  });
+  const next = Array.from(groups, ([target, files]) => {
+    const prior = plans.find((p) => p.workspace.id === target.id);
+    if (
+      prior &&
+      prior.workspace.collections === target.collections &&
+      prior.workspace.environments === target.environments &&
+      prior.files.length === files.length &&
+      files.every((file, i) => file === prior.files[i])
+    )
+      return prior.workspace === target ? prior : { ...prior, workspace: target };
+    return { workspace: target, files, choices: {}, pending: true };
+  });
+  if (next.length !== plans.length || next.some((p, index) => p !== plans[index])) setPlans(next);
+
   useEffect(() => {
-    if (!preview) return;
+    if (!plans.some((p) => p.pending)) return;
     let current = true;
-    const input = { workspace, preview, choices };
-    async function read(files: Preview[]) {
-      const reply = await call('api.plan', planInput(files, workspace, choices));
-      if (!current) return;
-      if (!reply.ok) return setResult({ ...input, error: reply.error.message });
-      try {
-        setResult({ ...input, summary: review(files, workspace, reply.data) });
-      } catch {
-        setResult({ ...input, error: 'Incomplete import plan. Preview again.' });
+    async function read() {
+      const results: Plan[] = [];
+      for (const plan of plans) {
+        if (!plan.pending) {
+          results.push(plan);
+          continue;
+        }
+        const { files, workspace, choices } = plan;
+        const reply = await call('api.plan', planInput(files, workspace, choices));
+        if (!current) return;
+        const done = { files, workspace, choices, pending: false };
+        if (!reply.ok) {
+          results.push({ ...done, error: reply.error.message || 'Could not plan import.' });
+          continue;
+        }
+        try {
+          results.push({ ...done, summary: review(files, workspace, reply.data) });
+        } catch {
+          results.push({ ...done, error: 'Incomplete import plan. Preview again.' });
+        }
       }
+      setPlans((latest) => (latest === plans ? results : latest));
     }
-    void read(preview);
+    void read();
     return () => {
       current = false;
     };
-  }, [call, workspace, preview, choices]);
-  const plan =
-    result && result.workspace === workspace && result.preview === preview ? result : undefined;
-  const pending = !!preview && plan?.choices !== choices;
+  }, [call, plans]);
+
+  function change(plan: Plan, choices: Choices) {
+    setPlans((old) => old.map((p) => (p === plan ? { ...p, choices, pending: true } : p)));
+  }
+  const summaries = plans.flatMap((plan) => {
+    if (!plan.summary) return [];
+    const { workspace, choices } = plan;
+    return [
+      {
+        ...plan.summary,
+        workspace,
+        pick: (id: string, action: ApiImportAction) =>
+          change(plan, { ...choices, choices: { ...choices.choices, [id]: action } }),
+        setAll: (all: ApiImportAction) => change(plan, { all }),
+      },
+    ];
+  });
   return {
-    pending,
-    error: pending ? undefined : plan?.error,
-    summary: plan?.summary,
-    reset: () => setChoices({}),
-    retry: () => setChoices((old) => ({ ...old })),
-    pick: (id: string, action: ApiImportAction) =>
-      setChoices((old) => ({ ...old, choices: { ...old.choices, [id]: action } })),
-    setAll: (all: ApiImportAction) => setChoices({ all }),
+    pending: plans.some((p) => p.pending),
+    error: plans.find((p) => p.error)?.error,
+    summaries: summaries.length && summaries.length === plans.length ? summaries : undefined,
+    destinationFor: (index: number) => destination(index).id,
+    assign: (index: number, id: string) => {
+      if (!preview?.[index] || !available.has(id) || destination(index).id === id) return;
+      setRoutes((old) => ({ ...old, [index]: id }));
+    },
+    reset: () => {
+      setRoutes({});
+      setPlans([]);
+    },
+    retry: () =>
+      setPlans((old) => old.map((p) => (p.error ? { ...p, error: undefined, pending: true } : p))),
   };
 }
