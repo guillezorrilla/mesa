@@ -8,7 +8,7 @@ import { ChatMarkdown } from '../markdown/ChatMarkdown';
 import { ChatImage } from './ChatImage';
 import { FileLink } from './FileLink';
 import { FoldedPrompt } from './FoldedPrompt';
-import { isPath } from './isPath';
+import { isFileLink, isPath } from './isPath';
 import { mesaPrompt } from './mesaPrompt';
 import { PathText } from './PathText';
 import { StepRun } from './StepRun';
@@ -19,7 +19,7 @@ export const YOU =
   'max-w-[min(85%,48rem)] whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5 text-[length:var(--chat-size,15px)] leading-6';
 
 const link = (href: string, children: ReactNode) =>
-  isPath(href) ? (
+  isFileLink(href) ? (
     <FileLink target={href}>{children}</FileLink>
   ) : (
     isPage(href) && <WebLink url={href}>{children}</WebLink>

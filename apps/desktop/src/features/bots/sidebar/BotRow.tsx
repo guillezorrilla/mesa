@@ -3,13 +3,13 @@ import { shortAgo } from '@mesa/core/browser';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Spinner } from '@/components/status/Spinner';
 import { StartingSessions } from '@/features/sessions/start/StartingSessions';
-import { useUnreadContext } from '@/features/sessions/useUnread';
 import { useKept } from '@/lib/keptValue';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { BotActivity, BotState } from '../botActivity';
 import { botLabel } from '../botName';
+import { useBotUnread } from '../unread/useBotUnread';
 import type { Bots } from '../useBots';
 import { BotMenu } from './BotMenu';
 import { BotThreads } from './BotThreads';
@@ -23,9 +23,10 @@ const LINE: Record<BotState, string> = {
 };
 
 /**
- * One bot in two lines: its animal with its state, its name (bold with something unread) and what
- * it is doing, then how long ago that was or its workers at work. A click opens its chat; its arrow
- * unfolds its sessions without opening it. The open bot is unfolded unless the person folded it.
+ * One bot in two lines: its animal with its state, its name (bold with something unread, and a dot
+ * on the animal while folded) and what it is doing, then how long ago that was or its workers at
+ * work. A click opens its chat; its arrow unfolds its sessions without opening it. The open bot is
+ * unfolded unless the person folded it.
  */
 export function BotRow(props: {
   bot: Bot;
@@ -38,7 +39,7 @@ export function BotRow(props: {
 }) {
   const { bot, bots, activity, shown } = props;
   const { state, line, home, workers, threads, working, lastAt } = activity;
-  const marks = useUnreadContext();
+  const unread = useBotUnread()(activity);
   const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
   const open = shown !== undefined;
   const unfolded = open ? kept !== 'folded' : kept === 'unfolded';
@@ -47,7 +48,6 @@ export function BotRow(props: {
     if (unfolded) keep(open ? 'folded' : undefined);
     else keep(open ? undefined : 'unfolded');
   };
-  const unread = [home, ...workers, ...threads].some((row) => row && marks?.unread(row));
   const label = botLabel(bot.name);
   const now = useNow();
   const Chevron = unfolded ? ChevronDown : ChevronRight;
@@ -68,7 +68,8 @@ export function BotRow(props: {
           )}
           onClick={() => void bots.openChat(bot.name)}
         >
-          <BotAvatar avatar={bot.avatar} size={32} state={state} />
+          {/* Unfolded, the session that is unread has the dot. */}
+          <BotAvatar avatar={bot.avatar} size={32} state={state} unread={unread && !unfolded} />
           <span className="min-w-0 flex-1">
             <span
               className={cn(
@@ -78,7 +79,7 @@ export function BotRow(props: {
               )}
             >
               {label}
-              {unread && <span className="sr-only">, unread</span>}
+              {unread && unfolded && <span className="sr-only">, unread</span>}
             </span>
             <span
               data-testid="bot-line"

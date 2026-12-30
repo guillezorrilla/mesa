@@ -178,6 +178,18 @@ test('the rail keeps the bots with their badges, the ones that need the person f
   expect(byTestId('rail-more-projects')).toHaveLength(0);
 });
 
+test('the rail has a dot on +N when a bot behind it is unread', async () => {
+  const bots = ['one', 'two', 'three', 'four', 'five', 'six'].map((name) => testBot(name));
+  // The app opens on the first session, which reads it.
+  const open = inState('aaaaaaaa', 'amber', 'idle');
+  const finished = inState('bbbbbbbb', 'amber', 'idle', { bot: 'six', home: true, unread: true });
+  const byTestId = await sidebar([open, finished], bots, NAMES.slice(0, 5));
+  await click(labelled('Collapse sidebar'));
+  const [more] = byTestId('rail-more-bots');
+  expect(more?.getAttribute('aria-label')).toBe('1 more bots, unread');
+  expect(more?.querySelector('[data-testid="bot-unread"]')).not.toBeNull();
+});
+
 test('a pinned project has a pin beside its name', async () => {
   const byTestId = await sidebar([], [], NAMES, 'cedar');
   const pins = byTestId('sidebar-project').map((row) =>

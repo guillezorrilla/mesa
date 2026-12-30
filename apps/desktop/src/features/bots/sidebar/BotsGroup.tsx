@@ -24,6 +24,8 @@ import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
 import { type BotState, neediestFirst, withActivity } from '../botActivity';
 import { botLabel } from '../botName';
+import { UnreadDot } from '../unread/UnreadDot';
+import { useBotUnread } from '../unread/useBotUnread';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
 import { NoBotsYet } from './NoBotsYet';
@@ -45,6 +47,7 @@ export function BotsGroup(props: {
   const now = useNow();
   const { view } = props;
   const bots = useBotsContext();
+  const unread = useBotUnread();
   const [search, setSearch] = useState<string>();
   const [only, setOnly] = useState<readonly BotState[]>([]);
   if (!bots) return null;
@@ -73,11 +76,21 @@ export function BotsGroup(props: {
             )}
             {first.slice(0, FOLDED).map(({ bot, activity }) => (
               <span key={bot.id} title={`${botLabel(bot.name)}: ${activity.line}`} className="flex">
-                <BotAvatar avatar={bot.avatar} size={24} state={activity.state} />
+                <BotAvatar
+                  avatar={bot.avatar}
+                  size={24}
+                  state={activity.state}
+                  unread={unread(activity)}
+                />
               </span>
             ))}
             {all.length > FOLDED && (
-              <span className="text-muted-foreground text-xs">+{all.length - FOLDED}</span>
+              <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                +{all.length - FOLDED}
+                {first.slice(FOLDED).some(({ activity }) => unread(activity)) && (
+                  <UnreadDot label="Unread" />
+                )}
+              </span>
             )}
           </span>
         )

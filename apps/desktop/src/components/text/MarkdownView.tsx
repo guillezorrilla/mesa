@@ -1,4 +1,4 @@
-import Markdown from 'react-markdown';
+import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { callouts } from './markdown/callouts';
@@ -43,6 +43,13 @@ const ALLOWED = [
   'input',
 ];
 
+// `orders.py:22` reads as a URL scheme, which is dropped. Written as a relative path it can never be one.
+const url = (value: string) =>
+  defaultUrlTransform(value) ||
+  (!/^(?:tel|sms|javascript|data|file):/i.test(value) && /^[^/?#:]+:\d+(:\d+)?$/.test(value)
+    ? `./${value}`
+    : '');
+
 /**
  * GitHub's Markdown as inert React elements, its callouts as boxes and its front matter as a folded
  * table. A link or an image is underlined text unless the caller draws it. With `sourced`, each
@@ -62,6 +69,7 @@ export function MarkdownView({
       {rows.length > 0 && <FrontMatter rows={rows} />}
       <Markdown
         skipHtml
+        urlTransform={url}
         remarkPlugins={[
           remarkGfm,
           callouts,
