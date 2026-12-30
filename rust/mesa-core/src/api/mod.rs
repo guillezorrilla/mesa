@@ -5,6 +5,7 @@ mod contract;
 mod editor;
 pub mod import;
 mod model;
+mod sharing;
 mod snippet;
 mod store;
 pub mod transport;
@@ -105,6 +106,12 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         Ok::<_, Failure>(PathBuf::from(context::path_of(call, "root")).join("api.json"))
     };
     let (data, text) = match call.name.as_str() {
+        "api share" => {
+            if !call.json {
+                return Err(Failure::usage("Use --json for local API sharing."));
+            }
+            (sharing::run(&file()?, &input()?)?, String::new())
+        }
         "api list" => {
             let library = store::list(&file()?)?;
             let names = library

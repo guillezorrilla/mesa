@@ -119,6 +119,11 @@
       "example": "cat request.json | mesa api send --json"
     },
     {
+      "name": "api share",
+      "summary": "Export a sanitized local workspace handoff from workspace ID, revision and author JSON on stdin",
+      "example": "cat export.json | mesa api share --json > harbor.mesa-api.json"
+    },
+    {
       "name": "api snippet",
       "summary": "Print a redacted cURL template from request and variables JSON on stdin without sending it",
       "example": "cat request.json | mesa api snippet --json"

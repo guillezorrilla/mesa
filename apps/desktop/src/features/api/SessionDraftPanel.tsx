@@ -15,7 +15,8 @@ export function SessionDraftPanel({ changes, ...target }: Target & { changes: Gi
       !change.conflicted &&
       change.index !== 'D' &&
       change.workingTree !== 'D' &&
-      /(^|\/)(openapi|swagger)([.-][\w-]+)?\.(ya?ml|json)$/i.test(change.path),
+      (/(^|\/)(openapi|swagger)([.-][\w-]+)?\.(ya?ml|json)$/i.test(change.path) ||
+        /\.mesa-api\.json$/i.test(change.path)),
   );
   if (!files.length) return null;
   return (

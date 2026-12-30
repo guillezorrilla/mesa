@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { expect, test, vi } from 'vitest';
+import {
+  attached,
+  button,
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  fakePlatform,
+  fill,
+  labelled,
+  radio,
+  renderWithMesa,
+} from '@/lib/testing';
+import { ApiStudioScreen } from '../ApiStudioScreen';
+import { SessionDraftPanel } from '../SessionDraftPanel';
+import { OpenSessionDraft } from '../sessionDraft';
+
+test('workspace sharing reviews a stale export, copies only the handoff and restores a conflict as a draft', async () => {
+  const secret = 'fixture-only-value';
+  const local = {
+    id: 'fleet',
+    name: 'Fleet',
+    description: secret,
+    variables: [],
+    requests: [
+      {
+        id: 'one',
+        name: 'Local ships',
+        method: 'GET',
+        url: '{{host}}/ships',
+        folder: '',
+        headers: [],
+        body: secret,
+      },
+    ],
+  };
+  const origin = { workspace: 'Harbor', revision: 5, author: 'Bea' };
+  const file = {
+    mesaWorkspace: 1,
+    origin,
+    collections: [{ name: 'Fleet', requests: [], variables: [] }],
+  };
+  const actions: unknown[] = [];
+  const platform = fakePlatform();
+  const { bridge, calls } = fakeBridge({
+    'api list': () =>
+      envelope({
+        revision: actions.length ? 5 : 4,
+        workspaces: [{ id: 'west', name: 'Harbor', collections: [local], environments: [] }],
+      }),
+    'api share': (_, input) => {
+      const action = JSON.parse(input ?? '');
+      actions.push(action);
+      return action.revision === 4
+        ? failure('Library changed from v4 to v5.', 'conflict')
+        : envelope(file);
+    },
+    'files read': () => envelope({ text: platform.pasteboard[0], revision: 'r1' }),
+    'api import': (_, input) =>
+      input === platform.pasteboard[0]
+        ? envelope({
+            handoff: origin,
+            collections: [{ ...file.collections[0], id: 'new', description: '' }],
+            environments: [],
+            warnings: [],
+          })
+        : failure('Wrong handoff'),
+  });
+  const byId = await renderWithMesa(
+    <ApiStudioScreen projects={[]} onSession={() => {}} />,
+    bridge,
+    platform,
+  );
+  await attached();
+  await click(button('Handoff'));
+  await fill(document.querySelector<HTMLInputElement>('[aria-label="Author label"]'), 'Bea');
+  await click(button('Preview handoff'));
+  expect(byId('api-sharing')[0]?.textContent).toContain('Library changed from v4 to v5');
+  expect(button('Copy JSON')).toBeUndefined();
+  await click(button('Close'));
+  await click(button('Discard'));
+  await click(labelled('Reload library'));
+  await click(button('Handoff'));
+  await fill(document.querySelector<HTMLInputElement>('[aria-label="Author label"]'), 'Bea');
+  await click(button('Preview handoff'));
+  expect(actions[1]).toEqual({
+    workspace: 'west',
+    revision: 5,
+    author: 'Bea',
+    includePaths: false,
+  });
+  await click(button('Copy JSON'));
+  expect(JSON.parse(platform.pasteboard[0] ?? '')).toEqual(file);
+  await click(button('Back'));
+  await click(button('Restore from file'));
+  await fill(
+    document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]'),
+    platform.pasteboard[0] ?? '',
+  );
+  await click(button('Preview import'));
+  const panel = byId('api-import')[0];
+  expect(panel?.textContent).toContain('Harbor from Bea, revision 5');
+  expect(panel?.textContent).toContain('Local ships');
+  expect(panel?.textContent).not.toContain(secret);
+  expect(panel?.textContent).toContain('Copy as Fleet (2)');
+  await click(radio('Skip'));
+  expect(button('Add to workspace')?.disabled).toBe(true);
+  await click(radio('Copy'));
+  await click(button('Add to workspace'));
+  expect(button('Fleet (2)')).toBeTruthy();
+  expect(button('Fleet')).toBeTruthy();
+  expect(labelled('Workspace')?.textContent).toContain('Unsaved');
+  const open = vi.fn();
+  await renderWithMesa(
+    <OpenSessionDraft value={open}>
+      <SessionDraftPanel
+        session="reef"
+        project="harbor"
+        revision={0}
+        changes={[
+          { path: 'review.mesa-api.json', index: ' ', workingTree: 'M' },
+          { path: 'conflict.mesa-api.json', index: 'U', workingTree: 'U', conflicted: true },
+          { path: 'deleted.mesa-api.json', index: 'D', workingTree: ' ' },
+        ]}
+      />
+    </OpenSessionDraft>,
+    bridge,
+  );
+  await attached();
+  await click(document.querySelector('button') ?? undefined);
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ file: 'review.mesa-api.json' }));
+  expect(calls.filter((args) => args.includes('files'))).toHaveLength(1);
+  expect(calls.some((args) => args.includes('save') || args.includes('send'))).toBe(false);
+});

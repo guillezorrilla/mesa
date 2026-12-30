@@ -37,6 +37,7 @@ import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
+import { SharingButton } from './sharing/SharingDialog';
 import { type NewKind, useStudio } from './useStudio';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
@@ -126,6 +127,7 @@ function Workbench({
           <Upload />
           Import
         </Button>
+        <SharingButton studio={s} restore={() => setDialog('import')} />
         {!machine && (
           <Button size="sm" variant="outline" onClick={() => setDialog('contract')}>
             <FileDiff />

@@ -1,8 +1,10 @@
+import type { ApiWorkspace } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { HandoffReviewPanel } from '../sharing/HandoffReviewPanel';
 import type { ImportState } from './useImport';
 
 type Summary = NonNullable<ImportState['summary']>;
@@ -74,7 +76,8 @@ export function ImportPreviewPanel({
   all,
   setAll,
   fileCount,
-}: Summary) {
+  workspace,
+}: Summary & { workspace: ApiWorkspace }) {
   const requests = draft.collections.reduce((sum, c) => sum + c.requests.length, 0);
   return (
     <>
@@ -112,10 +115,17 @@ export function ImportPreviewPanel({
         </div>
       )}
       <div className="divide-y">
-        {groups.map(({ file, rows, warnings, error }) => (
+        {groups.map(({ file, rows, warnings, error, data }) => (
           <section key={file} className="grid gap-2 py-3">
             <h3 className="text-muted-foreground text-xs">{file}</h3>
             {error && <Notice title={error} />}
+            {data?.handoff && (
+              <HandoffReviewPanel
+                handoff={data.handoff}
+                collections={data.collections}
+                workspace={workspace}
+              />
+            )}
             {warnings.length > 0 && (
               <Notice tone="warning" title={count(warnings.length, 'warning')}>
                 {warnings.map((warning) => (

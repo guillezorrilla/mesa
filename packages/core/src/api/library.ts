@@ -102,4 +102,7 @@ export type ApiResponse = {
   bytes: number;
   outcomes?: { label: string; passed: boolean }[];
 };
-export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & { warnings: string[] };
+export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
+  warnings: string[];
+  handoff?: { workspace: string; revision: number; author: string };
+};

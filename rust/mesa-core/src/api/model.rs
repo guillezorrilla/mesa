@@ -244,6 +244,8 @@ pub struct Response {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Import {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::sharing::Origin>,
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
     pub warnings: Vec<String>,

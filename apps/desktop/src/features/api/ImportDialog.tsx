@@ -33,7 +33,7 @@ export function ImportDialog({ workspace, add, close, draft }: Props) {
       description={
         summary
           ? `Add drafts to ${workspace.name}. Nothing is saved or replaced.`
-          : 'Choose Postman 2.1 collections, environments, an unzipped Postman dump folder or OpenAPI 3 definitions.'
+          : 'Choose a Mesa handoff, Postman 2.1 collection, environment, unzipped dump folder or OpenAPI 3 definition.'
       }
       onCancel={close}
       dirty={!!selection.text}
@@ -59,7 +59,11 @@ export function ImportDialog({ workspace, add, close, draft }: Props) {
       }}
     >
       <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
-        {summary ? <ImportPreviewPanel {...summary} /> : <ImportSourceField {...selection} />}
+        {summary ? (
+          <ImportPreviewPanel {...summary} workspace={workspace} />
+        ) : (
+          <ImportSourceField {...selection} />
+        )}
         <p className="text-muted-foreground text-xs">
           Remove sensitive data first. Saved definitions, including raw bodies, are stored as plain
           text. Scripts never run during import.

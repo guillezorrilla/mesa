@@ -253,6 +253,7 @@ export function useStudio(initial: ApiLibrary) {
     pending,
     busy: exchanges.busy,
     dirty,
+    revision: saved.revision,
     workspaceDirty: changed(workspace),
     canSave: saved !== library,
     tabs: tabs.map((id) => requests.find((r) => r.id === id)).filter((r): r is ApiRequest => !!r),

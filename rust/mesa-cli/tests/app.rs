@@ -11,6 +11,7 @@ mod app_answer;
 mod app_antigravity;
 mod app_api;
 mod app_api_contract;
+mod app_api_sharing;
 mod app_archive;
 mod app_audit;
 mod app_audit_events;

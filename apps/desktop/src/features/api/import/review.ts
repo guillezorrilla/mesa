@@ -42,7 +42,7 @@ export function review(files: Preview[], workspace: ApiWorkspace, skipped: strin
       }
       return { item, base, name, conflict, skip };
     });
-    return { file, rows, warnings, error };
+    return { file, rows, warnings, error, data };
   });
   return { draft, groups, conflicts, failed: files.filter((f) => f.error).length };
 }

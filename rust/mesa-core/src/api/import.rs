@@ -42,11 +42,10 @@ pub fn parse(input: &str) -> Result<Import, String> {
     let json = serde_json::from_str::<Value>(input).ok();
     let is_json = json.is_some();
     let doc = json.or_else(|| yaml::parse(input)).ok_or(UNSUPPORTED)?;
-    let mut preview = Import {
-        collections: vec![],
-        environments: vec![],
-        warnings: vec![],
-    };
+    if is_json && let Some(handoff) = super::sharing::preview(&doc) {
+        return handoff;
+    }
+    let mut preview = Import::default();
     let warnings = &mut preview.warnings;
     if let Some(version) = doc.get("openapi") {
         if !version.as_str().is_some_and(|v| v.starts_with("3.")) {
@@ -83,7 +82,7 @@ pub fn parse(input: &str) -> Result<Import, String> {
     Ok(preview)
 }
 
-fn id() -> Result<String, String> {
+pub(super) fn id() -> Result<String, String> {
     state::uuid().ok_or_else(|| "Could not generate an import ID.".into())
 }
 
