@@ -1,6 +1,8 @@
 import type { ApiDraft } from '@mesa/core/browser';
 import { use } from 'react';
+import { CopyField } from '@/components/controls/CopyField';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SessionFilesContext } from '@/features/sessions/pane/files/sessionFiles';
 
 /** The files the requests came from, each with its revision and diff in the session. */
@@ -25,9 +27,23 @@ export function DraftSources({
         <span className="truncate">{path}</span>
       </Button>
       {revision && (
-        <span className="font-mono" title={revision}>
-          {revision.slice(0, 8)}
-        </span>
+        <Popover key={revision}>
+          <PopoverTrigger asChild>
+            <Button
+              variant="link"
+              size="xs"
+              className="font-mono"
+              aria-label={`Show revision for ${path}`}
+            >
+              {revision.slice(0, 8)}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent aria-label="Source revision" className="grid gap-2 text-sm">
+            <p className="break-all font-mono">{path}</p>
+            <p>SHA-256 of the file when Mesa prepared these requests</p>
+            <CopyField value={revision} multiline />
+          </PopoverContent>
+        </Popover>
       )}
       {deleted
         ? 'Deleted'
