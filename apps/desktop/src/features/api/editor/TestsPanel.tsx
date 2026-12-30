@@ -106,7 +106,7 @@ export function TestsPanel(props: Props) {
           )}
         </div>
       )}
-      {suggestions && response && !props.stale && (
+      {tab === 'checks' && suggestions && response && !props.stale && (
         <SuggestDialog
           suggestions={suggestions}
           status={response.status}

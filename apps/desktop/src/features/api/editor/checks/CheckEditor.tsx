@@ -24,6 +24,7 @@ export function CheckEditor({
       aria-label={`Check ${n}`}
       className="flex flex-wrap gap-2 pt-1 pb-2 pl-7"
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) done();
       }}
     >

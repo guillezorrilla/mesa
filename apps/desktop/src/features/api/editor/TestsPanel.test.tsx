@@ -199,6 +199,8 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   await click(button('Add check'));
   await choose(labelled('Check type 3'), 'status');
   await fill(labelled('Expected value 3') as HTMLInputElement, '201');
+  await press(labelled('Expected value 3'), 'Enter', { isComposing: true });
+  expect(labelled('Expected value 3')).toBeDefined();
   // Enter closes the fields and gives the focus back to the row.
   await press(labelled('Expected value 3'), 'Enter');
   expect(labelled('Expected value 3')).toBeUndefined();
@@ -255,6 +257,14 @@ test('test coverage drops late suggestions after a check edit and blocks stale p
     );
   }
   await renderWithMesa(<Editor />, bridge);
+  await click(button('Generate tests'));
+  await click(tab('Repository'));
+  finish();
+  await attached();
+  expect(button('Add 1 test')).toBeUndefined();
+  await click(tab('Request checks'));
+  expect(button('Add 1 test')).toBeDefined();
+  await click(button('Cancel'));
   await click(button('Generate tests'));
   await click(labelled('Edit check 1'));
   await fill(labelled('Expected value 1') as HTMLInputElement, '204');
