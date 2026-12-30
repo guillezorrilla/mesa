@@ -18,10 +18,12 @@ import { SettingsPanel } from './SettingsPanel';
 import { SnippetDialog } from './SnippetDialog';
 import { TestsPanel } from './TestsPanel';
 import { UrlField } from './UrlField';
+import type { VariableScope } from './variables/scope';
 
 export function RequestPanel({
   request,
   variables,
+  scope,
   onChange,
   onSend: submit,
   askTests,
@@ -31,6 +33,7 @@ export function RequestPanel({
 }: {
   request: ApiRequest;
   variables: ApiPair[];
+  scope: VariableScope;
   onChange: (request: ApiRequest) => void;
   onSend: (extra?: ApiPair[]) => void;
   askTests: () => void;
@@ -64,7 +67,7 @@ export function RequestPanel({
             value={request.method}
             onChange={(method) => onChange({ ...request, method })}
           />
-          <UrlField url={request.url} variables={variables} onChange={changeUrl} />
+          <UrlField scope={scope} url={request.url} variables={variables} onChange={changeUrl} />
         </div>
         <Button
           type="submit"

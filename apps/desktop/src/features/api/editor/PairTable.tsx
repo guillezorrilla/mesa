@@ -1,5 +1,6 @@
 import type { ApiPair } from '@mesa/core/browser';
-import { X } from 'lucide-react';
+import { Eye, EyeOff, X } from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -19,11 +20,14 @@ export function PairTable({
   rows,
   onChange,
   query = false,
+  maskValues = false,
 }: {
   rows: ApiPair[];
   onChange: (rows: ApiPair[]) => void;
   query?: boolean;
+  maskValues?: boolean;
 }) {
+  const [visible, setVisible] = useState(false);
   const columns = query ? (['key', 'value'] as const) : (['key', 'value', 'description'] as const);
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -38,6 +42,15 @@ export function PairTable({
             {columns.map((field) => (
               <TableHead key={field} className="h-8 text-muted-foreground">
                 {fields[field]}
+                {maskValues && field === 'value' && (
+                  <IconButton
+                    label={visible ? 'Hide values' : 'Reveal values'}
+                    icon={visible ? EyeOff : Eye}
+                    size="icon-xs"
+                    className="ml-1"
+                    onClick={() => setVisible(!visible)}
+                  />
+                )}
               </TableHead>
             ))}
             <TableHead className="w-9">
@@ -77,6 +90,7 @@ export function PairTable({
                 {columns.map((field) => (
                   <TableCell key={field} className="p-0 [&+td:not(:last-child)]:border-l">
                     <Input
+                      type={maskValues && field === 'value' && !visible ? 'password' : 'text'}
                       autoComplete="off"
                       spellCheck={false}
                       aria-label={`${fields[field]} ${i + 1}`}

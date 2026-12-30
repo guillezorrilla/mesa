@@ -7,12 +7,15 @@ export function FoldGroup(props: {
   count?: number;
   /** Folded at first. */
   folded?: boolean;
+  /** Let a filtered list retain its fold state while groups are absent. */
+  disclosure?: { open: boolean; toggle: () => void };
   className?: string;
   /** At the right of its header. */
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(!props.folded);
+  const [expanded, setExpanded] = useState(!props.folded);
+  const open = props.disclosure?.open ?? expanded;
   const id = useId();
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
@@ -24,7 +27,7 @@ export function FoldGroup(props: {
             type="button"
             aria-expanded={open}
             className="-mx-1.5 flex items-center gap-2.5 rounded-md px-1.5 py-1 font-medium text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            onClick={() => setOpen(!open)}
+            onClick={props.disclosure?.toggle ?? (() => setExpanded(!open))}
           >
             <Chevron aria-hidden className="mx-px size-3.5" />
             {props.name}

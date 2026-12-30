@@ -2,8 +2,18 @@
 import type { ApiRequest } from '@mesa/core/browser';
 import { act, useState } from 'react';
 import { assert, expect, test } from 'vitest';
-import { button, click, fakeBridge, fill, radio, renderWithMesa, tab } from '@/lib/testing';
+import {
+  button,
+  click,
+  fakeBridge,
+  fill,
+  focusBack,
+  radio,
+  renderWithMesa,
+  tab,
+} from '@/lib/testing';
 import { RequestPanel } from './RequestPanel';
+import type { VariableScope } from './variables/scope';
 
 const request: ApiRequest = {
   id: 'r',
@@ -23,14 +33,20 @@ const request: ApiRequest = {
   },
 };
 
-async function editor(initial = request) {
+async function editor(
+  initial = request,
+  { collection, environment }: Pick<VariableScope, 'collection' | 'environment'> = {
+    collection: { name: 'Demo', variables: [] },
+  },
+) {
   let latest = initial;
   function Editor() {
     const [row, set] = useState(initial);
     return (
       <RequestPanel
         request={row}
-        variables={[]}
+        variables={[...collection.variables, ...(environment?.variables ?? [])]}
+        scope={{ collection, environment, change: () => {}, jump: () => {} }}
         busy={false}
         onChange={(next) => {
           latest = next;
@@ -68,6 +84,38 @@ test('imported API keys stay editable and URL warnings use normalized variable n
   await click(tab('Authorization'));
   expect(document.body.textContent).toContain('Custom authorization');
   expect(radio('No auth')?.getAttribute('aria-checked')).toBe('false');
+});
+
+test('blank overrides stay editable and require values at send time', async () => {
+  const row = { key: 'token', value: 'default', enabled: true, description: '' };
+  const collection = { name: 'Fleet', variables: [row, { ...row, key: 'apiKey' }] };
+  const environment = {
+    name: 'Stage',
+    variables: [
+      row,
+      { ...row, value: '' },
+      { ...row, enabled: false },
+      { ...row, key: 'apiKey', value: '  ' },
+    ],
+  };
+  await editor(request, { collection, environment });
+  const inspect = document.querySelector<HTMLButtonElement>('button[aria-label="Inspect token"]');
+  assert(inspect);
+  expect(inspect.classList.contains('text-state-failed')).toBe(true);
+  await click(inspect);
+  expect(document.querySelector('input[aria-label="Value for token"]')).toBeTruthy();
+  expect(document.body.textContent).toContain('Required at send');
+  expect(document.body.textContent).toContain('Overridden');
+  expect(document.body.textContent).not.toContain('In use');
+  await click(inspect);
+  await focusBack();
+  await click(button('Send'));
+  expect(document.querySelectorAll('[role="dialog"] label')).toHaveLength(2);
+  await fill('api-once-0', 'demo');
+  await fill('api-once-1', ' ');
+  expect(button('Send request')?.disabled).toBe(true);
+  await fill('api-once-1', 'other');
+  expect(button('Send request')?.disabled).toBe(false);
 });
 
 test('an invalid connection limit restores the original value on blur instead of its valid prefix', async () => {

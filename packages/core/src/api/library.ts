@@ -1,8 +1,10 @@
 /** Profile-local definitions. Exchanges are deliberately separate from the saved library. */
-export type ApiLibrary = { revision: number; workspaces: ApiWorkspace[] };
+export type ApiLibrary = { revision: number; activeWorkspace?: string; workspaces: ApiWorkspace[] };
 export type ApiWorkspace = {
   id: string;
   name: string;
+  archived?: boolean;
+  view?: { current?: string; activeEnv?: string; tabs?: string[] };
   collections: ApiCollection[];
   environments: ApiEnvironment[];
 };
@@ -10,6 +12,7 @@ export type ApiEnvironment = { id: string; name: string; variables: ApiPair[] };
 export type ApiCollection = {
   id: string;
   name: string;
+  source?: { project: string; checkout?: string; session: string; file: string };
   description: string;
   variables: ApiPair[];
   requests: ApiRequest[];

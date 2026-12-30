@@ -62,8 +62,10 @@ function useAskSession({ linkedProject, linkedCheckout, projects, onSession, clo
     projects.find((p) => p.name === linkedProject && !p.hidden)?.name ?? GENERAL_PROJECT,
   );
   const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
+  const [location, setLocation] = useState<'source' | 'main'>('source');
   const available = projects.filter((p) => !p.hidden);
   const selected = available.find((p) => p.name === project);
+  const sourceCheckout = project === linkedProject ? linkedCheckout : undefined;
   const defaultAgent = useAgentOf(selected);
   const general = project === GENERAL_PROJECT;
   const start = (goal: string) =>
@@ -72,7 +74,7 @@ function useAskSession({ linkedProject, linkedCheckout, projects, onSession, clo
       const opened = await call('sessions.open', {
         ...(general
           ? { general: true }
-          : { project, checkout: project === linkedProject ? linkedCheckout : undefined }),
+          : { project, checkout: location === 'source' ? sourceCheckout : undefined }),
         agent: runsWith.agent || undefined,
         model: runsWith.model || undefined,
         goal,
@@ -91,6 +93,13 @@ function useAskSession({ linkedProject, linkedCheckout, projects, onSession, clo
     start,
     general,
     ready: general || selected?.exists,
+    checkout: sourceCheckout && {
+      value: location,
+      onChange: (next: typeof location) => {
+        setError(undefined);
+        setLocation(next);
+      },
+    },
     project: { projects: available, value: project, onChange: setProject },
     agent: { defaultAgent, value: runsWith, onChange: setRunsWith },
   };
@@ -175,6 +184,18 @@ export function AskDialog(props: Props) {
       )}
       <div>
         <ProjectField {...session.project} general disabled={session.acting} />
+        {session.checkout && (
+          <SegmentedControl
+            label="Session checkout"
+            options={[
+              ['source', 'Source checkout'],
+              ['main', 'Main checkout'],
+            ]}
+            {...session.checkout}
+            disabled={session.acting}
+            wide
+          />
+        )}
         <ModelField {...session.agent} label="Agent" agents="session" disabled={session.acting} />
       </div>
     </ActionDialog>

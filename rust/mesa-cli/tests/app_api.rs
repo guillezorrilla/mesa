@@ -51,6 +51,76 @@ fn api_library_guards_revisions_and_keeps_runtime_values_out() {
 }
 
 #[test]
+fn api_workspace_roundtrip() {
+    let live = Live::new();
+    let call = |action: &str, input: &str| live.said(&["api", action, "--json"], input, &[]);
+    let workspace = |id: &str| {
+        let request = format!("{id}-request");
+        let env = format!("{id}-env");
+        json!({
+            "id":id,"name":id,
+            "view":{"current":request,"tabs":[request],"activeEnv":env},
+            "environments":[{"id":env,"name":"Staging","variables":[
+                {"key":"host","value":format!("https://{id}.invalid"),"enabled":true,"description":""}
+            ]}],
+            "collections":[{
+                "id":format!("{id}-fleet"),"name":"Fleet","variables":[],"description":"",
+                "source":{"project":id,"session":format!("session-{id}"),"file":"api/openapi.yaml"},
+                "requests":[{
+                    "id":request,"name":"List","folder":"Fleet/Ships","method":"GET",
+                    "url":"{{host}}/ships","headers":[],"body":"","description":"",
+                    "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
+                        "verifyTls":true,"httpVersion":"Auto"}
+                }]
+            }]
+        })
+    };
+    let mut library = json!({"revision":0,"activeWorkspace":"west",
+        "workspaces":[workspace("east"), workspace("west")]});
+    let saved = call("save", &library.to_string());
+    library["revision"] = json!(1);
+    assert_eq!(saved["data"], library, "{saved}");
+    assert_eq!(call("list", "")["data"], library);
+
+    let stale = library.to_string();
+    library["workspaces"][0]["archived"] = json!(true);
+    assert_eq!(call("save", &library.to_string())["data"]["revision"], 2);
+    library["revision"] = json!(2);
+    assert_eq!(call("save", &stale)["error"]["code"], "conflict");
+
+    for (path, wrong) in [
+        ("/activeWorkspace", json!("east")),
+        ("/workspaces/1/view/tabs", json!(["east-request"])),
+        (
+            "/workspaces/1/view/tabs",
+            json!(["west-request", "west-request"]),
+        ),
+        ("/workspaces/1/view/activeEnv", json!("east-env")),
+        ("/workspaces/1/view/current", json!("east-fleet")),
+        (
+            "/workspaces/1/collections/0/source/file",
+            json!("../outside.yaml"),
+        ),
+    ] {
+        let mut draft = library.clone();
+        *draft.pointer_mut(path).unwrap() = wrong;
+        assert_eq!(
+            call("save", &draft.to_string())["error"]["code"],
+            "usage",
+            "{path}"
+        );
+    }
+    let mut archived = library.clone();
+    archived["activeWorkspace"] = json!("");
+    archived["workspaces"][1]["archived"] = json!(true);
+    assert_eq!(
+        call("save", &archived.to_string())["error"]["code"],
+        "usage"
+    );
+    assert_eq!(call("list", "")["data"], library);
+}
+
+#[test]
 fn api_exchange_replay_encodes_fields_and_exports_only_templates() {
     let live = Live::new();
     live.tool(

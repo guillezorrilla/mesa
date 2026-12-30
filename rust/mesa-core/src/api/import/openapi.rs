@@ -105,6 +105,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
     }
     Ok(Collection {
         id: id()?,
+        source: None,
         name: doc["info"]["title"]
             .as_str()
             .unwrap_or("Imported API")

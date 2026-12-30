@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { FoldGroup } from '@/components/lists/FoldGroup';
+import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 import { methodColor } from './editor/methodColor';
+import { groupRequests } from './requestFolders';
 
 /** The path alone, as every row of a collection tends to repeat the same host. */
 const route = (url: string) => url.replace(/^(?:[a-z]+:\/\/|\{\{)[^/]*(?=\/)/i, '');
@@ -25,17 +27,15 @@ export function CollectionOverview(props: {
   onDescription: (value: string) => void;
 }) {
   const { collection } = props;
-  const [filter, setFilter] = useState('');
+  const [filter, change] = useState('');
   const query = filter.trim().toLowerCase();
+  const { disclosure } = useFilteredGroups(query);
   const shown = collection.requests.filter((request) =>
     [request.name, request.method, request.url, request.folder].some((text) =>
       text.toLowerCase().includes(query),
     ),
   );
-  // Requests outside a folder come first; folders keep the order of the collection.
-  const folders = [...new Set(shown.map((request) => request.folder))].sort(
-    (a, b) => Number(a !== '') - Number(b !== ''),
-  );
+  const folders = groupRequests(shown, (request) => request.folder);
   const add = (
     <Button type="button" variant="outline" size="sm" onClick={() => props.onNew('')}>
       <Plus aria-hidden />
@@ -69,18 +69,17 @@ export function CollectionOverview(props: {
               label="Filter requests"
               placeholder="Filter requests"
               value={filter}
-              onChange={setFilter}
+              onChange={change}
             />
             {add}
           </div>
           {shown.length === 0 && <Muted role="status">No requests match this filter.</Muted>}
-          {folders.map((folder) => {
-            const requests = shown.filter((request) => request.folder === folder);
+          {[...folders].map(([folder, requests]) => {
             const name = folder || 'No folder';
             return (
               <FoldGroup
-                // A filter opens a folded folder, so a match is never hidden.
-                key={`${folder}:${query !== ''}`}
+                key={folder}
+                disclosure={disclosure(folder)}
                 name={name}
                 count={requests.length}
                 action={

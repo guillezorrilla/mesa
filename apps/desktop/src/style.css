@@ -72,6 +72,10 @@
 }
 
 :root[data-theme="dark"] {
+  --workspace-border: #333b42;
+  --workspace-raised: #252b30;
+  --workspace-surface: #181d21;
+  --workspace-inset: #111518;
   color-scheme: dark;
   --background: oklch(0.14 0.005 250);
   --foreground: oklch(0.95 0.004 250);
@@ -294,6 +298,15 @@
   color: var(--primary-foreground);
 }
 
+:root[data-theme="dark"] [data-api-studio] {
+  --background: var(--workspace-surface);
+  --panel: var(--workspace-raised);
+  --card: var(--workspace-inset);
+  --track: var(--workspace-surface);
+  --border: var(--workspace-border);
+  --accent: var(--workspace-border);
+}
+
 /* Chat workspace, including the adjacent panel. Keep terminal colors independent. */
 [data-chat-workspace] {
   background-color: var(--background);
@@ -307,16 +320,16 @@
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="dialog-content"]
   ) {
-  --background: #111518;
+  --background: var(--workspace-inset);
   --foreground: #ecf0f3;
-  --panel: #181d21;
-  --card: #181d21;
-  --popover: #252b30;
+  --panel: var(--workspace-surface);
+  --card: var(--workspace-surface);
+  --popover: var(--workspace-raised);
   --muted: #20272c;
   --secondary: #20272c;
-  --accent: #333b42;
+  --accent: var(--workspace-border);
   --primary: #f1ae52;
-  --border: #333b42;
+  --border: var(--workspace-border);
   --input: #63717d;
   --ring: #f1ae52;
   --destructive: #ff9085;
