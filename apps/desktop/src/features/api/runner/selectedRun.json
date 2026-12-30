@@ -1,0 +1,63 @@
+{
+  "state": "failed",
+  "planned": 4,
+  "failed": 1,
+  "steps": [
+    {
+      "row": 1,
+      "requestIndex": 2,
+      "status": 200,
+      "elapsedMs": 15,
+      "bytes": 58,
+      "passed": true,
+      "outcomes": [
+        {
+          "label": "Status equals 200",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "row": 1,
+      "requestIndex": 1,
+      "status": 200,
+      "elapsedMs": 15,
+      "bytes": 58,
+      "passed": true,
+      "outcomes": [
+        {
+          "label": "Status equals 200",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "row": 2,
+      "requestIndex": 2,
+      "status": 200,
+      "elapsedMs": 15,
+      "bytes": 58,
+      "passed": true,
+      "outcomes": [
+        {
+          "label": "Status equals 200",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "row": 2,
+      "requestIndex": 1,
+      "status": 422,
+      "elapsedMs": 15,
+      "bytes": 58,
+      "passed": false,
+      "outcomes": [
+        {
+          "label": "Status equals 200",
+          "passed": false
+        }
+      ]
+    }
+  ]
+}

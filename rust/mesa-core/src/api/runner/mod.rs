@@ -27,7 +27,17 @@ pub(super) fn begin(call: &Call, id: &str) -> Result<Named, Failure> {
         .map_err(|_| Failure::usage("Use a free runId of 1 to 64 letters, digits or hyphens."))
 }
 
-pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
+pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
+    const LIMIT: usize = 8 << 20;
+    let bytes = crate::cli::piped::read_stdin_up_to(LIMIT as u64 + 1)
+        .ok_or_else(|| Failure::usage("Pipe UTF-8 input on stdin."))?;
+    if bytes.len() > LIMIT {
+        return Err(Failure::usage(
+            "Limit the run definition and data to 8 MiB.",
+        ));
+    }
+    let input =
+        std::str::from_utf8(&bytes).map_err(|_| Failure::usage("Pipe UTF-8 input on stdin."))?;
     if call.name == "api cancel" {
         let cancel: Cancel =
             serde_json::from_str(input).map_err(|_| Failure::usage("Pipe a runId on stdin."))?;
