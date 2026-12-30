@@ -38,12 +38,14 @@ export function RequestTab({
   request,
   saved,
   active,
+  focusable,
   open,
   close,
 }: {
   request: ApiRequest;
   saved?: ApiRequest;
   active: boolean;
+  focusable: boolean;
   open: () => void;
   close: () => void;
 }) {
@@ -53,30 +55,36 @@ export function RequestTab({
   return (
     <div
       aria-current={active}
-      className="flex min-w-32 items-center rounded-md aria-current:bg-picked"
+      className="group/tab flex min-w-24 max-w-52 items-center rounded-md text-muted-foreground hover:bg-accent/50 aria-current:bg-picked aria-current:text-foreground"
     >
       <Button
         variant="ghost"
-        className="min-w-0 shrink px-2 pr-1"
+        role="tab"
+        aria-selected={active}
+        tabIndex={focusable ? 0 : -1}
+        className="min-w-0 flex-1 scroll-mr-6 justify-start gap-1 px-2 pr-0 hover:bg-transparent focus-visible:ring-inset"
         title={dirty ? `${name} (unsaved changes)` : name}
         aria-description={dirty ? 'Unsaved changes' : undefined}
         size="sm"
         onClick={open}
       >
-        <span className={`font-mono text-[11px] font-semibold ${methodColor(request.method)}`}>
+        <span
+          className={`max-w-[65%] shrink-0 truncate font-mono text-[11px] font-semibold ${methodColor(request.method)}`}
+        >
           {request.client?.kind ?? request.method}
         </span>
-        <span className="max-w-40 truncate font-normal text-[13px]">{name}</span>
+        <span className="truncate font-normal text-[13px]">{name}</span>
       </Button>
       <IconButton
         icon={X}
+        tabIndex={active ? 0 : -1}
         size="icon-xs"
         label={`Close ${name}`}
         aria-description={dirty ? 'Unsaved changes' : undefined}
         className={
           dirty
             ? 'relative after:absolute after:size-2 after:rounded-full after:bg-state-waiting hover:after:hidden focus-visible:after:hidden [&:not(:hover,:focus-visible)>svg]:invisible'
-            : undefined
+            : 'opacity-0 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 group-aria-current/tab:opacity-100 focus-visible:ring-inset'
         }
         onClick={() => (dirty ? setConfirming(true) : close())}
       />

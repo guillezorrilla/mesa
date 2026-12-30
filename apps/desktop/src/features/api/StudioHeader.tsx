@@ -23,7 +23,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/native-select';
+import { moveAmong } from '@/lib/keyboard/moveAmong';
 import { cn } from '@/lib/utils';
+import { useElementWidth } from '@/lib/window/useElementSize';
+import { useSelectedInView } from '@/lib/window/useSelectedInView';
 import { RequestTab } from './RequestTab';
 import type { NewKind, Studio } from './useStudio';
 import type { StudioWindow } from './window/useStudioWindow';
@@ -189,16 +192,32 @@ export function StudioTabs({
   create,
 }: Actions & { toggleLibrary: () => void }) {
   const { workspace, request } = s;
+  const strip = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(strip, 0);
+  useSelectedInView(strip, request ? JSON.stringify([workspace.id, request.id, width]) : undefined);
   return (
     <div className="flex shrink-0 items-center gap-2 border-b bg-panel px-2 py-1.5">
       <IconButton icon={PanelLeft} label="Toggle library" onClick={toggleLibrary} />
-      <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+      <div
+        ref={strip}
+        role="tablist"
+        aria-label="Open requests"
+        className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onKeyDown={(event) => {
+          const row = event.target as HTMLElement;
+          const tabs = [...event.currentTarget.querySelectorAll('[role=tab]')];
+          if (moveAmong(event, tabs, row, true)) {
+            (row.ownerDocument.activeElement as HTMLElement | null)?.click();
+          }
+        }}
+      >
         {s.tabs.map((r) => (
           <RequestTab
             key={JSON.stringify([workspace.id, r.id])}
             request={r}
             saved={s.savedRequests.get(r.id)}
             active={request === r}
+            focusable={r === (request ?? s.tabs[0])}
             open={() => s.open(r)}
             close={() => s.close(r.id)}
           />

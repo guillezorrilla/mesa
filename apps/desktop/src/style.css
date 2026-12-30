@@ -333,7 +333,8 @@
   color: var(--primary-foreground);
 }
 
-:root[data-theme="dark"] [data-api-studio] {
+:root[data-theme="dark"] [data-api-studio],
+:root[data-theme="dark"] [data-slot="dialog-content"]:has([data-studio-dialog]) {
   --background: var(--workspace-surface);
   --panel: var(--workspace-raised);
   --card: var(--workspace-inset);

@@ -28,14 +28,14 @@ export function FlowEditorPanel({
         <span className="text-muted-foreground">Mock serves {flow.endpoint}</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span>Map to a boolean</span>
+        <span>Check whether</span>
         <SegmentedControl
-          label="Map to a boolean"
+          label="Check whether"
           value={flow.map}
           disabled={disabled}
           options={[
-            ['ok', 'Response /ok'],
-            ['retried', 'Needed a retry'],
+            ['ok', 'ok is true'],
+            ['retried', 'A retry was needed'],
           ]}
           onChange={(map) => edit({ ...flow, map })}
         />
