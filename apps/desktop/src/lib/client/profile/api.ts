@@ -6,11 +6,14 @@ import type {
   ApiAutomationAction,
   ApiCheck,
   ApiConnection,
+  ApiContractInput,
+  ApiContractReview,
   ApiImport,
   ApiLibrary,
   ApiOutcome,
   ApiPair,
   ApiProposal,
+  ApiQuery,
   ApiRequest,
   ApiResponse,
   ApiRun,
@@ -19,6 +22,7 @@ import type {
   ApiUpload,
 } from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
+import { readHandoff, shareWorkspace } from './apiSharing';
 
 /** The code a question is about: none without a project. */
 type Code = { project?: string; checkout?: string };
@@ -28,6 +32,12 @@ const codeArgs = ({ project, checkout }: Code) => [
 ];
 
 export const apiCommands = {
+  'api.contract': commandWithStdin<ApiContractInput, ApiContractReview>(
+    () => ['api', 'contract'],
+    (input) => JSON.stringify(input),
+  ),
+  'api.share': shareWorkspace,
+  'api.handoff': readHandoff,
   'api.automation': commandWithStdin<ApiAutomationAction, ApiAutomation>(
     () => ['api', 'automation'],
     (action) => JSON.stringify(action),
@@ -36,6 +46,10 @@ export const apiCommands = {
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],
     (library) => JSON.stringify(library),
+  ),
+  'api.schema': commandWithStdin<string, ApiQuery[]>(
+    () => ['api', 'schema'],
+    (source) => source,
   ),
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],

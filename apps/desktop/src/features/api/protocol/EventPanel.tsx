@@ -1,0 +1,112 @@
+import type { ApiEvent } from '@mesa/core/browser';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Muted } from '@/components/text/Muted';
+
+function Result({ event }: { event: ApiEvent }) {
+  switch (event.type) {
+    case 'connected':
+      return <Muted>Connected</Muted>;
+    case 'closed':
+      return <Muted>Peer disconnected {event.code}</Muted>;
+    case 'grpc':
+      return (
+        <>
+          <Muted>gRPC OK ({event.code})</Muted>
+          {!!event.headers.length && <p>Headers - {event.headers.join(', ')}</p>}
+          {!!event.trailers.length && <p>Trailers - {event.trailers.join(', ')}</p>}
+        </>
+      );
+    case 'message':
+      return (
+        <>
+          <div className="flex gap-3">
+            <span className="font-mono">
+              #{event.sequence} {event.direction}
+            </span>
+            {!event.matches && <span className="text-state-failed">Expected text missing</span>}
+          </div>
+          <pre>
+            {typeof event.data === 'string' ? event.data : JSON.stringify(event.data, null, 2)}
+          </pre>
+        </>
+      );
+    case 'status':
+      return (
+        <div className="flex gap-3 text-xs">
+          <span className={event.status >= 400 ? 'text-state-failed' : 'font-semibold'}>
+            HTTP {event.status}
+          </span>
+          <span className="truncate text-muted-foreground">{event.contentType}</span>
+        </div>
+      );
+    case 'graphql':
+      return (
+        <>
+          <h4 className="font-medium">Data</h4>
+          <pre>{JSON.stringify(event.data, null, 2)}</pre>
+          {!!event.errors?.length && (
+            <>
+              <ErrorLine>GraphQL errors ({event.errors.length})</ErrorLine>
+              <pre>{JSON.stringify(event.errors, null, 2)}</pre>
+            </>
+          )}
+        </>
+      );
+    case 'soap':
+      return (
+        <>
+          {event.fault && <ErrorLine>SOAP fault</ErrorLine>}
+          <pre>{event.xml}</pre>
+        </>
+      );
+    case 'event': {
+      const at = new Date(event.receivedAt).toISOString();
+      return (
+        <>
+          <div className="flex flex-wrap gap-3 text-muted-foreground">
+            <span className="font-mono text-foreground">
+              #{event.sequence} {event.name}
+            </span>
+            <time dateTime={at}>{at.slice(11)}</time>
+            {event.id && <span>ID {event.id}</span>}
+            {event.retryMs !== null && <span>Retry {event.retryMs} ms</span>}
+            {!event.matches && <span className="text-state-failed">Unexpected event</span>}
+          </div>
+          <pre>{event.data}</pre>
+        </>
+      );
+    }
+  }
+}
+
+export function EventPanel({
+  events,
+  state,
+  error,
+}: {
+  events: ApiEvent[];
+  state: string;
+  error: string;
+}) {
+  return (
+    <section
+      aria-label="Protocol events"
+      className="flex min-h-44 flex-1 flex-col border-t bg-background"
+    >
+      <div className="flex items-center gap-3 bg-panel px-5 py-2" aria-live="polite">
+        <h3 className="font-semibold">Events</h3>
+        <Muted>{state}</Muted>
+      </div>
+      <div className="overflow-auto px-5 text-[13px] [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap">
+        <ol className="divide-y">
+          {events.map((event) => (
+            <li className="space-y-1 py-2" key={'sequence' in event ? event.sequence : event.type}>
+              <Result event={event} />
+            </li>
+          ))}
+        </ol>
+        <ErrorLine className="py-2">{error}</ErrorLine>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,207 @@
+import type {
+  ApiCollection,
+  ApiConnection,
+  ApiPair,
+  ApiProtocol,
+  ApiRequest,
+} from '@mesa/core/browser';
+import { SendHorizontal, Square } from 'lucide-react';
+import { useState } from 'react';
+import { TabLine } from '@/components/controls/TabLine';
+import { ErrorLine } from '@/components/status/ErrorLine';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { usePlace } from '@/lib/place/usePlace';
+import { AuthorizationPanel } from '../editor/AuthorizationPanel';
+import { PairTable } from '../editor/PairTable';
+import { SendDialog, sendDetails } from '../editor/SendDialog';
+import { UrlField } from '../editor/UrlField';
+import { EventPanel } from './EventPanel';
+import { ProtocolFields } from './ProtocolFields';
+import { SchemaPanel } from './SchemaPanel';
+import { useProtocol } from './useProtocol';
+
+export function ProtocolPanel({
+  request,
+  collection,
+  client,
+  variables,
+  onChange,
+}: {
+  request: ApiRequest;
+  collection: ApiCollection;
+  client: ApiProtocol;
+  variables: ApiPair[];
+  onChange: (request: ApiRequest) => void;
+}) {
+  const remote = usePlace().machine;
+  const [tab, setTab] = useState('request');
+  const [prompt, setPrompt] = useState(false);
+  const run = useProtocol(() => setPrompt(true));
+  const socket = 'expected' in client;
+  const streaming = client.kind === 'SSE' || socket;
+  const busy = run.state === 'Running';
+  const { names, inherited, scheme } = sendDetails(request, variables, collection.authorization);
+  const inheritedHeader = inherited && typeof inherited[1] !== 'string' ? inherited : undefined;
+  const needsAuth =
+    !!scheme || request.auth === 'blocked' || (request.auth === 'inherit' && !inheritedHeader);
+  const problem = needsAuth
+    ? 'Choose a header in Authorization or select No auth.'
+    : request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data'
+      ? 'File and multipart bodies require an HTTP request.'
+      : request.runnerHooks || request.requiresScript
+        ? 'This protocol client cannot run request scripts or hooks.'
+        : undefined;
+  const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
+    void run.send(request, variables, extra, collection.authorization, connection);
+  const update = (next: ApiProtocol) => onChange({ ...request, client: next });
+  const headers = (headers: ApiPair[]) => onChange({ ...request, headers });
+  const last = run.events.at(-1);
+  const label = {
+    GraphQL: 'Operation',
+    SOAP: 'Envelope',
+    gRPC: 'RPC',
+    SSE: 'Stream',
+    WebSocket: 'Messages',
+    'Socket.IO': 'Messages',
+    MQTT: 'Messages',
+  };
+  const tabs: [string, string][] = [['request', label[client.kind]]];
+  if (client.kind === 'GraphQL') tabs.push(['schema', 'Schema']);
+  if (client.kind !== 'MQTT')
+    tabs.push(
+      ['auth', 'Authorization'],
+      ['headers', client.kind === 'gRPC' ? 'Metadata' : 'Headers'],
+    );
+
+  if (remote)
+    return (
+      <ErrorLine className="px-5">
+        Open API Studio on This Mac to use local protocol clients.
+      </ErrorLine>
+    );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <div className="flex shrink-0 gap-2 px-5 pb-2">
+        <div
+          inert={busy}
+          className="flex min-w-0 flex-1 items-center rounded-lg border border-input focus-within:border-state-working"
+        >
+          <span className="px-3 font-medium">{client.kind}</span>
+          <UrlField
+            url={request.url}
+            variables={variables}
+            onChange={(url) => onChange({ ...request, url })}
+          />
+        </div>
+        {busy ? (
+          <Button variant="outline" size="lg" onClick={run.cancel}>
+            <Square />
+            {streaming ? 'Disconnect' : 'Cancel'}
+          </Button>
+        ) : (
+          <Button
+            size="lg"
+            disabled={!!problem || !request.url.trim()}
+            onClick={() => (names.length ? setPrompt(true) : submit())}
+          >
+            <SendHorizontal />
+            {streaming ? 'Connect' : 'Send'}
+          </Button>
+        )}
+      </div>
+      <div className="px-5 pb-2 text-xs text-muted-foreground">
+        {client.kind === 'MQTT'
+          ? 'Use mqtt:// with a loopback IP.'
+          : socket
+            ? 'Use ws:// with a loopback IP.'
+            : client.kind === 'gRPC'
+              ? 'Use an HTTP origin with a loopback IP.'
+              : 'Loopback IPs only on this Mac.'}{' '}
+        No redirects. Timeout {request.settings.timeoutMs / 1000} s.
+      </div>
+      {problem && <ErrorLine className="px-5">{problem}</ErrorLine>}
+      <TabLine
+        label="Protocol request"
+        look="pill"
+        className="shrink-0 overflow-x-auto border-b px-5 py-1"
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+      />
+      <div
+        role="tabpanel"
+        aria-label="Protocol request"
+        inert={busy}
+        className="min-h-44 flex-1 space-y-3 overflow-auto px-5 py-3 text-[13px]"
+      >
+        {tab === 'auth' && (
+          <AuthorizationPanel
+            headersOnly
+            headers={request.headers}
+            auth={needsAuth ? 'blocked' : request.auth}
+            inherited={
+              inheritedHeader ? `Using ${inheritedHeader[0] || collection.name}` : undefined
+            }
+            onChange={(headers, auth) => onChange({ ...request, headers, auth })}
+          />
+        )}
+        {tab === 'headers' && <PairTable rows={request.headers} onChange={headers} />}
+        {tab === 'schema' && client.kind === 'GraphQL' && (
+          <SchemaPanel
+            source={client.schema}
+            edit={(schema) => update({ ...client, schema })}
+            blank={
+              !request.body.trim() &&
+              !client.operationName.trim() &&
+              ['', '{}'].includes(client.variables.trim())
+            }
+            insert={(query) => {
+              onChange({
+                ...request,
+                body: query.body,
+                client: {
+                  ...client,
+                  operationName: query.name,
+                  variables: JSON.stringify(query.variables, null, 2),
+                },
+              });
+              setTab('request');
+            }}
+          />
+        )}
+        {tab === 'request' && (
+          <ProtocolFields client={client} request={request} onChange={onChange} last={last} />
+        )}
+      </div>
+      {socket && busy && run.connected && (
+        <form
+          className="flex gap-2 px-5 pb-3"
+          action={async (form) => {
+            await run.message(String(form.get('message')));
+          }}
+        >
+          <Input
+            aria-label="Live message"
+            name="message"
+            placeholder="Send text without saving it"
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
+          <Button type="submit">Send message</Button>
+        </form>
+      )}
+      <EventPanel events={run.events} state={run.state} error={run.error} />
+      {prompt && !problem && (
+        <SendDialog
+          request={request}
+          variables={variables}
+          names={names}
+          send={submit}
+          close={() => setPrompt(false)}
+        />
+      )}
+    </div>
+  );
+}

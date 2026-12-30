@@ -4,17 +4,16 @@ mod connection;
 mod exchange;
 mod request;
 mod upload;
-pub(super) use exchange::recheck;
-pub(super) use upload::Selection;
 
 pub(crate) use connection::Connection;
 pub use exchange::Exchange;
 use exchange::{Hop, Timing};
+pub(super) use exchange::{recheck, scrub};
+pub(super) use request::{Resolved, public_headers};
+pub(super) use upload::Selection;
 
 use super::{Pair, Request, Response};
 use crate::shared::{net::http, process};
-use request::Resolved;
-pub(super) use request::public_headers;
 use std::process::Command;
 use std::time::Instant;
 use url::Url;

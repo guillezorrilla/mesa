@@ -103,6 +103,7 @@ fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
         Exchange::Verify(ok) => ("POST", "/verify", serde_json::json!({"ok":ok}).to_string()),
     };
     let request = Request {
+        client: None,
         id: "local".into(),
         name: "Health".into(),
         folder: String::new(),

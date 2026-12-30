@@ -102,7 +102,7 @@ pub fn refusal(name: &str, given: impl Fn(&str) -> bool, json: bool) -> Option<E
     // Command.serves of packages/cli's commands.
     let serves = match name {
         "serve" | "host" | "phone serve" => true,
-        "chat" => given("follow"),
+        "chat" | "api protocol" => given("follow"),
         "slack serve" => !given("install") && !given("uninstall"),
         "vault mcp" | "decisions mcp" => !given("tools"),
         _ => false,

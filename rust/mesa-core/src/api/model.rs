@@ -86,6 +86,8 @@ pub struct Request {
     pub id: String,
     pub name: String,
     pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<super::protocol::Client>,
     pub method: String,
     pub url: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -263,6 +265,13 @@ impl Default for Settings {
     }
 }
 
+pub(super) fn openapi_method(method: &str) -> bool {
+    matches!(
+        method,
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
+    )
+}
+
 /// Keep the fact that an import requires code, never the source.
 pub(super) fn scripted(node: &serde_json::Value) -> bool {
     node.get("event")
@@ -353,6 +362,8 @@ pub struct Response {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Import {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::sharing::Origin>,
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
     pub warnings: Vec<String>,

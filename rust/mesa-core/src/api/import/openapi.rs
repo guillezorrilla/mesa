@@ -25,10 +25,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
             );
         }
         for (method, op) in operations {
-            if !matches!(
-                method.as_str(),
-                "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
-            ) {
+            if !super::super::model::openapi_method(method) {
                 continue;
             }
             if !op.is_object() || op.get("$ref").is_some() {
@@ -82,6 +79,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 .or_else(|| op["operationId"].as_str())
                 .map_or_else(|| format!("{method} {path}"), str::to_owned);
             requests.push(Request {
+                client: None,
                 id: id()?,
                 name,
                 method,

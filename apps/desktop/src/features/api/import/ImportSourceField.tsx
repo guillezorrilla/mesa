@@ -3,7 +3,10 @@ import { useRef } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { usePlace } from '@/lib/place/usePlace';
+import { HandoffFields, locationFields } from '../sharing/HandoffFields';
 import { type ImportState, limits } from './useImport';
 
 type Selection = ImportState['selection'];
@@ -36,12 +39,44 @@ function Picker({ folder, state }: { folder?: boolean; state: Selection }) {
 }
 
 export function ImportSourceField(state: Selection) {
-  const { files, pending, choose, text } = state;
+  const { machine } = usePlace();
+  const { files, pending, choose, text, git, setGit, target, setTarget } = state;
+  if (git)
+    return (
+      <>
+        <HandoffFields location={git} change={setGit} disabled={pending} />
+        <Label className="grid gap-2">
+          Git revision
+          <Input
+            value={target}
+            disabled={pending}
+            placeholder="Working tree"
+            onChange={(e) => setTarget(e.target.value)}
+          />
+        </Label>
+        <p className="text-muted-foreground text-xs">
+          Enter a branch, tag or commit to restore a saved handoff. Leave blank for local changes.
+        </p>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => setGit(undefined)}>
+          Use files or pasted text
+        </Button>
+      </>
+    );
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Picker state={state} />
         <Picker state={state} folder />
+        {!machine && !files.length && !text && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => setGit(locationFields)}
+          >
+            From Git revision
+          </Button>
+        )}
         {files.length > 0 && (
           <Button type="button" variant="ghost" disabled={pending} onClick={() => choose('')}>
             Clear files

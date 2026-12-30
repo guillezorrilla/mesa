@@ -26,6 +26,7 @@ export {
 export { contextSize, offeredModel, offeredName } from './agents/offered-models.js';
 export { AGENT_STATES } from './agents/states.js';
 export type * from './api/automation.js';
+export type * from './api/contract.js';
 export type * from './api/investigation.js';
 export type * from './api/library.js';
 export type * from './api/runner.js';

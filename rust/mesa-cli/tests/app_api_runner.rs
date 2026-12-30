@@ -56,6 +56,37 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
         serde_json::from_str::<Value>(&out).unwrap()
     };
     let mut blocked = plan.clone();
+    // Finish is scheduled second. A protocol client must stop the entire run before Start.
+    blocked["collection"]["requests"][0]["client"] =
+        json!({"kind":"WebSocket","expected":"private-event"});
+    assert!(
+        run(&blocked, 2)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("HTTP requests only")
+    );
+    let mut protocol = blocked["collection"]["requests"][0].clone();
+    let send = |command, request: &Value| {
+        live.said(
+            &["api", command, "--json"],
+            &json!({"request":request,"variables":[]}).to_string(),
+            &[],
+        )
+    };
+    assert!(
+        send("send", &protocol)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("api protocol")
+    );
+    protocol["requiresScript"] = json!(true);
+    assert!(
+        send("protocol", &protocol)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Unsupported scripts")
+    );
+    let mut blocked = plan.clone();
     blocked["collection"]["requests"][0]["event"] = json!([{"script":"private-hook"}]);
     assert_eq!(
         run(&blocked, 2)["error"]["details"]["path"],

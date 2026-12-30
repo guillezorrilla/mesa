@@ -82,6 +82,8 @@ esac"#;
         call(0, configure("/health", false, 3))["error"]["code"],
         "usage"
     );
+    let outside = json!({"action":"run","request":{"client":{"kind":"WebSocket","expected":""}}});
+    assert_eq!(call(0, outside)["error"]["code"], "usage");
     assert_eq!(call(0, configure("/health", false, 2))["ok"], true);
     let failed = act(0, "resume");
     assert_eq!(failed["notification"], "failed", "{failed}");

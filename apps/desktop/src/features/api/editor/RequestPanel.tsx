@@ -21,7 +21,7 @@ import { PairsPanel, type Presets } from './pairs/PairsPanel';
 import { queryParams, withUrl } from './queryParams';
 import { ResponsePanel } from './ResponsePanel';
 import type { Exchanges } from './response/useExchanges';
-import { missingNames, SendDialog } from './SendDialog';
+import { SendDialog, sendDetails } from './SendDialog';
 import { SettingsPanel } from './SettingsPanel';
 import { SnippetPanel } from './SnippetPanel';
 import { TestsPanel } from './TestsPanel';
@@ -72,16 +72,7 @@ export function RequestPanel({
         ? 'Use Run collection to apply the imported hooks.'
         : undefined;
   const problem = hookProblem || uploads.problem || bodyProblem(request.bodyDraft);
-  const inherited = Object.entries(authorization ?? {})
-    .filter(
-      ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
-    )
-    .sort(([a], [b]) => b.length - a.length)[0];
-  const rule = request.auth === 'inherit' ? inherited?.[1] : request.auth;
-  const scheme = typeof rule === 'string' && rule !== 'blocked' ? rule : undefined;
-  const effective =
-    typeof rule === 'object' ? { ...request, headers: [...request.headers, rule] } : request;
-  const names = missingNames(effective, variables);
+  const { inherited, names, scheme } = sendDetails(request, variables, authorization);
   const { proxy, privateCa, clientCert, cookies } = request.settings;
   const pinned = exchanges?.entries.find((row) => row.pinned);
   const onSend = () => {
@@ -102,10 +93,12 @@ export function RequestPanel({
   };
   const codeButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
-  const [tab, setTab] = useState('Params');
+  const needsAuth = request.auth === 'blocked';
+  const [tab, setTab] = useState(needsAuth ? 'Authorization' : 'Params');
   const params = queryParams(request).filter((row) => row.enabled).length;
   const headers = request.headers.filter((row) => row.enabled && row.key).length;
-  const disabled = busy || !!problem || !request.url.trim() || exchanges?.available === false;
+  const disabled =
+    busy || needsAuth || !!problem || !request.url.trim() || exchanges?.available === false;
   const changeUrl = (url: string) => onChange(withUrl(request, url));
   return (
     <div className="@container flex min-h-0 flex-1 flex-wrap">
@@ -146,7 +139,7 @@ export function RequestPanel({
               size="lg"
               className="h-11 rounded-lg has-[>svg]:px-5"
               disabled={disabled}
-              title={problem}
+              title={needsAuth ? 'Choose authorization before sending.' : problem}
             >
               {busy ? <Spinner /> : <SendHorizontal aria-hidden />} Send
             </Button>

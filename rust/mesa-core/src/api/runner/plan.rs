@@ -96,6 +96,11 @@ impl Plan {
             if request.requires_script {
                 return Err(unsupported(&path, crate::api::Unsupported::Script));
             }
+            if request.client.is_some() {
+                return Err(Failure::usage(format!(
+                    "{path} - Collection runs support HTTP requests only. No requests sent."
+                )));
+            }
             let settings = &request.settings;
             if request.auth.is_some()
                 || settings.proxy

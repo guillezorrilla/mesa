@@ -47,6 +47,9 @@ export function CollectionRunner({ disabled, ...props }: Props & { disabled: boo
 function CollectionRunDialog({ collection, environment, close }: Props & { close: () => void }) {
   const s = useCollectionRun(collection, environment);
   const blocked = s.blocked;
+  const reason = blocked?.client
+    ? `The runner cannot send ${blocked.client.kind} requests`
+    : unsupported[blocked?.runnerHooks?.blocked ?? 'script'];
   const description = `${collection.name} on This Mac with ${environment?.name ?? 'no environment'}.`;
   if (s.report)
     return (
@@ -79,7 +82,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
       kept={s.running}
       error={
         blocked
-          ? `${unsupported[blocked.runnerHooks?.blocked ?? 'script']} at ${[collection.name, blocked.folder, blocked.name].filter(Boolean).join('/')}. No requests sent.`
+          ? `${reason} at ${[collection.name, blocked.folder, blocked.name].filter(Boolean).join('/')}. No requests sent.`
           : s.error
       }
       cancel={s.running ? 'Cancel run' : 'Cancel'}
@@ -143,7 +146,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
                   {i + 1}
                 </span>
                 <span className={`font-mono text-xs ${methodColor(request.method)}`}>
-                  {request.method}
+                  {request.client?.kind ?? request.method}
                 </span>
                 <span className="min-w-24 flex-1 truncate" title={request.url}>
                   {request.folder && (

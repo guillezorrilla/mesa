@@ -45,6 +45,10 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
       },
       request('Start', `${scope}/West`),
       {
+        ...request('Events', 'Streaming'),
+        client: { kind: 'SSE', lastEventId: '', eventName: '' },
+      },
+      {
         ...request('Blocked', `${scope}2`),
         requiresScript: true,
         runnerHooks: { blocked: 'package' },
@@ -90,6 +94,9 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   );
   await attached();
   await click(button('Run collection'));
+  expect(document.body.textContent).toContain('The runner cannot send SSE requests');
+  expect(button('Send requests')?.disabled).toBe(true);
+  await choose(labelled('Run scope'), 'Fleet');
   expect(document.body.textContent).toContain(
     `A required package is unavailable at Harbor/${scope}2/Blocked`,
   );

@@ -194,6 +194,7 @@ fn items(
             });
         }
         requests.push(Request {
+            client: None,
             id: id()?,
             name: name.replace(raw, &url),
             folder: folder.clone(),

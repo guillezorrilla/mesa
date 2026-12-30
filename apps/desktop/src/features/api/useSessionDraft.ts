@@ -49,11 +49,18 @@ export function useSessionDraft({
         setDraft({ error: preview.error.message });
         return;
       }
-      if (!preview.data.collections.some((c) => c.requests.length)) {
+      if (!preview.data.handoff && !preview.data.collections.some((c) => c.requests.length)) {
         setDraft({ error: 'No HTTP requests found' });
         return;
       }
-      setDraft({ file: path, project, checkout, session, data: preview.data });
+      setDraft({
+        file: path,
+        fileRevision: file.data.revision,
+        project,
+        checkout,
+        session,
+        data: preview.data,
+      });
     }
     void read();
     return () => {

@@ -1,13 +1,17 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
 pub(crate) mod automation;
+mod checkout;
 mod checks;
+mod contract;
 mod editor;
 mod hooks;
 pub mod import;
 pub mod investigate;
 mod model;
+pub mod protocol;
 mod runner;
+mod sharing;
 mod snippet;
 mod store;
 pub mod transport;
@@ -61,6 +65,20 @@ struct Cancel {
 }
 
 impl Request {
+    fn prepare_send(&mut self, authorization: &Authorization) -> Result<(), Failure> {
+        if self.requires_script || self.runner_hooks.blocked.is_some() {
+            return Err(Failure::usage(
+                "Unsupported scripts at /request. Nothing sent.",
+            ));
+        }
+        if !self.runner_hooks.empty() {
+            return Err(Failure::usage(
+                "Use Run collection for imported request hooks. Nothing sent.",
+            ));
+        }
+        self.authorize(authorization)
+    }
+
     fn authorize(&mut self, authorization: &Authorization) -> Result<(), Failure> {
         match self.auth {
             None | Some(Auth::Curl(_)) => return Ok(()),
@@ -129,6 +147,15 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         Ok::<_, Failure>(PathBuf::from(context::path_of(call, "root")).join("api.json"))
     };
     let (data, text) = match call.name.as_str() {
+        "api handoff" => sharing::read(&input()?)?,
+        "api share" => {
+            if !call.json {
+                return Err(Failure::usage("Use --json for local API sharing."));
+            }
+            (sharing::run(&file()?, &input()?)?, String::new())
+        }
+        "api schema" => return protocol::schema(call, &input()?),
+        "api protocol" => return protocol::run(call),
         "api automation" => {
             config::opened(call)?;
             automation::command(call, &input()?)?
@@ -160,6 +187,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 ),
             )
         }
+        "api contract" => contract::run(call, &input()?)?,
         "api check" => {
             let CheckInput {
                 checks,
@@ -191,6 +219,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")
             })?;
+            if input.request.client.is_some() {
+                return Err(Failure::usage("Snippets require an HTTP request."));
+            }
             input.request.authorize(&input.authorization)?;
             let export = snippet::render(input).map_err(Failure::usage)?;
             (json!(export), export.snippet)
@@ -212,17 +243,10 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut send: SendInput = serde_json::from_str(&raw).map_err(|_| {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
-            if send.request.requires_script || send.request.runner_hooks.blocked.is_some() {
-                return Err(Failure::usage(
-                    "Unsupported scripts at /request. Nothing sent.",
-                ));
+            if send.request.client.is_some() {
+                return Err(Failure::usage("Use mesa api protocol for this request."));
             }
-            if !send.request.runner_hooks.empty() {
-                return Err(Failure::usage(
-                    "Use Run collection for imported request hooks. Nothing sent.",
-                ));
-            }
-            send.request.authorize(&send.authorization)?;
+            send.request.prepare_send(&send.authorization)?;
             let running = send
                 .attempt
                 .as_deref()

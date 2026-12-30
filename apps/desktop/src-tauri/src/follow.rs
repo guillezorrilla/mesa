@@ -315,7 +315,7 @@ pub fn sign_in_open(
     agent: String,
 ) -> String {
     let args = ["machines", "sign-in", "--json", "--", &machine, &agent];
-    sign_in(app, &follows, args.map(String::from).to_vec())
+    one_shot(app, &follows, args.map(String::from).to_vec())
 }
 
 /// Starts the sign-in of `machine` to a code host (`mesa machines code --sign-in`); `agree` once the person
@@ -344,12 +344,18 @@ pub fn code_sign_in_open(
     }
     args.extend(["--", &machine]);
     let args = args.into_iter().map(String::from).collect();
-    sign_in(app, &follows, args)
+    one_shot(app, &follows, args)
 }
 
-/// Runs a sign-in, whose lines, codes and end go as a chat's follow does. It runs once: one that failed
-/// is the person's to start again.
-fn sign_in(app: AppHandle, follows: &Follows, args: Vec<String>) -> String {
+/// Local API Studio requests use the same line channel. Never replay a send.
+#[tauri::command]
+pub fn api_protocol_open(app: AppHandle, follows: State<'_, Follows>) -> String {
+    let args = ["api", "protocol", "--follow", "--json"];
+    one_shot(app, &follows, args.map(String::from).to_vec())
+}
+
+/// A failed sign-in or request is the person's to start again.
+fn one_shot(app: AppHandle, follows: &Follows, args: Vec<String>) -> String {
     let (id, follow) = follows.add();
     let mut on_line = to_page(app, follow.clone(), &id);
     std::thread::spawn(move || {

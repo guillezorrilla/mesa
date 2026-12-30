@@ -106,7 +106,7 @@ pub(in crate::api::transport) fn credentials(mut text: &str, private: &mut Vec<S
     }
 }
 
-fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<String>, ()> {
+pub(super) fn scrub(text: &str, unsafe_text: &impl Fn(&str) -> bool) -> Result<Option<String>, ()> {
     // Validate without building a map or converting numbers. Only keys can precede a colon.
     serde_json::from_str::<IgnoredAny>(text).map_err(|_| ())?;
     let mut output = String::new();

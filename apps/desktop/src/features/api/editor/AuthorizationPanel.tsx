@@ -116,11 +116,13 @@ function NameField({
 export function AuthorizationPanel({
   headers,
   auth,
+  headersOnly = false,
   inherited,
   onChange,
 }: {
   headers: ApiPair[];
   auth?: ApiRequest['auth'];
+  headersOnly?: boolean;
   inherited?: string;
   onChange: (headers: ApiPair[], scheme?: ApiAuthScheme | 'inherit') => void;
 }) {
@@ -180,11 +182,17 @@ export function AuthorizationPanel({
             ...(inherited ? [['inherit', 'Inherit'] as const] : []),
             ['none', 'No auth'],
             ['bearer', 'Bearer token'],
-            ['basic', schemeLabels.basic],
-            ...(chosen?.kind === 'encoded' ? [['encoded', 'Basic (Base64)'] as const] : []),
-            ['digest', schemeLabels.digest],
-            ['ntlm', schemeLabels.ntlm],
-            ['awsSigV4', schemeLabels.awsSigV4],
+            ...(headersOnly
+              ? []
+              : ([
+                  ['basic', schemeLabels.basic],
+                  ['digest', schemeLabels.digest],
+                  ['ntlm', schemeLabels.ntlm],
+                  ['awsSigV4', schemeLabels.awsSigV4],
+                ] as const)),
+            ...(headersOnly || chosen?.kind === 'encoded'
+              ? [['encoded', 'Basic (Base64)'] as const]
+              : []),
             ['key', 'API key'],
             ['signed', 'Signed header'],
           ]}
