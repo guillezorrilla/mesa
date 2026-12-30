@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { ApiRequest, ApiRun } from '@mesa/core/browser';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
 import {
   attached,
@@ -14,26 +15,24 @@ import {
   renderWithMesa,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
+import { initialSettings } from '../editor/settings';
+import { CollectionRunner } from './CollectionRunDialog';
+
+const request = (id: string, folder: string): ApiRequest => ({
+  id,
+  name: id,
+  folder,
+  method: 'GET',
+  url: 'https://private-host.invalid/{{ship}}',
+  headers: [],
+  body: '',
+  description: '',
+  settings: initialSettings,
+  checks: [{ kind: 'status', value: 200 }],
+});
 
 test('collection run blocks scripts, orders a folder, shows row two and cancels a repeat', async () => {
-  const request = (id: string, folder: string): ApiRequest => ({
-    id,
-    name: id,
-    folder,
-    method: 'GET',
-    url: 'https://private-host.invalid/{{ship}}',
-    headers: [],
-    body: '',
-    description: '',
-    settings: {
-      httpVersion: 'Auto',
-      verifyTls: true,
-      timeoutMs: 30000,
-      followRedirects: false,
-      maxRedirects: 10,
-    },
-    checks: [{ kind: 'status', value: 200 }],
-  });
+  const scope = 'Fleet/A/B/C/D/E';
   const collection = {
     id: 'c',
     name: 'Harbor',
@@ -41,12 +40,12 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     variables: [],
     requests: [
       {
-        ...request('Finish', 'Fleet'),
+        ...request('Finish', `${scope}/East`),
         runnerHooks: { input: { name: 'label', source: 'ship' }, waitMs: 5, showStatus: true },
       },
-      request('Start', 'Fleet/Ships'),
+      request('Start', `${scope}/West`),
       {
-        ...request('Blocked', 'Fleet2'),
+        ...request('Blocked', `${scope}2`),
         requiresScript: true,
         runnerHooks: { blocked: 'package' },
       },
@@ -92,11 +91,13 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   await attached();
   await click(button('Run collection'));
   expect(document.body.textContent).toContain(
-    'A required package is unavailable at Harbor/Fleet2/Blocked',
+    `A required package is unavailable at Harbor/${scope}2/Blocked`,
   );
   expect(button('Send requests')?.disabled).toBe(true);
   expect(runs).toHaveLength(0);
-  await choose(labelled('Run scope'), 'Fleet');
+  const selector = labelled('Run scope') as HTMLSelectElement;
+  expect([...selector.options].filter((o) => o.value === scope)).toHaveLength(1);
+  await choose(selector, scope);
   expect(document.body.textContent).toContain('Map column ship to label');
   await click(labelled('Move Start up'));
   await fill(
@@ -107,7 +108,7 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   await fill('api-run-data', text);
   await click(button('Send requests'));
   expect(runs[0]).toMatchObject({
-    folder: 'Fleet',
+    folder: scope,
     order: ['Start', 'Finish'],
     captures: { Start: '/id' },
     dataset: { format: 'csv', text },
@@ -132,4 +133,63 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   expect(cancelled).toEqual({ runId: runs[1]?.runId });
   expect(document.body.textContent).toContain('Cancelled');
   expect(calls.some((args) => args.includes('save') || args.includes('send'))).toBe(false);
+});
+
+test('collection run uses the reviewed requests and environment through a same-ID library refresh', async () => {
+  const original = request('Reviewed', '');
+  const changed = {
+    ...original,
+    method: 'DELETE',
+    name: 'Replacement',
+    url: 'https://replacement.invalid/{{ship}}',
+    settings: { ...original.settings, verifyTls: false },
+  };
+  let refresh: () => void;
+  function Screen() {
+    const [updated, setUpdated] = useState(false);
+    refresh = () => setUpdated(true);
+    const name = updated ? 'Updated' : 'Original';
+    return (
+      <CollectionRunner
+        disabled={false}
+        collection={{
+          id: 'c',
+          name: 'Fleet',
+          description: '',
+          variables: [],
+          requests: [updated ? changed : original],
+        }}
+        environment={{
+          id: 'e',
+          name,
+          variables: [{ key: 'ship', value: name, enabled: true, description: '' }],
+        }}
+      />
+    );
+  }
+  const runs: ApiRun[] = [];
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      return envelope({
+        state: 'passed',
+        planned: 1,
+        failed: 0,
+        steps: [{ row: 1, requestIndex: 0, passed: true, outcomes: [] }],
+      });
+    },
+  });
+  await renderWithMesa(<Screen />, bridge);
+  await click(button('Run collection'));
+  await act(async () => refresh());
+  expect(document.body.textContent).not.toContain('TLS verification off');
+  await click(button('Send requests'));
+  expect(runs[0]?.collection.requests).toEqual([original]);
+  expect(runs[0]?.variables[0]?.value).toBe('Original');
+  expect(labelled('Run results')?.textContent).toContain('Reviewed');
+  expect(document.body.textContent).toContain('with Original.');
+  await click(button('Close'));
+  await click(button('Run collection'));
+  expect(document.body.textContent).toContain('TLS verification off');
+  expect(document.body.textContent).toContain('with Updated.');
 });

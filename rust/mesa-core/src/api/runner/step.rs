@@ -60,6 +60,17 @@ pub(super) fn report(
     (result, previous)
 }
 
+pub(super) fn mapped_input(request: &Request, row: &[Pair]) -> Result<Option<Pair>, &'static str> {
+    let Some(input) = &request.runner_hooks.input else {
+        return Ok(None);
+    };
+    let value = row
+        .iter()
+        .find(|v| v.key == input.source)
+        .ok_or("Missing dataset column.")?;
+    Ok(Some(dataset::variable(&input.name, value.value.clone())))
+}
+
 pub(super) fn send(
     request: &Request,
     variables: &mut Vec<Pair>,
@@ -68,13 +79,7 @@ pub(super) fn send(
     stopped: &dyn Fn() -> bool,
 ) -> Result<Response, String> {
     let initial = variables.len();
-    if let Some(input) = &request.runner_hooks.input {
-        let value = variables[data_start..]
-            .iter()
-            .find(|v| v.key == input.source)
-            .ok_or("Missing dataset column.")?;
-        variables.push(dataset::variable(&input.name, value.value.clone()));
-    }
+    variables.extend(mapped_input(request, &variables[data_start..])?);
     if let Some(pair) = previous {
         variables.push(pair);
     }

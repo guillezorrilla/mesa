@@ -34,10 +34,8 @@ export function groupRequests(requests: ApiRequest[], folderOf: (r: ApiRequest) 
 export function requestFolders(requests: ApiRequest[]) {
   const folders = new Set<string>();
   for (const { folder } of requests) {
-    let end = folder.indexOf('/');
-    for (let depth = 0; end >= 0 && depth < maxParents; depth++) {
+    for (let end = folder.indexOf('/'); end >= 0; end = folder.indexOf('/', end + 1)) {
       if (end) folders.add(folder.slice(0, end));
-      end = folder.indexOf('/', end + 1);
     }
     if (folder) folders.add(folder);
   }

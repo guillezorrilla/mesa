@@ -29,6 +29,7 @@ pub(super) fn variable(key: &str, value: String) -> Pair {
 pub(super) fn scalar(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
+        Value::Number(_) if crate::api::checks::imprecise(value) => None,
         Value::Number(_) | Value::Bool(_) => Some(value.to_string()),
         _ => None,
     }
@@ -68,7 +69,7 @@ pub(super) fn rows(data: Option<Dataset>) -> Result<Vec<Vec<Pair>>, &'static str
             }
         }
         Some(Dataset::Json(text)) => {
-            let invalid = "Use a JSON array of objects with string, number or boolean values.";
+            let invalid = "Use a JSON array of objects with string, number or boolean values. Quote large identifiers to preserve precision.";
             let values: Vec<serde_json::Map<String, Value>> =
                 serde_json::from_str(&text).map_err(|_| invalid)?;
             for row in values.into_iter().take(1001) {

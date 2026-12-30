@@ -103,7 +103,9 @@ export function FlowPanel({
           line={
             run.notification
               ? `Local notification recorded / ${run.notification}`
-              : 'No change in health.'
+              : run.transition
+                ? `Monitor ${run.transition}. Mesa could not confirm an Inbox notification.`
+                : 'No change in health.'
           }
         />
       </ul>

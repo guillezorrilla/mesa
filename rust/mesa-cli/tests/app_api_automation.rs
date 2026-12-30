@@ -38,7 +38,7 @@ fn wait_for(mut ready: impl FnMut() -> bool) {
 fn api_automation_run() {
     let live = Live::new();
     // Allow only the disposable loopback routes, regardless of other curl settings.
-    live.tool("curl", r#"
+    let loopback = r#"
 config=$(cat)
 port_and_path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127\.0\.0\.1:\([0-9][0-9]*/[a-z]*\)"$|\1|p')
 case "$port_and_path" in
@@ -51,7 +51,8 @@ case "$port_and_path" in
         exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 --data-raw "$body" "http://127.0.0.1:$port_and_path" ;;
     */health|*/ready|*/missing) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
     *) exit 97 ;;
-esac"#);
+esac"#;
+    live.tool("curl", loopback);
     let call = |minute: u8, input: Value| {
         let time = format!("2026-01-01T00:{minute:02}:00.000Z");
         let answer = live.said(
@@ -84,6 +85,8 @@ esac"#);
     assert_eq!(call(0, configure("/health", false, 2))["ok"], true);
     let failed = act(0, "resume");
     assert_eq!(failed["notification"], "failed", "{failed}");
+    assert_eq!(failed["monitor"]["history"][0]["transition"], "failed");
+    assert_eq!(failed["monitor"]["history"][0]["notification"], "failed");
     let attempts = failed["monitor"]["history"][0]["attempts"]
         .as_array()
         .unwrap();
@@ -238,6 +241,47 @@ printf 'mapping'"#,
             assert_eq!(call(11, consume)["ok"], false);
         }
 
+        // An unreadable Inbox must not retry a completed check or claim a notice.
+        let ledger = ".mesa/default/automation-state.yaml";
+        let saved = live.read(ledger);
+        let count = notices().len();
+        live.write(ledger, "runs: [");
+        assert_eq!(call(11, configure("/health", false, 0))["ok"], true);
+        let missed = act(11, "run");
+        let failed = &missed["monitor"]["history"][0];
+        assert_eq!(failed["transition"], "failed");
+        assert!(failed["notification"].is_null());
+        assert!(missed["notification"].is_null());
+        assert_eq!(missed["monitor"]["lastCompletedPassed"], false);
+        assert_eq!(act(11, "tick")["monitor"], missed["monitor"]);
+        live.write(ledger, &saved);
+        assert_eq!(notices().len(), count);
+
+        // Migrate an old monitor whose only completed run is about to age out.
+        let mut monitor = missed["monitor"].clone();
+        monitor
+            .as_object_mut()
+            .unwrap()
+            .remove("lastCompletedPassed");
+        let mut prior = failed.clone();
+        prior.as_object_mut().unwrap().remove("transition");
+        prior["notification"] = json!("failed");
+        let mut history = Vec::new();
+        for i in 0..49 {
+            let mut cancelled = prior.clone();
+            cancelled["id"] = json!(format!("cancel-{i}"));
+            cancelled["cancelled"] = json!(true);
+            cancelled["notification"] = Value::Null;
+            history.push(cancelled);
+        }
+        history.push(prior);
+        monitor["history"] = json!(history);
+        live.write(".mesa/default/api-monitor.json", &monitor.to_string());
+        let migrated = act(11, "inspect");
+        let old = &migrated["monitor"]["history"][49];
+        assert_eq!(old["transition"], "failed");
+        assert!(old["notification"].is_null());
+
         let marker = live.root.join("started");
         live.tool(
             "curl",
@@ -252,6 +296,15 @@ printf 'mapping'"#,
         assert!(last["notification"].is_null());
         assert_eq!(last["attempts"].as_array().unwrap().len(), 1);
         assert!(last["verification"].is_null());
+        let retained = act(11, "inspect");
+        let history = retained["monitor"]["history"].as_array().unwrap();
+        assert_eq!(history.len(), 50);
+        assert!(history.iter().all(|run| run["cancelled"] == true));
+        assert_eq!(retained["monitor"]["lastCompletedPassed"], false);
+        live.tool("curl", loopback);
+        assert_eq!(call(11, configure("/health", true, 0))["ok"], true);
+        assert_eq!(act(11, "run")["notification"], "recovered");
+        assert_eq!(notices().len(), count + 1);
     });
     act(11, "pause");
     assert!(holding(&live.home, "invented-secret").is_empty());

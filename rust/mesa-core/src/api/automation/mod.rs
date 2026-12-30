@@ -90,6 +90,7 @@ struct Monitor {
     missed: u64,
     requests: u64,
     unmatched: u64,
+    last_completed_passed: Option<bool>,
     history: Vec<Run>,
 }
 
@@ -116,12 +117,14 @@ impl Monitor {
                 missed: 0,
                 requests: 0,
                 unmatched: 0,
+                last_completed_passed: None,
                 history: vec![],
             });
         };
-        let state = Self::deserialize(value)
+        let mut state = Self::deserialize(value)
             .map_err(|_| Failure::new("invalid_config", "Cannot read the local monitor."))?;
         state.validate()?;
+        state.restore_outcomes();
         Ok(state)
     }
 
@@ -202,28 +205,48 @@ fn update(
         let value = read_json(path).ok_or_else(failed)?;
         return Ok((Monitor::decode(value.as_ref())?, None));
     }
-    let (state, notice) = change_json(path, |current| {
+    let (mut state, transition) = change_json(path, |current| {
         let mut state = match Monitor::decode(current) {
             Ok(value) => value,
             Err(error) => return Change::Fail(error),
         };
         match state.apply(action, scheduler_now(), running) {
-            Ok(notice) => Change::Next(json!(state), (state, notice)),
+            Ok(transition) => Change::Next(json!(state), (state, transition)),
             Err(error) => Change::Fail(error),
         }
     })
     .ok_or_else(failed)??;
     // Persist the run first. An unavailable Inbox must not cause a retry of the check.
-    if let Some(notice) = notice
-        && let Some(id) = state.history.first().and_then(|run| run.id.as_deref())
-    {
-        let title = match notice {
-            Notice::Failed => "Local API monitor failed",
-            Notice::Recovered => "Local API monitor recovered",
-        };
-        let _ = crate::notifications::inbox::monitor_notice(call, id, title);
-    }
+    let notice =
+        transition.and_then(|notice| record_notice(call, path, state.history.first_mut()?, notice));
     Ok((state, notice))
+}
+
+fn record_notice(call: &Call, path: &Path, run: &mut Run, notice: Notice) -> Option<Notice> {
+    let id = run.id.as_deref()?;
+    let title = match notice {
+        Notice::Failed => "Local API monitor failed",
+        Notice::Recovered => "Local API monitor recovered",
+    };
+    crate::notifications::inbox::monitor_notice(call, id, title)?;
+    // A tick or a pause may have taken the lock meanwhile. Update only this run.
+    change_json(path, |current| {
+        let Ok(mut latest) = Monitor::decode(current) else {
+            return Change::Fail(());
+        };
+        let Some(saved) = latest
+            .history
+            .iter_mut()
+            .find(|r| r.id.as_deref() == Some(id))
+        else {
+            return Change::Fail(());
+        };
+        saved.notification = Some(notice);
+        Change::Next(json!(latest), ())
+    })?
+    .ok()?;
+    run.notification = Some(notice);
+    Some(notice)
 }
 
 // A failed monitor must not prevent unrelated automation rules running.

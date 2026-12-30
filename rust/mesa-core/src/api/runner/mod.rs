@@ -68,15 +68,20 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
             }
             reserved.insert(&binding.name);
         }
-        if let Some(input) = &request.runner_hooks.input
-            && let Some(row) = rows
-                .iter()
-                .position(|data| !data.iter().any(|p| p.key == input.source))
-        {
-            return Err(Failure::usage(format!(
-                "/collection/requests/{index} - Missing mapped column in row {}. Nothing sent.",
-                row + 1
-            )));
+        for (row, data) in rows.iter().enumerate() {
+            let mapped = step::mapped_input(request, data).map_err(|_| {
+                Failure::usage(format!(
+                    "/collection/requests/{index} - Missing mapped column in row {}. Nothing sent.",
+                    row + 1
+                ))
+            })?;
+            let inputs = variables.iter().chain(data).chain(&mapped);
+            if !crate::api::transport::public_headers(&request.headers, inputs) {
+                return Err(Failure::usage(format!(
+                    "/collection/requests/{index} - Use an individual send to confirm credential or unresolved header names in row {}. Nothing sent.",
+                    row + 1
+                )));
+            }
         }
     }
     if variables

@@ -36,7 +36,7 @@ impl Events {
             return Err(Script);
         }
         for event in events {
-            if event["disabled"] == true {
+            if event["disabled"] == true || event["script"]["disabled"] == true {
                 continue;
             }
             let script = &event["script"];
@@ -221,6 +221,9 @@ impl<'a> Cursor<'a> {
     fn number(&mut self) -> Result<u16, Unsupported> {
         let value = self.0.trim_start();
         let len = value.bytes().take_while(u8::is_ascii_digit).count();
+        if len > 1 && value.starts_with('0') {
+            return Err(Script);
+        }
         self.0 = &value[len..];
         value[..len].parse().map_err(|_| Script)
     }

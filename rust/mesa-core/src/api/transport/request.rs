@@ -8,6 +8,29 @@ use url::Url;
 
 pub(super) const MAX_BODY: usize = 1 << 20;
 
+fn bindings<'a>(variables: impl Iterator<Item = &'a Pair>) -> HashMap<&'a str, &'a str> {
+    variables
+        .filter(|p| p.enabled && !p.key.trim().is_empty())
+        .map(|p| (p.key.trim(), p.value.as_str()))
+        .collect()
+}
+
+// Captures can supply header values later, but names must be safe before a run starts.
+pub(in crate::api) fn public_headers<'a>(
+    rows: &[Pair],
+    variables: impl Iterator<Item = &'a Pair>,
+) -> bool {
+    let vars = std::cell::LazyCell::new(|| bindings(variables));
+    rows.iter().filter(|h| h.enabled).all(|h| {
+        let safe = |name: &str| !crate::api::store::credential_header(name, &h.description);
+        if h.key.contains("{{") {
+            expand(&h.key, &vars, MAX_HEADERS, Field::Raw).is_ok_and(|name| safe(&name))
+        } else {
+            safe(&h.key)
+        }
+    })
+}
+
 pub(super) struct Resolved<'a> {
     pub url: Url,
     pub method: &'a str,
@@ -23,11 +46,7 @@ impl<'a> Resolved<'a> {
         variables: &[Pair],
         files: &[Selection],
     ) -> Result<Self, String> {
-        let vars = variables
-            .iter()
-            .filter(|p| p.enabled && !p.key.trim().is_empty())
-            .map(|p| (p.key.trim(), p.value.as_str()))
-            .collect();
+        let vars = bindings(variables.iter());
         let url = endpoint(&expand(&request.url, &vars, MAX_HEADERS, Field::Url)?, None)?;
         let method = request.method.as_str();
         if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {

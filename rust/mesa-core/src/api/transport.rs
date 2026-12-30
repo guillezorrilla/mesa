@@ -14,6 +14,7 @@ use exchange::{Hop, Timing};
 use super::{Pair, Request, Response};
 use crate::shared::{net::http, process};
 use request::Resolved;
+pub(super) use request::public_headers;
 use std::process::Command;
 use std::time::Instant;
 use url::Url;

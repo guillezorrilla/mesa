@@ -100,10 +100,11 @@ export function useAutomation() {
       if (input.action !== 'tick' || !draft) setError('');
       if (input.action === 'configure') edit(undefined);
       const latest = next.monitor.history[0];
-      const notice =
-        next.notification ?? (latest?.id !== monitor?.history[0]?.id ? latest?.notification : null);
-      if (notice && next.monitor.nextAt !== null)
-        toast(`Local monitor ${notice}.`, notice === 'failed' ? 'alert' : 'confirmation');
+      if (latest && latest.id !== monitor?.history[0]?.id && next.monitor.nextAt !== null) {
+        const change = latest.transition ?? latest.notification;
+        if (change)
+          toast(`Local monitor ${change}.`, change === 'failed' ? 'alert' : 'confirmation');
+      }
     });
   }
   useEvery(

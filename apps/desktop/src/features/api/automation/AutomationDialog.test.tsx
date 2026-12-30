@@ -78,6 +78,7 @@ test('automation run uses only the sanitized loopback example, shows retries and
             retries: 1,
             route: '/health',
             passed: false,
+            transition: 'failed',
             notification: 'failed',
             attempts: [
               { status: 503, ok: false, passed: false },
@@ -85,6 +86,20 @@ test('automation run uses only the sanitized loopback example, shows retries and
             ],
           },
         ];
+        const latest = data.monitor.history[0];
+        if (latest)
+          data.monitor.history.push({
+            ...latest,
+            at: 0,
+            id: 'run-0',
+            mapped: true,
+            branch: 'pass',
+            verification: null,
+            passed: true,
+            transition: 'recovered',
+            notification: null,
+            attempts: [{ status: 200, ok: true, passed: true }],
+          });
       }
       if (action.action === 'pause') {
         data.monitor.nextAt = null;
@@ -120,6 +135,12 @@ test('automation run uses only the sanitized loopback example, shows retries and
   await click(button('Inspect flow'));
   expect(document.body.textContent).toContain('Retry 1 / HTTP 503');
   expect(document.body.textContent).toContain('Local notification recorded / failed');
+  await choose(labelled('Inspect run'), '1');
+  expect(document.body.textContent).toContain(
+    'Monitor recovered. Mesa could not confirm an Inbox notification.',
+  );
+  expect(document.body.textContent).not.toContain('Local notification recorded');
+  await choose(labelled('Inspect run'), '-1');
   await click(tab('Monitor'));
   await click(button('Run now'));
   const run = actions.at(-1);

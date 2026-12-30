@@ -195,7 +195,7 @@ fn shown(pointer: &str, value: &Value) -> String {
 }
 
 // serde_json keeps i64 and u64 intact, but silently falls back to f64 outside that range.
-fn imprecise(value: &Value) -> bool {
+pub(super) fn imprecise(value: &Value) -> bool {
     match value {
         Value::Number(n) if n.is_f64() => n
             .as_f64()

@@ -1,11 +1,13 @@
 //! A run is a complete permutation of the selected subtree. Paths use source indexes,
 //! so errors can identify an item without quoting a name, URL or script.
 use super::dataset::Dataset;
-use crate::api::{Check, Collection, Pair, Request, model::scripted};
+use crate::api::{Check, Collection, Mode, Pair, Request, model::scripted};
 use crate::cli::output::Failure;
+use crate::shared::text::js_regex::JsRegex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,6 +51,20 @@ fn invalid_plan(input: &str) -> Failure {
     )
 }
 
+// Match the editor's template check without resolving or rewriting the sent body.
+fn graphql_variables(text: &str) -> bool {
+    static PART: LazyLock<JsRegex> =
+        LazyLock::new(|| JsRegex::new(r#"("(?:[^"\\]|\\.)*")|\{\{[^{}\r\n]+\}\}"#, "g"));
+    if text.trim().is_empty() {
+        return true;
+    }
+    if text.encode_utf16().count() > 256 * 1024 {
+        return false;
+    }
+    let sample = PART.replace_all(text, |part| part.text(1).unwrap_or_else(|| "null".into()));
+    serde_json::from_str::<Value>(&sample).is_ok_and(|v| v.is_object())
+}
+
 impl Plan {
     pub fn parse(input: &str) -> Result<Self, Failure> {
         if input.len() > 8 << 20 {
@@ -81,12 +97,7 @@ impl Plan {
                 return Err(unsupported(&path, crate::api::Unsupported::Script));
             }
             let settings = &request.settings;
-            let private_header = request
-                .headers
-                .iter()
-                .any(|h| h.enabled && crate::api::store::credential_header(&h.key, &h.description));
-            if private_header
-                || request.auth.is_some()
+            if request.auth.is_some()
                 || settings.proxy
                 || settings.private_ca
                 || settings.client_cert
@@ -96,14 +107,20 @@ impl Plan {
                     "{path} - Use an individual send to confirm authorization or connection settings."
                 )));
             }
-            if request
-                .body_draft
-                .as_ref()
-                .is_some_and(crate::api::BodyDraft::is_upload)
-            {
-                return Err(Failure::usage(format!(
-                    "{path} - Use an individual send to confirm file or multipart uploads."
-                )));
+            if let Some(draft) = &request.body_draft {
+                if draft.is_upload() {
+                    return Err(Failure::usage(format!(
+                        "{path} - Use an individual send to confirm file or multipart uploads."
+                    )));
+                }
+                if matches!(draft.mode, Mode::GraphQl)
+                    && let Some(text) = &draft.variables
+                    && !graphql_variables(text)
+                {
+                    return Err(Failure::usage(format!(
+                        "{path} - Use a JSON object for GraphQL variables (up to 256K characters)."
+                    )));
+                }
             }
             if request.id.trim().is_empty() || !selected.insert(&request.id) {
                 return Err(Failure::usage("Use unique, nonempty request IDs."));

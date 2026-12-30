@@ -17,7 +17,7 @@ case "$config" in
   *'/start/wait'*) touch waiting; exec /bin/sleep 20 ;;
   *) exit 97 ;;
 esac
-printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"private-id"}' "${code:-200}"
+printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"private-id","large":18446744073709551617}' "${code:-200}"
 "#);
     let collection = |items: Value| json!({"info":{"name":"private-name"},"item":items});
     let import = |items| {
@@ -93,6 +93,29 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
     invalid["dataset"] =
         json!({"format":"json","text":r#"[{"ship":"one"},{"ship":["private-invalid"]}]"#});
     run(&invalid, 2);
+    invalid["dataset"]["text"] = json!(r#"[{"ship":"one"},{"ship":18446744073709551617}]"#);
+    run(&invalid, 2);
+    let mut mapped = plan.clone();
+    mapped["dataset"]["text"] = json!("ship,column\none,X-Ship\ntwo,Authorization");
+    mapped["collection"]["requests"][0]["runnerHooks"] =
+        json!({"input":{"source":"column","name":"headerName"}});
+    mapped["collection"]["requests"][0]["headers"] =
+        json!([{"key":"{{headerName}}","value":"private-value","enabled":true,"description":""}]);
+    assert!(
+        run(&mapped, 2)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("row 2")
+    );
+    let mut graphql = plan.clone();
+    graphql["collection"]["requests"][0]["bodyDraft"] =
+        json!({"mode":"GraphQL","format":"JSON","variables":"[]"});
+    assert!(
+        run(&graphql, 2)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("GraphQL")
+    );
     let mut oversized = plan.clone();
     oversized["dataset"]["text"] = json!(format!("ship\n{}", "one\n".repeat(501)));
     run(&oversized, 2);
@@ -175,6 +198,13 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
             .count(),
         10
     );
+    let mut imprecise = plan.clone();
+    imprecise["dataset"]["text"] = json!(r#"[{"ship":"one"}]"#);
+    let id = imprecise["order"][0].as_str().unwrap().to_owned();
+    imprecise["captures"][id] = json!("/large");
+    let result = run(&imprecise, 1);
+    assert_eq!(result["data"]["steps"][0]["error"], "capture");
+    assert_eq!(result["data"]["steps"].as_array().unwrap().len(), 1);
     plan["timeoutMs"] = json!(50);
     assert_eq!(run(&plan, 9)["data"]["state"], "timeout");
 }
@@ -201,7 +231,7 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
         let doc = json!({"info":{"name":"Demo"},
             "event":[{"listen":"prerequest","script":{"exec":[
                 "pm.variables.set('ship', pm.iterationData.get('item'));"
-            ]}}],
+            ]}}, {"listen":"test","script":{"disabled":true,"exec":["unknown();"]}}],
             "item":[{"name":"Fleet","event":[{"listen":"test","script":{"exec":[
                 "pm.test('private-label', function(done) { pm.response.to.have.status(200); setTimeout(done, 5); });",
                 "pm.visualizer.set('{{status}}', {status: pm.response.code});"
@@ -225,6 +255,10 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     };
     for (source, reason) in [
         ("const _ = require('private-package');", "package"),
+        (
+            "pm.test('private-label', () => { pm.response.to.have.status(0200); });",
+            "script",
+        ),
         (
             "pm.visualizer.set('<b>private-template</b>');",
             "visualizer",

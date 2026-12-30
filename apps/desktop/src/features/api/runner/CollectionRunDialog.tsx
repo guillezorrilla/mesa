@@ -24,7 +24,8 @@ const unsupported = {
 type Props = { collection: ApiCollection; environment?: ApiEnvironment };
 
 export function CollectionRunner({ disabled, ...props }: Props & { disabled: boolean }) {
-  const [open, setOpen] = useState(false);
+  // A library refresh may replace requests or variables under the same IDs during review.
+  const [review, setReview] = useState<Props>();
   const { machine, live } = usePlace();
   if (machine !== undefined || !live) return null;
   return (
@@ -33,12 +34,12 @@ export function CollectionRunner({ disabled, ...props }: Props & { disabled: boo
         size="sm"
         variant="outline"
         disabled={disabled || !props.collection.requests.length}
-        onClick={() => setOpen(true)}
+        onClick={() => setReview(props)}
       >
         <Play />
         Run collection
       </Button>
-      {open && <CollectionRunDialog {...props} close={() => setOpen(false)} />}
+      {review && <CollectionRunDialog {...review} close={() => setReview(undefined)} />}
     </>
   );
 }

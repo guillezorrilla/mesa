@@ -59,10 +59,25 @@ pub(super) struct Run {
     #[serde(default)]
     cancelled: bool,
     passed: bool,
-    notification: Option<Notice>,
+    transition: Option<Notice>,
+    pub(super) notification: Option<Notice>,
 }
 
 impl Monitor {
+    pub(super) fn restore_outcomes(&mut self) {
+        // Older monitors only kept health in history, and treated every transition
+        // as a notification without checking whether the Inbox recorded it.
+        if self.last_completed_passed.is_none() {
+            self.last_completed_passed =
+                self.history.iter().find(|r| !r.cancelled).map(|r| r.passed);
+        }
+        for run in &mut self.history {
+            if run.transition.is_none() {
+                run.transition = run.notification.take();
+            }
+        }
+    }
+
     pub(super) fn execute(
         &mut self,
         now: i64,
@@ -119,15 +134,15 @@ impl Monitor {
         self.unmatched = self
             .unmatched
             .saturating_add(attempts.iter().filter(|a| a.unmatched()).count() as u64);
-        let healthy = self
-            .history
-            .iter()
-            .find(|r| !r.cancelled)
-            .is_none_or(|r| r.passed);
-        let notification = match (cancelled, healthy, passed) {
-            (false, true, false) => Some(Notice::Failed),
-            (false, false, true) => Some(Notice::Recovered),
-            _ => None,
+        let transition = if cancelled {
+            None
+        } else {
+            let healthy = self.last_completed_passed.replace(passed).unwrap_or(true);
+            match (healthy, passed) {
+                (true, false) => Some(Notice::Failed),
+                (false, true) => Some(Notice::Recovered),
+                _ => None,
+            }
         };
         self.history.insert(
             0,
@@ -144,11 +159,12 @@ impl Monitor {
                 verification,
                 cancelled,
                 passed,
-                notification,
+                transition,
+                notification: None,
             },
         );
         self.history.truncate(50);
-        Ok(notification)
+        Ok(transition)
     }
 
     pub(super) fn diagnose(

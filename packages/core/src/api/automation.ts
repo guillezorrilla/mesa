@@ -25,6 +25,7 @@ export type ApiMonitorRun = Omit<ApiMonitorSettings, 'seconds'> & {
   verification: Attempt | null;
   cancelled: boolean;
   passed: boolean;
+  transition?: Notification;
   notification: Notification;
 };
 export type ApiAutomation = {
@@ -35,6 +36,7 @@ export type ApiAutomation = {
     missed: number;
     requests: number;
     unmatched: number;
+    lastCompletedPassed?: boolean | null;
     history: ApiMonitorRun[];
   };
   webhook:
