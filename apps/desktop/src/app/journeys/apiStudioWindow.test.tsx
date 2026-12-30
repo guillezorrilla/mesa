@@ -230,6 +230,24 @@ test('API Studio window: a window that does not open leaves Studio in place and 
   ]);
 });
 
+test('API Studio window: closed while it still opens, it is given up in silence and opens again', async () => {
+  const at = await setup();
+  const slow = document.createElement('link');
+  slow.rel = 'stylesheet';
+  slow.href = 'http://127.0.0.1:4242/slow.css';
+  // Its copy says neither that it loaded nor that it failed.
+  slow.cloneNode = () => document.createElement('meta');
+  document.head.append(slow);
+  await at.detach();
+  expect(at.embedded()).toBe(true);
+  await act(async () => at.studio.closeButton());
+  slow.remove();
+  expect(at.studio.page()).toBeUndefined();
+  expect(toastTexts(at.byTestId)).toEqual([]);
+  await at.detach();
+  expect(at.embedded()).toBe(false);
+});
+
 test('API Studio window: quitting asks about its unsaved edits, and a cancel keeps both windows', async () => {
   const at = await setup();
   await at.detach();

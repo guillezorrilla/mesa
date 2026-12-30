@@ -4,6 +4,8 @@ import {
   type ReactNode,
   use,
   useCallback,
+  useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -130,6 +132,14 @@ export function ToastProvider({
     },
     [settled, outer],
   );
+  // Back in the app's window, its toasts join the ones there.
+  const joinOuter = useEffectEvent(() => {
+    for (const { text, tone, link } of messages) outer.current.show(text, tone, link);
+    setMessages([]);
+  });
+  useEffect(() => {
+    if (!apart) joinOuter();
+  }, [apart]);
   return (
     <ToastContext value={show}>
       <SettledContext value={settled}>

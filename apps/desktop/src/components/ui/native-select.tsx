@@ -2,6 +2,7 @@ import { Check, ChevronDownIcon } from 'lucide-react';
 import type * as React from 'react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useOwnWindow } from '@/lib/window/side/SideContext';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,11 +138,12 @@ function Choices(props: {
 }) {
   const { choices, picked } = props;
   const current = useRef<HTMLDivElement>(null);
+  const own = useOwnWindow();
   useEffect(() => {
     // After the menu has taken the focus itself.
-    const frame = requestAnimationFrame(() => current.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    const frame = own.requestAnimationFrame(() => current.current?.focus());
+    return () => own.cancelAnimationFrame(frame);
+  }, [own]);
   return choices.map(({ value, label, disabled, group }, index) => {
     const starts = group !== choices[index - 1]?.group;
     return (

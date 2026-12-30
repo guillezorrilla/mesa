@@ -47,6 +47,7 @@ const invoke = window.__TAURI_INTERNALS__.invoke;
   document.body.append(host);
   await invoke('studio_window_close');
   await say('back ' + [field.value, clicks, host.ownerDocument === document].join(' '));
+  await say('fallback channel ' + (window.webkit?.messageHandlers.ipc ? 'kept' : 'lost'));
   const again = window.open('about:blank');
   await say('again ' + (again ? 'opened' : 'refused'));
   await say('end');

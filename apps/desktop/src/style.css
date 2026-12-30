@@ -272,22 +272,38 @@
 
 /*
  * Two windows on one page's code (lib/window/side/joinWindow.ts). Radix counts what is open in both
- * together, so a menu in one would leave the other deaf to the pointer.
+ * together: each page goes by its own here, deaf only behind a dialog or a menu it shows itself.
  */
-:root[data-joined]
-:is(
-  body,
-  [data-slot="dialog-content"],
-  [data-slot="popover-content"],
-  [data-slot="dropdown-menu-content"],
-  [data-slot="dropdown-menu-sub-content"],
-  [data-slot="context-menu-content"],
-  [data-slot="context-menu-sub-content"],
-  [data-slot="hover-card-content"]
-) {
-  /* biome-ignore lint/complexity/noImportantStyles: Radix writes it on the element. */
+/* biome-ignore-start lint/complexity/noImportantStyles: Radix writes them on the elements. */
+:root[data-joined] body {
   pointer-events: auto !important;
 }
+:root[data-joined]:has(
+    [data-slot="dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"]
+  )
+  body {
+  pointer-events: none !important;
+}
+:root[data-joined]:not(
+    :has([data-slot="dropdown-menu-content"], [data-slot="context-menu-content"])
+  )
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"]
+  ),
+:root[data-joined]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"]
+  ) {
+  pointer-events: auto !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: Radix writes them on the elements. */
 
 @media (prefers-reduced-motion: reduce) {
   *,

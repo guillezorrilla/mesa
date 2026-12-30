@@ -54,10 +54,11 @@ export function useWorkspaceNavigation(studio: Pick<StudioWindow, 'side' | 'focu
     },
     [filesDirty, holdBack, view],
   );
-  // API Studio leaves for its own window to what was open before it, and comes back into view.
+  // API Studio leaves for its own window to what was open before it, and comes back into view. Not the
+  // company guide: it fills the window, and closes to where it was opened, which may be Studio.
   const [besideApi, setBesideApi] = useState<WorkspaceView>({ kind: 'sessions' });
   const [apart, setApart] = useState(false);
-  if (view.kind !== 'api' && view !== besideApi) setBesideApi(view);
+  if (view.kind !== 'api' && view.kind !== 'company' && view !== besideApi) setBesideApi(view);
   if (!!studio.side !== apart) {
     setApart(!!studio.side);
     if (studio.side) setView(besideApi);

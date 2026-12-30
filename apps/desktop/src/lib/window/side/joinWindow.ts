@@ -9,15 +9,15 @@ const HEARD = ['wheel', 'touchmove', 'focusin', 'focusout'] as const;
 /**
  * Makes `side`, a blank window this page opened, ready for a live part of this page: it looks the
  * same, and what the part's code takes from the global `document` holds there too. Resolves how to
- * undo it, once its stylesheets are in.
+ * undo it, once its stylesheets are in; `signal` gives it up before that.
  */
-export async function joinWindow(side: Window): Promise<() => void> {
+export async function joinWindow(side: Window, signal: AbortSignal): Promise<() => void> {
   const page = side.document;
   // React makes a part's elements with the page they are in: made here, they stay `instanceof` ours.
   page.createElement = document.createElement.bind(document) as typeof page.createElement;
   page.createElementNS = document.createElementNS.bind(document) as typeof page.createElementNS;
 
-  const look = await mirrorLook(page);
+  const look = await mirrorLook(page, signal);
   document.documentElement.setAttribute(JOINED, '');
 
   // Radix keeps its focus by `document.activeElement`: while the side window has the keyboard, that is its.

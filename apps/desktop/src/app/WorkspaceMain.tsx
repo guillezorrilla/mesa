@@ -81,6 +81,7 @@ export function WorkspaceMain(props: {
 }) {
   const { view, reviews, project, navigate, config, projects, prompts, needsProfileSetup, studio } =
     props;
+  const studioShown = view.kind === 'api' || !!studio.side;
   // Where API Studio's links go: here, in front of its own window.
   const fromStudio = (next: WorkspaceView) => {
     navigate(next);
@@ -180,8 +181,8 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
-      <KeptScreen shown={view.kind === 'api' || !!studio.side}>
-        <SideWindow window={studio.side}>
+      <SideWindow window={studio.side} shown={studioShown}>
+        <KeptScreen shown={studioShown}>
           <ApiStudioScreen
             studioWindow={studio}
             onDirtyChange={props.onApiDirtyChange}
@@ -192,8 +193,8 @@ export function WorkspaceMain(props: {
             onSession={(id) => fromStudio({ kind: 'session', id })}
             onFile={(name, file) => fromStudio({ kind: 'project', name, tab: 'files', file })}
           />
-        </SideWindow>
-      </KeptScreen>
+        </KeptScreen>
+      </SideWindow>
       {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
       <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
         <CloudLogsKeptScreen

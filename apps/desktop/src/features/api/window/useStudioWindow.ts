@@ -5,6 +5,11 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 import type { StudioWindowHost } from '@/lib/bridge/platform';
 import { joinWindow } from '@/lib/window/side/joinWindow';
 
+/** How long its styles, which are on this Mac, have to load. */
+const LOADS_WITHIN_MS = 10_000;
+/** Why an opening ended when the person, or this hook's end, closed the window: nothing to tell. */
+const CLOSED = new Error('closed');
+
 /** Its blank window. Apart from the hook, as the React Compiler skips one that throws in a try. */
 function opened(host: StudioWindowHost) {
   const next = host.open();
@@ -24,14 +29,22 @@ export function useStudioWindow() {
   const leave = useRef<() => Promise<void>>(undefined);
   /** From a click until the window is there, or gone. */
   const moving = useRef(false);
+  /** Ends the opening under way. */
+  const opening = useRef<AbortController>(undefined);
   const focus = () => void host.focus(false);
   const open = async () => {
     if (moving.current) return;
     moving.current = true;
+    const stop = new AbortController();
+    opening.current = stop;
+    const slow = window.setTimeout(
+      () => stop.abort(new Error('its styles did not load')),
+      LOADS_WITHIN_MS,
+    );
     try {
       // First, as a window opens only in the click itself.
       const next = opened(host);
-      const unjoin = await joinWindow(next);
+      const unjoin = await joinWindow(next, stop.signal);
       leave.current = () => {
         leave.current = undefined;
         unjoin();
@@ -40,14 +53,18 @@ export function useStudioWindow() {
       setSide(next);
       focus();
     } catch (error) {
-      void host.close();
-      toast(
-        `Could not open API Studio in a separate window, so it stays here: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      if (error !== CLOSED)
+        toast(
+          `Could not open API Studio in a separate window, so it stays here: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      await host.close().catch(() => {});
     }
+    window.clearTimeout(slow);
+    opening.current = undefined;
     moving.current = false;
   };
   const bringBack = async () => {
+    opening.current?.abort(CLOSED);
     if (!side || moving.current) return;
     moving.current = true;
     // Out of its window before that closes.
@@ -71,6 +88,7 @@ export function useStudioWindow() {
       active = false;
       stop?.();
       // Another machine's app takes this one's place.
+      opening.current?.abort(CLOSED);
       void leave.current?.();
     };
   }, [host]);

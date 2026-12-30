@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// What the page must say, in its order.
-const EXPECTED: [&str; 11] = [
+const EXPECTED: [&str; 12] = [
     "web window refused",
     "studio opened",
     "second refused",
@@ -18,6 +18,7 @@ const EXPECTED: [&str; 11] = [
     "style rgb(1, 2, 3)",
     "going away stayed",
     "back edited 1 true",
+    "fallback channel kept",
     "again opened",
     "end",
 ];

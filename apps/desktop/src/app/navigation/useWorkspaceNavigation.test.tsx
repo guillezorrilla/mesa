@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { expect, test } from 'vitest';
 import { PlaceContext, THIS_MAC } from '@/lib/place/usePlace';
 import { fakeBridge, renderWithMesa } from '@/lib/testing';
@@ -30,6 +30,23 @@ test('unsaved file edits hold back another place until they are discarded', asyn
   await act(async () => nav?.discardPending());
   expect([nav?.leaving, gone]).toEqual([false, 1]);
   expect(place.guard.current).toBeUndefined();
+});
+
+test('API Studio leaves for its own window to what was open before it, never the company guide', async () => {
+  let nav: ReturnType<typeof useWorkspaceNavigation> | undefined;
+  let detach: (side: Window) => void = () => {};
+  function Workspace() {
+    const [side, setSide] = useState<Window>();
+    detach = setSide;
+    nav = useWorkspaceNavigation({ side, focus: () => {} });
+    return null;
+  }
+  await renderWithMesa(<Workspace />, fakeBridge({}).bridge);
+  await act(async () => nav?.navigate({ kind: 'api' }));
+  await act(async () => nav?.navigate({ kind: 'company' }));
+  await act(async () => nav?.navigate({ kind: 'api' }));
+  await act(async () => detach(window));
+  expect(nav?.view.kind).toBe('sessions');
 });
 
 test('API Studio drafts guard a machine switch and quit while another view is active', async () => {

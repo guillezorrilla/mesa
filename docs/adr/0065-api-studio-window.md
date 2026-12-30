@@ -15,12 +15,12 @@ Two shapes were compared. A second app in the new window, given a copy of the st
 - Studio stays in the main page's React tree. Its DOM is one stable element, moved between the two documents (`SideWindow`), so nothing is copied, saved or started again. Its menus, dialogs and toasts move with it.
 - `joinWindow` makes the blank document fit for that: Mesa's stylesheets, theme and text size are mirrored, its elements are made by the main document so `instanceof` holds, and `document.activeElement` follows the window that has the keyboard, which Radix reads.
 - The page writes a doctype first, as a blank page is in quirks mode, which lays the app out differently.
-- The window's close button asks the main page to take Studio back. If the page does not answer in 3 seconds the window closes anyway: Studio's state is in the main page, not in the window.
-- `main_only` and the capability still name the main webview alone. The `api-studio` label is refused every command.
+- The window's close button asks the main page to take Studio back. A close while the window still opens ends the opening. If the page does not answer in 3 seconds the window closes anyway: Studio's state is in the main page, not in the window.
+- `main_only` and the capability still name the main webview alone, and Studio's calls are made there. The window has a message channel of its own, as wry takes a shared one from Mesa's page when the window ends.
 
 ## Trust
 
-The window shares the main page's origin and script realm, so it is trusted app content, not a sandbox. It is safe because only Mesa's code draws in it and it cannot navigate. HTML previews and web pages stay in their own webviews, which reach no command.
+The window shares the main page's origin and script realm, so it is trusted app content, not a sandbox. WebKit gives it the main webview's `ipc://` handler, so a script running in it could call commands as Mesa's page can: `main_only` does not stop it, checked in a real WebKit on 2026-12-30. It is safe because only Mesa's code draws in it and it cannot navigate. HTML previews and web pages stay in their own webviews, which reach no command.
 
 ## Consequences
 

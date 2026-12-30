@@ -1,7 +1,10 @@
 const LINKS = 'link[rel="stylesheet"]';
 
-/** Keeps `page` in this page's stylesheets, theme and text size. Resolves how to stop, once they are in. */
-export async function mirrorLook(page: Document): Promise<() => void> {
+/**
+ * Keeps `page` in this page's stylesheets, theme and text size. Resolves how to stop, once they are
+ * in; `signal` gives up the wait for them.
+ */
+export async function mirrorLook(page: Document, signal: AbortSignal): Promise<() => void> {
   const from = document.documentElement;
   const to = page.documentElement;
   const attributes = () => {
@@ -24,6 +27,7 @@ export async function mirrorLook(page: Document): Promise<() => void> {
           new Promise((done, failed) => {
             copy.addEventListener('load', () => done());
             copy.addEventListener('error', () => failed(new Error('its styles did not load')));
+            signal.addEventListener('abort', () => failed(signal.reason));
           }),
         );
       }
@@ -35,6 +39,7 @@ export async function mirrorLook(page: Document): Promise<() => void> {
   };
   attributes();
   await sheets();
+  signal.throwIfAborted();
   const root = new MutationObserver(attributes);
   root.observe(from, { attributes: true });
   const head = new MutationObserver(() => void sheets().catch(() => {}));

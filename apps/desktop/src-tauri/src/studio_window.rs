@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::{main_only::MAIN, quit::to_front};
+use objc2::MainThreadMarker;
+use objc2_web_kit::WKUserContentController;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, Url, WebviewUrl, WebviewWindowBuilder, Window,
@@ -26,6 +28,12 @@ pub fn opens<R: Runtime>(
     move |url, features| {
         if url.as_str() != BLANK || app.get_webview_window(LABEL).is_some() {
             return NewWindowResponse::Deny;
+        }
+        // Of its own: wry takes Mesa's message channel off a shared one when this window ends.
+        if let Some(main_thread) = MainThreadMarker::new() {
+            let own = unsafe { WKUserContentController::new(main_thread) };
+            let page = &features.opener().target_configuration;
+            unsafe { page.setUserContentController(&own) };
         }
         let built = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::External(url))
             .window_features(features)
