@@ -20,10 +20,12 @@ export function useContract({ collection, revision, add, edit, close }: Contract
     spec: 'openapi.yaml',
     base: 'HEAD',
     target: '',
+    native: '',
   });
+  const [written, setWritten] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState<ApiContractReview>();
-  const [tab, setTab] = useState<'changes' | 'requests' | 'sdk' | 'docs'>('changes');
+  const [tab, setTab] = useState<'changes' | 'requests' | 'sdk' | 'docs' | 'cli'>('changes');
 
   function back() {
     setError('');
@@ -31,16 +33,22 @@ export function useContract({ collection, revision, add, edit, close }: Contract
     setTab('changes');
   }
 
-  function run(action: ApiContractInput['action']) {
+  function run(action: ApiContractInput['action'], operation?: string, method?: string) {
     if (pending) return;
     setError('');
+    setWritten('');
     start(async () => {
       const result = await call('api.contract', {
         ...source,
+        native: source.native || undefined,
+        operation,
+        method,
         target: source.target || undefined,
-        collection: collection?.requests
-          .filter((r) => !r.client)
-          .map(({ method, url }) => ({ method, url })),
+        collection: source.native
+          ? undefined
+          : collection?.requests
+              .filter((r) => !r.client)
+              .map(({ method, url }) => ({ method, url })),
         action,
         selected: action === 'append' ? selected : undefined,
         snapshot: action === 'review' ? undefined : review?.snapshot,
@@ -48,6 +56,11 @@ export function useContract({ collection, revision, add, edit, close }: Contract
       if (!result.ok) {
         back();
         setError(result.error.message);
+        return;
+      }
+      if ('written' in result.data) {
+        back();
+        setWritten(result.data.written);
         return;
       }
       if (result.data.draft) {
@@ -70,6 +83,7 @@ export function useContract({ collection, revision, add, edit, close }: Contract
     });
   }
   return {
+    written,
     selected,
     setSelected,
     pending,

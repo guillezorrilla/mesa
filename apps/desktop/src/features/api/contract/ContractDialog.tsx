@@ -13,12 +13,14 @@ const actions = {
   docs: ['export', 'Export Markdown'],
   requests: ['draft', 'Add as new collection'],
   changes: ['review', 'Refresh review'],
-  sdk: ['review', 'Refresh review'],
+  sdk: ['exportSdk', 'Export JavaScript'],
+  cli: ['exportCli', 'Export curl'],
   source: ['review', 'Review changes'],
 } as const;
 
 export function ContractDialog(props: ContractProps) {
   const {
+    written,
     selected,
     setSelected,
     pending,
@@ -55,7 +57,7 @@ export function ContractDialog(props: ContractProps) {
             in {source.spec}
           </span>
         ) : (
-          'Compare an OpenAPI 3 specification with a local Git revision. Source files stay untouched.'
+          'Compare an OpenAPI 3 specification with a local Git revision. Review first, then choose which changes to save.'
         )
       }
       onCancel={() => {
@@ -84,10 +86,16 @@ export function ContractDialog(props: ContractProps) {
     >
       {!review ? (
         <fieldset className="grid grid-cols-2 gap-4 text-sm" disabled={pending}>
+          {written && (
+            <p role="status" className="col-span-2 break-all">
+              Saved {written}. Review again to see the changes.
+            </p>
+          )}
           {(
             [
               ['repository', 'Repository folder', '/Users/me/Projects/fleet'],
               ['spec', 'Specification path', 'spec/openapi.yaml'],
+              ['native', 'Native Git v3 folder (optional)', 'postman/collections/Fleet'],
               ['base', 'Compare from', 'main'],
               ['target', 'Compare to', 'Working tree'],
             ] as const
@@ -95,7 +103,7 @@ export function ContractDialog(props: ContractProps) {
             <div
               key={key}
               className={
-                key === 'repository' || key === 'spec' ? 'col-span-2 grid gap-2' : 'grid gap-2'
+                key !== 'base' && key !== 'target' ? 'col-span-2 grid gap-2' : 'grid gap-2'
               }
             >
               <Label htmlFor={`contract-${key}`}>{name}</Label>
@@ -111,7 +119,9 @@ export function ContractDialog(props: ContractProps) {
           <p className="col-span-2 text-muted-foreground">
             Use a branch, tag or commit. Leave the second revision blank to include uncommitted
             changes.
-            {props.collection && <> Compare routes with {props.collection.name}.</>}
+            {!source.native && props.collection && (
+              <> Compare routes with {props.collection.name}.</>
+            )}
           </p>
         </fieldset>
       ) : (
@@ -126,16 +136,24 @@ export function ContractDialog(props: ContractProps) {
               ['changes', 'Changes'],
               ['requests', `Requests (${review.operations.length})`],
               ['sdk', 'JavaScript'],
+              ['cli', 'curl'],
               ['docs', 'Documentation'],
             ]}
           />
+          {review.exported && (
+            <div role="status" className="grid gap-2">
+              Last file saved in this profile
+              <CopyField value={review.exported} />
+            </div>
+          )}
           {tab === 'changes' && (
             <ChangesPanel
               selected={selected}
               setSelected={setSelected}
               review={review}
-              collection={props.collection?.name}
-              append={() => run('append')}
+              collection={source.native || props.collection?.name}
+              native={Boolean(source.native)}
+              run={run}
             />
           )}
           {tab === 'requests' && (
@@ -154,25 +172,21 @@ export function ContractDialog(props: ContractProps) {
               </ul>
             </>
           )}
-          {tab === 'sdk' && (
+          {(tab === 'sdk' || tab === 'cli') && (
             <>
-              <Label htmlFor="contract-sdk">JavaScript request templates</Label>
+              <Label htmlFor="contract-sdk">
+                {tab === 'sdk' ? 'JavaScript request templates' : 'curl examples'}
+              </Label>
               <Textarea
                 id="contract-sdk"
                 readOnly
-                value={review.sdk}
+                value={review[tab]}
                 className="max-h-80 bg-background font-mono text-xs"
               />
             </>
           )}
           {tab === 'docs' && (
             <>
-              {review.exported && (
-                <div role="status" className="grid gap-2">
-                  Saved in this profile
-                  <CopyField value={review.exported} />
-                </div>
-              )}
               <p className="text-muted-foreground">
                 Check the route names before sharing. Examples use a placeholder host. Exports stay
                 in your local profile.

@@ -3,17 +3,21 @@ import { Notice } from '@/components/status/Notice';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { CheckoutPanel } from './CheckoutPanel';
+import type { useContract } from './useContract';
 
 export function ChangesPanel({
+  native,
+  run,
   review,
   collection,
-  append,
   selected,
   setSelected,
 }: {
+  native: boolean;
+  run: ReturnType<typeof useContract>['run'];
   review: ApiContractReview;
   collection?: string;
-  append: () => void;
   selected: string[];
   setSelected: (selected: string[]) => void;
 }) {
@@ -55,36 +59,41 @@ export function ChangesPanel({
           <ul className="mt-1 font-mono text-xs">
             {comparison.missing.map((route) => (
               <li key={route} className="py-1">
-                <Label>
-                  <Checkbox
-                    checked={selected.includes(route)}
-                    onCheckedChange={(checked) =>
-                      setSelected(
-                        checked === true
-                          ? [...selected, route]
-                          : selected.filter((item) => item !== route),
-                      )
-                    }
-                  />
-                  {route}
-                </Label>
+                {native ? (
+                  route
+                ) : (
+                  <Label>
+                    <Checkbox
+                      checked={selected.includes(route)}
+                      onCheckedChange={(checked) =>
+                        setSelected(
+                          checked === true
+                            ? [...selected, route]
+                            : selected.filter((item) => item !== route),
+                        )
+                      }
+                    />
+                    {route}
+                  </Label>
+                )}
               </li>
             ))}
           </ul>
-          {comparison.missing.length > 0 && (
+          {!native && comparison.missing.length > 0 && (
             <Button
               type="button"
               className="mt-2"
               variant="outline"
               size="sm"
               disabled={!selected.length}
-              onClick={append}
+              onClick={() => run('append')}
             >
               Add missing requests as drafts
             </Button>
           )}
         </section>
       )}
+      <CheckoutPanel key={review.snapshot} review={review} run={run} native={native} />
       {lint.length > 0 && (
         <section>
           <h3 className="font-medium">Lint findings</h3>
