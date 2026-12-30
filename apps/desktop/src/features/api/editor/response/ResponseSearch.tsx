@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ColouredCode } from '@/components/text/markdown/ColouredCode';
@@ -63,10 +63,8 @@ export function ResponseSearch({
   const visible = hits.slice(first, at + 501);
   return (
     <>
-      {!find ? (
-        <IconButton label="Find in response" icon={Search} onClick={() => search(true)} />
-      ) : (
-        <search className="flex shrink-0 items-center gap-1 pb-2">
+      {find && (
+        <search className="flex shrink-0 flex-wrap items-center gap-1 pb-2">
           <Input
             ref={(node) => {
               node?.focus();
@@ -74,7 +72,7 @@ export function ResponseSearch({
             maxLength={256}
             type="search"
             size="sm"
-            className="max-w-64"
+            className="max-w-64 flex-[1_1_8rem]"
             aria-label="Find in response"
             placeholder="Find in response"
             spellCheck={false}

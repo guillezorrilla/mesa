@@ -12,6 +12,7 @@ import {
   fill,
   labelled,
   menuItems,
+  press,
   radio,
   renderWithMesa,
   tab,
@@ -98,11 +99,18 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   );
   await attached();
   const response = () => document.querySelector('section[aria-label="Response"]')?.textContent;
+  await click(labelled('Expand response'));
+  expect(labelled('Restore editor')?.getAttribute('aria-expanded')).toBe('true');
+  await click(labelled('Restore editor'));
   await click(button('Send'));
   expect((document.getElementById('api-once-0') as HTMLInputElement).value).toBe('');
   await fill('api-once-0', 'invented-secret');
   await click(button('Send request'));
   expect(response()).toContain('HTTP 422');
+  await press(labelled('Expand response'), 'f', { metaKey: true });
+  expect(document.activeElement).toBe(labelled('Find in response'));
+  await press(document.activeElement, 'Escape');
+  expect(labelled('Find in response')?.tagName).toBe('BUTTON');
   await click(labelled('Save as example'));
   await fill(
     document.querySelector<HTMLInputElement>('[aria-label="Request URL"]'),
@@ -140,6 +148,8 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   expect(response()).toContain('Destination origin changed');
   await click(labelled('Response history'));
   await click(menuItems().find((item) => item.textContent?.includes('422')));
+  expect(response()).toContain('Earlier response / Pinned example');
+  expect(response()).toContain('Draft or settings changed');
   await click(tab('Timing'));
   expect(response()).toContain('30000 ms');
   await click(labelled('Response history'));

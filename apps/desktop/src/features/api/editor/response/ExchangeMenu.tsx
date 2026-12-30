@@ -19,17 +19,25 @@ export function ExchangeMenu({ exchanges: s }: { exchanges: Exchanges }) {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" aria-label="Response history">
             <History />
-            History
+            <span className="@max-[32rem]:sr-only">History</span>
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-72 overflow-auto">
+        <DropdownMenuContent
+          align="start"
+          className="max-h-72 max-w-[min(24rem,90vw)] overflow-auto [overflow-wrap:anywhere]"
+        >
           <DropdownMenuLabel>Responses for this request</DropdownMenuLabel>
           {s.entries.map((row, i) => (
-            <DropdownMenuItem key={row.id} onSelect={() => s.select(row.id)}>
+            <DropdownMenuItem
+              key={row.id}
+              aria-current={row === s.last}
+              className="aria-[current=true]:bg-picked"
+              onSelect={() => s.select(row.id)}
+            >
               #{s.entries.length - i} {row.method} {row.response?.status ?? 'Failed'}{' '}
               {row.pinned && <BookmarkCheck />}
-              <span className="ml-auto pl-4 text-muted-foreground">
+              <span className="ml-auto min-w-0 pl-4 text-muted-foreground">
                 {row.environment}
                 {row.response ? ` / ${row.response.elapsedMs} ms` : ''}
               </span>
