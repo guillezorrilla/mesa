@@ -143,7 +143,7 @@ pub(super) fn validate(examples: &[Reply], steps: &[Step]) -> Result<(), Failure
     for (i, example) in examples.iter().enumerate() {
         if !path(&example.path, false)
             || !(200..=599).contains(&example.status)
-            || matches!(example.status, 204 | 304)
+            || matches!(example.status, 204 | 205 | 304)
             || example.body.to_string().len() > 4096
         {
             return refuse(

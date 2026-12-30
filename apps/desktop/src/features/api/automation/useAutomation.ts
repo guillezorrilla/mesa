@@ -67,6 +67,15 @@ export function useAutomation() {
       manual.send(input, (next) => {
         // The answer is kept on its run. Take only that, as a check may have finished since.
         const { diagnosis } = next;
+        if (diagnosis?.output === 'cancelled' || diagnosis?.output === 'unavailable') {
+          toast(`Diagnosis ${diagnosis.output}.`, 'alert');
+          return;
+        }
+        if (diagnosis?.retained === false) {
+          toast(`Diagnosis: ${diagnosis.output}. The run is no longer in history.`, 'alert');
+          read.refresh();
+          return;
+        }
         read.mutate((current) =>
           diagnosis
             ? {
@@ -119,6 +128,14 @@ export function useAutomation() {
       (manual.task !== 'capture' && read.data?.webhook?.state === 'listening')
       ? 750
       : undefined,
+  );
+
+  const until = read.data?.webhook?.state === 'captured' ? read.data.webhook.until : null;
+  useEvery(
+    () => {
+      if (until && Date.now() >= until) read.refresh();
+    },
+    until ? 1000 : undefined,
   );
 
   function save() {

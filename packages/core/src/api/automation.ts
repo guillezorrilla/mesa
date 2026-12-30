@@ -81,7 +81,7 @@ export type ApiAutomation = {
     | null;
   capture?: 'cancelled' | 'expired' | 'captured';
   replay?: Attempt;
-  diagnosis?: Diagnosis & { id: string };
+  diagnosis?: Diagnosis & { id: string; retained?: boolean };
 };
 export type ApiAutomationAction =
   | { action: 'inspect' | 'pause' | 'forget' }

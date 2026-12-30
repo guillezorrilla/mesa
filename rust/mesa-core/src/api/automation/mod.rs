@@ -283,7 +283,8 @@ fn record_notice(call: &Call, path: &Path, run: &mut Run, notice: Notice) -> Opt
         crate::notifications::inbox::monitor_notice(call, &id, title)?;
         latest.history[at].notification = Some(notice);
         Some(())
-    })?;
+    })?
+    .then_some(())?;
     run.notification = Some(notice);
     Some(notice)
 }
@@ -293,7 +294,7 @@ fn amend(
     path: &Path,
     id: &str,
     change: impl FnOnce(&mut Monitor, usize) -> Option<()>,
-) -> Option<()> {
+) -> Option<bool> {
     change_json(path, |current| {
         let Ok(mut latest) = Monitor::decode(current) else {
             return Change::Fail(());
@@ -302,8 +303,11 @@ fn amend(
             .history
             .iter()
             .position(|r| r.id.as_deref() == Some(id));
-        match found.and_then(|at| change(&mut latest, at)) {
-            Some(()) => Change::Next(json!(latest), ()),
+        let Some(at) = found else {
+            return Change::Next(json!(latest), false);
+        };
+        match change(&mut latest, at) {
+            Some(()) => Change::Next(json!(latest), true),
             None => Change::Fail(()),
         }
     })?
@@ -369,11 +373,16 @@ pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failu
                     let said = monitor.diagnose(call, &id, approved, &agent, &begin(&run_id)?)?;
                     result["diagnosis"] = json!(said);
                     result["diagnosis"]["id"] = json!(id);
-                    amend(&path, &id, |latest, at| {
-                        latest.history[at].diagnosis = Some(said);
-                        Some(())
-                    })
-                    .ok_or_else(|| Failure::internal("Cannot save the diagnosis. Try again."))?;
+                    if !matches!(said.output.as_str(), "cancelled" | "unavailable") {
+                        let retained = amend(&path, &id, |latest, at| {
+                            latest.history[at].diagnosis = Some(said);
+                            Some(())
+                        })
+                        .ok_or_else(|| {
+                            Failure::internal("Cannot save the diagnosis. Try again.")
+                        })?;
+                        result["diagnosis"]["retained"] = json!(retained);
+                    }
                 }
             }
             update(call, &path, Control::Inspect, None)?

@@ -60,7 +60,7 @@ impl Default for Flow {
 pub(super) struct Diagnosis {
     agent: String,
     input: Value,
-    output: String,
+    pub(super) output: String,
 }
 
 #[derive(Deserialize, Serialize)]

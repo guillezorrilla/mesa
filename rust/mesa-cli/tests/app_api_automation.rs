@@ -333,6 +333,7 @@ printf 'mapping'"#,
         ("/flow/steps", json!([])),
         ("/examples/1", orders["examples"][0].clone()),
         ("/examples/1/path", json!("/orders?id=42")),
+        ("/examples/1/status", json!(205)),
         ("/keepRuns", json!(0)),
     ] {
         let mut refused = orders.clone();
@@ -364,10 +365,15 @@ printf 'mapping'"#,
     assert_eq!(run["steps"][1]["unmatched"], true);
     assert!(run["steps"][1]["branch"].is_null());
     let ask = json!({"action":"diagnose","agent":"antigravity","approved":true,"id":run["id"],"runId":"agent-2"});
-    let asked = call(11, ask);
+    let asked = call(11, ask.clone());
+    assert_eq!(asked["data"]["diagnosis"]["retained"], true);
     let task = &asked["data"]["monitor"]["history"][0]["diagnosis"];
     assert_eq!(task["output"], "route", "{asked}");
     assert_eq!(task["input"]["steps"][1]["unmatched"], true);
+    live.tool("agy", "exit 1");
+    let retry = call(11, ask);
+    assert_eq!(retry["data"]["diagnosis"]["output"], "unavailable");
+    assert_eq!(retry["data"]["monitor"]["history"][0]["diagnosis"], *task);
     let forgotten = act(11, "forget");
     assert_eq!(kept(&forgotten), 0);
     assert_eq!(forgotten["monitor"]["lastCompletedPassed"], false);
