@@ -113,7 +113,6 @@ fn answer(request: Request, key: &KeyPair) -> Option<crate::common::http::Answer
 #[test]
 fn api_exchange_replay_providers() {
     let live = Live::new();
-    crate::common::http::exchange_curl(&live);
     let key = std::process::Command::new("openssl")
         .args([
             "genpkey",
@@ -132,6 +131,7 @@ fn api_exchange_replay_providers() {
         .collect::<String>();
     let key = KeyPair::from_pkcs8(&BASE64.decode(der.as_bytes()).unwrap()).unwrap();
     let origin = crate::common::http::serve(&live, move |request| answer(request, &key));
+    crate::common::http::exchange_curl(&live);
     let send = |data: &serde_json::Value| {
         let (_, out, err) = live.run(&["api", "send", "--json"], &data.to_string(), &[]);
         for private in [

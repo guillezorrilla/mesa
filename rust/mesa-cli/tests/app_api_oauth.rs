@@ -11,7 +11,6 @@ use std::time::Duration;
 #[test]
 fn api_exchange_replay_local_pkce() {
     let live = Live::new();
-    crate::common::http::exchange_curl(&live);
     let (waiting, ready) = mpsc::channel();
     let (release, wait) = mpsc::channel();
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -103,6 +102,7 @@ fn api_exchange_replay_local_pkce() {
             tokens.to_string().into_bytes(),
         ))
     });
+    http::exchange_curl(&live);
     let run = |client: &str| {
         let mut input = json!({"attempt":"local-pkce","variables":[],
             "connection":{"origin":origin,"credentials":{"clientId":client,"authorizeUrl":format!("{origin}/authorize"),"tokenUrl":format!("{origin}/token")}},
