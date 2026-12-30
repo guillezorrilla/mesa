@@ -58,6 +58,7 @@ test('automation run uses only the sanitized loopback example, shows retries and
       if (action.action === 'diagnose')
         data.diagnosis = {
           id: action.id,
+          agent: action.agent,
           input: { statuses: [503, 503], branch: 'verify', mapped: false, verification: 422 },
           output: 'mapping',
         };
@@ -134,9 +135,15 @@ test('automation run uses only the sanitized loopback example, shows retries and
   expect(button('Resume')).toBeTruthy();
   await click(tab('History'));
   expect(document.body.textContent).toContain('Sent ok = false / HTTP 422');
-  await click(button('Approve Codex diagnosis'));
-  expect(actions.at(-1)).toMatchObject({ action: 'diagnose', approved: true, id: 'run-1' });
-  expect(document.body.textContent).toContain('Codex / mapping');
+  await choose(labelled('Diagnosis agent'), 'claude');
+  await click(button('Approve diagnosis'));
+  expect(actions.at(-1)).toMatchObject({
+    action: 'diagnose',
+    agent: 'claude',
+    approved: true,
+    id: 'run-1',
+  });
+  expect(document.body.textContent).toContain('Claude Code / mapping');
   await click(tab('Webhook'));
   expect(document.body.textContent).toContain('{"ok":true}');
   await click(button('Replay once'));

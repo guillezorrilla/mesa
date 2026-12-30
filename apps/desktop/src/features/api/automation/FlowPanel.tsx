@@ -1,9 +1,16 @@
-import type { ApiAutomation, ApiAutomationAction, ApiMonitorRun } from '@mesa/core/browser';
+import {
+  AGENT_LABELS,
+  type ApiAutomation,
+  type ApiAutomationAction,
+  type ApiDiagnosisAgent,
+  type ApiMonitorRun,
+} from '@mesa/core/browser';
 import { useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { StepLine } from '@/components/steps/StepLine';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useAgentOf } from '@/features/models/useDefaultAgent';
 
 const keyOf = (run: ApiMonitorRun) => run.id ?? run.at;
 const outcome = (run: ApiMonitorRun) =>
@@ -21,6 +28,9 @@ export function FlowPanel({
   send: (action: ApiAutomationAction) => void;
 }) {
   const [key, select] = useState<number | string>();
+  const defaultAgent = useAgentOf(undefined);
+  const [choice, choose] = useState<ApiDiagnosisAgent>();
+  const agent = choice ?? (defaultAgent === 'antigravity' ? undefined : defaultAgent);
   const selected = history.find((item) => keyOf(item) === key);
   const run = selected ?? history[0];
   if (!run) return <CenteredState message="Start the monitor to inspect a run." />;
@@ -92,24 +102,51 @@ export function FlowPanel({
       </ul>
       {id && !run.passed && !run.cancelled && (
         <div className="grid gap-2 border-t pt-3">
-          <p>Ask Codex which part to check first. Only these values go to your Codex provider.</p>
+          <p>Ask which part to check first. The agent receives only these run details.</p>
           <code className="break-words text-xs">
             HTTP {run.attempts.map((a) => a.status ?? 'none').join(', ')} / mapped{' '}
             {String(run.mapped)} / branch {run.branch ?? 'none'} / verification{' '}
             {run.verification?.status ?? 'none'}
           </code>
-          <Button
-            size="sm"
-            variant="outline"
-            className="justify-self-start"
-            disabled={pending}
-            onClick={() =>
-              send({ action: 'diagnose', id, approved: true, runId: crypto.randomUUID() })
-            }
-          >
-            Approve Codex diagnosis
-          </Button>
-          {diagnosis?.id === id && <p role="status">Codex / {diagnosis.output}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <NativeSelect
+              aria-label="Diagnosis agent"
+              disabled={pending}
+              value={agent ?? ''}
+              onChange={(e) => choose(e.target.value as ApiDiagnosisAgent)}
+            >
+              {!agent && (
+                <option value="" disabled>
+                  Choose an agent
+                </option>
+              )}
+              <option value="claude">{AGENT_LABELS.claude}</option>
+              <option value="codex">{AGENT_LABELS.codex}</option>
+            </NativeSelect>
+            <Button
+              size="sm"
+              variant="outline"
+              className="justify-self-start"
+              disabled={pending || !agent}
+              onClick={() => {
+                if (agent)
+                  send({
+                    action: 'diagnose',
+                    id,
+                    agent,
+                    approved: true,
+                    runId: crypto.randomUUID(),
+                  });
+              }}
+            >
+              Approve diagnosis
+            </Button>
+          </div>
+          {diagnosis?.id === id && (
+            <p role="status">
+              {AGENT_LABELS[diagnosis.agent]} / {diagnosis.output}
+            </p>
+          )}
         </div>
       )}
     </>

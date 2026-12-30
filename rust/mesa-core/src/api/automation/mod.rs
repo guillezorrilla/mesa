@@ -43,6 +43,7 @@ enum Manual {
     Diagnose {
         id: String,
         approved: bool,
+        agent: String,
         run_id: String,
     },
 }
@@ -191,6 +192,7 @@ fn file(call: &Call) -> PathBuf {
 }
 
 fn update(
+    call: &Call,
     path: &Path,
     action: Control,
     running: Option<&Named>,
@@ -200,7 +202,7 @@ fn update(
         let value = read_json(path).ok_or_else(failed)?;
         return Ok((Monitor::decode(value.as_ref())?, None));
     }
-    change_json(path, |current| {
+    let (state, notice) = change_json(path, |current| {
         let mut state = match Monitor::decode(current) {
             Ok(value) => value,
             Err(error) => return Change::Fail(error),
@@ -210,7 +212,18 @@ fn update(
             Err(error) => Change::Fail(error),
         }
     })
-    .ok_or_else(failed)?
+    .ok_or_else(failed)??;
+    // Persist the run first. An unavailable Inbox must not cause a retry of the check.
+    if let Some(notice) = notice
+        && let Some(id) = state.history.first().and_then(|run| run.id.as_deref())
+    {
+        let title = match notice {
+            Notice::Failed => "Local API monitor failed",
+            Notice::Recovered => "Local API monitor recovered",
+        };
+        let _ = crate::notifications::inbox::monitor_notice(call, id, title);
+    }
+    Ok((state, notice))
 }
 
 // A failed monitor must not prevent unrelated automation rules running.
@@ -218,7 +231,7 @@ pub(crate) fn scheduled(call: &Call) {
     let path = file(call);
     if path.is_file()
         && crate::signin::may_work().is_ok()
-        && let Err(error) = update(&path, Control::Tick { run_id: None }, None)
+        && let Err(error) = update(call, &path, Control::Tick { run_id: None }, None)
     {
         eprintln!("API Studio: {}", error.message);
     }
@@ -242,10 +255,10 @@ pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failu
                 }
                 _ => None,
             };
-            update(&path, control, running.as_ref())?
+            update(call, &path, control, running.as_ref())?
         }
         Action::Manual(other) => {
-            let (monitor, _) = update(&path, Control::Inspect, None)?;
+            let (monitor, _) = update(call, &path, Control::Inspect, None)?;
             match other {
                 Manual::Capture { run_id } => {
                     result["capture"] = json!(webhook::capture(&hook, &begin(&run_id)?)?)
@@ -259,12 +272,14 @@ pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failu
                 Manual::Diagnose {
                     id,
                     approved,
+                    agent,
                     run_id,
                 } => {
-                    result["diagnosis"] = monitor.diagnose(call, &id, approved, &begin(&run_id)?)?
+                    result["diagnosis"] =
+                        monitor.diagnose(call, &id, approved, &agent, &begin(&run_id)?)?
                 }
             }
-            update(&path, Control::Inspect, None)?
+            update(call, &path, Control::Inspect, None)?
         }
     };
     let status = if monitor.next_at.is_some() {

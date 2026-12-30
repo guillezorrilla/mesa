@@ -1,4 +1,4 @@
-//! Map the final mock response to a branch. Only explicit approval can start a Codex task.
+//! Map the final mock response to a branch. Only explicit approval can start a diagnosis.
 use super::mock::{self, Attempt, Endpoint, Example, Exchange, Route};
 use super::{Monitor, Notice};
 use crate::agents::ask::{self, Named};
@@ -45,7 +45,7 @@ impl Default for Flow {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Run {
-    id: Option<String>,
+    pub(super) id: Option<String>,
     at: i64,
     route: Route,
     example: Example,
@@ -156,6 +156,7 @@ impl Monitor {
         call: &Call,
         id: &str,
         approved: bool,
+        agent: &str,
         running: &Named,
     ) -> Result<Value, Failure> {
         let run = self
@@ -172,12 +173,13 @@ impl Monitor {
         let prompt = format!(
             "This local mock flow failed. Choose the first thing to check. Reply with exactly one word: route, example, mapping, transport. {input}"
         );
-        let reply = ask::ask(call, "codex", "", &prompt, 30, Some(running));
+        ask::allowed(agent)?;
+        let reply = ask::ask(call, agent, "", &prompt, 30, Some(running));
         let output = match reply.as_deref().map(str::trim) {
             _ if running.cancelled() => "cancelled",
             Ok(word @ ("route" | "example" | "mapping" | "transport")) => word,
             _ => "unavailable",
         };
-        Ok(json!({"id":id, "input":input, "output":output}))
+        Ok(json!({"id":id, "agent":agent, "input":input, "output":output}))
     }
 }

@@ -125,12 +125,30 @@ esac"#);
         recovery["monitor"]["history"][0]["attempts"][1]["status"],
         200
     );
+    let notices = || {
+        let items = live.json(&["notifications", "--json"], &[]);
+        items["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["title"].as_str())
+            .filter(|title| title.starts_with("Local API monitor"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let mut recorded = notices();
+    recorded.sort();
+    assert_eq!(
+        recorded,
+        ["Local API monitor failed", "Local API monitor recovered"]
+    );
     let paused = act(6, "pause");
     assert!(paused["monitor"]["nextAt"].is_null());
     scheduled("2026-01-01T00:09:00.000Z");
     assert_eq!(act(9, "tick"), paused);
     assert_eq!(act(9, "run"), paused);
     assert_eq!(act(9, "inspect"), paused);
+    assert_eq!(notices().len(), 2);
     let mut plan = configure("/ready", true, 1);
     plan["flow"] = json!({"endpoint":"/ready","map":"retried","onTrue":"verify","onFalse":"fail"});
     assert_eq!(call(9, plan.clone())["ok"], true);
@@ -139,7 +157,7 @@ esac"#);
     assert_eq!(first["mapped"], false);
     assert_eq!(first["branch"], "fail");
     assert_eq!(failed["notification"], "failed");
-    let mut ask = json!({"action":"diagnose","approved":false,"id":first["id"],"runId":"agent-1"});
+    let mut ask = json!({"action":"diagnose","agent":"codex","approved":false,"id":first["id"],"runId":"agent-1"});
     live.tool(
         "codex",
         r#"cat > "$HOME/input"
@@ -149,6 +167,7 @@ printf 'mapping'"#,
     assert!(!live.home.join("input").exists());
     ask["approved"] = json!(true);
     let diagnosis = call(9, ask);
+    assert_eq!(diagnosis["data"]["diagnosis"]["agent"], "codex");
     assert_eq!(
         diagnosis["data"]["diagnosis"]["output"], "mapping",
         "{diagnosis}"
