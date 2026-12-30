@@ -156,7 +156,7 @@ export function useAsk(props: AskProps) {
           setRefused(before.data.unavailable);
           return undefined;
         }
-        after = before.data.messages.findLast((item) => item.from !== 'steps')?.id;
+        after = [...before.data.messages].reverse().find((item) => item.from !== 'steps')?.id;
       }
       const asked = await call('api.investigate', { ...code, ask: { ...ask, question } });
       if (!asked.ok || !asked.data.prompt) {
