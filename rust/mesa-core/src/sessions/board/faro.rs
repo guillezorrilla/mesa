@@ -249,14 +249,12 @@ fn to_answer(id: &str, kind: &str, names: &[&str], weights: &[(&str, f64)]) -> (
     )
 }
 
-/// `classifySession`: the lastState, the attention, and the rules' Decision at `at`.
-pub fn place(s: &Signals, at: &str) -> Option<(Value, f64, Value)> {
-    let c = classify(s)?;
-    let confidence = c["confidence"].as_f64()?;
+/// The board and idle delivery receipts use the same state probabilities.
+pub(crate) fn state_answer(name: &str, confidence: f64) -> (Value, f64) {
     let rest = (1.0 - confidence) / (AGENT_STATES.len() - 1) as f64;
     let state: Vec<(&str, f64)> = AGENT_STATES
         .iter()
-        .map(|n| (*n, if c["state"] == *n { confidence } else { rest }))
+        .map(|n| (*n, if name == *n { confidence } else { rest }))
         .collect();
     let human = AGENT_STATES
         .iter()
@@ -264,8 +262,16 @@ pub fn place(s: &Signals, at: &str) -> Option<(Value, f64, Value)> {
         .fold(0.0, |sum, n| {
             sum + state.iter().find(|(k, _)| k == n).map_or(0.0, |(_, w)| *w)
         });
-    let attention = attention_weights(&c, s)?;
     let (choice, _) = to_answer("state", "Choice", &AGENT_STATES, &state);
+    (choice, human)
+}
+
+/// `classifySession`: the lastState, the attention, and the rules' Decision at `at`.
+pub fn place(s: &Signals, at: &str) -> Option<(Value, f64, Value)> {
+    let c = classify(s)?;
+    let confidence = c["confidence"].as_f64()?;
+    let (choice, human) = state_answer(c["state"].as_str()?, confidence);
+    let attention = attention_weights(&c, s)?;
     let (score, _) = to_answer("attention", "Score", &LEVELS, &attention);
     let probability = human.clamp(0.0, 1.0);
     let noul = json!({"id": "human", "kind": "Noul", "answer": probability > 0.5, "probabilities": probability});

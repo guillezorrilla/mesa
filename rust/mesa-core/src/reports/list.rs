@@ -87,16 +87,13 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 r["id"] == parent && r["view"] != "structured" && r.get("endedAt").is_none()
             }) {
                 // Keep ownership in the ledger so a successor can claim the same news.
-                let wake = asked.is_none()
-                    && r["lastState"]["state"] == "idle"
-                    && r["lastState"]["confidence"]
-                        .as_f64()
-                        .is_some_and(|c| c >= threshold);
+                let wake = crate::reports::delivery::idle_confidence(r, threshold)
+                    .filter(|_| asked.is_none());
                 let reason = if asked.as_ref().is_some_and(|a| a.waits) {
                     "the parent asked the person a question"
                 } else if !crate::reports::delivery::hook_ready(call, r, &pending) {
                     "The guardrail or hook size limit prevents automatic delivery. Read pending news with mesa reports --json"
-                } else if wake
+                } else if let Some(confidence) = wake
                     && let Some(thread) = crate::agents::codex::queue::idle(
                         call,
                         r,
@@ -112,6 +109,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                         parent: parent.to_owned(),
                         records: records.clone(),
                         hold,
+                        idle_confidence: Some(confidence),
                     };
                     let mut attempted = Vec::new();
                     let sent = crate::reports::delivery::handoff(
@@ -142,7 +140,7 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     "Check pending news with mesa reports --json"
                 } else {
                     // The signal carries no news. Only the owning hook can claim it.
-                    if wake && crate::hooks::rewake::eligible(call, r) {
+                    if wake.is_some() && crate::hooks::rewake::eligible(call, r) {
                         crate::hooks::rewake::notify(dir, parent);
                     }
                     "Terminal news waits for the parent's next agent hook. Read pending news with mesa reports --json"

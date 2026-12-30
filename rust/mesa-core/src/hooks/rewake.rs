@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::cli::dispatch::Call;
+use crate::hooks::signals;
+use crate::reports::{delivery, ledger};
 use crate::sessions::input::{queue, send};
 use crate::sessions::start::launch::{Ctx, words};
 use serde_json::{Value, json};
@@ -70,7 +72,7 @@ pub(super) fn deliver(
     {
         return ExitCode::SUCCESS;
     }
-    let code = std::cell::Cell::new(ExitCode::SUCCESS);
+    let mut code = ExitCode::SUCCESS;
     let events = crate::profile::context::path_of(call, "events");
     let person_only = crate::reports::delivery::asked(Path::new(&events), id).is_some();
     let mut write = |text: &str| {
@@ -78,26 +80,20 @@ pub(super) fn deliver(
             .write_all(text.as_bytes())
             .and_then(|_| out.flush())
             .is_ok();
-        code.set(if ok {
+        code = if ok {
             ExitCode::from(2)
         } else {
             ExitCode::FAILURE
-        });
+        };
         ok
     };
-    queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, &mut write);
-    if code.get() != ExitCode::SUCCESS || person_only || r["lastState"]["state"] != "idle" {
-        return code.get();
-    }
-    if let Ok(config) = crate::profile::config::opened(call)
-        && let Some(threshold) = config["decisions"]["threshold"].as_f64()
-        && r["lastState"]["confidence"]
-            .as_f64()
-            .is_some_and(|c| c >= threshold)
-        && let Some(Some(turn)) = super::plan::turn_reports(call, &Some(config), dir, id)
+    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, &mut write);
+    if empty
+        && !person_only
+        && let Some(turn) = idle_reports(call, dir, id, r, Path::new(&events))
     {
         use crate::sessions::input::handoff::Outcome;
-        crate::reports::delivery::handoff(call, dir, &turn, "Claude wake hook", |text, _| {
+        delivery::handoff(call, dir, &turn, "Claude wake hook", |text, _| {
             if write(text) {
                 Outcome::Accepted
             } else {
@@ -105,5 +101,39 @@ pub(super) fn deliver(
             }
         });
     }
-    code.get()
+    code
+}
+
+fn idle_reports(
+    call: &Call,
+    dir: &Path,
+    id: &str,
+    r: &Value,
+    events: &Path,
+) -> Option<super::plan::TurnReports> {
+    let config = crate::profile::config::opened(call).ok()?;
+    if config["sessions"]["childReports"] != true {
+        return None;
+    }
+    let confidence = delivery::idle_confidence(r, config["decisions"]["threshold"].as_f64()?)?;
+    // A resolved gate can be the only news, even before the first worker starts.
+    if !super::plan::pending_reports(call, id) {
+        return None;
+    }
+    let records = ledger::reporting_records(dir)?;
+    // The board may still say idle after the next prompt or permission request.
+    let log = signals::read(events, id)?;
+    if let Some(latest) = signals::state_event("claude", &log)?
+        && (signals::hook_state("claude", latest)? != Some("idle")
+            || latest["asksPerson"] == true
+            || latest["agentSessionId"] != r["agentSessionId"])
+    {
+        return None;
+    }
+    Some(super::plan::TurnReports {
+        parent: id.to_owned(),
+        records,
+        hold: config["sessions"]["reportHoldSeconds"].as_f64()?,
+        idle_confidence: Some(confidence),
+    })
 }

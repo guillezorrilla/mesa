@@ -469,6 +469,66 @@ mod parent_news {
         }
     }
 
+    fn claude_wake(live: &Live, id: &str) -> (Option<i32>, String, String) {
+        let path = live.home.join(".mesa/default/sessions/p1a2b3c4.wake");
+        let payload = json!({"hook_event_name":"FileChanged","session_id":id,"file_path":path});
+        live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        )
+    }
+
+    #[test]
+    fn claude_rechecks_idle_and_inbox_before_taking_a_gate_without_workers() {
+        let live = Live::new();
+        let now = super::common::now();
+        let last = json!({"state":"idle","confidence":0.8,"source":"hook","at":now});
+        live.session(
+            PARENT,
+            json!({"agent":"claude","agentSessionId":NATIVE,"lastState":last}),
+        );
+        let gate = json!({
+            "id":"p1a2b3c4:gate:g-1234","parent":PARENT,"child":PARENT,"childName":"gate g-1234",
+            "kind":"gate","at":now,"message":"Which chart?","gate":"g-1234","task":"t-a1","option":"Buoys"
+        });
+        let ledger = json!({"since":now,"pending":[gate]});
+        live.write(".mesa/default/reports.json", &ledger.to_string());
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        let wake = || claude_wake(&live, NATIVE);
+        for event in [
+            "UserPromptSubmit",
+            "PermissionRequest",
+            "StopContinued",
+            "Stop",
+        ] {
+            let hook = json!({"event":event,"agent":"claude","agentSessionId":NATIVE,
+                "at":now,"payload":{"session_id":NATIVE},"asksPerson":event=="Stop"});
+            live.write(LOG, &format!("{hook}\n"));
+            assert_eq!(wake().0, Some(0), "{event}");
+        }
+        let stop = json!({"event":"Stop","agent":"claude","agentSessionId":NATIVE,"at":now});
+        live.write(LOG, &format!("{stop}\n"));
+        let inbox = ".mesa/default/session-queue.json";
+        live.write(inbox, "broken");
+        assert_eq!(wake().0, Some(0));
+        let message = json!({"id":"m-a1","session":PARENT,"text":"Tide tables","at":now});
+        live.write(inbox, &json!([message]).to_string());
+        let (code, words, _) = wake();
+        assert_eq!(code, Some(2));
+        assert_eq!(words, "Tide tables");
+        assert_eq!(pending(&live), 1);
+        let (code, words, err) = wake();
+        assert_eq!(code, Some(2), "{words}{err}");
+        assert!(words.contains("Buoys"), "{words}");
+        assert_eq!(wake().0, Some(0));
+        assert_eq!(pending(&live), 0);
+        let receipts = live.json(&["receipts", "--kind", "decision", "--json"], &[]);
+        let receipt = &receipts["data"][0]["receipt"];
+        assert_eq!(receipt["outputs"]["confidence"], 0.8, "{receipts}");
+        assert_eq!(receipt["decisions"][0]["probabilities"]["idle"], 0.8);
+    }
+
     #[test]
     fn terminal_parent_takes_each_providers_reports_once() {
         for agent in ["codex", "claude", "antigravity"] {
@@ -515,14 +575,7 @@ mod parent_news {
                 assert_eq!(pending(&live), 3);
                 if agent == "claude" {
                     assert!(signal.is_file());
-                    let wake = |id: &str| {
-                        let payload = json!({"hook_event_name":"FileChanged","session_id":id,"file_path":signal});
-                        live.run(
-                            &["hook", "claude", "--continues"],
-                            &payload.to_string(),
-                            &[("MESA_SESSION_ID", PARENT)],
-                        )
-                    };
+                    let wake = |id| claude_wake(&live, id);
                     assert_eq!(wake("other").0, Some(0));
                     state("waiting-question");
                     assert_eq!(wake(NATIVE).0, Some(0));
@@ -556,10 +609,11 @@ mod parent_news {
 esac"#,
             );
             let event = |name: &str, asked: bool| {
-                live.write(LOG,&format!("{}\n",json!({
-                "event":name,"at":super::common::now(),"agent":agent,"agentSessionId":NATIVE,
-                "mesaSessionId":PARENT,"payload":{"session_id":NATIVE},"asksPerson":asked
-            })))
+                let line = json!({
+                    "event":name,"at":super::common::now(),"agent":agent,"agentSessionId":NATIVE,
+                    "mesaSessionId":PARENT,"payload":{"session_id":NATIVE},"asksPerson":asked
+                });
+                live.write(LOG, &format!("{line}\n"));
             };
             event("UserPromptSubmit", false);
             let active = deliver(&live);

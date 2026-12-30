@@ -366,18 +366,25 @@ pub(crate) fn release_follow(call: &Call, id: &str) -> Result<(), String> {
 
 /// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
 /// An interrupted attempt remains inspectable and never joins a later batch.
+/// Return true only when the inbox was readable and had no eligible message.
 pub fn deliver(
     call: &Call,
     session: &str,
     budget: usize,
     person_only: bool,
     write: impl FnOnce(&str) -> bool,
-) {
+) -> bool {
     let file = terminal(call);
-    if !file.exists() || crate::signin::may_work().is_err() {
-        return;
+    if matches!(file.try_exists(), Ok(false)) {
+        return true;
     }
-    let _ = change(&file, |mut held| {
+    if crate::signin::may_work().is_err() {
+        return false;
+    }
+    change(&file, |mut held| {
+        if !held.iter().any(|m| eligible(m, session, person_only)) {
+            return (held, true);
+        }
         let (outcome, messages) = batch(&file, &mut held, session, budget, person_only, |text| {
             if write(text) {
                 Outcome::Accepted
@@ -388,8 +395,9 @@ pub fn deliver(
         if outcome == Outcome::Accepted {
             record(call, session, &mut held, messages);
         }
-        (held, ())
-    });
+        (held, false)
+    })
+    .unwrap_or(false)
 }
 
 // Publish the receipt before releasing the inbox lock or removing the checkpoint.
@@ -416,6 +424,10 @@ fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Valu
     }
 }
 
+fn eligible(m: &Value, session: &str, person_only: bool) -> bool {
+    m["session"] == session && m["uncertain"] != true && (!person_only || m["person"] == true)
+}
+
 /// The native queue and the hook take the same oldest whole messages under the same lock.
 fn batch(
     file: &Path,
@@ -427,9 +439,7 @@ fn batch(
 ) -> (Outcome, Vec<Value>) {
     let mut text = String::new();
     let mut messages = Vec::new();
-    for message in held.iter().filter(|m| {
-        m["session"] == session && m["uncertain"] != true && (!person_only || m["person"] == true)
-    }) {
+    for message in held.iter().filter(|m| eligible(m, session, person_only)) {
         // One native user turn must not mix a person's input with a session relay.
         if messages.first().is_some_and(|first: &Value| {
             first.get("sender") != message.get("sender")

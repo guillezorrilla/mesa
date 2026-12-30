@@ -527,6 +527,10 @@ fn bulk_workers_skip_findings_until_promoted() {
     let bulk = mesa(&live, &["worker", "lantern-cove", "--ready"], &env);
     assert_eq!(bulk["started"].as_array().unwrap().len(), 1, "{bulk}");
     assert_eq!(bulk["started"][0]["task"], plan["id"]);
+    assert_eq!(
+        bulk["next"],
+        "continue ready work; yield when only worker reports remain"
+    );
     assert_eq!(ready(), json!([]));
     mesa(
         &live,
