@@ -26,7 +26,7 @@ import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
 const localTools = [
   { id: 'sharing', label: 'Handoff', icon: FileOutput },
-  { id: 'contract', label: 'Contract', icon: FileDiff },
+  { id: 'contract', label: 'API specs', icon: FileDiff },
 ] as const;
 
 type Actions = { studio: Studio; create: (kind: NewKind) => void };
