@@ -5,6 +5,7 @@ import { copyDefinitions } from './workspaces/duplicateWorkspace';
 export type SessionDraft = {
   checkout?: string;
   file: string;
+  fileRevision?: string;
   project: string;
   session: string;
   data: ApiImport;

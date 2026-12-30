@@ -9,15 +9,14 @@ import type { SessionDraft } from './sessionDraft';
 type Props = {
   draft?: SessionDraft;
   workspace: ApiWorkspace;
+  revision: number;
   add: (items: ApiImport) => void;
   close: () => void;
 };
 
-export function ImportDialog({ workspace, add, close, draft }: Props) {
-  const { selection, summary, pending, progress, error, disabled, inspect, back } = useImport(
-    workspace,
-    draft,
-  );
+export function ImportDialog({ workspace, add, close, draft, revision }: Props) {
+  const { selection, summary, pending, progress, error, disabled, inspect, back, apply } =
+    useImport(workspace, revision, draft);
   const label = summary ? 'Add to workspace' : 'Preview import';
   return (
     <ActionDialog
@@ -41,26 +40,35 @@ export function ImportDialog({ workspace, add, close, draft }: Props) {
       aside={
         !draft &&
         summary && (
-          <Button type="button" variant="ghost" onClick={back}>
+          <Button type="button" variant="ghost" disabled={pending} onClick={back}>
             Back
           </Button>
         )
       }
       submit={{
         testId: 'api-import-submit',
-        label: pending ? `Reading ${progress} of ${selection.files.length || 1}...` : label,
+        label:
+          pending && summary
+            ? 'Checking revision...'
+            : pending
+              ? `Reading ${progress} of ${selection.files.length || 1}...`
+              : label,
         disabled,
       }}
       onSubmit={(form) => {
         if (disabled) return;
         if (!summary) return inspect(form);
-        add(summary.draft);
-        close();
+        apply(form, () => {
+          add(summary.draft);
+          close();
+        });
       }}
     >
       <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
         {summary ? (
-          <ImportPreviewPanel {...summary} workspace={workspace} />
+          <div inert={pending} className="grid gap-3">
+            <ImportPreviewPanel {...summary} workspace={workspace} />
+          </div>
         ) : (
           <ImportSourceField {...selection} />
         )}

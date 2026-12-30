@@ -10,13 +10,14 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
     let mut collection = Collection {
         id: new_uuid()?,
         source: None,
+        authorization: Default::default(),
         name: "Contract requests".into(),
         description: String::new(),
         variables: vec![],
         requests: vec![],
     };
     let mut docs = String::from(
-        "# API reference\n\nPrivate local preview. Replace the example host and placeholders before use.\n",
+        "# API reference\n\nGenerated locally by Mesa API Studio. Replace the example host and placeholders before use.\n",
     );
     let mut sdk = String::from(
         "// JavaScript request templates. Supply a base URL and substitute path variables.\nexport const requests = {\n",
@@ -37,9 +38,12 @@ pub(super) fn generate(routes: &Routes) -> Result<(Collection, String, String), 
             body: String::new(),
             description: String::new(),
             checks: vec![],
+            params: vec![],
+            body_draft: None,
+            auth: None,
             settings: Settings::default(),
         };
-        let example = snippet::curl(&request, &[])
+        let example = snippet::example(&request)
             .map_err(Failure::usage)?
             .replacen("{{baseUrl}}", "https://example.invalid", 1);
         writeln!(docs, "\n## `{label}`\n").unwrap();

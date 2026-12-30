@@ -120,7 +120,14 @@ struct Template<'a> {
 }
 
 pub(super) fn render(input: Input) -> Result<Export, String> {
-    let request = &input.request;
+    render_request(&input.request, input.language)
+}
+
+pub(super) fn example(request: &Request) -> Result<String, String> {
+    Ok(render_request(request, Language::Curl)?.snippet)
+}
+
+fn render_request(request: &Request, language: Language) -> Result<Export, String> {
     request.validate()?;
     let method = request.method.as_str();
     if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
@@ -141,7 +148,7 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
         unique.insert(row.key.to_ascii_lowercase());
         headers.push((row.key.as_str(), header_value(row)));
     }
-    if unique.len() < headers.len() && input.language == Language::Python {
+    if unique.len() < headers.len() && language == Language::Python {
         notes.push("Requests keeps only the last value of repeated headers.");
     }
     if request.settings.follow_redirects || !request.settings.verify_tls {
@@ -155,7 +162,7 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
         .body_draft
         .as_ref()
         .filter(|draft| draft.requires_files());
-    if file.is_some() && (input.language != Language::Curl || method == "HEAD") {
+    if file.is_some() && (language != Language::Curl || method == "HEAD") {
         return Err(
             "Choose cURL and a method other than HEAD for multipart or file export.".into(),
         );
@@ -169,11 +176,11 @@ pub(super) fn render(input: Input) -> Result<Export, String> {
         headers,
         body,
     };
-    let snippet = if input.language == Language::Curl {
+    let snippet = if language == Language::Curl {
         curl(request, template)?
     } else {
         notes.push("Client defaults apply for protocol, timeouts and redirects.");
-        clients::render(template, input.language, &mut notes)?
+        clients::render(template, language, &mut notes)?
     };
     if secret_in(snippet.as_bytes()).is_some() {
         return Err("Remove sensitive values before exporting.".into());

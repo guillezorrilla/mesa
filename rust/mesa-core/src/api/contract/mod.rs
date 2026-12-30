@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::api::checkout;
 use crate::cli::{dispatch::Call, output::Failure};
 use crate::profile::{config, context};
 use crate::shared::{hash::sha256, state::create_atomic};
@@ -35,9 +36,10 @@ struct Input {
     #[serde(default)]
     action: Action,
     collection: Option<Vec<Endpoint>>,
+    selected: Option<BTreeSet<String>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Endpoint {
     method: String,
@@ -114,12 +116,12 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             "Pipe JSON with repository, spec and base. Optionally supply a local target revision.",
         )
     })?;
-    let root = snapshot::repository(&input.repository)?;
-    let base = snapshot::pin(&root, &input.base)?;
+    let root = checkout::repository(&input.repository)?;
+    let base = checkout::pin(&root, &input.base)?;
     let target = input
         .target
         .as_deref()
-        .map(|rev| snapshot::pin(&root, rev))
+        .map(|rev| checkout::pin(&root, rev))
         .transpose()?;
     let before = Snapshot::load(&root, &input.spec, Some(&base))?;
     let after = Snapshot::load(&root, &input.spec, target.as_deref())?;
@@ -138,7 +140,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             target,
             before.files,
             after.files,
-            comparison
+            input.collection
         ])
         .to_string()
         .as_bytes(),
@@ -160,9 +162,28 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             .as_ref()
             .filter(|diff| !diff.missing.is_empty())
             .ok_or_else(|| Failure::usage("Choose a collection with missing routes."))?;
-        draft
-            .requests
-            .retain(|request| diff.missing.contains(request.name.as_str()));
+        if let Some(selected) = input.selected {
+            if selected.is_empty()
+                || selected
+                    .iter()
+                    .any(|route| !diff.missing.contains(route.as_str()))
+            {
+                return Err(Failure::usage(
+                    "Select missing operations from this review.",
+                ));
+            }
+            draft
+                .requests
+                .retain(|request| selected.contains(&request.name));
+        } else {
+            draft
+                .requests
+                .retain(|request| diff.missing.contains(request.name.as_str()));
+        }
+    } else if input.selected.is_some() {
+        return Err(Failure::usage(
+            "Only append accepts a selection of missing operations.",
+        ));
     }
     let exported = if input.action == Action::Export {
         Some(export(call, &docs)?)

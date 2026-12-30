@@ -119,9 +119,14 @@
       "example": "cat request.json | mesa api send --json"
     },
     {
+      "name": "api handoff",
+      "summary": "Preview a workspace handoff from a local Git repository, file and optional target revision on stdin",
+      "example": "echo '{\"repository\":\"/work/fleet\",\"file\":\"fleet.mesa-api.json\",\"target\":\"HEAD\"}' | mesa api handoff --json"
+    },
+    {
       "name": "api share",
-      "summary": "Export a sanitized local workspace handoff from workspace ID, revision and author JSON on stdin",
-      "example": "cat export.json | mesa api share --json > harbor.mesa-api.json"
+      "summary": "Preview a sanitized handoff from workspace ID, revision and author. Repeat with reviewed data and destination to create a new checkout file",
+      "example": "cat export.json | mesa api share --json"
     },
     {
       "name": "api snippet",

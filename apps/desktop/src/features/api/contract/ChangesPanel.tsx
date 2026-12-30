@@ -1,15 +1,21 @@
 import type { ApiContractReview } from '@mesa/core/browser';
 import { Notice } from '@/components/status/Notice';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 
 export function ChangesPanel({
   review,
   collection,
   append,
+  selected,
+  setSelected,
 }: {
   review: ApiContractReview;
   collection?: string;
   append: () => void;
+  selected: string[];
+  setSelected: (selected: string[]) => void;
 }) {
   const { changed, files, breaking, added, lint, comparison } = review;
   return (
@@ -48,11 +54,32 @@ export function ChangesPanel({
           </p>
           <ul className="mt-1 font-mono text-xs">
             {comparison.missing.map((route) => (
-              <li key={route}>{route}</li>
+              <li key={route} className="py-1">
+                <Label>
+                  <Checkbox
+                    checked={selected.includes(route)}
+                    onCheckedChange={(checked) =>
+                      setSelected(
+                        checked === true
+                          ? [...selected, route]
+                          : selected.filter((item) => item !== route),
+                      )
+                    }
+                  />
+                  {route}
+                </Label>
+              </li>
             ))}
           </ul>
           {comparison.missing.length > 0 && (
-            <Button type="button" className="mt-2" variant="outline" size="sm" onClick={append}>
+            <Button
+              type="button"
+              className="mt-2"
+              variant="outline"
+              size="sm"
+              disabled={!selected.length}
+              onClick={append}
+            >
               Add missing requests as drafts
             </Button>
           )}

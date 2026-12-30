@@ -1,5 +1,7 @@
 //! Versioned local handoffs. A review label identifies the file's author, never grants access.
 mod definitions;
+mod file;
+pub(super) use file::read;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,6 +20,9 @@ struct Export {
     author: String,
     #[serde(default)]
     include_paths: bool,
+    collections: Option<Vec<String>>,
+    reviewed: Option<Value>,
+    destination: Option<file::Destination>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -49,6 +54,15 @@ fn checked(data: &Value) -> Result<Handoff, String> {
     {
         return Err("Check the handoff author, workspace and revision.".into());
     }
+    if handoff
+        .collections
+        .iter()
+        .map(Collection::request_count)
+        .sum::<usize>()
+        > crate::api::import::REQUEST_LIMIT
+    {
+        return Err("Split the handoff into fewer requests.".into());
+    }
     for item in &handoff.collections {
         item.validate()?;
     }
@@ -65,6 +79,9 @@ pub(super) fn run(library: &Path, input: &str) -> Result<Value, Failure> {
         revision,
         author,
         include_paths,
+        collections,
+        reviewed,
+        destination,
     } = serde_json::from_str(input)
         .map_err(|_| Failure::usage("Pipe a workspace ID, saved revision and author on stdin."))?;
     let library = store::list(library)?;
@@ -80,6 +97,8 @@ pub(super) fn run(library: &Path, input: &str) -> Result<Value, Failure> {
         .into_iter()
         .find(|w| w.id == workspace && w.archived != Some(true))
         .ok_or_else(|| Failure::usage("Save the active workspace before exporting."))?;
+    let mut selected =
+        collections.map(|ids| ids.into_iter().collect::<std::collections::HashSet<_>>());
     let data = json!(Handoff {
         mesa_workspace: 1,
         origin: Origin {
@@ -90,10 +109,23 @@ pub(super) fn run(library: &Path, input: &str) -> Result<Value, Failure> {
         collections: saved
             .collections
             .into_iter()
+            .filter(|c| selected.as_mut().is_none_or(|ids| ids.remove(&c.id)))
             .map(|c| Collection::export(c, include_paths))
             .collect(),
     });
     checked(&data).map_err(Failure::usage)?;
+    if selected.is_some_and(|ids| !ids.is_empty())
+        || reviewed.as_ref().is_some_and(|prior| prior != &data)
+        || (destination.is_some() && reviewed.is_none())
+    {
+        return Err(Failure::new(
+            "conflict",
+            "Review the selected collections again before sharing.",
+        ));
+    }
+    if let Some(destination) = destination {
+        destination.create(&data)?;
+    }
     Ok(data)
 }
 

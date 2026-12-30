@@ -42,6 +42,12 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     origin,
     collections: [{ name: 'Fleet', requests: [], variables: [] }],
   };
+  const draft = {
+    handoff: origin,
+    collections: [{ ...file.collections[0], id: 'new', description: '' }],
+    environments: [],
+    warnings: [],
+  };
   const actions: unknown[] = [];
   const platform = fakePlatform();
   const { bridge, calls } = fakeBridge({
@@ -58,15 +64,14 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
         : envelope(file);
     },
     'files read': () => envelope({ text: platform.pasteboard[0], revision: 'r1' }),
+    'api handoff': (_, input) => {
+      const source = JSON.parse(input ?? '');
+      return source.snapshot === 'prior'
+        ? failure('The handoff changed. Review the file again.', 'conflict')
+        : envelope({ draft, target: 'abc123', snapshot: 'prior' });
+    },
     'api import': (_, input) =>
-      input === platform.pasteboard[0]
-        ? envelope({
-            handoff: origin,
-            collections: [{ ...file.collections[0], id: 'new', description: '' }],
-            environments: [],
-            warnings: [],
-          })
-        : failure('Wrong handoff'),
+      input === platform.pasteboard[0] ? envelope(draft) : failure('Wrong handoff'),
   });
   const byId = await renderWithMesa(
     <ApiStudioScreen projects={[]} onSession={() => {}} />,
@@ -90,11 +95,25 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     revision: 5,
     author: 'Bea',
     includePaths: false,
+    collections: ['fleet'],
   });
   await click(button('Copy JSON'));
   expect(JSON.parse(platform.pasteboard[0] ?? '')).toEqual(file);
   await click(button('Back'));
   await click(button('Restore from file'));
+  await click(button('From Git revision'));
+  await fill(
+    document.querySelector<HTMLInputElement>('[placeholder="/Users/me/Projects/fleet"]'),
+    '/repo',
+  );
+  await fill(document.querySelector<HTMLInputElement>('[placeholder="Working tree"]'), 'main');
+  await click(button('Preview import'));
+  expect(byId('api-import')[0]?.textContent).toContain('abc123');
+  await click(button('Add to workspace'));
+  expect(byId('api-import')[0]?.textContent).toContain('The handoff changed');
+  expect(labelled('Workspace')?.textContent).not.toContain('Unsaved');
+  await click(button('Back'));
+  await click(button('Use files or pasted text'));
   await fill(
     document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]'),
     platform.pasteboard[0] ?? '',
@@ -103,6 +122,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   const panel = byId('api-import')[0];
   expect(panel?.textContent).toContain('Harbor from Bea, revision 5');
   expect(panel?.textContent).toContain('Local ships');
+  expect(panel?.textContent).toContain('Local only, kept');
   expect(panel?.textContent).not.toContain(secret);
   expect(panel?.textContent).toContain('Copy as Fleet (2)');
   await click(radio('Skip'));

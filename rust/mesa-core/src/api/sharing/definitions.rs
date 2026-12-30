@@ -91,6 +91,10 @@ fn pair(key: String, value: String) -> Pair {
 }
 
 impl Collection {
+    pub(super) fn request_count(&self) -> usize {
+        self.requests.len()
+    }
+
     pub(super) fn export(item: api::Collection, paths: bool) -> Self {
         Self {
             name: item.name,
@@ -104,7 +108,16 @@ impl Collection {
                 .requests
                 .into_iter()
                 .map(|r| Request {
-                    name: r.name,
+                    // Contract-generated labels repeat the path, even when the URL is masked.
+                    name: if !paths
+                        && r.name
+                            .strip_prefix(&r.method)
+                            .is_some_and(|s| s.starts_with(" /"))
+                    {
+                        format!("{} {}", r.method, route(&r.url, false))
+                    } else {
+                        r.name
+                    },
                     method: r.method,
                     url: route(&r.url, paths),
                     headers: r

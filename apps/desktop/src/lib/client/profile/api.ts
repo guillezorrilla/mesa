@@ -9,7 +9,7 @@ import type {
   ApiResponse,
 } from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
-import { shareWorkspace } from './apiSharing';
+import { readHandoff, shareWorkspace } from './apiSharing';
 
 export const apiCommands = {
   'api.contract': commandWithStdin<ApiContractInput, ApiContractReview>(
@@ -17,6 +17,7 @@ export const apiCommands = {
     (input) => JSON.stringify(input),
   ),
   'api.share': shareWorkspace,
+  'api.handoff': readHandoff,
   'api.list': command<ApiLibrary>('api', 'list'),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
     () => ['api', 'save'],

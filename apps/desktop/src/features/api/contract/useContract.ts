@@ -5,12 +5,13 @@ import type { Studio } from '../useStudio';
 
 export type ContractProps = {
   collection?: ApiCollection;
+  revision: number;
   add: Studio['add'];
   edit: Studio['edit'];
   close: () => void;
 };
 
-export function useContract({ collection, add, edit, close }: ContractProps) {
+export function useContract({ collection, revision, add, edit, close }: ContractProps) {
   const call = useCall();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
@@ -20,6 +21,7 @@ export function useContract({ collection, add, edit, close }: ContractProps) {
     base: 'HEAD',
     target: '',
   });
+  const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState<ApiContractReview>();
   const [tab, setTab] = useState<'changes' | 'requests' | 'sdk' | 'docs'>('changes');
 
@@ -38,6 +40,7 @@ export function useContract({ collection, add, edit, close }: ContractProps) {
         target: source.target || undefined,
         collection: collection?.requests.map(({ method, url }) => ({ method, url })),
         action,
+        selected: action === 'append' ? selected : undefined,
         snapshot: action === 'review' ? undefined : review?.snapshot,
       });
       if (!result.ok) {
@@ -46,6 +49,10 @@ export function useContract({ collection, add, edit, close }: ContractProps) {
         return;
       }
       if (result.data.draft) {
+        const saved = await call('api.list');
+        if (!saved.ok) return setError(saved.error.message);
+        if (saved.data.revision !== revision)
+          return setError('The library changed. Reopen this review against the latest workspace.');
         if (action === 'append' && collection) {
           edit({
             ...collection,
@@ -53,8 +60,24 @@ export function useContract({ collection, add, edit, close }: ContractProps) {
           });
         } else add({ collections: [result.data.draft], environments: [] });
         close();
-      } else setReview(result.data);
+      } else {
+        if (result.data.snapshot !== review?.snapshot)
+          setSelected(result.data.comparison?.missing ?? []);
+        setReview(result.data);
+      }
     });
   }
-  return { pending, error, source, setSource, review, tab, setTab, back, run };
+  return {
+    selected,
+    setSelected,
+    pending,
+    error,
+    source,
+    setSource,
+    review,
+    tab,
+    setTab,
+    back,
+    run,
+  };
 }

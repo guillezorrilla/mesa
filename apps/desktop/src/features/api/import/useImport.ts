@@ -1,16 +1,20 @@
 import type { ApiWorkspace } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import type { SessionDraft } from '../sessionDraft';
+import type { locationFields } from '../sharing/HandoffFields';
 import { type Preview, review } from './review';
 
 export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
 
-export function useImport(workspace: ApiWorkspace, draft?: Preview) {
+export function useImport(workspace: ApiWorkspace, revision: number, draft?: SessionDraft) {
   const call = useCall();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
+  const [git, setGit] = useState<typeof locationFields>();
+  const [target, setTarget] = useState('');
   const [source, setSource] = useState<File[] | string>('');
   const files = typeof source === 'string' ? [] : source;
   const text = typeof source === 'string' ? source : '';
@@ -42,6 +46,19 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     setError('');
     setProgress(1);
     start(async () => {
+      if (git) {
+        const result = await call('api.handoff', { ...git, target: target || undefined });
+        if (!result.ok) return setError(result.error.message);
+        const { draft, snapshot, target: commit } = result.data;
+        setPreview([
+          {
+            file: `${git.repository}/${git.file} at ${commit ?? 'working tree'}`,
+            data: draft,
+            snapshot,
+          },
+        ]);
+        return;
+      }
       const results: Preview[] = [];
       const decoder = new TextDecoder('utf-8', { fatal: true });
       for (const input of files.length ? files : [text]) {
@@ -61,7 +78,12 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
           if (result.ok) {
             const data = result.data;
             const empty = !data.collections.length && !data.environments.length;
-            results.push({ file, data, error: empty ? 'No definitions found.' : undefined });
+            results.push({
+              file,
+              data,
+              definition: data.handoff ? definition : undefined,
+              error: empty ? 'No definitions found.' : undefined,
+            });
           } else results.push({ file, error: result.error.message || 'Preview failed.' });
         } catch {
           results.push({ file, error: 'Could not read this file as UTF-8.' });
@@ -71,7 +93,52 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     });
   }
 
+  function apply(form: HTMLFormElement, accept: () => void) {
+    if (!preview?.some((p) => p.data?.handoff)) return accept();
+    setError('');
+    start(async () => {
+      const changed = 'The source changed. Reopen it and review the latest definitions.';
+      if (git) {
+        const result = await call('api.handoff', {
+          ...git,
+          target: target || undefined,
+          snapshot: preview[0]?.snapshot,
+        });
+        if (!result.ok) return setError(result.error.message);
+      } else if (draft?.fileRevision) {
+        const result = await call('files.look', {
+          project: draft.project,
+          checkout: draft.checkout,
+          path: draft.file,
+          known: draft.fileRevision,
+        });
+        if (!result.ok || !result.data.unchanged) return setError(changed);
+      } else {
+        for (const [index, file] of files.entries()) {
+          const prior = preview[index]?.definition;
+          if (!prior) continue;
+          try {
+            if (
+              new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) !== prior
+            )
+              return setError(changed);
+          } catch {
+            return setError(changed);
+          }
+        }
+      }
+      const latest = await call('api.list');
+      if (!latest.ok) return setError(latest.error.message);
+      if (latest.data.revision !== revision)
+        return setError(
+          'The destination changed. Keep your drafts and review the latest library before importing.',
+        );
+      if (form.isConnected) accept();
+    });
+  }
+
   function back() {
+    setError('');
     setPreview(undefined);
     setSkipped([]);
     setAllowPartial(false);
@@ -86,17 +153,37 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     (result
       ? (!result.draft.collections.length && !result.draft.environments.length) ||
         (result.failed > 0 && !allowPartial)
-      : !files.length && !text.trim());
-  const selection = { pending, files: files.map(path), text, choose };
+      : git
+        ? !git.repository.trim() || !git.file.trim()
+        : !files.length && !text.trim());
+  const selection = {
+    pending,
+    files: files.map(path),
+    text,
+    choose,
+    git,
+    setGit,
+    target,
+    setTarget,
+  };
+  const skippedConflicts = result?.conflicts.filter((id) => skipped.includes(id)).length;
   const summary = result && {
     ...result,
     allowPartial,
     setAllowPartial,
     toggle,
-    all: !skipped.length ? 'copy' : skipped.length === result.conflicts.length ? 'skip' : 'mixed',
-    setAll: (action: string) => setSkipped(action === 'copy' ? [] : result.conflicts),
-    fileCount: draft ? 1 : files.length,
+    all: !skippedConflicts
+      ? 'copy'
+      : skippedConflicts === result.conflicts.length
+        ? 'skip'
+        : 'mixed',
+    setAll: (action: string) =>
+      setSkipped([
+        ...skipped.filter((id) => !result.conflicts.includes(id)),
+        ...(action === 'copy' ? [] : result.conflicts),
+      ]),
+    fileCount: draft || git ? 1 : files.length,
   };
-  return { selection, summary, pending, error, progress, disabled, inspect, back };
+  return { selection, summary, pending, error, progress, disabled, inspect, back, apply };
 }
 export type ImportState = ReturnType<typeof useImport>;

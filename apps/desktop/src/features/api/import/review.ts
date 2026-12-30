@@ -1,6 +1,12 @@
 import type { ApiCollection, ApiEnvironment, ApiImport, ApiWorkspace } from '@mesa/core/browser';
 
-export type Preview = { file: string; data?: ApiImport; error?: string };
+export type Preview = {
+  file: string;
+  data?: ApiImport;
+  error?: string;
+  definition?: string;
+  snapshot?: string;
+};
 
 export function review(files: Preview[], workspace: ApiWorkspace, skipped: string[]) {
   const draft: ApiImport = { collections: [], environments: [], warnings: [] };
@@ -35,12 +41,13 @@ export function review(files: Preview[], workspace: ApiWorkspace, skipped: strin
       const name = 'requests' in item ? collectionName(base) : environmentName(base);
       const conflict = name !== base;
       if (conflict) conflicts.push(item.id);
-      const skip = conflict && skipped.includes(item.id);
+      const selectable = conflict || !!data?.handoff;
+      const skip = selectable && skipped.includes(item.id);
       if (!skip) {
         if ('requests' in item) draft.collections.push({ ...item, name });
         else draft.environments.push({ ...item, name });
       }
-      return { item, base, name, conflict, skip };
+      return { item, base, name, conflict, selectable, skip };
     });
     return { file, rows, warnings, error, data };
   });

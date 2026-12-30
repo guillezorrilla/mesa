@@ -95,6 +95,11 @@ test('contract drift reviews local changes, rejects stale exports and adds only 
   await click(button('Documentation'));
   expect(document.querySelector('article')?.textContent).toContain('POST /ships');
   expect(document.querySelector('article')?.textContent).not.toContain('DELETE');
+  const search = document.querySelector<HTMLInputElement>('[aria-label="Search documentation"]');
+  await fill(search, 'missing');
+  expect(document.body.textContent).toContain('No matching operations');
+  await fill(search, 'ships');
+  expect(document.querySelector('article')?.textContent).toContain('POST /ships');
   await click(button('Export Markdown'));
   expect(inputs[1]?.snapshot).toBe('revision-one');
   expect(document.body.textContent).toContain('Contract changed. Review again.');
@@ -113,7 +118,11 @@ test('contract drift reviews local changes, rejects stale exports and adds only 
   await fill('contract-repository', '/repo');
   await click(button('Review changes'));
   await click(button('Add missing requests as drafts'));
-  expect(inputs.at(-1)).toMatchObject({ action: 'append', snapshot: 'revision-two' });
+  expect(inputs.at(-1)).toMatchObject({
+    action: 'append',
+    selected: ['POST /ships'],
+    snapshot: 'revision-two',
+  });
   expect(document.body.textContent).toContain('New ship');
   expect(document.body.textContent).toContain('Contract requests');
   expect(calls.some((args) => args.includes('send') || args.includes('save'))).toBe(false);

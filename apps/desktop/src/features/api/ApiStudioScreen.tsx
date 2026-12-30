@@ -3,6 +3,7 @@ import type { ApiLibrary } from '@mesa/core/browser';
 import {
   Boxes,
   FileDiff,
+  FileOutput,
   PanelLeft,
   Plus,
   RefreshCw,
@@ -37,7 +38,7 @@ import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
-import { SharingButton } from './sharing/SharingDialog';
+import { SharingDialog } from './sharing/SharingDialog';
 import { type NewKind, useStudio } from './useStudio';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
@@ -63,6 +64,7 @@ type Dialog =
   | 'tests'
   | 'import'
   | 'contract'
+  | 'sharing'
   | 'ask'
   | 'reload'
   | { kind: NewKind; folder?: string; duplicate?: boolean };
@@ -74,14 +76,17 @@ function Workbench({
   draft,
   clearDraft,
 }: Props & { initial: ApiLibrary }) {
-  const s = useStudio(initial);
+  const [dialog, setDialog] = useState<Dialog>();
+  const s = useStudio(
+    initial,
+    !!draft || dialog === 'import' || dialog === 'contract' || dialog === 'sharing',
+  );
   // A hidden KeptScreen stops effects but retains its draft. Leave the guard armed.
   useLayoutEffect(() => {
     onDirtyChange?.(s.dirty);
   }, [s.dirty, onDirtyChange]);
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
-  const [dialog, setDialog] = useState<Dialog>();
   const { machine } = usePlace();
   const close = () => setDialog(undefined);
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
@@ -127,7 +132,11 @@ function Workbench({
           <Upload />
           Import
         </Button>
-        <SharingButton studio={s} restore={() => setDialog('import')} />
+        {!machine && (
+          <Button size="sm" variant="outline" onClick={() => setDialog('sharing')}>
+            <FileOutput /> Handoff
+          </Button>
+        )}
         {!machine && (
           <Button size="sm" variant="outline" onClick={() => setDialog('contract')}>
             <FileDiff />
@@ -330,15 +339,27 @@ function Workbench({
       {draft && (
         <ImportDialog
           key={draft.data.collections[0]?.id}
+          revision={s.revision}
           workspace={workspace}
           add={(items) => s.add(items, draft)}
           close={() => clearDraft?.()}
           draft={draft}
         />
       )}
-      {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
+      {dialog === 'import' && (
+        <ImportDialog revision={s.revision} workspace={workspace} add={s.add} close={close} />
+      )}
+      {!machine && dialog === 'sharing' && (
+        <SharingDialog studio={s} restore={() => setDialog('import')} close={close} />
+      )}
       {!machine && dialog === 'contract' && (
-        <ContractDialog collection={collection} add={s.add} edit={s.edit} close={close} />
+        <ContractDialog
+          revision={s.revision}
+          collection={collection}
+          add={s.add}
+          edit={s.edit}
+          close={close}
+        />
       )}
       {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog

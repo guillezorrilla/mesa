@@ -1,37 +1,16 @@
-import { FileOutput } from 'lucide-react';
-import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { usePlace } from '@/lib/place/usePlace';
 import type { Studio } from '../useStudio';
+import { HandoffFields, locationFields } from './HandoffFields';
 import { useSharing } from './useSharing';
 
 type Props = { studio: Studio; restore: () => void };
 
-export function SharingButton({ studio, restore }: Props) {
-  const [open, setOpen] = useState(false);
-  const { machine } = usePlace();
-  if (machine) return null;
-  return (
-    <>
-      <Button
-        size="sm"
-        variant="outline"
-        className="transition-none focus-visible:ring-2 focus-visible:ring-inset active:bg-accent"
-        onClick={() => setOpen(true)}
-      >
-        <FileOutput aria-hidden /> Handoff
-      </Button>
-      {open && <SharingDialog studio={studio} restore={restore} close={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function SharingDialog({ studio, close, restore }: Props & { close: () => void }) {
+export function SharingDialog({ studio, close, restore }: Props & { close: () => void }) {
   const s = useSharing(studio);
   const { workspace, revision } = studio;
   const reason = studio.workspaceDirty
@@ -46,11 +25,21 @@ function SharingDialog({ studio, close, restore }: Props & { close: () => void }
       testId="api-sharing"
       description={`${workspace.name}, saved revision ${revision}. Copy JSON for local review or restore an earlier file through Import.`}
       error={s.error}
-      cancel="Close"
-      onCancel={close}
+      cancel={s.created ? 'Done' : 'Close'}
+      kept={s.created}
+      finished={s.created}
+      onCancel={() => {
+        if (!s.pending) close();
+      }}
       aside={
         s.preview ? (
-          <Button type="button" variant="ghost" onClick={s.back}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={s.pending}
+            onClick={s.back}
+            className="transition-none focus-visible:ring-inset active:bg-picked"
+          >
             Back
           </Button>
         ) : (
@@ -69,21 +58,42 @@ function SharingDialog({ studio, close, restore }: Props & { close: () => void }
       }
       submit={{
         testId: 'api-handoff-submit',
-        label: s.pending ? 'Preparing...' : s.preview ? 'Copy JSON' : 'Preview handoff',
+        label: s.created
+          ? 'Done'
+          : s.pending
+            ? 'Preparing...'
+            : s.preview
+              ? s.destination
+                ? 'Create file'
+                : 'Copy JSON'
+              : 'Preview handoff',
         disabled: s.disabled,
       }}
-      onSubmit={s.submit}
+      onSubmit={s.created ? close : s.submit}
     >
+      {s.created && (
+        <p role="status" className="text-sm">
+          Created the file. Review it in Git before committing.
+        </p>
+      )}
       {s.preview ? (
         <>
           <p className="text-sm">
-            Check names and paths for private details. Save the copy as{' '}
-            <code>workspace.mesa-api.json</code> to review it in the Git panel.
+            Check names and paths for private details.{' '}
+            {s.destination ? (
+              <span className="break-all">
+                Destination: {s.destination.repository}/{s.destination.file}
+              </span>
+            ) : (
+              <>
+                Save the copy as <code>workspace.mesa-api.json</code> to review it in the Git panel.
+              </>
+            )}
           </p>
           <Textarea
             readOnly
             aria-label="Handoff JSON"
-            value={s.preview}
+            value={JSON.stringify(s.preview, null, 2)}
             className="h-80 bg-panel font-mono text-xs"
           />
         </>
@@ -96,7 +106,7 @@ function SharingDialog({ studio, close, restore }: Props & { close: () => void }
           <Label className="grid gap-2">
             Author label
             <Input
-              className="disabled:cursor-not-allowed"
+              className="transition-none focus-visible:bg-panel active:bg-panel disabled:cursor-not-allowed"
               aria-label="Author label"
               value={s.author}
               disabled={s.pending}
@@ -105,6 +115,41 @@ function SharingDialog({ studio, close, restore }: Props & { close: () => void }
               onChange={(event) => s.setAuthor(event.target.value)}
             />
           </Label>
+          <fieldset disabled={s.pending} className="grid gap-2">
+            <legend className="mb-2 font-medium">Collections to share</legend>
+            {workspace.collections.map((c) => (
+              <Label key={c.id}>
+                <Checkbox
+                  checked={s.selected.includes(c.id)}
+                  onCheckedChange={(checked) =>
+                    s.setSelected(
+                      checked === true
+                        ? [...s.selected, c.id]
+                        : s.selected.filter((id) => id !== c.id),
+                    )
+                  }
+                />
+                {c.name} ({c.requests.length})
+              </Label>
+            ))}
+          </fieldset>
+          <Label>
+            <Checkbox
+              checked={!!s.destination}
+              disabled={s.pending}
+              onCheckedChange={(checked) =>
+                s.setDestination(checked === true ? locationFields : undefined)
+              }
+            />
+            Create a new file in a Git checkout
+          </Label>
+          {s.destination && (
+            <HandoffFields
+              location={s.destination}
+              change={s.setDestination}
+              disabled={s.pending}
+            />
+          )}
           <div className="grid gap-1 rounded-md border bg-panel p-3">
             <Label>
               <Checkbox

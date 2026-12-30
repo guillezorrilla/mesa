@@ -8,6 +8,7 @@ export type ApiContractInput = {
   collection?: Pick<ApiRequest, 'method' | 'url'>[];
   action: 'review' | 'draft' | 'append' | 'export';
   snapshot?: string;
+  selected?: string[];
 };
 
 export type ApiContractReview = {

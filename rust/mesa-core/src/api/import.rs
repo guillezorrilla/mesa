@@ -13,7 +13,7 @@ const UNSUPPORTED: &str = "Expected a Postman 2.1 collection or environment in J
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
-const REQUEST_LIMIT: usize = 10_000;
+pub(super) const REQUEST_LIMIT: usize = 10_000;
 
 // Charge repeated fields before constructing them. A small source can reuse a
 // long server URL or folder path in thousands of otherwise tiny requests.

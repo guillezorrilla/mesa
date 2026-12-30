@@ -37,9 +37,9 @@ function PreviewRow({
             <p className="text-xs">Name in use. {skip ? 'Skipped' : `Copy as ${name}`}</p>
           )}
         </div>
-        {conflict && (
+        {row.selectable && (
           <SegmentedControl
-            label={`Conflict for ${base} in ${file}`}
+            label={`${conflict ? 'Conflict' : 'Import'} for ${base} in ${file}`}
             options={[
               ['copy', 'Copy'],
               ['skip', 'Skip'],

@@ -1,6 +1,7 @@
 //! One local export, two independent edits, and recovery from the earlier handoff.
 use crate::common::Live;
 use serde_json::{Value, json};
+use std::fs;
 
 #[test]
 fn api_workspace_sharing() {
@@ -9,10 +10,13 @@ fn api_workspace_sharing() {
     let pair = json!({"key":"region","value":private,"enabled":true,"description":private});
     let mut library = json!({"revision":0,"workspaces":[{
         "id":"west","name":"Harbor","environments":[{"id":"dev","name":private,"variables":[pair]}],
+        "presets":[{"kind":"headers","name":private,"rows":[pair]}],
         "collections":[{"id":"fleet","name":"Fleet","variables":[pair],"description":private,
             "source":{"project":private,"session":private,"file":"local.json"},
-            "requests":[{"id":"list","name":"List ships","folder":private,"method":"GET",
+            "requests":[{"id":"list","name":"GET /ships","folder":private,"method":"GET",
                 "url":format!("{{{{host}}}}/ships?region={private}"),"description":private,"body":private,
+                "params":[{"part":format!("region={private}"),"description":private,"enabled":true}],
+                "bodyDraft":{"mode":"raw","format":"Text","raw":private},
                 "headers":[pair,{"key":"Authorization","value":"Bearer {{token}}","enabled":true,"description":private}],
                 "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
                     "verifyTls":true,"httpVersion":"Auto"}
@@ -36,10 +40,73 @@ fn api_workspace_sharing() {
     let request = &original["data"]["collections"][0]["requests"][0];
     assert_eq!(request["headers"][1]["reference"], "Bearer {{token}}");
     assert_eq!(request["url"], "{{host}}/{{path1}}");
+    assert!(!original.to_string().contains("/ships"));
     assert_eq!(request["body"], "{{body}}");
     assert_eq!(
         export(1, true)["data"]["collections"][0]["requests"][0]["url"],
         "{{host}}/ships"
+    );
+    let west = live.cwd.join("west");
+    let east = live.cwd.join("east");
+    let name = "fleet.mesa-api.json";
+    for folder in [&west, &east] {
+        fs::create_dir(folder).unwrap();
+        live.git(folder, &["init", "-q", "-b", "main"]);
+    }
+    let mut options = json!({"workspace":"west","revision":1,"author":"Bea","collections":["fleet"],
+        "destination":{"repository":west,"file":name}});
+    let write = |options: &Value| live.said(&["api", "share", "--json"], &options.to_string(), &[]);
+    assert_eq!(write(&options)["error"]["code"], "conflict");
+    assert!(!west.join(name).exists());
+    options["reviewed"] = original["data"].clone();
+    assert_eq!(write(&options), original);
+    let bytes = fs::read_to_string(west.join(name)).unwrap();
+    assert!(!bytes.contains(private));
+    fs::copy(west.join(name), east.join(name)).unwrap();
+    live.git(&east, &["add", name]);
+    live.git(&east, &["commit", "-qm", "Reviewed handoff"]);
+    let read = |input: &Value| {
+        let result = live.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+        assert!(!result.to_string().contains(private));
+        result
+    };
+    let mut source = json!({"repository":east,"file":name});
+    let before = read(&source);
+    assert_eq!(
+        before["data"]["draft"]["handoff"]["revision"], 1,
+        "{before}"
+    );
+    source["snapshot"] = before["data"]["snapshot"].clone();
+    let mut edited = original["data"].clone();
+    edited["collections"][0]["requests"][0]["method"] = json!("PATCH");
+    fs::write(east.join(name), edited.to_string()).unwrap();
+    assert_eq!(read(&source)["error"]["code"], "conflict");
+    source["snapshot"] = Value::Null;
+    assert_eq!(
+        read(&source)["data"]["draft"]["collections"][0]["requests"][0]["method"],
+        "PATCH"
+    );
+    source["target"] = json!("main");
+    let prior = read(&source);
+    assert_eq!(prior["data"]["target"].as_str().unwrap().len(), 40);
+    assert_eq!(
+        prior["data"]["draft"]["collections"][0]["requests"][0]["method"],
+        "GET"
+    );
+    assert_eq!(
+        fs::read_to_string(east.join(name)).unwrap(),
+        edited.to_string()
+    );
+    fs::remove_file(east.join(name)).unwrap();
+    options["destination"]["repository"] = json!(east);
+    assert_eq!(write(&options)["error"]["code"], "conflict");
+    assert!(!east.join(name).exists());
+    options["destination"]["repository"] = json!(west);
+    fs::write(west.join(name), "unknown extension").unwrap();
+    assert_eq!(write(&options)["error"]["code"], "conflict");
+    assert_eq!(
+        fs::read_to_string(west.join(name)).unwrap(),
+        "unknown extension"
     );
     let draft = import(&original["data"]);
     assert_eq!(draft["data"]["handoff"]["author"], "Bea");
@@ -67,7 +134,8 @@ fn api_workspace_sharing() {
         json!({"expected":1,"actual":2})
     );
     let recovery = import(&original);
-    let restored = &recovery["data"]["collections"][0];
+    assert_eq!(recovery["ok"], true);
+    let restored = &prior["data"]["draft"]["collections"][0];
     assert_ne!(restored["id"], collection["id"]);
     assert_ne!(
         restored["requests"][0]["id"],

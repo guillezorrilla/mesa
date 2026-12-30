@@ -1,5 +1,6 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
+mod checkout;
 mod checks;
 mod contract;
 mod editor;
@@ -106,6 +107,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         Ok::<_, Failure>(PathBuf::from(context::path_of(call, "root")).join("api.json"))
     };
     let (data, text) = match call.name.as_str() {
+        "api handoff" => sharing::read(&input()?)?,
         "api share" => {
             if !call.json {
                 return Err(Failure::usage("Use --json for local API sharing."));

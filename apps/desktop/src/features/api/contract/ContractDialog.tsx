@@ -1,12 +1,12 @@
 import { CopyField } from '@/components/controls/CopyField';
 import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { MarkdownView } from '@/components/text/MarkdownView';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ChangesPanel } from './ChangesPanel';
+import { ReferencePanel } from './ReferencePanel';
 import { type ContractProps, useContract } from './useContract';
 
 const actions = {
@@ -18,7 +18,19 @@ const actions = {
 } as const;
 
 export function ContractDialog(props: ContractProps) {
-  const { pending, error, source, setSource, review, tab, setTab, back, run } = useContract(props);
+  const {
+    selected,
+    setSelected,
+    pending,
+    error,
+    source,
+    setSource,
+    review,
+    tab,
+    setTab,
+    back,
+    run,
+  } = useContract(props);
   const [action, label] = actions[review ? tab : 'source'];
   const disabled =
     pending ||
@@ -57,7 +69,7 @@ export function ContractDialog(props: ContractProps) {
           <Button
             type="button"
             variant="ghost"
-            className="active:bg-picked"
+            className="transition-none focus-visible:ring-inset active:bg-picked"
             disabled={pending}
             onClick={back}
           >
@@ -89,7 +101,7 @@ export function ContractDialog(props: ContractProps) {
               <Label htmlFor={`contract-${key}`}>{name}</Label>
               <Input
                 id={`contract-${key}`}
-                className="focus-visible:bg-background disabled:bg-panel"
+                className="transition-none focus-visible:bg-panel active:bg-panel disabled:bg-panel"
                 value={source[key]}
                 placeholder={hint}
                 onChange={(e) => setSource({ ...source, [key]: e.target.value })}
@@ -119,6 +131,8 @@ export function ContractDialog(props: ContractProps) {
           />
           {tab === 'changes' && (
             <ChangesPanel
+              selected={selected}
+              setSelected={setSelected}
               review={review}
               collection={props.collection?.name}
               append={() => run('append')}
@@ -163,9 +177,7 @@ export function ContractDialog(props: ContractProps) {
                 Check the route names before sharing. Examples use a placeholder host. Exports stay
                 in your local profile.
               </p>
-              <article className="grid min-w-0 gap-3 rounded-md border bg-background p-4">
-                <MarkdownView text={review.docs} wrap />
-              </article>
+              <ReferencePanel docs={review.docs} />
             </>
           )}
         </section>

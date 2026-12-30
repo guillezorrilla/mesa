@@ -27,7 +27,7 @@ const replace = <T extends { id: string }>(list: T[], item: T) =>
 export type NewKind = 'workspace' | 'collection' | 'environment' | 'request';
 export type Studio = ReturnType<typeof useStudio>;
 
-export function useStudio(initial: ApiLibrary) {
+export function useStudio(initial: ApiLibrary, reviewing = false) {
   const call = useCall();
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
   const [saved, setSaved] = useState(initial);
@@ -177,7 +177,8 @@ export function useStudio(initial: ApiLibrary) {
   }
   const dirty = workspaces.some(changed);
   const newer = initial.revision > saved.revision;
-  if (newer && !dirty && !pending && !exchanges.busy) adopt(initial);
+  // Keep a review tied to the workspace it opened against until the dialog closes.
+  if (newer && !reviewing && !dirty && !pending && !exchanges.busy) adopt(initial);
 
   function adopt(data: ApiLibrary) {
     setSaved(data);
