@@ -10,7 +10,7 @@ const STOP_HOLD_MS = 10_000;
 /**
  * Stop for a session's chat (#1222): `working` while its agent is mid-turn, `stop` interrupts it
  * through its host or, in its terminal, with Esc, and `stopping` holds from the press until the turn ends or the
- * stop is refused (toasted), so a second press cannot cut the next turn.
+ * stop is refused (toasted, and `stop` answers false), so a second press cannot cut the next turn.
  */
 export function useInterrupt(row?: TreeRow) {
   const call = useCall();
@@ -27,13 +27,14 @@ export function useInterrupt(row?: TreeRow) {
     return () => window.clearTimeout(timer);
   }, [stopping]);
   const stop = async () => {
-    if (!row || stopping) return;
+    if (!row || stopping) return false;
     setStopping(true);
     const done = await call('sessions.interrupt', { id: row.id });
     if (!done.ok) {
       setStopping(false);
       toast(done.error.message, 'alert');
     }
+    return done.ok;
   };
   return { working, stopping, stop };
 }

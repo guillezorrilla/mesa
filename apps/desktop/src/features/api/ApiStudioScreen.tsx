@@ -83,14 +83,10 @@ function Workbench({
   const [libraryOverride, setLibraryOverride] = useState<boolean>();
   const panel = libraryOverride ?? width >= 820;
   const { machine } = usePlace();
-  const { thread, change } = useThreads([
-    workspace.id,
-    s.source?.project,
-    s.source?.checkout,
-    request?.id,
-    s.activeEnv,
-    s.last?.id,
-  ]);
+  const { thread, change, readBy } = useThreads(
+    [workspace.id, s.source?.project, s.source?.checkout, request?.id],
+    [s.activeEnv, s.last?.id],
+  );
   const editRequest = (next: ApiRequest) => {
     s.exchanges.trackEdit(next);
     s.change(next);
@@ -293,6 +289,7 @@ function Workbench({
         <AskDialog
           thread={thread}
           change={change}
+          readBy={readBy}
           source={s.source}
           projects={projects}
           sessions={sessions}

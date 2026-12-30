@@ -59,6 +59,8 @@ export function AttachmentsField(props: {
   reused: ApiAttachment[];
   /** The parts this exchange has that were removed. */
   removed: ('request' | 'response')[];
+  /** The agent read a removed part earlier: how to ask without it. */
+  remembered: string | false;
   onToggle: (part: 'request' | 'response') => void;
   /** Absent where the session already runs in its project. */
   onRemoveProject?: () => void;
@@ -85,6 +87,11 @@ export function AttachmentsField(props: {
         <p className="text-muted-foreground text-xs">Only your question will be sent.</p>
       )}
       <ReusedContext parts={props.reused} />
+      {props.remembered && (
+        <p className="text-muted-foreground text-xs">
+          The agent already read what you removed. {props.remembered}
+        </p>
+      )}
       {removed.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {removed.map((part) => (

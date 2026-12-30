@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use super::{Request, Response};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
-use crate::git::command::said;
+use crate::git::command::{git, said};
+use crate::shared::hash::sha256;
 pub use prompt::Kind;
 pub use proposal::read as proposal;
 
@@ -60,29 +61,48 @@ pub struct Code {
     project: String,
     root: String,
     branch: Option<String>,
-    pub revision: Option<String>,
-    changed: usize,
+    revision: Option<String>,
+    /// A print of the uncommitted changes, `clean` without any; none when git could not say.
+    edits: Option<String>,
+    changed: Option<usize>,
 }
 
 impl Code {
     pub fn at(project: &str, root: &str) -> Result<Self, Failure> {
-        let status = said(
-            root,
-            &[
-                "-c",
-                "core.fsmonitor=false",
-                "status",
-                "--porcelain",
-                "--untracked-files=normal",
-            ],
-        )?;
+        let args = [
+            "-c",
+            "core.fsmonitor=false",
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+        ];
+        let status = git(root, &args).and_then(Result::ok);
+        let edits = status.as_deref().and_then(|status| edits(root, status));
         Ok(Self {
             project: project.to_owned(),
             root: root.to_owned(),
             branch: said(root, &["branch", "--show-current"])?,
             revision: said(root, &["rev-parse", "--verify", "--quiet", "HEAD"])?,
-            changed: status.map_or(0, |text| text.lines().count()),
+            edits,
+            changed: status.map(|text| text.lines().count()),
         })
+    }
+
+    /// What an answer is about: the commit, `+`, and `clean`, a print of uncommitted changes, or
+    /// `unverified`, which no later look matches.
+    pub fn version(&self) -> Option<String> {
+        let revision = self.revision.as_deref()?;
+        let edits = self.edits.as_deref().unwrap_or("unverified");
+        Some(format!("{revision}+{edits}"))
+    }
+
+    /// Whether the code moved since `asked`. A bare commit says nothing of uncommitted changes.
+    pub fn moved(&self, asked: &str) -> bool {
+        if asked.contains('+') {
+            self.edits.is_none() || self.version().as_deref() != Some(asked)
+        } else {
+            self.revision.as_deref() != Some(asked)
+        }
     }
 
     fn text(&self) -> String {
@@ -92,8 +112,43 @@ impl Code {
             self.branch.as_deref().unwrap_or("detached"),
             self.revision.as_deref().unwrap_or("no commits"),
             self.changed
+                .map_or("unknown".into(), |count| count.to_string())
         )
     }
+}
+
+/// A print of the uncommitted changes `status` lists, none when any of them cannot be read.
+fn edits(root: &str, status: &str) -> Option<String> {
+    if status.trim().is_empty() {
+        return Some("clean".into());
+    }
+    let args = [
+        "-c",
+        "core.fsmonitor=false",
+        "diff",
+        "--no-ext-diff",
+        "HEAD",
+    ];
+    let diff = git(root, &args)?.ok()?;
+    let new = untracked(root)?;
+    Some(sha256(format!("{status}\n{diff}\n{new}").as_bytes())[..12].to_owned())
+}
+
+/// Each untracked file with its size and time of change, never opened: it can be large or a pipe.
+fn untracked(root: &str) -> Option<String> {
+    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let files = git(root, &args)?.ok()?;
+    files
+        .split_terminator('\0')
+        .map(|name| {
+            let file = std::fs::symlink_metadata(std::path::Path::new(root).join(name)).ok()?;
+            Some(format!(
+                "{name:?} {} {:?}\n",
+                file.len(),
+                file.modified().ok()?
+            ))
+        })
+        .collect()
 }
 
 /// The exact sanitized attachments, and the exact prompt once there is a question.
@@ -159,7 +214,7 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
         "finding": finding,
         "coverage": coverage,
         "suggestion": prompt::suggestion(ask.kind, finding.as_ref()),
-        "revision": code.and_then(|code| code.revision.as_deref()),
+        "revision": code.and_then(Code::version),
         "prompt": prompt,
     }))
 }

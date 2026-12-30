@@ -1351,6 +1351,19 @@ fn api_investigate_retest() {
     assert!(next_prompt.contains("mesa-request") && next_prompt.contains("mesa-fix"));
     assert!(!next_prompt.contains("private") && !next_prompt.contains("<request>"));
 
+    // Irrelevant data adds little, a follow-up is smaller, and a fresh session gets it all again.
+    let fresh = ask(
+        &project,
+        json!({"kind":"investigate","question":"Which rule failed?",
+            "request":request, "response":large}),
+    );
+    let fresh = fresh["data"]["prompt"].as_str().unwrap();
+    assert!(large["body"].as_str().unwrap().len() > 5_000);
+    assert!(fresh.len() < 2_600, "{} bytes", fresh.len());
+    assert!(next_prompt.len() < fresh.len());
+    assert!(fresh.contains("<request>") && fresh.contains("Project: lantern-cove"));
+    assert!(fresh.contains("int_type") && !fresh.contains("Same masked context"));
+
     // A removed project leaves nothing of it, and a 200 of the wrong type is a contract finding.
     let mut wrong = refused.clone();
     wrong["status"] = json!(200);
@@ -1437,6 +1450,42 @@ fn api_investigate_retest() {
         propose(revision, fix)["task"],
         "Return quantity as a number."
     );
+
+    // An uncommitted edit after the question makes its answer stale too, at the same commit.
+    let handler = "code/lantern-cove/orders.rs";
+    live.write(handler, "// before");
+    live.git(&live.home.join("code/lantern-cove"), &["add", "orders.rs"]);
+    assert_eq!(propose(revision, fix)["kind"], "stale");
+    let dirty = ask(&project, json!({"kind":"investigate","question":"Why?"}));
+    let version = dirty["data"]["revision"].as_str().unwrap();
+    let (commit, print) = version.split_once('+').unwrap();
+    assert!(!dirty["data"]["prompt"].as_str().unwrap().contains(print));
+    assert_eq!(propose(version, fix)["kind"], "fix");
+    live.write(handler, "// after");
+    assert_eq!(propose(version, fix)["kind"], "stale");
+    assert_eq!(propose(commit, fix)["kind"], "fix");
+
+    // A file git does not track yet counts by its content's change, not only its name.
+    live.write("code/lantern-cove/draft.rs", "// one");
+    let draft = ask(&project, json!({"kind":"investigate","question":"Why?"}));
+    let version = draft["data"]["revision"].as_str().unwrap();
+    assert_eq!(propose(version, fix)["kind"], "fix");
+    live.write("code/lantern-cove/draft.rs", "// a second version");
+    assert_eq!(propose(version, fix)["kind"], "stale");
+
+    // Changes git cannot read are never confirmed, even when it fails the same way twice.
+    for failing in ["*' diff '*", "*' ls-files '*"] {
+        live.tool(
+            "git",
+            &format!(
+                "case \" $* \" in {failing}) exit 1 ;; esac\nPATH=/usr/bin:/bin\nexec git \"$@\"\n"
+            ),
+        );
+        let unread = ask(&project, json!({"kind":"investigate","question":"Why?"}));
+        let version = unread["data"]["revision"].as_str().unwrap();
+        assert!(version.ends_with("+unverified"), "{version}");
+        assert_eq!(propose(version, fix)["kind"], "stale");
+    }
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 
