@@ -479,6 +479,22 @@ fn api_migration_roundtrip() {
             false
         );
     }
+    let index = call(
+        "import",
+        r#"{"workspace":{"name":"canary","collections":[{"id":"port","name":"canary"}],"environments":[{"access":false}],"monitors":[{"url":"https://canary.invalid"}]}}"#,
+    );
+    let refs = &index["data"]["references"];
+    assert_eq!(refs[0]["status"], "Missing");
+    assert_eq!(refs[1]["status"], "Requires access");
+    assert_eq!(refs[2]["status"], "Unsupported");
+    let wrapped = call(
+        "import",
+        r#"{"collection":{"info":{"_postman_id":"port"},"variable":[{"key":"login","value":"canary"}],"item":[{"request":"https://example.invalid?token={{login}}"}]}}"#,
+    );
+    let port = &wrapped["data"]["collections"][0];
+    assert!(port["postmanId"].is_string());
+    assert_eq!(refs[0]["postmanId"], port["postmanId"]);
+    assert_eq!(port["variables"][0]["enabled"], false);
     let split = call(
         "import",
         r#"{
@@ -536,6 +552,10 @@ fn api_migration_roundtrip() {
             "routes.json",
             r#"{"info":{"name":"API"},"item":[{"request":{"method":"GET","url":"https://example.invalid","header":[{"key":"Authorization","value":"Basic {{login}}"}]}}]}"#,
         ),
+        (
+            "West/index.json",
+            r#"{"collections":{"harbor":"canary"},"monitors":[{"id":"canary"}]}"#,
+        ),
     ] {
         zip.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();
@@ -550,7 +570,9 @@ fn api_migration_roundtrip() {
     }
     let inventory = call("archive", &format!("base64:{encoded}"));
     let entries = inventory["data"].as_array().expect("ZIP inventory");
-    assert_eq!(entries.len(), 6);
+    assert_eq!(entries.len(), 7);
+    assert_eq!(entries[6]["data"]["references"][0]["file"], 1);
+    assert_eq!(entries[6]["data"]["references"][1]["status"], "Unsupported");
     assert!(!inventory.to_string().contains("private-canary"));
     assert_eq!(
         entries[4]["data"]["environments"][0]["variables"][0]["enabled"],
@@ -560,6 +582,14 @@ fn api_migration_roundtrip() {
     assert_eq!(entries[1]["file"], "East/collection.json");
     assert!(entries[2]["error"].is_string() && entries[3]["error"].is_string());
     let original = &entries[0]["data"];
+    assert_eq!(
+        original["resources"],
+        json!([
+            {"kind":"Disabled script marker","scope":"collection","status":"Preserved inertly"},
+            {"kind":"Authorization","scope":"collection","status":"Requires access"},
+            {"kind":"Saved example","scope":"request","status":"Unsupported"}
+        ])
+    );
     let mut draft = original["collections"][0].clone();
     assert!(
         draft["description"]

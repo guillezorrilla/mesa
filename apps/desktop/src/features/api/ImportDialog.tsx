@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useLatest } from '@/lib/useLatest';
 import { ImportDestinations } from './import/ImportDestinations';
 import { ImportPreviewPanel } from './import/ImportPreviewPanel';
+import { CopyReport } from './import/ImportReceipt';
 import { ImportSourceField } from './import/ImportSourceField';
 import { batchReport, count, type Migration } from './import/review';
 import { useImport } from './import/useImport';
@@ -141,7 +142,17 @@ export function ImportDialog({
         {!preview ? (
           <ImportSourceField {...selection} />
         ) : first ? (
-          <div inert={pending} className="grid gap-3">
+          <div inert={pending} className="grid min-w-0 gap-3">
+            {summaries && !planning && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {changes.length
+                    ? 'Planned changes only. Nothing saved.'
+                    : 'No drafts selected. Choose Copy or go back to change files.'}
+                </span>
+                <CopyReport report={batchReport(summaries)} preview />
+              </div>
+            )}
             {failed > 0 && failed < (preview?.length ?? 0) && (
               <Label>
                 <Checkbox

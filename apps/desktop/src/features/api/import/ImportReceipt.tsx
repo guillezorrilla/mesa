@@ -3,6 +3,43 @@ import { Button } from '@/components/ui/button';
 import { useCopyText } from '@/lib/calls/useCopyText';
 import type { ImportReport } from './review';
 
+const relink =
+  'Set local variables, choose authorization and review disabled headers before sending. Request access to missing exports from their owner.';
+
+export function CopyReport({
+  report,
+  preview = false,
+}: {
+  report: ImportReport;
+  preview?: boolean;
+}) {
+  const copy = useCopyText();
+  return (
+    <Button
+      size="sm"
+      type="button"
+      variant="ghost"
+      onClick={() =>
+        void copy(
+          JSON.stringify(
+            {
+              phase: preview ? 'Preview' : 'Added to drafts',
+              counts: report.counts,
+              entries: report.entries,
+              relink,
+            },
+            null,
+            2,
+          ),
+          'import report',
+        )
+      }
+    >
+      {preview ? 'Copy preview report' : 'Copy report'}
+    </Button>
+  );
+}
+
 export function ImportReceipt({
   report,
   undo,
@@ -12,8 +49,6 @@ export function ImportReceipt({
   undo: () => void;
   workspaceCount: number;
 }) {
-  const copy = useCopyText();
-  const relink = 'Restore local variables and credentials. Review disabled headers before sending.';
   return (
     <div className="shrink-0 border-b bg-panel px-4 py-2">
       <FoldGroup
@@ -21,22 +56,7 @@ export function ImportReceipt({
         folded
         action={
           <>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                void copy(
-                  JSON.stringify(
-                    { counts: report.counts, entries: report.entries, relink },
-                    null,
-                    2,
-                  ),
-                  'import report',
-                )
-              }
-            >
-              Copy report
-            </Button>
+            <CopyReport report={report} />
             <Button size="sm" variant="outline" onClick={undo}>
               Undo import
             </Button>

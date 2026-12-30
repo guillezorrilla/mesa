@@ -138,7 +138,7 @@ pub(super) fn parse(input: &str) -> Result<Import, String> {
     // Use the same URL, credential, body and header rules as a Postman preview.
     let doc = json!({"info":{"name":"cURL import"},"item":[{"name":"Imported request","request":request}]});
     let mut result = Import::default();
-    let mut collection = postman::collection(&doc, &mut result.warnings, &mut result.unsupported)?;
+    let mut collection = postman::collection(&doc, &mut result)?;
     let row = collection.requests.first_mut().ok_or(INVALID)?;
     if row
         .headers

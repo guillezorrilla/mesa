@@ -159,5 +159,6 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
                 .ok_or("The ZIP preview exceeds 32 MiB. Split the archive.")?;
         }
     }
+    super::index::reconcile(&mut rows);
     Ok(rows)
 }

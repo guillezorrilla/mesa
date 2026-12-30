@@ -1,0 +1,31 @@
+# Moving local Postman exports into API Studio
+
+Open Import, then Migrate from Postman. Include one folder per source workspace under a common root, or select individual files. Mesa uses the first differing folder for bulk routing. The destination selector on each file overrides the folder. Folder names never grant access or identify a collection.
+
+Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 3 and cURL. Globals become an environment.
+
+## Inventory
+
+A bulk export can be incomplete. Include locally saved authorized responses under `collection` or `environment`, plus a workspace listing if available. The listing can be under `workspace` or at the root. Recognized lists are `collections`, `environments`, `globals`, `workspaces`, `monitors`, `mocks` and `apis`. Use arrays of IDs or records with `id` or `uid`, or maps keyed by ID. For example, this invented listing refers to two collections and a hosted monitor.
+
+```json
+{"workspace":{"collections":[{"id":"harbor"},{"id":"boats","access":false}],"monitors":[{"id":"tides"}]}}
+```
+
+Mesa matches an exact source ID within the same kind. File numbers point into the selected batch. Duplicate IDs remain ambiguous. An absent definition is missing, explicit `access: false` or numeric `status: 403` requires access, and hosted resources are unsupported. Without a listing Mesa can account only for the supplied files. No account discovery, reference downloads or script execution occurs.
+
+Copy preview report includes planned outcomes even when no drafts can be added. Each entry identifies the original file and destination by number. Request positions follow the parsed request list. Resource positions follow source traversal. The unsupported count includes omitted settings, disabled scripts and examples. A preserved marker describes a disabled event without storing code. [Event translation](adr/0064-api-collection-runs.md) explains which checks convert and which requests remain blocked.
+
+## Apply and undo
+
+Compare with the local draft to see changed field names and local-only items. Copy creates a separate definition. Merge adds unique requests and variables. Replace overwrites local edits. Apply a choice to similar matches of the same kind in one destination, or skip all and select individual rows. Acknowledge unreadable members before proceeding. Cancel leaves the library alone.
+
+Add to workspace stages drafts. Save all submits one revision-checked library. Retry a failed plan with Try again. If a save conflicts, reconcile the newer library before saving. Undo import restores all destinations together and refuses to discard subsequent edits. Use it before leaving API Studio or reloading. Save all again to persist an undo. There is no durable undo after restart.
+
+Copy report omits paths, labels, bodies, variable values and source IDs. Copy Postman v2.1 template exports an HTTP skeleton. Restore the base URL, routes, query values and bodies locally, review disabled headers and choose authorization before sending. Saved drafts are plain text. Inspect custom data before saving. Keep the original files for omitted examples and scripts.
+
+## Verification for #1887
+
+- The two `migration roundtrip` cases in `import/migration.test.tsx` passed locally with Happy DOM and the shared fake bridge. They exercised cancellation over unsaved edits, ID and name matches, copy, merge, skip, replacement, interrupted planning and retry, folder routing, one save and undo across two destinations, and report redaction. These tests used simulated CLI replies and in-memory saves.
+- After that run, the resource detail list, deferred comparison rendering and workspace index matching changed. Run the two cases again in CI. Run `cargo test -p mesa-cli --test app api_migration_roundtrip` from `rust/` for real parsing in the isolated fixture, ZIP inventory and unsafe members, credential canaries, export and reimport, stale revisions and restoration.
+- Live verification remains open. Use an isolated profile with invented West and East folders, same-name collections, a renamed ID, disabled event, corrupt member and secret canary. Verify keyboard navigation and wrapping at narrow width, compare counts before saving, cancel, retry, export and reimport, undo and compare both original drafts and source files. Check both clipboard outputs for the canary.
