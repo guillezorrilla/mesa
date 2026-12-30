@@ -77,6 +77,7 @@ test('several recoverable rows are dismissed, as one recoverable row is', async 
     'Dismiss this session?',
   );
   expect(byTestId('archive-confirm')[0]?.textContent).toBe('Dismiss session');
+  expect(buttons(byTestId('archive-dialog')[0])).toContain('Delete permanently');
   byTestId = await render([ended('aaaaaaaa'), ended('bbbbbbbb'), ended('cccccccc')]);
   expect(byTestId('archive-dialog')[0]?.querySelector('h2')?.textContent).toBe(
     'Dismiss 3 sessions?',

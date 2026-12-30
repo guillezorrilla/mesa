@@ -47,7 +47,7 @@ export function ArchiveDialog(props: {
             {several
               ? `${running > 0 ? `This will terminate ${running} running ${running === 1 ? 'session' : 'sessions'}. ` : ''}Their records and logs stay in the archive.`
               : dismiss
-                ? 'This hides the ended session from Sessions. Its record and logs stay in the archive.'
+                ? `This hides "${row ? sessionTitle(row) : 'Untitled session'}", which ended, from Sessions. Its record and logs stay in the archive.`
                 : `This stops "${row ? sessionTitle(row) : 'Untitled session'}" and its ${row?.background ? 'Claude background process and tmux view' : 'tmux process'}. Its record and log stay in the archive.`}
           </DialogDescription>
         </DialogHeader>
@@ -64,7 +64,7 @@ export function ArchiveDialog(props: {
           </ul>
         )}
         <DialogFooter className="sm:justify-between">
-          {!dismiss && !several && row && (
+          {!several && row && (
             <Button
               type="button"
               variant="ghost"

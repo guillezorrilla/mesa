@@ -34,6 +34,7 @@ export function BotRow(props: {
   /** The shown session, when it is this bot's. */
   shown?: string;
   onSession: (id: string) => void;
+  onArchive?: (id: string) => void;
 }) {
   const { bot, bots, activity, shown } = props;
   const { state, line, home, workers, threads, working, lastAt } = activity;
@@ -123,6 +124,7 @@ export function BotRow(props: {
           activity={activity}
           shown={shown}
           onSession={props.onSession}
+          onArchive={props.onArchive}
         />
       )}
     </li>

@@ -99,6 +99,20 @@ test('the open bot unfolds its chat and workers until it is folded, which is rem
   expect(byTestId('bot-thread')).toHaveLength(3);
 });
 
+test("a bot's worker and Slack thread have an X that asks to archive or delete them, its chat none", async () => {
+  const thread = managedRow('ffffffff', {
+    bot: 'scout',
+    name: 'Slack: Wren',
+    slack: { channel: 'C0HARBOUR', thread: '1.1' },
+  });
+  const { archived, views } = await show([scout], [home, worker, thread]);
+  expect(document.querySelectorAll('[aria-label^="Archive or delete"]')).toHaveLength(2);
+  await click(named('Archive or delete Fix the tide clock (bbbbbbbb)'));
+  await click(named('Archive or delete Slack: Wren (ffffffff)'));
+  expect(archived).toEqual(['bbbbbbbb', 'ffffffff']);
+  expect(views).toEqual([]);
+});
+
 test("a bot's arrow shows its sessions without opening it", async () => {
   const { byTestId, views, asked } = await show([scout], [home, worker], {}, 'eeeeeeee');
   expect(byTestId('bot-thread')).toHaveLength(0);
