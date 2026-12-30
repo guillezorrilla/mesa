@@ -84,19 +84,25 @@ pub(super) fn sides(saved: &Request, shared: &Request, fields: &[Field]) -> (Str
     (ours.join("\n"), theirs.join("\n"))
 }
 
-fn segments(url: &str) -> Vec<&str> {
-    url.split('?').next().unwrap_or(url).split('/').collect()
+fn origin_start(path: &str) -> usize {
+    path.find("://")
+        .map_or(if path.starts_with("//") { 2 } else { 0 }, |i| i + 3)
 }
 
-/// A masked starting point cannot tell whether this checkout changed a segment the handoff now shows.
+fn segments(url: &str) -> Vec<&str> {
+    let path = url.trim().split(['?', '#']).next().unwrap_or_default();
+    path[origin_start(path)..].split('/').collect()
+}
+
+/// A local literal can template to the same mask as the base. Compare it only here, never in the preview.
 pub(super) fn hidden_path(saved: &Request, prior: &Request, shared: &Request) -> bool {
-    let (ours, old, new) = (template(saved), template(prior), template(shared));
-    let (ours, old, new) = (segments(&ours), segments(&old), segments(&new));
-    (1..old.len().min(ours.len()).min(new.len())).any(|i| {
-        old[i] == format!("{{{{path{i}}}}}")
-            && ours[i] != old[i]
-            && new[i] != old[i]
-            && ours[i] != new[i]
+    let (old, new) = (template(prior), template(shared));
+    let (ours, old, new) = (segments(&saved.url), segments(&old), segments(&new));
+    old.iter().enumerate().skip(1).any(|(i, part)| {
+        *part == format!("{{{{path{i}}}}}")
+            && ours.get(i) != Some(part)
+            && new.get(i) != Some(part)
+            && ours.get(i) != new.get(i)
     })
 }
 
@@ -179,9 +185,7 @@ fn retarget(path: &str, shared: &str) -> String {
     let own = route(path, true, 0);
     let own: Vec<&str> = own.split('/').collect();
     let new: Vec<&str> = shared.split('/').collect();
-    let start = path
-        .find("://")
-        .map_or(if path.starts_with("//") { 2 } else { 0 }, |i| i + 3);
+    let start = origin_start(path);
     let mut raw: Vec<&str> = path[start..].split('/').collect();
     if raw.len() != own.len() || raw[0].is_empty() {
         return path.to_owned();

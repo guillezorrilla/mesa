@@ -574,6 +574,19 @@ fn api_workspace_sharing_shows_both_sides_of_a_masked_conflict() {
     // An untouched restored copy still holds the mask.
     assert_eq!(review(&base, &shown, Some(&base))["side"], "incoming");
 
+    let encoded = collection(
+        format!("https://host.invalid/{private}%20dock"),
+        json!([]),
+        "",
+    );
+    let change = review(&encoded, &shown, Some(&base));
+    assert_eq!(change["side"], "both");
+    assert_eq!(change["local"], "GET {{baseUrl}}/{{path1}}");
+    let longer = collection("{{baseUrl}}/ships/{{path2}}".into(), json!([]), "");
+    let saved = collection("https://host.invalid/ships/boats".into(), json!([]), "");
+    assert_eq!(review(&saved, &shown, Some(&longer))["side"], "both");
+    assert_eq!(review(&longer, &shown, Some(&longer))["side"], "incoming");
+
     let local = collection(
         format!("https://{private}.invalid/ships"),
         json!([header("X-Region", "{{west}}"), header("X-Shop", private)]),
@@ -594,4 +607,29 @@ fn api_workspace_sharing_shows_both_sides_of_a_masked_conflict() {
         change["incoming"],
         "GET {{baseUrl}}/ships\nX-Region: {{east}}\nBody {{payload}}"
     );
+}
+
+#[test]
+fn api_workspace_sharing_repeated_additions_need_individual_acceptance() {
+    let live = Live::new();
+    let request = |id: &str| {
+        json!({
+            "id":id,"name":"List","folder":"","description":"","method":"GET",
+            "url":format!("{{{{baseUrl}}}}/{id}"),"headers":[],"body":"",
+            "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
+                        "verifyTls":true,"httpVersion":"Auto"}
+        })
+    };
+    let local = json!({"id":"fleet","name":"Fleet","description":"","variables":[],"requests":[]});
+    let mut incoming = local.clone();
+    incoming["requests"] = json!([request("ships"), request("boats")]);
+    let input =
+        json!({"reconcile":{"local":local,"incoming":incoming,"accept":["incoming:boats"]}});
+    let result = live.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+    assert_eq!(result["ok"], true, "{result}");
+    let data = &result["data"];
+    let changes = data["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    assert!(changes.iter().all(|change| change["kind"] == "ambiguous"));
+    assert_eq!(data["collection"]["requests"], json!([request("boats")]));
 }

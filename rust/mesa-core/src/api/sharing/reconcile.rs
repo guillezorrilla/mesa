@@ -238,6 +238,8 @@ pub(super) fn run(input: Input) -> Result<(Value, String), Failure> {
                 });
             } else {
                 claimed.extend(found.iter().copied());
+            }
+            if !found.is_empty() || names[name].is_none() {
                 change.kind = Kind::Ambiguous;
             }
             change.acceptable = change.side != Some(Side::Local);
