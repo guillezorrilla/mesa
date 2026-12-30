@@ -2,7 +2,7 @@
 
 Open Import, then Migrate from Postman. Include one folder per source workspace under a common root, or select individual files. Mesa uses the first differing folder for bulk routing. The destination selector on each file overrides the folder. Folder names never grant access or identify a collection.
 
-Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 3 and cURL. Globals become an environment.
+Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 2.0 and 3, and cURL. Globals become an environment.
 
 ## Inventory
 
@@ -17,6 +17,14 @@ Mesa matches an exact source ID within the same kind. Globals and ordinary envir
 For loose files, `mesa api plan --json` accepts a `sources` array in file order. Use the preview's `sourceKind`, the corresponding hashed `postmanId` (or `workspaceId` as `postmanId`), and any `references`. Keep an empty object for each failed file. The result contains a reference list per file, using the same resolver as `mesa api archive --json`.
 
 Copy preview report includes planned outcomes even when no drafts can be added. Each entry identifies the original file and destination by number. Request positions follow the parsed request list. Resource positions follow source traversal. Unsupported includes omitted settings, saved examples and unsupported hosted resources. Disabled script markers count as preserved inertly on copy or replace, and skipped otherwise. Authorization settings count once per source, even when multiple requests inherit them. Each disabled event gets its own marker in the collection description, even when warnings repeat. No script text is stored. [Event translation](adr/0064-api-collection-runs.md) explains which checks convert and which requests remain blocked.
+
+## What a request keeps
+
+- Raw, form, multipart, file and GraphQL bodies become drafts of the same kind. A file keeps only its name: choose it again when sending. Values that look like credentials are cleared.
+- Path variables are written into the URL. Disabled and described query rows stay in Params.
+- Bearer, API key and OAuth 2 auth whose value is one variable become a header, ready once the variable has a value. Basic, Digest, NTLM, AWS, Hawk, EdgeGrid and OAuth 1 keep their method and ask when sending. Any other method blocks the send until you choose one.
+- Redirect, protocol and timeout settings carry over. Turning TLS verification off does not, and is counted as unsupported.
+- An OpenAPI file gives required query and header inputs, a JSON body from its example or schema, sign-in and a status test. References inside the file are followed. References to other files or hosts are skipped with a warning.
 
 ## Apply and undo
 
