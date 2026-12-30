@@ -1,7 +1,14 @@
-//! A shareable POSIX template. Never expand profile or send-only variable values here.
-use super::{Pair, Request, model::token, sensitive, store::placeholder};
+//! Shareable client templates. Never expand profile or send-only variable values here.
+mod clients;
+use super::{
+    Mode, Pair, Request,
+    model::token,
+    sensitive,
+    store::{credential_header, placeholder},
+};
 use crate::decisions::guardrail::patterns::secret_in;
 use crate::shared::process::shell_word;
+use serde::{Deserialize, Serialize};
 
 fn address(raw: &str) -> Result<String, String> {
     let invalid = "Enter an HTTP or HTTPS URL or a base URL variable without credentials.";
@@ -36,7 +43,8 @@ fn address(raw: &str) -> Result<String, String> {
             .ok_or(invalid)?;
         out.extend(url::form_urlencoded::byte_serialize(key.as_bytes()));
         out.push('=');
-        if (placeholder(&value) && !value.chars().any(char::is_control))
+        if value.is_empty()
+            || (placeholder(&value) && !value.chars().any(char::is_control))
             || (matches!(key.as_ref(), "page" | "limit" | "offset")
                 && value.bytes().all(|c| c.is_ascii_digit()))
         {
@@ -52,10 +60,10 @@ fn address(raw: &str) -> Result<String, String> {
 
 fn header_value(row: &Pair) -> &str {
     let value = row.value.trim();
-    if placeholder(value) {
+    if value.is_empty() || placeholder(value) {
         return value;
     }
-    if sensitive(&row.key) {
+    if credential_header(&row.key, &row.description) {
         return match value.split_whitespace().next() {
             Some("Bearer") => "Bearer {{token}}",
             Some("Basic") => "Basic {{credentials}}",
@@ -75,18 +83,53 @@ fn header_value(row: &Pair) -> &str {
     "{{value}}"
 }
 
-pub fn curl(request: &Request, _variables: &[Pair]) -> Result<String, String> {
+#[derive(Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Language {
+    #[default]
+    Curl,
+    Fetch,
+    Python,
+    Swift,
+    Http,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Input {
+    pub(super) request: Request,
+    #[serde(default)]
+    pub(super) authorization: std::collections::BTreeMap<String, Pair>,
+    #[serde(rename = "variables", default)]
+    _variables: Vec<Pair>,
+    #[serde(default)]
+    language: Language,
+}
+
+#[derive(Serialize)]
+pub(super) struct Export {
+    pub snippet: String,
+    notes: Vec<&'static str>,
+}
+
+struct Template<'a> {
+    method: &'a str,
+    url: String,
+    headers: Vec<(&'a str, &'a str)>,
+    body: bool,
+}
+
+pub(super) fn render(input: Input) -> Result<Export, String> {
+    let request = &input.request;
     request.validate()?;
+    let method = request.method.as_str();
+    if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
+        return Err("Unsupported HTTP method.".into());
+    }
     let url = address(&request.url)?;
-    let mut lines = vec![
-        "curl --disable --globoff --proto '=http,https'".to_owned(),
-        if request.method == "HEAD" {
-            "--head".into()
-        } else {
-            format!("--request {}", shell_word(&request.method))
-        },
-        format!("--url {}", shell_word(&url)),
-    ];
+    let mut headers = vec![];
+    let mut notes = vec![];
+    let mut unique = std::collections::HashSet::new();
     for row in request.headers.iter().filter(|row| row.enabled) {
         if row.key.is_empty() && row.value.is_empty() {
             continue;
@@ -95,7 +138,65 @@ pub fn curl(request: &Request, _variables: &[Pair]) -> Result<String, String> {
         if !token(&row.key) || row.value.chars().any(char::is_control) {
             return Err("Use literal HTTP header names and single-line values to export.".into());
         }
-        let field = format!("{}: {}", row.key, header_value(row));
+        unique.insert(row.key.to_ascii_lowercase());
+        headers.push((row.key.as_str(), header_value(row)));
+    }
+    if unique.len() < headers.len() && input.language == Language::Python {
+        notes.push("Requests keeps only the last value of repeated headers.");
+    }
+    if request.settings.follow_redirects || !request.settings.verify_tls {
+        notes.push("Redirect and TLS overrides are omitted.");
+    }
+    let body = !request.body.is_empty() && method != "HEAD";
+    if !request.body.is_empty() && !body {
+        notes.push("HEAD omits the body.");
+    }
+    let file = request
+        .body_draft
+        .as_ref()
+        .filter(|draft| draft.requires_files());
+    if file.is_some() && (input.language != Language::Curl || method == "HEAD") {
+        return Err(
+            "Choose cURL and a method other than HEAD for multipart or file export.".into(),
+        );
+    }
+    if body || file.is_some() {
+        notes.push("Replace body and file placeholders locally.");
+    }
+    let template = Template {
+        method,
+        url,
+        headers,
+        body,
+    };
+    let snippet = if input.language == Language::Curl {
+        curl(request, template)?
+    } else {
+        notes.push("Client defaults apply for protocol, timeouts and redirects.");
+        clients::render(template, input.language, &mut notes)?
+    };
+    if secret_in(snippet.as_bytes()).is_some() {
+        return Err("Remove sensitive values before exporting.".into());
+    }
+    Ok(Export { snippet, notes })
+}
+
+fn curl(request: &Request, template: Template) -> Result<String, String> {
+    let mut lines = vec![
+        "curl --disable --globoff --proto '=http,https'".to_owned(),
+        if template.method == "HEAD" {
+            "--head".into()
+        } else {
+            format!("--request {}", shell_word(template.method))
+        },
+        format!("--url {}", shell_word(&template.url)),
+    ];
+    for (key, value) in template.headers {
+        let field = if value.is_empty() {
+            format!("{key};")
+        } else {
+            format!("{key}: {value}")
+        };
         lines.push(format!("--header {}", shell_word(&field)));
     }
     match request.settings.http_version.as_str() {
@@ -107,38 +208,34 @@ pub fn curl(request: &Request, _variables: &[Pair]) -> Result<String, String> {
         "--max-time {}",
         request.settings.timeout_ms as f64 / 1000.0
     ));
-    if !request.body.is_empty() && request.method != "HEAD" {
+    if let Some(draft) = request
+        .body_draft
+        .as_ref()
+        .filter(|draft| draft.requires_files())
+    {
+        if matches!(draft.mode, Mode::Binary) {
+            lines.push("--data-binary '@<FILE>'".into());
+        } else {
+            for part in draft.multipart.iter().flatten().filter(|p| p.enabled) {
+                if !token(&part.key) {
+                    return Err("Use literal field names for multipart export.".into());
+                }
+                let (flag, value) = if part.file == Some(true) {
+                    ("--form", "@<FILE>")
+                } else {
+                    ("--form-string", "{{value}}")
+                };
+                lines.push(format!(
+                    "{flag} {}",
+                    shell_word(&format!("{}={value}", part.key))
+                ));
+            }
+        }
+    } else if template.body {
         lines.push("--data-raw '{{body}}'".into());
     }
-    let snippet = lines.join(" \\\n  ");
-    if secret_in(snippet.as_bytes()).is_some() {
-        return Err("Remove sensitive values before exporting.".into());
-    }
-    Ok(snippet)
+    Ok(lines.join(" \\\n  "))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keeps_templates_quotes_apostrophes_and_omits_private_values() {
-        let pair = |key: &str| Pair {
-            key: key.into(),
-            value: "private".into(),
-            description: String::new(),
-            enabled: true,
-        };
-        let request: Request = serde_json::from_value(serde_json::json!({
-            "id":"r","name":"Add","method":"POST","description":"","folder":"",
-            "url":"{{base}}/O'Brien?api%5Fkey=private&limit=10#private",
-            "headers":[pair("Authorization"),pair("Cookie"),pair("X-Custom")],
-            "body":"private","settings":super::super::Settings::default()
-        }))
-        .unwrap();
-        let text = curl(&request, &[pair("base")]).unwrap();
-        assert!(text.contains(r"O'\''Brien?api_key={{secret}}&limit=10"));
-        assert!(text.contains("--data-raw '{{body}}'"));
-        assert!(!text.contains("private"));
-    }
-}
+mod tests;

@@ -61,6 +61,7 @@ mod tests {
             body: r#"{"items":[null]}"#.into(),
             bytes: 16,
             outcomes: vec![],
+            exchange: None,
         };
         let checks = [
             Check::Status(200),

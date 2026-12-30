@@ -115,6 +115,16 @@ function Workbench({
           Import
         </Button>
         <span className="ml-auto text-muted-foreground text-xs">{machine}</span>
+        {s.busy && !s.exchanges.sending && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={s.exchanges.stopping}
+            onClick={s.exchanges.cancel}
+          >
+            Cancel request
+          </Button>
+        )}
         <IconButton
           label="Reload library"
           icon={RefreshCw}
@@ -245,6 +255,9 @@ function Workbench({
               <RequestPanel
                 key={request.id}
                 request={request}
+                presets={workspace.presets}
+                savePreset={s.savePreset}
+                removePreset={s.removePreset}
                 variables={s.variables}
                 scope={{
                   collection,
@@ -260,6 +273,11 @@ function Workbench({
                 }}
                 onChange={s.change}
                 busy={s.busy}
+                exchanges={s.exchanges}
+                defaults={workspace.defaults}
+                setDefaults={s.setDefaults}
+                authorization={collection.authorization}
+                askResponse={() => setDialog('ask')}
                 onSend={s.send}
                 askTests={() => setDialog('tests')}
                 response={s.last?.response}

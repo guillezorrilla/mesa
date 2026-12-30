@@ -1,0 +1,136 @@
+import type {
+  ApiCollection,
+  ApiConnection,
+  ApiEnvironment,
+  ApiPair,
+  ApiRequest,
+  ApiResponse,
+} from '@mesa/core/browser';
+import { useRef, useState } from 'react';
+import { useCall } from '@/lib/calls/useCommand';
+import { usePlace } from '@/lib/place/usePlace';
+
+type Attempt = {
+  id: string;
+  key: string;
+  environment: string;
+  method: string;
+  response?: ApiResponse;
+  error?: string;
+  pinned?: boolean;
+  draft: WeakSet<object>;
+};
+export type Exchanges = ReturnType<typeof useExchanges>;
+const limit = 10;
+
+export function useExchanges(
+  workspace: string,
+  collection?: ApiCollection,
+  request?: ApiRequest,
+  active?: ApiEnvironment,
+) {
+  const call = useCall();
+  const { machine, live } = usePlace();
+  const [history, setHistory] = useState<Attempt[]>([]);
+  const [selected, select] = useState('');
+  const [running, setRunning] = useState<{ id: string; key: string; stopping?: boolean }>();
+  const lock = useRef(false);
+  const key = (id: string) => JSON.stringify([machine, workspace, id, active?.id]);
+  const current = key(request?.id ?? '');
+  const entries = history.filter((row) => row.key === current);
+  const last = entries.find((row) => row.id === selected) ?? entries[0];
+  const other = entries.filter((row) => row !== last && row.response);
+  const baseline = other.find((row) => row.pinned) ?? other[0];
+  const sources: object[] = [];
+  if (request) sources.push(request);
+  if (collection) sources.push(collection.variables);
+  if (collection?.authorization) sources.push(collection.authorization);
+  if (active) sources.push(active);
+  const stale = last && sources.some((item) => !last.draft.has(item));
+  const results: Record<string, ApiResponse> = {};
+  for (const row of collection?.requests ?? []) {
+    const response = history.find((item) => item.key === key(row.id))?.response;
+    if (response) results[row.id] = response;
+  }
+
+  async function send(once?: ApiPair[], connection?: ApiConnection, confirmOrigin?: () => void) {
+    if (!request || lock.current || !live || machine !== undefined) return;
+    const id = crypto.randomUUID();
+    lock.current = true;
+    setRunning({ id, key: current });
+    const result = await call('api.send', {
+      request,
+      attempt: id,
+      variables: [...(collection?.variables ?? []), ...(active?.variables ?? [])],
+      authorization: request.auth === 'inherit' ? collection?.authorization : undefined,
+      once,
+      connection,
+    });
+    // A weak reference detects later edits without retaining the request or any variable values.
+    const row: Attempt = {
+      id,
+      key: current,
+      environment: active?.name ?? 'No environment',
+      method: request.method,
+      draft: new WeakSet(sources),
+    };
+    if (result.ok) row.response = result.data;
+    else {
+      const details = result.error.details as { reason?: string } | undefined;
+      if (details?.reason === 'confirm_origin' && confirmOrigin) {
+        lock.current = false;
+        setRunning(undefined);
+        confirmOrigin();
+        return;
+      }
+      const lost = result.error.code === 'internal' && details?.reason !== 'api_transport';
+      row.error = lost
+        ? 'The connection to Mesa ended without a confirmed response.'
+        : result.error.message;
+      if (lost && !/^(GET|HEAD|OPTIONS|TRACE)$/.test(request.method)) {
+        row.error += ' Write outcome unknown. Check the server before sending again.';
+      }
+    }
+    setHistory((old) => [row, ...old].filter((item, i) => i < limit || item.pinned));
+    select(id);
+    lock.current = false;
+    setRunning(undefined);
+  }
+  async function cancel() {
+    if (!running || running.stopping) return;
+    const { id } = running;
+    setRunning({ ...running, stopping: true });
+    const reply = await call('api.cancel', { cancel: id });
+    if (!reply.ok || !reply.data.cancelled) setRunning((old) => (old?.id === id ? running : old));
+  }
+  function pin(item: Attempt) {
+    setHistory((old) =>
+      old
+        .map((row) =>
+          row.key === item.key ? { ...row, pinned: row.id === item.id && !item.pinned } : row,
+        )
+        .filter((row, i) => i < limit || row.pinned),
+    );
+  }
+  return {
+    entries,
+    canPin: entries.some((row) => row.pinned) || history.filter((row) => row.pinned).length < limit,
+    last,
+    results,
+    baseline,
+    stale,
+    select,
+    pin,
+    send,
+    cancel,
+    limit,
+    busy: !!running,
+    sending: running?.key === current,
+    stopping: running?.stopping,
+    available: machine === undefined && live,
+    clear: () => {
+      setHistory([]);
+      select('');
+    },
+  };
+}

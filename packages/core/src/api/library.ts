@@ -4,6 +4,8 @@ export type ApiWorkspace = {
   id: string;
   name: string;
   archived?: boolean;
+  presets?: ApiPreset[];
+  defaults?: ApiSettings;
   view?: { current?: string; activeEnv?: string; tabs?: string[] };
   collections: ApiCollection[];
   environments: ApiEnvironment[];
@@ -16,18 +18,37 @@ export type ApiCollection = {
   description: string;
   variables: ApiPair[];
   requests: ApiRequest[];
+  authorization?: Record<string, ApiPair>;
 };
 export type ApiPair = { key: string; value: string; enabled: boolean; description: string };
+export type ApiEncodedPair = { part: string; description: string; enabled: boolean };
+export type ApiPreset = { name: string } & (
+  | { kind: 'headers'; rows: ApiPair[] }
+  | { kind: 'params'; rows: ApiEncodedPair[] }
+);
+export type ApiBodyDraft = {
+  mode: 'none' | 'raw' | 'form-data' | 'x-www-form-urlencoded' | 'binary' | 'GraphQL';
+  format: 'JSON' | 'Text' | 'JavaScript' | 'HTML' | 'XML';
+  raw?: string;
+  form?: ApiEncodedPair[];
+  multipart?: (ApiPair & { file?: boolean })[];
+  file?: string;
+  query?: string;
+  variables?: string;
+};
 export type ApiRequest = {
   id: string;
   name: string;
   folder: string;
   method: string;
   url: string;
+  params?: ApiEncodedPair[];
+  bodyDraft?: ApiBodyDraft;
   headers: ApiPair[];
   body: string;
   description: string;
   settings: ApiSettings;
+  auth?: 'inherit' | 'blocked';
   checks?: ApiCheck[];
 };
 export type ApiCheck =
@@ -39,8 +60,41 @@ export type ApiSettings = {
   maxRedirects: number;
   verifyTls: boolean;
   httpVersion: string;
+  connectMs?: number;
+  keepMethod?: boolean;
+  stripReferer?: boolean;
+  noCache?: boolean;
+  compression?: boolean;
+  proxy?: boolean;
+  privateCa?: boolean;
+  clientCert?: boolean;
+  cookies?: boolean;
+  tls?: string;
+};
+export type ApiCookie = { key: string; value: string; path: string; enabled: boolean };
+export type ApiConnection = {
+  origin: string;
+  proxy?: string;
+  privateCa?: string;
+  clientCert?: string;
+  cookies?: ApiCookie[];
+};
+export type ApiExchange = {
+  method: string;
+  route: string;
+  inputBytes: number;
+  secure: boolean;
+  settings: ApiSettings;
+  hops: {
+    method: string;
+    protocol: string;
+    status: number;
+    cookies: string[];
+    timing: { dns: number; connect: number; tls: number; waiting: number; download: number } | null;
+  }[];
 };
 export type ApiResponse = {
+  exchange?: ApiExchange;
   status: number;
   elapsedMs: number;
   headers: ApiPair[];

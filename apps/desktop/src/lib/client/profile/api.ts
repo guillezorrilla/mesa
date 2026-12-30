@@ -1,4 +1,11 @@
-import type { ApiImport, ApiLibrary, ApiPair, ApiRequest, ApiResponse } from '@mesa/core/browser';
+import type {
+  ApiConnection,
+  ApiImport,
+  ApiLibrary,
+  ApiPair,
+  ApiRequest,
+  ApiResponse,
+} from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
 
 export const apiCommands = {
@@ -12,13 +19,32 @@ export const apiCommands = {
     (source) => source,
   ),
   'api.snippet': commandWithStdin<
-    { request: ApiRequest; variables: ApiPair[] },
-    { snippet: string }
+    {
+      request: ApiRequest;
+      variables: ApiPair[];
+      language?: string;
+      authorization?: Record<string, ApiPair>;
+    },
+    { snippet: string; notes: string[] }
   >(
     () => ['api', 'snippet'],
     (data) => JSON.stringify(data),
   ),
-  'api.send': commandWithStdin<{ request: ApiRequest; variables: ApiPair[] }, ApiResponse>(
+  'api.cancel': commandWithStdin<{ cancel: string }, { cancelled: boolean }>(
+    () => ['api', 'send'],
+    JSON.stringify,
+  ),
+  'api.send': commandWithStdin<
+    {
+      request: ApiRequest;
+      variables: ApiPair[];
+      authorization?: Record<string, ApiPair>;
+      attempt: string;
+      once?: ApiPair[];
+      connection?: ApiConnection;
+    },
+    ApiResponse
+  >(
     () => ['api', 'send'],
     (data) => JSON.stringify(data),
   ),

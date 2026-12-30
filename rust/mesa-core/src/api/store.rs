@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Library, Pair, Request, Workspace};
+use super::{EncodedPair, Library, Pair, Preset, Request, Workspace};
 use crate::cli::output::Failure;
 use crate::shared::state::{Change, change_json, read_json};
 
@@ -59,6 +59,17 @@ pub(super) fn credential_header(key: &str, description: &str) -> bool {
     sensitive(key) || description == "API key authorization"
 }
 
+pub(super) fn authorization_name(row: &Pair) -> Result<&str, &'static str> {
+    if row.enabled
+        && super::model::token(&row.key)
+        && credential_header(&row.key, &row.description)
+        && let Some(name) = placeholder_name(&row.value)
+    {
+        return Ok(name);
+    }
+    Err("Use a single authorization header with a variable placeholder.")
+}
+
 pub(super) fn credential_names(requests: &[Request]) -> HashSet<&str> {
     requests
         .iter()
@@ -77,7 +88,38 @@ fn credentials(private: bool, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn variables(rows: &[Pair], names: &HashSet<&str>) -> Result<(), Failure> {
+fn query_credentials(query: &str, names: &mut HashSet<String>) -> Result<(), Failure> {
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        if sensitive(&key) {
+            credentials(true, &value)?;
+            if let Some(name) = placeholder_name(&value) {
+                names.insert(name.to_owned());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn encoded_rows(rows: &[EncodedPair], names: &mut HashSet<String>) -> Result<(), Failure> {
+    for row in rows {
+        if row.part.contains(['&', '#', '\r', '\n']) {
+            return Err(Failure::usage(
+                "Encode separators in query and form fields.",
+            ));
+        }
+        query_credentials(&row.part, names)?;
+    }
+    Ok(())
+}
+
+fn header_credentials(rows: &[Pair]) -> Result<(), Failure> {
+    for row in rows {
+        credentials(credential_header(&row.key, &row.description), &row.value)?;
+    }
+    Ok(())
+}
+
+fn variables(rows: &[Pair], names: &HashSet<String>) -> Result<(), Failure> {
     for row in rows {
         credentials(
             sensitive(&row.key) || names.contains(row.key.trim()),
@@ -145,7 +187,24 @@ fn validate(library: &Library) -> Result<(), Failure> {
     for workspace in &library.workspaces {
         check(&workspace.id, &workspace.name)?;
         validate_view(workspace)?;
-        let mut environment_secrets = HashSet::new();
+        if let Some(defaults) = &workspace.defaults {
+            defaults.validate().map_err(Failure::usage)?;
+        }
+        let mut preset_secrets = HashSet::new();
+        for preset in &workspace.presets {
+            match preset {
+                Preset::Headers { rows, .. } => {
+                    header_credentials(rows)?;
+                    preset_secrets.extend(
+                        rows.iter()
+                            .filter(|r| credential_header(&r.key, &r.description))
+                            .filter_map(|r| placeholder_name(&r.value).map(str::to_owned)),
+                    );
+                }
+                Preset::Params { rows, .. } => encoded_rows(rows, &mut preset_secrets)?,
+            }
+        }
+        let mut environment_secrets = preset_secrets.clone();
         for collection in &workspace.collections {
             check(&collection.id, &collection.name)?;
             if let Some(source) = &collection.source
@@ -160,19 +219,43 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     "A collection source needs a project, session and relative file path.",
                 ));
             }
-            let names = credential_names(&collection.requests);
-            variables(&collection.variables, &names)?;
-            environment_secrets.extend(names);
+            let mut names = preset_secrets.clone();
+            names.extend(
+                credential_names(&collection.requests)
+                    .into_iter()
+                    .map(str::to_owned),
+            );
+            for header in collection.authorization.values() {
+                names.insert(
+                    authorization_name(header)
+                        .map_err(Failure::usage)?
+                        .to_owned(),
+                );
+            }
             for request in &collection.requests {
                 check(&request.id, &request.name)?;
                 request.validate().map_err(Failure::usage)?;
-                for row in &request.headers {
-                    credentials(credential_header(&row.key, &row.description), &row.value)?;
-                }
-                if let Some((_, query)) = request.url.split_once('?') {
-                    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-                        credentials(sensitive(&key), &value)?;
+                header_credentials(&request.headers)?;
+                encoded_rows(&request.params, &mut names)?;
+                if let Some(draft) = &request.body_draft {
+                    encoded_rows(draft.form.as_deref().unwrap_or_default(), &mut names)?;
+                    for part in draft.multipart.iter().flatten() {
+                        if part.file != Some(true) && sensitive(&part.key) {
+                            credentials(true, &part.value)?;
+                            if let Some(name) = placeholder_name(&part.value) {
+                                names.insert(name.to_owned());
+                            }
+                        }
                     }
+                }
+                if let Some((_, query)) = request
+                    .url
+                    .split('#')
+                    .next()
+                    .unwrap_or_default()
+                    .split_once('?')
+                {
+                    query_credentials(query, &mut names)?;
                 }
                 if url::Url::parse(&request.url)
                     .is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
@@ -180,6 +263,8 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     return Err(Failure::usage("Remove credentials from the request URL."));
                 }
             }
+            variables(&collection.variables, &names)?;
+            environment_secrets.extend(names);
         }
         for environment in &workspace.environments {
             check(&environment.id, &environment.name)?;

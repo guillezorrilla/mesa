@@ -180,3 +180,198 @@ printf 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n\r\n{"ok":true
     assert!(config.contains(r#"data-raw = "name=A&B+C #&empty=""#));
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
+
+#[test]
+fn api_request_editor() {
+    let live = Live::new();
+    let call = |action: &str, input: &serde_json::Value| {
+        live.said(&["api", action, "--json"], &input.to_string(), &[])
+    };
+    let mut draft = json!({
+        "request":{
+            "id":"r","name":"Create","folder":"","description":"","method":"POST",
+            "url":"https://example.invalid/ships?tag=a%20b&tag=&token=private#private",
+            "params":[{"part":"tag=kept%2B","description":"first","enabled":false}],
+            "headers":[
+                {"key":"Authorization","value":"Bearer private","enabled":true,"description":""},
+                {"key":"X-Disabled","value":"private","enabled":false,"description":""},
+                {"key":"X-Tag","value":"","enabled":true,"description":""},
+                {"key":"x-tag","value":"private","enabled":true,"description":""}
+            ],
+            "body":"{\"id\":9007199254740993,\"id\":{{order-id}},\"name\":\"private\"}",
+            "bodyDraft":{"mode":"raw","format":"JSON","file":"private"},
+            "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
+                "verifyTls":true,"httpVersion":"Auto"}
+        },
+        "variables":[{"key":"token","value":"private","description":"","enabled":true}]
+    });
+    for (language, marker) in [
+        ("curl", "X-Tag;"),
+        ("fetch", "fetch("),
+        ("python", "requests.request("),
+        ("swift", "URLSession"),
+        ("http", "HTTP/1.1"),
+    ] {
+        draft["language"] = json!(language);
+        let reply = call("snippet", &draft);
+        assert!(!reply.to_string().contains("private"));
+        let snippet = reply["data"]["snippet"].as_str().unwrap();
+        assert!(
+            snippet.contains(marker) && snippet.contains("tag={{value}}&tag=&token={{secret}}")
+        );
+        assert!(snippet.contains("Bearer {{token}}") && snippet.contains("{{body}}"));
+        assert!(!snippet.contains("X-Disabled"));
+        if language == "python" {
+            assert!(reply["data"]["notes"].to_string().contains("repeated"));
+        }
+    }
+    draft["request"]["bodyDraft"] = json!({"mode":"form-data","format":"Text","multipart":[
+        {"key":"image","value":"private","enabled":true,"file":true,"description":""}
+    ]});
+    draft["language"] = json!("curl");
+    let reply = call("snippet", &draft);
+    assert!(
+        reply["data"]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("image=@<FILE>")
+    );
+    assert!(!reply.to_string().contains("private"));
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+
+    let mut request = draft["request"].clone();
+    request["url"] = json!("https://example.invalid");
+    request["headers"] = json!([]);
+    request["body"] = json!("");
+    let mut library = json!({"revision":0,"workspaces":[{
+        "id":"lab","name":"Lab","environments":[],
+        "presets":[{"kind":"headers","name":"Trace","rows":[
+            {"key":"X-Trace","value":"{{trace}}","enabled":true,"description":""}]}],
+        "collections":[{"id":"c","name":"Fleet","description":"","variables":[],"requests":[request]}]
+    }]});
+    assert_eq!(call("save", &library)["data"]["revision"], 1);
+    library["revision"] = json!(1);
+    assert_eq!(call("list", &json!(null))["data"], library);
+    let mut unsafe_preset = library.clone();
+    unsafe_preset["workspaces"][0]["presets"] = json!([{"kind":"params","name":"Login","rows":[{"part":"password=%7B%7Blogin%7D%7D","enabled":true,"description":""}]}]);
+    unsafe_preset["workspaces"][0]["collections"][0]["variables"] =
+        json!([{"key":"login","value":"private","description":"","enabled":true}]);
+    assert_eq!(call("save", &unsafe_preset)["error"]["code"], "usage");
+    library["workspaces"][0]["collections"][0]["requests"][0]["params"][0]["part"] =
+        json!("api%5fkey=private");
+    assert_eq!(call("save", &library)["error"]["code"], "usage");
+}
+
+#[test]
+fn api_exchange_replay() {
+    let live = Live::new();
+    live.tool("curl",r#"[ "$*" = "-q -K -" ] || exit 97
+input=$(cat)
+echo hit >> "$0.calls"
+case "$input" in
+  *stream*) printf 'HTTP/1.1 100 Continue\r\n\r\nHTTP/2 200\r\nContent-Type: text/event-stream\r\n\r\ndata: {"password":"private-text"}\n\n'; exit ;;
+  *slow*) exec sleep 10 ;;
+  *redirect*) printf 'HTTP/1.1 307 Redirect\r\nLocation: https://other.invalid\r\n\r\n'; exit ;;
+esac
+case "$input" in *'Authorization: Bearer invented-secret'*) ;; *) exit 98 ;; esac
+case "$input" in *'Cookie: shop=private-cookie'*) ;; *) exit 99 ;; esac
+printf '0.001 0.003 0.005 0.025 0.028' >&2
+case "$input" in
+  *corrected*) printf 'HTTP/2 201\r\n\r\n{"saved":true}' ;;
+  *) printf 'HTTP/2 422\r\nSet-Cookie: jar=private-response\r\nX-Echo: invented-secret\r\n\r\n{"error":"invalid","token":"private-value"}' ;;
+esac"#);
+    let pair =
+        |key: &str, value: &str| json!({"key":key,"value":value,"enabled":true,"description":""});
+    let mut draft = json!({
+        "attempt":"first", "variables":[], "once":[pair("login","invented-secret")],
+        "connection":{"origin":"https://shop.invalid","cookies":[{"enabled":true,"key":"shop","value":"private-cookie","path":"/api"}]},
+        "authorization":{"":pair("Authorization","Basic {{other}}"),"Shop":pair("Authorization","Bearer {{login}}")},
+        "request":{"id":"r","name":"Checkout","folder":"Shop/Orders","description":"","method":"POST",
+            "url":"https://shop.invalid/api/orders","headers":[],"body":"invalid","auth":"inherit",
+            "settings":{"timeoutMs":30000,"followRedirects":true,"maxRedirects":3,"cookies":true,
+                "verifyTls":true,"httpVersion":"Auto","tls":"1.2","connectMs":2000},
+            "checks":[{"kind":"status","value":201}]}
+    });
+    let call = |data: &serde_json::Value| {
+        let (_, out, err) = live.run(&["api", "send", "--json"], &data.to_string(), &[]);
+        for secret in ["invented-secret", "private-"] {
+            assert!(!out.contains(secret) && !err.contains(secret));
+        }
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let hits = || {
+        std::fs::read_to_string(live.bin.join("curl.calls"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let mut unconfirmed = draft.clone();
+    unconfirmed["connection"] = json!({});
+    assert_eq!(
+        call(&unconfirmed)["error"]["details"]["reason"],
+        "confirm_origin"
+    );
+    let mut conflict = draft.clone();
+    conflict["request"]["headers"] = json!([pair("{{name}}", "other")]);
+    conflict["variables"] = json!([pair("name", "Authorization")]);
+    assert!(
+        call(&conflict)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting")
+    );
+    assert_eq!(hits(), 0);
+    let first = call(&draft);
+    draft["attempt"] = json!("second");
+    draft["request"]["body"] = json!("corrected");
+    let second = call(&draft);
+    assert_eq!(hits(), 2);
+    assert_eq!(first["data"]["status"], 422, "{first}");
+    assert_eq!(first["data"]["outcomes"][0]["passed"], false);
+    assert_eq!(first["data"]["exchange"]["inputBytes"], 7);
+    assert_eq!(
+        first["data"]["exchange"]["hops"][0]["timing"]["waiting"],
+        20
+    );
+    assert_eq!(first["data"]["headers"][0]["value"], "jar=[redacted]");
+    assert_eq!(second["data"]["status"], 201);
+    assert_eq!(second["data"]["outcomes"][0]["passed"], true);
+    assert_eq!(second["data"]["exchange"]["inputBytes"], 9);
+    draft["request"]["url"] = json!("https://other.invalid/api/orders");
+    assert_eq!(call(&draft)["ok"], false);
+    assert_eq!(hits(), 2);
+    draft["request"]["url"] = json!("https://shop.invalid/api/redirect");
+    assert!(
+        call(&draft)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("different origin")
+    );
+    assert_eq!(hits(), 3);
+    draft["attempt"] = json!("slow");
+    draft["request"]["url"] = json!("https://shop.invalid/api/slow");
+    std::thread::scope(|scope| {
+        let run = scope.spawn(|| call(&draft));
+        let start = std::time::Instant::now();
+        while hits() < 4 && start.elapsed().as_secs() < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(call(&json!({"cancel":"slow"}))["data"]["cancelled"], true);
+        let failure = run.join().unwrap();
+        assert!(
+            failure["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("cancelled. Write outcome unknown")
+        );
+    });
+    assert_eq!(hits(), 4);
+    draft["request"]["url"] = json!("https://shop.invalid/api/stream");
+    let stream = call(&draft);
+    assert_eq!(stream["data"]["body"], "[redacted]");
+    assert_eq!(stream["data"]["exchange"]["hops"][0]["protocol"], "HTTP/2");
+    draft["request"]["auth"] = json!("blocked");
+    assert_eq!(call(&draft)["ok"], false);
+    assert_eq!(hits(), 5);
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}

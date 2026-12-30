@@ -111,6 +111,7 @@ const STARTS: Duration = Duration::from_secs(10);
 pub(crate) enum Scope {
     Question,
     Preview,
+    Exchange,
 }
 
 /// An ask that `cancel` can end by its name: a file in the asks' folder until this drops, and one
@@ -176,6 +177,7 @@ fn named(call: &Call, scope: Scope, name: &str) -> Result<PathBuf, Failure> {
         Scope::Question => file,
         // A dot cannot appear in a user-supplied name.
         Scope::Preview => file.with_extension("preview"),
+        Scope::Exchange => file.with_extension("exchange"),
     })
 }
 

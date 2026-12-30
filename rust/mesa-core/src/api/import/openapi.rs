@@ -99,13 +99,17 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 body: String::new(),
                 description: text(&op["description"]).into(),
                 settings: Settings::default(),
+                auth: None,
                 checks: vec![],
+                params: vec![],
+                body_draft: None,
             });
         }
     }
     Ok(Collection {
         id: id()?,
         source: None,
+        authorization: Default::default(),
         name: doc["info"]["title"]
             .as_str()
             .unwrap_or("Imported API")

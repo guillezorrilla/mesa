@@ -38,7 +38,7 @@ export function UrlField({
       )
     : [];
   const selected = index < matches.length ? index : 0;
-  const open = matches.length > 0;
+  const open = !!fragment;
 
   function locate(field: HTMLInputElement) {
     setCursor(field.selectionStart ?? 0);
@@ -62,7 +62,7 @@ export function UrlField({
         aria-autocomplete="list"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-activedescendant={open ? id + selected : undefined}
+        aria-activedescendant={matches.length ? id + selected : undefined}
         autoComplete="off"
         spellCheck={false}
         placeholder="Enter URL or type {{ for variables"
@@ -75,12 +75,15 @@ export function UrlField({
         onSelect={(e) => locate(e.currentTarget)}
         onBlur={() => setCursor(0)}
         onKeyDown={(e) => {
-          if (!open || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          if (!open) return;
+          if (e.key === 'Enter') e.preventDefault();
+          if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.shiftKey) return;
           if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
             setCursor(0);
-          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          } else if (!matches.length) return;
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
             const next =
               (selected + (e.key === 'ArrowUp' ? -1 : 1) + matches.length) % matches.length;
@@ -97,7 +100,7 @@ export function UrlField({
       />
       {parts.length > 1 && (
         <div
-          className={`pointer-events-none absolute inset-0 truncate bg-card px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden ${inspect ? 'pr-10' : ''}`}
+          className={`pointer-events-none absolute inset-0 truncate bg-background px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden ${inspect ? 'pr-10' : ''}`}
         >
           {parts.map((part, i) => {
             const name = i % 2 ? part.slice(2, -2).trim() : '';
@@ -127,6 +130,17 @@ export function UrlField({
           aria-label="Variables"
           className="absolute top-full z-20 mt-2 max-h-44 w-full max-w-sm overflow-auto rounded-lg border bg-popover p-1.5 shadow-lg"
         >
+          {!matches.length && (
+            <div
+              role="option"
+              tabIndex={-1}
+              aria-selected={false}
+              aria-disabled
+              className="p-2 text-muted-foreground text-xs"
+            >
+              Unknown variable
+            </div>
+          )}
           {matches.map((key, i) => (
             <MenuRow
               id={id + i}
