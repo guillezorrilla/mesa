@@ -57,6 +57,12 @@ export function ConversationPanel(props: Props) {
           Open session
         </Button>
       </div>
+      {!row && (
+        <p role="status" className="text-muted-foreground text-xs">
+          Waiting for session status. If this continues, open the session or start a new
+          conversation.
+        </p>
+      )}
       {turns.map((turn, index) => (
         <TurnView
           key={turn.id}
@@ -160,11 +166,7 @@ function TurnView({
         <p className="text-muted-foreground text-xs">
           You stopped this answer. Ask again to retry with the same context.
         </p>
-      ) : last && !props.row ? (
-        <p role="status" className="text-muted-foreground text-xs">
-          Waiting for session status. If this continues, open the session to check its progress.
-        </p>
-      ) : last && waits ? null : last && busy ? (
+      ) : last && (waits || !props.row) ? null : last && busy ? (
         <Working>Waiting for the answer...</Working>
       ) : (
         <p className="text-muted-foreground text-xs">
