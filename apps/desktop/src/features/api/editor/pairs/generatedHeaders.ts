@@ -15,6 +15,8 @@ export function generatedHeaders(request: ApiRequest, inherited?: { key: string;
     { key: 'User-Agent', value: 'curl', source: 'Generated' },
     { key: 'Accept', value: '*/*', source: 'Generated' },
   ];
+  if (request.settings.noCache)
+    generated.push({ key: 'Cache-Control', value: 'no-cache', source: 'Settings' });
   const upload = request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data';
   if (request.body || upload)
     generated.push({

@@ -106,7 +106,7 @@ export function UrlField({
             const name = i % 2 ? part.slice(2, -2).trim() : '';
             const color = needsValue(known.get(name)?.row.value)
               ? 'rounded-sm bg-state-failed/10 text-state-failed underline decoration-dotted'
-              : 'rounded-sm bg-state-working/10 text-state-working';
+              : 'rounded-sm bg-state-working/10 text-state-working ring-1 ring-state-working/30 ring-inset';
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: Identical adjacent tokens need distinct anchors.
               <span key={`${i}-${part}`}>

@@ -8,6 +8,16 @@ export function descriptions<T extends { description: string; enabled: boolean }
   const unused = new Set(previous);
   const matches = new Map<T, T>();
   const same = (row: T) => String(row.enabled) + exact(row);
+  // Editing tag=a into tag=b must not borrow the unchanged tag=b row's description.
+  if (previous.length === next.length) {
+    next.forEach((row, index) => {
+      const original = previous[index];
+      if (original && same(original) === same(row)) {
+        unused.delete(original);
+        matches.set(row, original);
+      }
+    });
+  }
   for (const identify of [same, exact, key]) {
     const groups = new Map<string, T[]>();
     for (const row of [...unused].reverse()) {

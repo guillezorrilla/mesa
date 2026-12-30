@@ -246,8 +246,22 @@ test('request editor composes and exports one draft without sending', async () =
   await fill(field('Value 1'), 'a+b');
   await click(labelled('form-data'));
   await fill(field('Key 1'), 'image');
+  async function pick(label: string, name: string) {
+    const input = field(label);
+    assert(input);
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [new File(['sample'], name)],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  await choose(labelled('Field type 1'), 'file');
+  await pick('File 1', 'photo.bin');
   await click(labelled('binary'));
   expect(button('Send')?.disabled).toBe(true);
+  await pick('Binary body', 'data.bin');
   await click(labelled('GraphQL'));
   await fill(field('Query'), 'query { shop { id } }');
   // WebKit curls quotes typed where spelling is checked, which breaks the JSON.
@@ -259,6 +273,10 @@ test('request editor composes and exports one draft without sending', async () =
   expect(current().body).toBe('');
   await click(tab('Params'));
   await click(tab('Body'));
+  await click(labelled('binary'));
+  expect(document.body.textContent).toContain('data.bin (6 bytes)');
+  await click(labelled('form-data'));
+  expect(document.body.textContent).toContain('photo.bin (6 bytes)');
   await click(labelled('x-www-form-urlencoded'));
   expect(current().body).toBe('tag=a%2Bb');
   await click(labelled('raw'));
@@ -274,7 +292,7 @@ test('request editor composes and exports one draft without sending', async () =
   await click(button('Copy'));
   await attached();
   expect(exports.map((input) => JSON.parse(input).language)).toEqual(['curl', 'fetch']);
-  expect(exports.join('')).not.toMatch(/private|9007199254740993/);
+  expect(exports.join('')).not.toMatch(/private|9007199254740993|photo.bin|data.bin/);
   expect(fake.calls.some((args) => args.includes('send'))).toBe(false);
   expect(document.querySelector('[data-testid="api-send-once"]')).toBeNull();
 });
