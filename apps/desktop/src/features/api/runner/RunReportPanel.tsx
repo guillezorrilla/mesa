@@ -50,8 +50,9 @@ export function RunReportPanel({
     await save(`api-run-report.${format === 'junit' ? 'xml' : 'html'}`, result.data.text);
   }
   const json = JSON.stringify(report, null, 2);
-  const passed = report.steps.length - report.failed;
-  const left = report.planned - report.steps.length;
+  const ran = report.load?.requests ?? report.steps.length;
+  const passed = ran - report.failed;
+  const left = report.planned - ran;
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">

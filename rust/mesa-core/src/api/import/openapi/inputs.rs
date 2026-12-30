@@ -201,22 +201,22 @@ fn sample(schema: &Value, depth: usize) -> Option<Value> {
     if let Some(first) = schema["enum"].get(0).filter(|v| !contains_credentials(v)) {
         return Some(first.clone());
     }
-    if let Some(parts) = schema["allOf"].as_array() {
-        let mut whole = json!({});
-        for part in parts {
-            let part = sample(part, depth + 1)?;
-            whole.as_object_mut()?.extend(part.as_object()?.clone());
-        }
-        return Some(whole);
-    }
-    if let Some(fields) = schema["properties"].as_object() {
-        let mut whole = json!({});
-        for (key, field) in fields {
-            if !sensitive(key) && field["readOnly"] != true && !has_password(field) {
-                whole[key] = sample(field, depth + 1)?;
+    let parts = schema["allOf"].as_array();
+    let fields = schema["properties"].as_object();
+    if parts.is_some() || fields.is_some() {
+        let mut whole = serde_json::Map::new();
+        // A part that says too little, such as an unread reference, leaves the others.
+        for part in parts.into_iter().flatten() {
+            if let Some(Value::Object(part)) = sample(part, depth + 1) {
+                whole.extend(part);
             }
         }
-        return Some(whole);
+        for (key, field) in fields.into_iter().flatten() {
+            if !sensitive(key) && field["readOnly"] != true && !has_password(field) {
+                whole.insert(key.clone(), sample(field, depth + 1)?);
+            }
+        }
+        return (fields.is_some() || !whole.is_empty()).then_some(Value::Object(whole));
     }
     match text(&schema["type"]) {
         "string" => Some(json!("example")),

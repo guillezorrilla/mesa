@@ -66,20 +66,22 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     setExcluded(on ? others : [...others, ...ids]);
   }
 
-  // With a report, only what failed in it runs again.
+  // With a report, only the steps that failed in it run again.
   function run(again?: ApiRunReport) {
     if (active.current || !canRun) return;
-    const failed = again?.steps.filter((step) => !step.passed);
-    const chosen = failed
-      ? selected.filter((r) => failed.some((s) => collection.requests[s.requestIndex]?.id === r.id))
-      : selected;
     const timeoutMs = Number(timeout);
     // The form checks this field only while its tab is open.
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
       setTab('requests');
       return setError('Use a run timeout of 1 to 300000 ms.');
     }
-    const requests = collection.requests.filter((r) => chosen.includes(r));
+    const requests = collection.requests.filter((r) => selected.includes(r));
+    const retry = again?.steps.flatMap((step) => {
+      const request = collection.requests[step.requestIndex];
+      const requestIndex = request ? requests.indexOf(request) : -1;
+      return step.passed || requestIndex < 0 ? [] : [{ row: step.row, requestIndex }];
+    });
+    if (retry && !retry.length) return setError('Select a request that failed to run it again.');
     const runId = crypto.randomUUID();
     active.current = runId;
     setStopping(false);
@@ -91,11 +93,11 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
       bail,
       timeoutMs,
       variables: environment?.variables ?? [],
-      order: chosen.map((r) => r.id),
-      rows: failed && [...new Set(failed.map((step) => step.row))],
+      order: selected.map((r) => r.id),
+      retry,
       load: again ? undefined : load.plan,
       captures: Object.fromEntries(
-        chosen.flatMap(({ id }) => {
+        selected.flatMap(({ id }) => {
           const pointer = Object.hasOwn(captures, id) && captures[id];
           return pointer ? [[id, pointer]] : [];
         }),

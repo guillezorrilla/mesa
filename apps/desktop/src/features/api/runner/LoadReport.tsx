@@ -30,6 +30,7 @@ export function LoadReport({
       <p className="text-muted-foreground tabular-nums">
         {load.users} users for {(load.elapsedMs / 1000).toFixed(1)} s, {load.perSecond} requests a
         second
+        {load.unfinished > 0 && `, ${load.unfinished} still open at the end`}
       </p>
       {load.broken.map((limit) => (
         <ErrorLine key={limit}>{limit}</ErrorLine>

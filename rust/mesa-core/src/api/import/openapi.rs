@@ -9,7 +9,7 @@ pub(super) fn import(doc: &Value, warnings: &mut Vec<String>) -> Result<Collecti
     if !known {
         return Err(super::UNSUPPORTED.into());
     }
-    collection(&normal::normalize(doc, warnings)?, warnings, None)
+    collection(&normal::normalize(doc, warnings), warnings, None)
 }
 
 pub(in crate::api) const RELATIVE: &str = "Set {{baseUrl}} for relative OpenAPI paths.";

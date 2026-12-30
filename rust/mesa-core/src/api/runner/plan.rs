@@ -20,8 +20,8 @@ pub(super) struct Plan {
     #[serde(default, deserialize_with = "selection")]
     selection: Option<Vec<String>>,
     pub dataset: Option<Dataset>,
-    /// Row numbers to run, from 1. All of them when omitted.
-    pub rows: Option<Vec<usize>>,
+    /// Steps of an earlier report to send again, with those that supply their values.
+    pub retry: Option<Vec<super::pass::Retry>>,
     pub load: Option<super::load::Load>,
     #[serde(default)]
     pub captures: HashMap<String, String>,

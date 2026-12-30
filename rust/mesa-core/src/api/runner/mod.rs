@@ -66,7 +66,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         .as_deref()
         .map(|id| begin(call, id))
         .transpose()?;
-    let rows = pass::rows(plan.dataset.take(), plan.rows.take())?;
+    let rows = pass::rows(plan.dataset.take())?;
     let steps = plan.steps()?;
     let planned = rows.len() * steps.len();
     let limit = plan.timeout_ms.unwrap_or(300_000);
@@ -132,7 +132,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 .collect();
             access.preflight(request, &inputs, &captured, &path, *row)?;
             if plan.load.is_some() {
-                load::local(request, &inputs, &path)?;
+                load::local(request, &access.known(&inputs, &captured), &path)?;
             }
         }
         captured.append(&mut names);
@@ -156,14 +156,22 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             "A capture name conflicts with a private value, column or input mapping.",
         ));
     }
-    let pass = Pass {
+    if plan.load.is_some() && plan.retry.is_some() {
+        return Err(Failure::usage("Use load or retry, not both."));
+    }
+    let mut pass = Pass {
         steps,
         rows,
         variables,
         access,
         captures: plan.captures,
         bail: plan.bail,
+        only: None,
     };
+    if let Some(steps) = &plan.retry {
+        pass.retry(steps)?;
+    }
+    let planned = pass.planned();
     if let Some(load) = plan.load {
         let report = load::run(&load, &pass, &stop_reason)?;
         let summary = format!(

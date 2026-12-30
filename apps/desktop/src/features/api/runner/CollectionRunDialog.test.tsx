@@ -466,7 +466,58 @@ test('collection run asks for private values once and reruns only what failed', 
     once: [{ key: 'token', value: 'invented' }],
     connection: { origin: 'https://harbor.invalid' },
   });
-  expect(runs[0]?.rows).toBeUndefined();
+  expect(runs[0]?.retry).toBeUndefined();
   await click(button('Rerun failed'));
-  expect(runs[1]).toMatchObject({ order: ['Bad'], rows: [2], once: [{ key: 'token' }] });
+  expect(runs[1]).toMatchObject({
+    order: ['Ok', 'Bad'],
+    retry: [{ row: 2, requestIndex: 1 }],
+    once: [{ key: 'token' }],
+  });
+  // A data column can supply the token, and the origin is still confirmed.
+  await click(tab('Private values'));
+  await fill('api-run-once-0', '');
+  await click(button('Run selection'));
+  expect(runs[2]).toMatchObject({ once: [], connection: { origin: 'https://harbor.invalid' } });
+});
+
+test('collection run counts a load run by its requests', async () => {
+  const figures = { requests: 100, failed: 3, p50Ms: 4, p95Ms: 9, p99Ms: 9, maxMs: 12 };
+  const { bridge } = fakeBridge({
+    'api run': () =>
+      envelope({
+        state: 'failed',
+        planned: 100,
+        failed: 3,
+        steps: [],
+        load: {
+          ...figures,
+          users: 5,
+          elapsedMs: 10000,
+          perSecond: 10,
+          unfinished: 2,
+          byRequest: [{ ...figures, requestIndex: 0 }],
+          failures: { 'HTTP 500 failed a check': 3 },
+          broken: ['More than 0% failed'],
+        },
+      }),
+  });
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [{ ...request('Ok', ''), url: 'http://127.0.0.1:9/ok' }],
+  };
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    fakePlatform(),
+  );
+  await click(button('Run collection'));
+  await click(button('Run selection'));
+  const text = document.body.textContent;
+  expect(text).toContain('97 of 100 passed, 3 failed');
+  expect(text).not.toContain('not run');
+  expect(text).toContain('2 still open at the end');
+  expect(text).not.toContain('Export JUnit');
 });

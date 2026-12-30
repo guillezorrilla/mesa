@@ -98,6 +98,35 @@ pub(super) fn send(
     exchange(send, stopped, &mut |_| {})
 }
 
+/// Whether this can be sent, found out without a connection.
+pub(super) fn ready(send: &super::SendInput) -> Result<(), String> {
+    let request = &send.request;
+    let mut variables = send.variables.clone();
+    variables.extend_from_slice(&send.once);
+    let mut hop = Resolved::new(request, &variables, &send.files)?;
+    let private = !send.once.is_empty() || request.auth.is_some() || !hop.private.is_empty();
+    send.connection
+        .apply(&mut hop, &request.settings, private)?;
+    let credentials = send.connection.credentials.as_ref();
+    if credentials.is_some()
+        && matches!(
+            request.auth,
+            Some(super::Auth::Curl(
+                super::Scheme::Oauth2 | super::Scheme::Oauth2Pkce
+            ))
+        )
+    {
+        // Only the grant itself can tell.
+        return Ok(());
+    }
+    auth::apply(
+        request.auth.as_ref(),
+        credentials,
+        &mut hop,
+        request.settings.verify_tls,
+    )
+}
+
 fn exchange(
     send: &super::SendInput,
     stopped: &dyn Fn() -> bool,

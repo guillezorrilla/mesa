@@ -90,18 +90,28 @@ pub(super) fn run(
         ));
     }
     let samples = Mutex::new(Vec::new());
+    let unfinished = Mutex::new(Vec::<u64>::new());
     let started = Instant::now();
     let over = || started.elapsed() >= Duration::from_millis(load.duration_ms);
     let stop = || stop_reason().or_else(|| over().then_some("finished"));
     std::thread::scope(|scope| {
         for _ in 0..load.users {
             scope.spawn(|| {
+                let mut last = Instant::now();
                 while stop().is_none() {
                     pass.run(&stop, &mut |result| {
-                        // The end of the run cut this one short, so it says nothing of the server.
+                        let answered = !result["status"].is_null();
                         if result["error"] != "finished" {
                             samples.lock().unwrap().push(sample(&result));
+                            if !answered {
+                                // Nothing may have been sent, so do not repeat it at full speed.
+                                std::thread::sleep(Duration::from_millis(10));
+                            }
+                        } else if !answered {
+                            let waited = last.elapsed().as_millis() as u64;
+                            unfinished.lock().unwrap().push(waited);
                         }
+                        last = Instant::now();
                     });
                 }
             });
@@ -137,11 +147,21 @@ pub(super) fn run(
     {
         broken.push(format!("p95 above {limit} ms"));
     }
+    // A server that stopped answering leaves no failure behind, only requests that never end.
+    let unfinished = unfinished.into_inner().unwrap();
+    let patience = load
+        .max_p95_ms
+        .unwrap_or_else(|| (2 * all["maxMs"].as_u64().unwrap_or_default()).max(1000));
+    let stuck = unfinished.iter().filter(|ms| **ms > patience).count();
+    if stuck > 0 {
+        broken.push(format!("{stuck} unanswered after {patience} ms"));
+    }
     let state = match stop_reason() {
         Some(reason) => reason,
         None if broken.is_empty() => "passed",
         None => "failed",
     };
+    all["unfinished"] = json!(unfinished.len());
     all["users"] = json!(load.users);
     all["elapsedMs"] = json!((elapsed * 1000.0) as u64);
     all["perSecond"] = json!((samples.len() as f64 / elapsed * 10.0).round() / 10.0);

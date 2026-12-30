@@ -6,12 +6,20 @@ export function decodePair(row: ApiEncodedPair) {
   return { ...row, key, value };
 }
 
+// A variable's name stays as typed, unless it would split the pair.
 function escapeField(value: string) {
-  return new URLSearchParams([['', value]])
-    .toString()
-    .slice(1)
-    .replaceAll('%7B', '{')
-    .replaceAll('%7D', '}');
+  return value
+    .split(/(\{\{[^{}&=#+%]*\}\})/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : new URLSearchParams([['', part]])
+            .toString()
+            .slice(1)
+            .replaceAll('%7B', '{')
+            .replaceAll('%7D', '}'),
+    )
+    .join('');
 }
 
 // A cell edit must leave even the other half of the same pair byte-for-byte intact.

@@ -48,6 +48,11 @@ fn uses(request: &str, name: &str) -> bool {
         .any(|(found, _)| found.trim() == name)
 }
 
+/// Whether a send of this request reads the variable.
+pub(super) fn needs(request: &Request, name: &str) -> bool {
+    uses(&fields(request), name)
+}
+
 /// Whether a header that carries a credential takes it from this variable.
 fn signs(request: &Request, variables: &[Pair], name: &str) -> bool {
     request.headers.iter().any(|row| {
@@ -62,8 +67,55 @@ pub(super) fn origin(request: &Request, variables: &[Pair]) -> Option<String> {
 }
 
 impl Access {
-    /// Check before the first request that every private input has a confirmed destination.
+    /// What a request can resolve before the run: a placeholder stands for each value still to come.
+    pub fn known(&self, variables: &[Pair], captured: &[&str]) -> Vec<Pair> {
+        let later = captured.iter().copied();
+        let private = self.once.iter().map(|v| v.key.trim());
+        let stand_ins = later
+            .chain(private)
+            .map(|name| dataset::variable(name, PLACEHOLDER.into()));
+        variables.iter().cloned().chain(stand_ins).collect()
+    }
+
+    /// Check before the first request that this one can be sent when its turn comes.
     pub fn preflight(
+        &self,
+        request: &Request,
+        variables: &[Pair],
+        captured: &[&str],
+        path: &str,
+        row: usize,
+    ) -> Result<(), Failure> {
+        self.confirm(request, variables, captured, path, row)?;
+        let actual = origin(request, &self.known(variables, captured)).unwrap_or_default();
+        let (previous, named): (Vec<&str>, Vec<&str>) =
+            captured.iter().partition(|name| **name == "previous");
+        let held = Captures(
+            named
+                .into_iter()
+                .map(|name| Held {
+                    name: name.into(),
+                    value: Some(PLACEHOLDER.into()),
+                    private: true,
+                    origin: actual.clone(),
+                })
+                .collect(),
+        );
+        let previous = previous
+            .first()
+            .map(|name| dataset::variable(name, PLACEHOLDER.into()));
+        held.send(
+            request,
+            self,
+            variables.to_vec(),
+            previous.into_iter().collect(),
+        )
+        .map_err(str::to_owned)
+        .and_then(|(input, _)| transport::ready(&input))
+        .map_err(|reason| Failure::usage(format!("{path} - {reason} Row {row}. Nothing sent.")))
+    }
+
+    fn confirm(
         &self,
         request: &Request,
         variables: &[Pair],
@@ -75,7 +127,7 @@ impl Access {
         let text = fields(request);
         let named = !transport::public_headers(&request.headers, variables.iter());
         let supplied = self.once.iter().any(|v| uses(&text, v.key.trim()));
-        let connected = request.auth.is_some()
+        let connected = matches!(request.auth, Some(Auth::Curl(_)))
             || settings.proxy
             || settings.private_ca
             || settings.client_cert
@@ -100,15 +152,7 @@ impl Access {
                 "{path} - Supply connection.origin with the credentials for this run, or use an individual send to confirm authorization, connection settings and credential or unresolved header names in row {row}. Nothing sent."
             )));
         }
-        let mut known = variables.to_vec();
-        known.extend(
-            captured
-                .iter()
-                .copied()
-                .chain(self.once.iter().map(|v| v.key.trim()))
-                .map(|name| dataset::variable(name, PLACEHOLDER.into())),
-        );
-        if origin(request, &known).as_deref() != confirmed {
+        if origin(request, &self.known(variables, captured)).as_deref() != confirmed {
             return Err(Failure::usage(format!(
                 "{path} - This request needs private values but goes to an origin that connection.origin does not confirm in row {row}. Nothing sent."
             )));

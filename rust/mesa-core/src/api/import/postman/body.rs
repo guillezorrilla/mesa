@@ -28,11 +28,27 @@ fn draft(mode: Mode, format: Format) -> BodyDraft {
 }
 
 /// Encode a field and leave its {{variables}} readable.
-fn field(text: &str) -> String {
-    url::form_urlencoded::byte_serialize(text.as_bytes())
-        .collect::<String>()
-        .replace("%7B", "{")
-        .replace("%7D", "}")
+fn field(mut text: &str) -> String {
+    let encode = |text: &str| {
+        url::form_urlencoded::byte_serialize(text.as_bytes())
+            .collect::<String>()
+            .replace("%7B", "{")
+            .replace("%7D", "}")
+    };
+    let mut out = String::new();
+    while let Some((before, rest)) = text.split_once("{{")
+        && let Some((name, after)) = rest.split_once("}}")
+    {
+        out.push_str(&encode(before));
+        // A name that would split the pair cannot stay readable.
+        out.push_str(&if name.contains(['&', '=', '#', '+', '%', '{', '}']) {
+            encode(&format!("{{{{{name}}}}}"))
+        } else {
+            format!("{{{{{name}}}}}")
+        });
+        text = after;
+    }
+    out + &encode(text)
 }
 
 pub(super) fn encoded(row: &Pair) -> EncodedPair {

@@ -10,8 +10,8 @@ export type ApiRun = {
   /** Private values for `connection.origin` only, never saved or reported. */
   once?: ApiPair[];
   connection?: ApiConnection;
-  /** Dataset rows to run, from 1. All when omitted. */
-  rows?: number[];
+  /** Steps of an earlier report to send again. Mesa adds the ones that supply their values. */
+  retry?: { row: number; requestIndex: number }[];
   load?: ApiLoad;
   bail: boolean;
   timeoutMs: number;
@@ -37,6 +37,8 @@ type LoadFigures = {
 export type ApiLoadReport = LoadFigures & {
   users: number;
   elapsedMs: number;
+  /** Still waiting for an answer when the run ended. */
+  unfinished: number;
   perSecond: number;
   byRequest: (LoadFigures & { requestIndex: number })[];
   failures: Record<string, number>;

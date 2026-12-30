@@ -2,7 +2,7 @@
 use super::super::{EXPANSION_LIMIT, Value, text, warn};
 use serde_json::{Map, json};
 
-const REMOTE: &str = "Skipped OpenAPI references outside this file, or that repeat themselves.";
+const REMOTE: &str = "Skipped OpenAPI references outside this file, that repeat themselves or that expand beyond 8 MiB.";
 
 struct Resolver<'a> {
     doc: &'a Value,
@@ -11,21 +11,20 @@ struct Resolver<'a> {
 }
 
 impl Resolver<'_> {
-    fn resolve(&mut self, value: &Value, trail: &mut Vec<String>) -> Result<Value, String> {
+    fn resolve(&mut self, value: &Value, trail: &mut Vec<String>) -> Value {
         self.bytes += match value {
             Value::String(text) => text.len(),
             _ => 8,
         };
-        if self.bytes > EXPANSION_LIMIT {
-            return Err("Import expands beyond 8 MiB of references. Split the definition.".into());
-        }
         match value {
             Value::Object(fields) => {
                 if let Some(target) = fields.get("$ref").and_then(Value::as_str) {
                     let found = target.strip_prefix('#').and_then(|p| self.doc.pointer(p));
-                    let Some(found) = found.filter(|_| !trail.iter().any(|t| t == target)) else {
+                    let Some(found) = found.filter(|_| {
+                        self.bytes <= EXPANSION_LIMIT && !trail.iter().any(|t| t == target)
+                    }) else {
                         self.skipped = true;
-                        return Ok(json!({"$ref":""}));
+                        return json!({"$ref":""});
                     };
                     trail.push(target.into());
                     let value = self.resolve(found, trail);
@@ -35,12 +34,12 @@ impl Resolver<'_> {
                 let mut out = Map::new();
                 for (key, value) in fields {
                     self.bytes += key.len();
-                    out.insert(key.clone(), self.resolve(value, trail)?);
+                    out.insert(key.clone(), self.resolve(value, trail));
                 }
-                Ok(Value::Object(out))
+                Value::Object(out)
             }
             Value::Array(items) => items.iter().map(|v| self.resolve(v, trail)).collect(),
-            other => Ok(other.clone()),
+            other => other.clone(),
         }
     }
 }
@@ -88,20 +87,37 @@ fn upgrade(doc: &Value, paths: &mut Value) {
     }
 }
 
-pub(super) fn normalize(doc: &Value, warnings: &mut Vec<String>) -> Result<Value, String> {
+/// Drop what the importer never reads. Responses count only by their status.
+fn trimmed(paths: &Value) -> Value {
+    let mut paths = paths.clone();
+    let items = paths.as_object_mut().into_iter().flat_map(Map::values_mut);
+    for op in items
+        .filter_map(Value::as_object_mut)
+        .flat_map(Map::values_mut)
+        .filter_map(Value::as_object_mut)
+    {
+        op.remove("callbacks");
+        if let Some(Value::Object(responses)) = op.get_mut("responses") {
+            responses.values_mut().for_each(|r| *r = Value::Null);
+        }
+    }
+    paths
+}
+
+pub(super) fn normalize(doc: &Value, warnings: &mut Vec<String>) -> Value {
     let mut resolver = Resolver {
         doc,
         bytes: 0,
         skipped: false,
     };
-    let mut paths = resolver.resolve(&doc["paths"], &mut vec![])?;
+    let mut paths = resolver.resolve(&trimmed(&doc["paths"]), &mut vec![]);
     let old = doc.get("swagger").is_some();
     let schemes = if old {
         &doc["securityDefinitions"]
     } else {
         &doc["components"]["securitySchemes"]
     };
-    let mut schemes = resolver.resolve(schemes, &mut vec![])?;
+    let mut schemes = resolver.resolve(schemes, &mut vec![]);
     let mut servers = doc["servers"].clone();
     if resolver.skipped {
         warn(warnings, REMOTE);
@@ -127,8 +143,8 @@ pub(super) fn normalize(doc: &Value, warnings: &mut Vec<String>) -> Result<Value
             host => json!([{"url":format!("{scheme}://{host}{base}")}]),
         };
     }
-    Ok(json!({
+    json!({
         "openapi":"3.0.0", "info":doc["info"], "servers":servers, "paths":paths,
         "security":doc["security"], "components":{"securitySchemes":schemes},
-    }))
+    })
 }

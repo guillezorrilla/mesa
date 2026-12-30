@@ -53,9 +53,9 @@ export function useRunAccess(
     const value = Object.hasOwn(values, key) ? values[key] : '';
     return value ? [{ key, value, description: '', enabled: true }] : [];
   });
-  const used = !!(once.length || scheme || fields.length || cookied);
+  const needed = !!(names.length || schemes.length || fields.length || cookied);
   return {
-    needed: !!(names.length || schemes.length || fields.length || cookied),
+    needed,
     mixed: schemes.length > 1,
     names,
     values,
@@ -71,8 +71,8 @@ export function useRunAccess(
     destination,
     setOrigin,
     typed: !!(once.length || typed || cookies.length || Object.values(material).some(Boolean)),
-    /** Nothing is confirmed for a run that needs nothing private. */
-    plan: used
+    /** The origin counts even when a data column supplies the value. */
+    plan: needed
       ? { once, connection: { ...material, origin: destination, credentials, cookies } }
       : undefined,
   };

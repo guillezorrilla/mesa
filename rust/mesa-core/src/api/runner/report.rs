@@ -10,6 +10,7 @@ struct Report {
     planned: usize,
     failed: usize,
     steps: Vec<Step>,
+    load: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -134,6 +135,11 @@ fn html(report: &Report) -> String {
 pub(in crate::api) fn render(format: &str, input: &str) -> Result<String, Failure> {
     let report: Report = serde_json::from_str(input)
         .map_err(|_| Failure::usage("Pipe the data of one mesa api run result on stdin."))?;
+    if report.load.is_some() {
+        return Err(Failure::usage(
+            "A load run has no steps to list. Read its figures from the JSON report.",
+        ));
+    }
     if report.planned > 1000 || report.steps.len() > report.planned {
         return Err(Failure::usage("Use a report of up to 1000 steps."));
     }

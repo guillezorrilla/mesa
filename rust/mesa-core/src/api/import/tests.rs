@@ -110,6 +110,34 @@ fn swagger_and_local_references_become_ready_requests() {
 }
 
 #[test]
+fn openapi_reads_mixed_schemas_and_skips_what_it_never_uses() {
+    let big = "x".repeat(1 << 20);
+    let paths: serde_json::Map<String, serde_json::Value> = (0..20)
+        .map(|i| {
+            let answer = serde_json::json!({"$ref":"#/components/responses/Big"});
+            (
+                format!("/{i}"),
+                serde_json::json!({"get":{"responses":{"200":answer}}}),
+            )
+        })
+        .collect();
+    let mut doc = serde_json::json!({"openapi":"3.0.0","paths":paths,"components":{
+        "responses":{"Big":{"description":big}},
+        "schemas":{"Base":{"properties":{"id":{"type":"integer"}}}}}});
+    doc["paths"]["/ships"] = serde_json::json!({"post":{"requestBody":{"content":{"application/json":{"schema":{
+        "allOf":[{"$ref":"#/components/schemas/Base"},{"$ref":"other.yaml"}],
+        "properties":{"name":{"type":"string"}}}}}}}});
+    let preview = parse(&doc.to_string()).unwrap();
+    let requests = &preview.collections[0].requests;
+    assert_eq!(requests.len(), 21);
+    let ships = requests.iter().find(|r| r.method == "POST").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&ships.body).unwrap(),
+        serde_json::json!({"id":1,"name":"example"})
+    );
+}
+
+#[test]
 fn import_guard_limits_shared_paths_before_copying_them() {
     let long = "a".repeat(1 << 18);
     let mut paths = serde_json::Map::new();

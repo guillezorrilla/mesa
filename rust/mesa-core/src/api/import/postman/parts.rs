@@ -1,5 +1,5 @@
 //! The parts of a Postman request that Mesa keeps in another shape: its URL, settings and sign-in.
-use super::super::{Value, placeholder, sensitive, text, warn};
+use super::super::{Value, placeholder, secret_in, sensitive, text, warn};
 use super::{Unsupported, body, omit, pairs};
 use crate::api::{Auth, EncodedPair, Pair, Scheme, Settings, store::API_KEY_NOTE};
 
@@ -30,7 +30,9 @@ pub(super) fn path(url: String, rows: &Value, unsupported: &mut Unsupported) -> 
                 && value
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b));
-            if placeholder(&value) && !value.contains(' ') || plain && !sensitive(name) {
+            if placeholder(&value) && !value.contains(' ')
+                || plain && !sensitive(name) && secret_in(value.as_bytes()).is_none()
+            {
                 return value;
             }
             // Blank, private and unusual values are asked for instead.

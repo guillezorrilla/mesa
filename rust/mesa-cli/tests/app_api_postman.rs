@@ -288,6 +288,55 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$body"
         assert!(!hop.contains("canary-pass"));
     }
 
+    // Repeating a step sends what supplies its values first, and nothing else.
+    let (report, sent) = run(
+        json!({"collection":collection,"selection":ids[..3],"connection":connection,"retry":[{"row":1,"requestIndex":2}]}),
+        0,
+    );
+    let repeated: Vec<&Value> = report["data"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["requestIndex"])
+        .collect();
+    assert_eq!(repeated, [0, 2]);
+    assert!(!sent.contains("?at="));
+
+    // Sign-in that cannot work stops the run before its first request.
+    let blank =
+        json!({"origin":"https://harbor.invalid","credentials":{"username":"","password":""}});
+    let mut late = collection.clone();
+    late["requests"][1]["headers"] = json!([]);
+    late["requests"][1]["url"] = json!("https://harbor.invalid/open");
+    let (_, sent) = run(
+        json!({"collection":late,"selection":[ids[1], ids[0]],"connection":blank}),
+        2,
+    );
+    assert!(sent.is_empty());
+
+    // Authorization inherited from the collection uses the captured token too.
+    let mut inherits = collection.clone();
+    inherits["authorization"] = json!({"":inherits["requests"][1]["headers"][0]});
+    inherits["requests"][1]["headers"] = json!([]);
+    inherits["requests"][1]["auth"] = json!("inherit");
+    inherits["requests"][0]["auth"] = Value::Null;
+    let (_, sent) = run(json!({"collection":inherits,"selection":ids[..2]}), 0);
+    assert!(sent.contains(&format!("Authorization: Bearer {SECRET}")));
+
+    // Load on this Mac may sign in as well.
+    let here = serde_json::from_str::<Value>(
+        &collection
+            .to_string()
+            .replace("https://harbor.invalid", "http://127.0.0.1:9"),
+    )
+    .unwrap();
+    let local = json!({"origin":"http://127.0.0.1:9","credentials":{"username":"mate","password":"canary-pass"}});
+    let (report, _) = run(
+        json!({"collection":here,"selection":ids[..3],"connection":local,"load":{"users":2,"durationMs":1500}}),
+        0,
+    );
+    assert!(report["data"]["load"]["byRequest"][1]["requests"].as_u64() > Some(0));
+
     // The same token never follows a request to another server.
     let (report, sent) = run(
         json!({"collection":collection,"selection":[ids[0],ids[3]],"connection":connection}),
@@ -376,11 +425,21 @@ printf 'HTTP/1.1 %s X\r\n\r\n{}' "$status"
     };
     let here = library("http://127.0.0.1:9");
     let data = json!({"format":"csv","text":"path\nok\nbad\nok\n"});
-    let report = run(json!({"collection":here,"dataset":data,"rows":[2]}), 1);
+    let step = |row: usize, index: usize| json!({"row":row,"requestIndex":index});
+    let report = run(
+        json!({"collection":here,"dataset":data,"retry":[step(2, 0)]}),
+        1,
+    );
     let steps = report["data"]["steps"].as_array().unwrap();
     assert_eq!((steps.len(), &steps[0]["row"]), (1, &json!(2)));
-    for rows in [json!([]), json!([0]), json!([4]), json!([1, 1])] {
-        run(json!({"collection":here,"dataset":data,"rows":rows}), 2);
+    assert_eq!(report["data"]["planned"], 1);
+    for retry in [
+        json!([]),
+        json!([step(0, 0)]),
+        json!([step(4, 0)]),
+        json!([step(1, 1)]),
+    ] {
+        run(json!({"collection":here,"dataset":data,"retry":retry}), 2);
     }
 
     let load = |more: Value| {
@@ -412,6 +471,9 @@ printf 'HTTP/1.1 %s X\r\n\r\n{}' "$status"
     assert_eq!(report["load"]["broken"], json!(["More than 0% failed"]));
     mixed(json!({"maxFailedPercent":100}), 0);
 
+    let (code, _, err) = live.run(&["api", "report", "junit"], &report.to_string(), &[]);
+    assert!(code == Some(2) && err.contains("load run"), "{err}");
+
     // Another machine never gets load, whatever the variables say.
     std::fs::remove_file(live.cwd.join("sent")).unwrap();
     let away = library("https://harbor.invalid");
@@ -424,4 +486,49 @@ printf 'HTTP/1.1 %s X\r\n\r\n{}' "$status"
         2,
     );
     assert!(!live.cwd.join("sent").exists());
+}
+
+#[test]
+fn api_run_load_fails_when_the_server_stops_answering() {
+    let live = Live::new();
+    // Each user gets one answer, then silence.
+    live.tool(
+        "curl",
+        r#"
+cat >/dev/null
+if mkdir answered 2>/dev/null; then printf 'HTTP/1.1 200 OK\r\n\r\n{}'; exit 0; fi
+exec sleep 20
+"#,
+    );
+    let data = import(
+        &live,
+        json!([{"name":"One","request":"http://127.0.0.1:9/one"}]),
+        json!({}),
+    );
+    let plan = json!({"collection":data["collections"][0],"load":{"users":1,"durationMs":2500}});
+    let (code, out, _) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+    assert_eq!(code, Some(1), "{out}");
+    let report = serde_json::from_str::<Value>(&out).unwrap()["data"]["load"].clone();
+    assert_eq!(
+        (&report["requests"], &report["unfinished"]),
+        (&json!(1), &json!(1))
+    );
+    assert!(report["broken"][0].as_str().unwrap().contains("unanswered"));
+}
+
+#[test]
+fn api_postman_import_clears_keys_in_paths_and_keeps_generated_names() {
+    let live = Live::new();
+    let key = format!("ghp_{}", "a1B2".repeat(9));
+    let data = import(
+        &live,
+        json!([{"name":"Hook","request":{"method":"POST",
+            "url":{"raw":"https://harbor.invalid/hooks/:id","variable":[{"key":"id","value":key}]},
+            "body":{"mode":"urlencoded","urlencoded":[{"key":"request id","value":"a b {{$guid}}"}]}}}]),
+        json!({}),
+    );
+    assert!(!data.to_string().contains(&key));
+    let hook = &data["collections"][0]["requests"][0];
+    assert_eq!(hook["url"], "https://harbor.invalid/hooks/{{id}}");
+    assert_eq!(hook["body"], "request+id=a+b+{{$guid}}");
 }
