@@ -127,14 +127,17 @@ fn test_file(file: &str) -> bool {
             .any(|end| stem.ends_with(end))
 }
 
-fn reference(raw: &[u8], method: &str, path: &str) -> Option<Reference> {
+fn source_line(raw: &[u8]) -> Option<(&str, usize, &str)> {
     if raw.len() > 4096 {
         return None;
     }
     let mut fields = std::str::from_utf8(raw).ok()?.splitn(3, '\0');
     let file = fields.next()?;
     let line = fields.next()?.parse().ok()?;
-    let text = fields.next()?.trim();
+    Some((file, line, fields.next()?.trim()))
+}
+
+fn reference(file: &str, line: usize, text: &str, method: &str, path: &str) -> Option<Reference> {
     if file.len() > 180
         || !file
             .bytes()
@@ -225,6 +228,7 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         "--no-recurse-submodules",
         "--no-textconv",
         "--no-color",
+        "-A2",
         "-I",
         "-n",
         "-z",
@@ -239,17 +243,50 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         "*Tests.*",
         "*Spec.*",
     ];
+    let mut record = |hit: Reference| {
+        if hit.status.is_some_and(|status| missing.remove(&status)) {
+            matches.insert(0, hit);
+            matches.truncate(6);
+        } else if matches.len() < 6 {
+            matches.push(hit);
+        }
+    };
+    // Follow only contiguous chained calls. Keep the link on the route line.
+    let mut pending: Option<(Reference, usize)> = None;
     let ended = process::run_lines("git", &args, 4, &|| false, &mut |raw| {
-        if let Some(hit) = reference(raw, &method, path) {
-            if hit.status.is_some_and(|status| missing.remove(&status)) {
-                matches.insert(0, hit);
-                matches.truncate(6);
-            } else if matches.len() < 6 {
-                matches.push(hit);
+        let Some((file, line, text)) = source_line(raw) else {
+            return;
+        };
+        if let Some((mut hit, next)) = pending.take() {
+            if hit.path == file && line == next {
+                if line == hit.line + 1
+                    && text.ends_with(')')
+                    && (text.starts_with(".send(") || text.starts_with(".set("))
+                {
+                    pending = Some((hit, line + 1));
+                    return;
+                }
+                if let Some(rest) = text.strip_prefix(".expect(") {
+                    hit.status = rest
+                        .split_once(')')
+                        .and_then(|(arg, _)| arg.trim().parse().ok())
+                        .filter(|code| (100..=599).contains(code));
+                }
+            }
+            record(hit);
+        }
+        if let Some(hit) = reference(file, line, text, &method, path) {
+            if hit.status.is_none() && text.ends_with(')') {
+                pending = Some((hit, line + 1));
+            } else {
+                record(hit);
             }
         }
     })
     .ok()?;
+    if let Some((hit, _)) = pending {
+        record(hit);
+    }
     if !matches!(ended, process::Lines::Ended(Some(0 | 1), _)) {
         return None;
     }

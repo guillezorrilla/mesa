@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
+  choose,
   click,
   envelope,
   fakeBridge,
@@ -165,6 +166,15 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   expect(rows()[0]).toContain('Failed');
   expect(rows()[1]).toContain('Passed');
   expect(rows()[1]).toContain('ExpectedarrayActualarray');
+
+  await click(button('Add test'));
+  await choose(labelled('Test 3'), 'status');
+  await fill(labelled('Expected value 3') as HTMLInputElement, '201');
+  expect(rows()[2]).toContain('Not run');
+  expect(document.body.textContent).toContain(
+    '1 of 2 passed on this response, HTTP 422. 1 not run yet.',
+  );
+  await click(labelled('Remove test 3'));
 
   await fill(labelled('JSON path 2') as HTMLInputElement, 'errors');
   expect(rows()[1]).toContain('Use a path such as');

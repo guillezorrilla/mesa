@@ -990,13 +990,38 @@ api.post('/v1/orders/bulk').expect(422);"#,
             && prompt.contains("Test failed: Status equals 201")
     );
     assert!(!asked.to_string().contains("private-"));
+    // The assertion belongs to the chained route, not to the next request.
+    live.write(
+        "review/tests/boundary.test.js",
+        "api.post('/v1/orders')\n  .send({ quantity: 0 })\n  .expect(422);",
+    );
+    let covered = investigate(&input);
+    assert_eq!(covered["data"]["coverage"]["gaps"], json!([]), "{covered}");
+    assert_eq!(
+        covered["data"]["coverage"]["matches"],
+        json!([
+            {"path":"tests/orders.test.js","line":3,"status":201},
+            {"path":"tests/boundary.test.js","line":1,"status":422}
+        ])
+    );
+    assert!(!covered.to_string().contains("quantity"));
     let mut detail = input.clone();
     detail["request"]["url"] = json!("https://example.invalid/v1/orders/7");
+    detail["response"]["outcomes"] = json!([
+        {"label":"Header content-type equals private-header","passed":false},
+        {"label":"/errors/0/field equals private-value","passed":false},
+        {"label":"Body is object","passed":false}
+    ]);
     live.write(
         "review/tests/detail.test.js",
         "api.post('/v1/orders/:id').expect(201);\napi.post('/v1/orders/7'); expect(total).toBe(422);",
     );
     let detail_report = investigate(&detail);
+    let prompt = detail_report["data"]["prompt"].as_str().unwrap();
+    assert!(prompt.contains("Test failed: Header content-type"));
+    assert!(prompt.contains("Test failed: /errors/0/field"));
+    assert!(prompt.contains("Test failed: Body is object"));
+    assert!(!detail_report.to_string().contains("private-"));
     let coverage = &detail_report["data"]["coverage"];
     assert_eq!(
         coverage["matches"],

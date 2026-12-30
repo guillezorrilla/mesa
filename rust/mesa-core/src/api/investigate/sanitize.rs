@@ -152,13 +152,25 @@ pub fn request(request: &Request) -> String {
 fn check(label: &str) -> &str {
     let number =
         |text: &str| (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
+    let field = |path: &str| path == "Body" || path.strip_prefix('/').is_some_and(fault);
+    let header = |text: &str| {
+        text.strip_prefix("Header ")
+            .is_some_and(|name| identifier(name) && !sensitive(name))
+    };
+    // Equality labels include the expected value. Only identify the assertion's target.
+    if let Some((target, _)) = label.split_once(" equals ")
+        && (field(target) || header(target))
+    {
+        return target;
+    }
     if label.split_once(" is ").is_some_and(|(path, kind)| {
-        path.strip_prefix('/').is_some_and(fault)
+        field(path)
             && matches!(
                 kind,
                 "array" | "object" | "string" | "number" | "boolean" | "null"
             )
-    }) || label.strip_prefix("Status equals ").is_some_and(number)
+    }) || label.strip_suffix(" is present").is_some_and(header)
+        || label.strip_prefix("Status equals ").is_some_and(number)
         || label
             .strip_prefix("Response within ")
             .and_then(|rest| rest.strip_suffix(" ms"))

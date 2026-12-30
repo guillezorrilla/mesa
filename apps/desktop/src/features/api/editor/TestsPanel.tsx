@@ -59,9 +59,17 @@ export function TestsPanel(props: Props) {
   const { checks, change, response, checked = [] } = props;
   const { error, pending, ask, suggestions, close } = useChecks(props);
   const invalid = checks.some(problemOf);
-  // Matched by content, so a result stays with its test when others are added, edited or removed.
-  const outcomes = new Map(checked.map((c, i) => [keyOf(c), response?.outcomes?.[i]]));
-  const ran = checks.flatMap((c) => outcomes.get(keyOf(c)) ?? []);
+  // Consume each result once, even when a new row duplicates an executed check.
+  const remaining = checked.map((check, i) => ({
+    key: keyOf(check),
+    outcome: response?.outcomes?.[i],
+  }));
+  const outcomes = checks.map((check) => {
+    const key = keyOf(check);
+    const index = remaining.findIndex((row) => row.key === key);
+    return index < 0 ? undefined : remaining.splice(index, 1)[0]?.outcome;
+  });
+  const ran = outcomes.filter((outcome) => outcome !== undefined);
   const room = maxChecks - checks.length;
   return (
     <div className="space-y-3">
@@ -126,7 +134,7 @@ export function TestsPanel(props: Props) {
               key={i}
               check={check}
               n={i + 1}
-              outcome={outcomes.get(keyOf(check))}
+              outcome={outcomes[i]}
               change={(next) => change(checks.map((c, j) => (i === j ? next : c)))}
               remove={() => change(checks.filter((_, j) => i !== j))}
             />
