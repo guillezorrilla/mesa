@@ -263,6 +263,9 @@ fn project(
     for (check, outcome) in tests.iter().zip(&mut outcomes) {
         if let Check::Header { equals, .. }
         | Check::JsonEquals { equals, .. }
+        | Check::JsonContains {
+            contains: equals, ..
+        }
         | Check::BodyContains(equals) = check
             && unsafe_text(equals)
         {

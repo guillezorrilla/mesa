@@ -201,6 +201,12 @@ pub(super) fn read(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupport
         ("include" | "includes" | "contain" | "contains", Subject::Text) if !be => {
             checked(Check::BodyContains(c.quoted()?.into()))?
         }
+        ("include" | "includes" | "contain" | "contains", Subject::Json(pointer)) if !be => {
+            checked(Check::JsonContains {
+                pointer,
+                contains: c.literal()?,
+            })?
+        }
         _ => return Err(Script),
     };
     c.need(")")?;

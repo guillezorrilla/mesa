@@ -174,6 +174,8 @@ export type ApiCheck =
   /** An empty `equals` accepts any value. */
   | { kind: 'header'; value: { name: string; equals: string } }
   | { kind: 'jsonType'; value: { pointer: string; type: ApiJsonType } }
+  /** Text within a string or one item of an array, as JSON text. */
+  | { kind: 'jsonContains'; value: { pointer: string; contains: string } }
   /** `equals` is JSON text, since parsing would round a large ID. */
   | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
 export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';

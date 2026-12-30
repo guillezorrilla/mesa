@@ -180,6 +180,11 @@ pub enum Check {
         pointer: String,
         r#type: JsonType,
     },
+    /// Text within a string, or one item of an array. `contains` is JSON text too.
+    JsonContains {
+        pointer: String,
+        contains: String,
+    },
     /// `equals` is JSON text, so a large ID survives the app's own number type.
     JsonEquals {
         pointer: String,

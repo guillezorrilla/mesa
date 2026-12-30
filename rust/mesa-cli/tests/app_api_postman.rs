@@ -164,6 +164,8 @@ fn api_postman_scripts_translate_common_assertions() {
             pm.expect(tag).to.have.property('kind', 'tide');
             pm.expect(body).to.have.property('id');
             pm.expect(body.token).to.be.a('string');
+            pm.expect(body.name).to.include("Kel");
+            pm.expect(body.tags).to.include('sea');
         });
         pm.test('private label', () => pm.expect(pm.response.text()).to.include('Kelp'));
         console.log('done', pm.response.code);
@@ -172,7 +174,7 @@ fn api_postman_scripts_translate_common_assertions() {
     "#;
     let report = run(all, 0);
     let outcomes = report["data"]["steps"][0]["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 15);
+    assert_eq!(outcomes.len(), 17);
     assert!(!report.to_string().contains("Kelp"));
 
     // Each of these is false for this response, so a translation that ignored it would pass.
@@ -187,6 +189,9 @@ fn api_postman_scripts_translate_common_assertions() {
         "pm.expect(pm.response.json().gone).to.be.an('object')",
         "pm.expect(pm.response.json()).to.have.property('missing')",
         "pm.expect(pm.response.text()).to.include('kelp')",
+        "pm.expect(pm.response.json().name).to.include('kel')",
+        "pm.expect(pm.response.json().tags).to.include('se')",
+        "pm.expect(pm.response.json().id).to.include(7)",
     ] {
         run(&format!("pm.test('t', () => {{ {wrong}; }});"), 1);
     }
@@ -204,6 +209,8 @@ fn api_postman_scripts_translate_common_assertions() {
         "pm.sendRequest('https://harbor.invalid');",
         "if (true) { pm.response.to.have.status(201); }",
         "pm.expect(pm.response.json().token).to.eql('abc');",
+        "pm.expect(pm.response.json().token).to.include('ab');",
+        "pm.expect(pm.response.json().name).to.include('');",
         "/* never closed pm.response.to.have.status(201);",
     ] {
         assert_eq!(

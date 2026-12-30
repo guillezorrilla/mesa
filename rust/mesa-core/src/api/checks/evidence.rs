@@ -46,12 +46,15 @@ impl Source {
             }
             Check::JsonPointer(p)
             | Check::JsonType { pointer: p, .. }
-            | Check::JsonEquals { pointer: p, .. } => {
+            | Check::JsonEquals { pointer: p, .. }
+            | Check::JsonContains { pointer: p, .. } => {
                 let Some(body) = json else { return };
                 match body.pointer(p) {
                     Some(v) if v == MASK => !matches!(check, Check::JsonPointer(_)),
                     Some(_) if matches!(check, Check::JsonType { .. }) => return,
-                    Some(v) if contains_mask(v) => matches!(check, Check::JsonEquals { .. }),
+                    Some(v) if contains_mask(v) => {
+                        matches!(check, Check::JsonEquals { .. } | Check::JsonContains { .. })
+                    }
                     None if hidden_parent(body, p) => true,
                     _ => return,
                 }

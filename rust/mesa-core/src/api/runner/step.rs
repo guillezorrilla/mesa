@@ -30,6 +30,7 @@ pub(super) fn report(
                 Check::Header { .. } => "Header check",
                 Check::JsonType { .. } => "JSON type",
                 Check::JsonEquals { .. } => "JSON value",
+                Check::JsonContains { .. } => "JSON contains value",
             };
             json!({"label": label, "passed": outcome.passed})
         })

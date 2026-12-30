@@ -100,10 +100,7 @@ fn api_protocol_mcp_lists_and_calls_in_one_session() {
     let events = &called["data"]["events"];
     assert_eq!(events[1]["method"], "notifications/progress", "{called}");
     assert_eq!(events[2]["failed"], true);
-    assert_eq!(
-        events[2]["result"]["content"][0]["text"],
-        "[redacted]"
-    );
+    assert_eq!(events[2]["result"]["content"][0]["text"], "[redacted]");
     let missing = send("prompts/list", "{}");
     assert_eq!(missing["data"]["events"][1]["result"]["code"], -32601);
     seen.lock().unwrap().clear();

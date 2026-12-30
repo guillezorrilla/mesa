@@ -26,6 +26,9 @@ impl Events {
             bytes
                 + match check {
                     Check::JsonEquals { pointer, equals } => 32 + pointer.len() + equals.len(),
+                    Check::JsonContains { pointer, contains } => {
+                        32 + pointer.len() + contains.len()
+                    }
                     Check::JsonPointer(text)
                     | Check::StatusIn(text)
                     | Check::BodyContains(text) => 32 + text.len(),

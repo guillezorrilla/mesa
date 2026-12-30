@@ -57,13 +57,14 @@ The translator reads the common shapes below. Comments, optional semicolons, `co
 | `pm.expect(pm.response.text()).to.include('x')` | Body contains text, case-sensitive |
 | `pm.response.to.have.header('X')`, `pm.response.headers.get('X')` compared with text | Header check |
 | `eql`, `equal` or `property('k', value)` on a body path, with a string, number, boolean or null | JSON value |
+| `.to.include('x')` on a body path | JSON value contains: part of a string, or an equal item of an array |
 | `.to.be.an('array')` and the other JSON types | JSON type |
 | `.to.have.property('k')`, `.to.not.be.undefined` | JSON contains path |
 | `tests['name'] = responseCode.code === 200` | The matching check |
 | `pm.environment.set`, `pm.collectionVariables.set`, `pm.globals.set`, `pm.variables.set` from a body path | A capture for the rest of the run |
 | `console.log` with plain arguments | Nothing |
 
-Still blocked: `include`, `above` and `not` on a body path, `exist`, array lengths, conditions, loops, `pm.sendRequest`, `pm.require` and comparisons with a sensitive field. A test that asserts nothing is refused, as it would always pass.
+Still blocked: `above` and `not` on a body path, `exist`, array lengths, conditions, loops, `pm.sendRequest`, `pm.require` and comparisons with a sensitive field. A test that asserts nothing is refused, as it would always pass.
 
 ### Isolation and limits
 
@@ -127,4 +128,4 @@ The CLI cases `api_collection_run` and `api_collection_run_hooks` use a fixture 
 
 The cases in `app_api_postman.rs` cover import fidelity, each accepted assertion with a false twin, blocked syntax, sign-in and token reuse, refusal at another origin, NDJSON, both report formats, row reruns and load limits.
 
-On 2026-12-30 one invented collection ran against the same loopback server in Postman CLI 1.75.0 (signed out) and in Mesa. It had Basic sign-in, a token captured into inherited Bearer auth, a path variable, a form body, a GraphQL body and one failing request. Both passed four requests, failed the same one and exited 1. The server received the same methods, paths, credentials and bodies, except that Mesa encodes a form space as `+` and Postman as `%20`. A first version of the fixture used `include` on a body path: Postman ran it and Mesa refused the run before sending.
+On 2026-12-30 one invented collection ran against the same loopback server in Postman CLI 1.75.0 (signed out) and in Mesa. It had Basic sign-in, a token captured into inherited Bearer auth, a path variable, a form body, a GraphQL body and one failing request. Both passed four requests, failed the same one and exited 1. The server received the same methods, paths, credentials and bodies, except that Mesa encodes a form space as `+` and Postman as `%20`. The fixture includes `include` on a body path, which Mesa first refused and now translates.

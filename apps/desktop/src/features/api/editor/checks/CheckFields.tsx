@@ -85,11 +85,9 @@ export function CheckFields({
       value={value.pointer}
       onChange={(e) => {
         const next = e.target.value;
-        change(
-          kind === 'jsonType'
-            ? { kind, value: { ...value, pointer: next } }
-            : { kind, value: { ...value, pointer: next } },
-        );
+        if (kind === 'jsonType') change({ kind, value: { ...value, pointer: next } });
+        else if (kind === 'jsonEquals') change({ kind, value: { ...value, pointer: next } });
+        else change({ kind, value: { ...value, pointer: next } });
       }}
     />
   );
@@ -115,8 +113,14 @@ export function CheckFields({
           className="font-mono"
           aria-label={`Expected value ${n}`}
           placeholder={'42, true or "open"'}
-          value={value.equals}
-          onChange={(e) => change({ kind, value: { ...value, equals: e.target.value } })}
+          value={kind === 'jsonEquals' ? value.equals : value.contains}
+          onChange={(e) =>
+            change(
+              kind === 'jsonEquals'
+                ? { kind, value: { ...value, equals: e.target.value } }
+                : { kind, value: { ...value, contains: e.target.value } },
+            )
+          }
         />
       )}
     </>

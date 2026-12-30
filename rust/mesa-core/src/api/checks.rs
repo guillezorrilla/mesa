@@ -53,8 +53,34 @@ impl Check {
                 }
                 Ok(())
             }
+            Self::JsonContains {
+                pointer: p,
+                contains,
+            } => {
+                pointer(p)?;
+                let part = serde_json::from_str::<Value>(contains)
+                    .ok()
+                    .filter(|v| !v.is_object() && !v.is_array() && v != "")
+                    .ok_or(r#"Enter the text or item to find as JSON, such as "open" or 42."#)?;
+                if private(p, &part) {
+                    return Err("Check the type of a private field instead of its value.".into());
+                }
+                if imprecise(&part) {
+                    return Err("This number exceeds the precision of an exact JSON check. Check its type instead.".into());
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
+    }
+}
+
+/// As Postman's `include`: part of a string, or an equal item of an array.
+fn includes(value: &Value, part: &Value) -> bool {
+    match (value, part) {
+        (Value::String(text), Value::String(part)) => text.contains(part.as_str()),
+        (Value::Array(items), part) => items.iter().any(|v| !imprecise(v) && v == part),
+        _ => false,
     }
 }
 
@@ -90,7 +116,10 @@ fn response_json(checks: &[Check], response: &Response) -> Option<Value> {
         .any(|c| {
             matches!(
                 c,
-                Check::JsonPointer(_) | Check::JsonType { .. } | Check::JsonEquals { .. }
+                Check::JsonPointer(_)
+                    | Check::JsonType { .. }
+                    | Check::JsonEquals { .. }
+                    | Check::JsonContains { .. }
             )
         })
         .then(|| serde_json::from_str::<Value>(&response.body).ok())
@@ -196,6 +225,17 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
                 },
             ),
             field(p).is_some_and(|v| JsonType::of(v) == *r#type),
+        ),
+        Check::JsonContains {
+            pointer: p,
+            contains,
+        } => (
+            format!("{} contains {}", place(p), clip(contains)),
+            clip(contains),
+            field(p).map_or_else(|| absent(p), |v| shown(p, v)),
+            field(p).is_some_and(|v| {
+                serde_json::from_str(contains).is_ok_and(|part| includes(v, &part))
+            }),
         ),
         Check::JsonEquals { pointer: p, equals } => (
             format!("{} equals {}", place(p), clip(equals)),
