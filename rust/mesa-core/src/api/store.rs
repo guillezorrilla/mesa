@@ -88,21 +88,26 @@ fn credentials(private: bool, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn query_credentials(query: &str) -> Result<(), Failure> {
+fn query_credentials(query: &str, names: &mut HashSet<String>) -> Result<(), Failure> {
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-        credentials(sensitive(&key), &value)?;
+        if sensitive(&key) {
+            credentials(true, &value)?;
+            if let Some(name) = placeholder_name(&value) {
+                names.insert(name.to_owned());
+            }
+        }
     }
     Ok(())
 }
 
-fn encoded_rows(rows: &[EncodedPair]) -> Result<(), Failure> {
+fn encoded_rows(rows: &[EncodedPair], names: &mut HashSet<String>) -> Result<(), Failure> {
     for row in rows {
         if row.part.contains(['&', '#', '\r', '\n']) {
             return Err(Failure::usage(
                 "Encode separators in query and form fields.",
             ));
         }
-        query_credentials(&row.part)?;
+        query_credentials(&row.part, names)?;
     }
     Ok(())
 }
@@ -114,7 +119,7 @@ fn header_credentials(rows: &[Pair]) -> Result<(), Failure> {
     Ok(())
 }
 
-fn variables(rows: &[Pair], names: &HashSet<&str>) -> Result<(), Failure> {
+fn variables(rows: &[Pair], names: &HashSet<String>) -> Result<(), Failure> {
     for row in rows {
         credentials(
             sensitive(&row.key) || names.contains(row.key.trim()),
@@ -193,10 +198,10 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     preset_secrets.extend(
                         rows.iter()
                             .filter(|r| credential_header(&r.key, &r.description))
-                            .filter_map(|r| placeholder_name(&r.value)),
+                            .filter_map(|r| placeholder_name(&r.value).map(str::to_owned)),
                     );
                 }
-                Preset::Params { rows, .. } => encoded_rows(rows)?,
+                Preset::Params { rows, .. } => encoded_rows(rows, &mut preset_secrets)?,
             }
         }
         let mut environment_secrets = preset_secrets.clone();
@@ -214,23 +219,32 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     "A collection source needs a project, session and relative file path.",
                 ));
             }
-            let mut names = credential_names(&collection.requests);
-            names.extend(&preset_secrets);
+            let mut names = preset_secrets.clone();
+            names.extend(
+                credential_names(&collection.requests)
+                    .into_iter()
+                    .map(str::to_owned),
+            );
             for header in collection.authorization.values() {
-                names.insert(authorization_name(header).map_err(Failure::usage)?);
+                names.insert(
+                    authorization_name(header)
+                        .map_err(Failure::usage)?
+                        .to_owned(),
+                );
             }
-            variables(&collection.variables, &names)?;
-            environment_secrets.extend(names);
             for request in &collection.requests {
                 check(&request.id, &request.name)?;
                 request.validate().map_err(Failure::usage)?;
                 header_credentials(&request.headers)?;
-                encoded_rows(&request.params)?;
+                encoded_rows(&request.params, &mut names)?;
                 if let Some(draft) = &request.body_draft {
-                    encoded_rows(draft.form.as_deref().unwrap_or_default())?;
+                    encoded_rows(draft.form.as_deref().unwrap_or_default(), &mut names)?;
                     for part in draft.multipart.iter().flatten() {
-                        if part.file != Some(true) {
-                            credentials(sensitive(&part.key), &part.value)?;
+                        if part.file != Some(true) && sensitive(&part.key) {
+                            credentials(true, &part.value)?;
+                            if let Some(name) = placeholder_name(&part.value) {
+                                names.insert(name.to_owned());
+                            }
                         }
                     }
                 }
@@ -241,7 +255,7 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     .unwrap_or_default()
                     .split_once('?')
                 {
-                    query_credentials(query)?;
+                    query_credentials(query, &mut names)?;
                 }
                 if url::Url::parse(&request.url)
                     .is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
@@ -249,6 +263,8 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     return Err(Failure::usage("Remove credentials from the request URL."));
                 }
             }
+            variables(&collection.variables, &names)?;
+            environment_secrets.extend(names);
         }
         for environment in &workspace.environments {
             check(&environment.id, &environment.name)?;

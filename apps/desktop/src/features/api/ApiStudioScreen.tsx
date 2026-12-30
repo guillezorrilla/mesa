@@ -257,6 +257,7 @@ function Workbench({
                 request={request}
                 presets={workspace.presets}
                 savePreset={s.savePreset}
+                removePreset={s.removePreset}
                 variables={s.variables}
                 scope={{
                   collection,

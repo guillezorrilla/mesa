@@ -40,7 +40,7 @@ impl Connection {
             || self.origin.is_some())
             && self.origin.as_deref() != Some(&origin)
         {
-            return Err("Confirm the resolved origin for this send.".into());
+            return Err(super::CONFIRM_ORIGIN.into());
         }
         let config = &mut hop.options;
         if settings.proxy {

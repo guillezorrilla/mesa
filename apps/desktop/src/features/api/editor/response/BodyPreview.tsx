@@ -1,8 +1,12 @@
+import { prettyJson } from '../prettyJson';
+
 export function Preview({ text }: { text: string }) {
   const data: unknown = JSON.parse(text);
   if (!data || typeof data !== 'object') return <pre>{text}</pre>;
-  const entries = Object.entries(data);
   try {
+    // A table cannot represent duplicate keys or numbers outside JS precision.
+    if (prettyJson(JSON.stringify(data)) !== text) return <pre>{text}</pre>;
+    const entries = Object.entries(data);
     return (
       <div>
         {entries.slice(0, 200).map(([key, value]) => (

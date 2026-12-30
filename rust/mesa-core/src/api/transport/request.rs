@@ -27,13 +27,21 @@ impl<'a> Resolved<'a> {
         if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
             return Err("Unsupported HTTP method.".into());
         }
-        let (mut config, body_type, mut private) = headers(&request.headers, &vars)?;
+        let (mut config, body_type, mut private) =
+            headers(&request.headers, &vars, request.auth.is_some())?;
         private.extend(
             url.query_pairs()
                 .filter(|(k, _)| crate::api::sensitive(k))
                 .map(|(_, v)| v.into_owned()),
         );
         let body = expand(&request.body, &vars, MAX_BODY, body_type)?;
+        if matches!(body_type, Field::Form) {
+            private.extend(
+                url::form_urlencoded::parse(body.as_bytes())
+                    .filter(|(key, _)| crate::api::sensitive(key))
+                    .map(|(_, value)| value.into_owned()),
+            );
+        }
         if method == "HEAD" && !body.is_empty() {
             return Err("Remove the body from the HEAD request.".into());
         }
@@ -105,7 +113,7 @@ impl<'a> Resolved<'a> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Field {
     Raw,
     Url,
@@ -163,15 +171,24 @@ fn expand(
 fn headers(
     rows: &[Pair],
     vars: &HashMap<&str, &str>,
+    inherited: bool,
 ) -> Result<(String, Field, Vec<String>), String> {
     let mut private = vec![];
     let mut body_type = None;
     let mut lines = String::new();
-    for h in rows.iter().filter(|h| h.enabled) {
+    for (index, h) in rows.iter().enumerate().filter(|(_, h)| h.enabled) {
         if h.key.is_empty() && h.value.is_empty() {
             continue;
         }
         let key = expand(&h.key, vars, MAX_HEADERS, Field::Raw)?;
+        if inherited
+            && index + 1 < rows.len()
+            && (key.eq_ignore_ascii_case(&rows[rows.len() - 1].key)
+                || key.eq_ignore_ascii_case("authorization")
+                || key.eq_ignore_ascii_case("x-api-key"))
+        {
+            return Err("Remove conflicting authorization headers before inheriting.".into());
+        }
         let value = expand(&h.value, vars, MAX_HEADERS, Field::Raw)?;
         if !token(&key) || value.chars().any(|c| c.is_control() && c != '\t') {
             return Err("Invalid HTTP header name or value.".into());
@@ -246,7 +263,7 @@ mod tests {
         let rows = [row];
         let mut vars = HashMap::from([("key", "X-Test"), ("value", "{{literal}}")]);
         assert_eq!(
-            headers(&rows, &vars).unwrap().0,
+            headers(&rows, &vars, false).unwrap().0,
             "header = \"X-Test: {{literal}}\"\n"
         );
         assert!(expand("{{missing}}", &vars, MAX_BODY, Field::Raw).is_err());
@@ -257,9 +274,9 @@ mod tests {
         assert!(expand("{{value}}", &vars, 12, Field::Form).is_err());
         vars.insert("key", "@file");
         vars.insert("value", "ok");
-        assert!(headers(&rows, &vars).is_err());
+        assert!(headers(&rows, &vars, false).is_err());
         vars.insert("key", "X-Test");
         vars.insert("value", "secret\r\nExtra: value");
-        assert!(!headers(&rows, &vars).unwrap_err().contains("secret"));
+        assert!(!headers(&rows, &vars, false).unwrap_err().contains("secret"));
     }
 }

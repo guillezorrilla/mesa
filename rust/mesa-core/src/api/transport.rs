@@ -19,6 +19,7 @@ const MAX_RESPONSE: usize = 4 << 20;
 const INVALID_URL: &str = "Enter an HTTP or HTTPS URL without embedded credentials.";
 const TIMEOUT: &str = "Request timed out.";
 
+pub(super) const CONFIRM_ORIGIN: &str = "Confirm the resolved origin for this send.";
 const CANCELLED: &str = "Request cancelled.";
 
 pub(super) fn send(
@@ -58,7 +59,8 @@ pub(super) fn send(
             hop.private.extend(
                 send.once
                     .iter()
-                    .chain(send.variables.iter().filter(|v| super::sensitive(&v.key)))
+                    .chain(&send.variables)
+                    .filter(|v| v.enabled && super::sensitive(&v.key))
                     .map(|v| v.value.clone()),
             );
             hop.private

@@ -213,6 +213,8 @@ export function useStudio(initial: ApiLibrary) {
   return {
     workspaces,
     workspace,
+    removePreset: (preset: ApiPreset) =>
+      update({ presets: workspace.presets?.filter((p) => p !== preset) }),
     savePreset: (preset: ApiPreset) => update({ presets: [...(workspace.presets ?? []), preset] }),
     collection,
     source: collection?.source,

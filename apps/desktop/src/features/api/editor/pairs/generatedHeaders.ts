@@ -1,8 +1,7 @@
 import type { ApiRequest } from '@mesa/core/browser';
-import { isAuth } from '../AuthorizationPanel';
 import { mediaType } from '../body/bodyDraft';
 
-export function generatedHeaders(request: ApiRequest) {
+export function generatedHeaders(request: ApiRequest, inherited?: { key: string; source: string }) {
   const rows = request.headers.filter((row) => row.enabled);
   const names = new Set(rows.map((row) => row.key.trim().toLowerCase()));
   let host = 'From URL';
@@ -36,7 +35,6 @@ export function generatedHeaders(request: ApiRequest) {
     const reserved = ['Host', 'Content-Length'].includes(row.key);
     return { ...row, state: override ? (reserved ? 'Reserved' : 'Overridden') : '' };
   });
-  for (const row of rows.filter(isAuth))
-    visible.push({ key: row.key, value: '••••••', source: 'Authorization', state: '' });
+  if (inherited) visible.push({ ...inherited, value: '••••••', state: 'Inherited' });
   return visible;
 }

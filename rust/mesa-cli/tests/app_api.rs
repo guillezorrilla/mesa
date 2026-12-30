@@ -252,6 +252,11 @@ fn api_request_editor() {
     assert_eq!(call("save", &library)["data"]["revision"], 1);
     library["revision"] = json!(1);
     assert_eq!(call("list", &json!(null))["data"], library);
+    let mut unsafe_preset = library.clone();
+    unsafe_preset["workspaces"][0]["presets"] = json!([{"kind":"params","name":"Login","rows":[{"part":"password=%7B%7Blogin%7D%7D","enabled":true,"description":""}]}]);
+    unsafe_preset["workspaces"][0]["collections"][0]["variables"] =
+        json!([{"key":"login","value":"private","description":"","enabled":true}]);
+    assert_eq!(call("save", &unsafe_preset)["error"]["code"], "usage");
     library["workspaces"][0]["collections"][0]["requests"][0]["params"][0]["part"] =
         json!("api%5fkey=private");
     assert_eq!(call("save", &library)["error"]["code"], "usage");
@@ -300,6 +305,22 @@ esac"#);
             .lines()
             .count()
     };
+    let mut unconfirmed = draft.clone();
+    unconfirmed["connection"] = json!({});
+    assert_eq!(
+        call(&unconfirmed)["error"]["details"]["reason"],
+        "confirm_origin"
+    );
+    let mut conflict = draft.clone();
+    conflict["request"]["headers"] = json!([pair("{{name}}", "other")]);
+    conflict["variables"] = json!([pair("name", "Authorization")]);
+    assert!(
+        call(&conflict)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting")
+    );
+    assert_eq!(hits(), 0);
     let first = call(&draft);
     draft["attempt"] = json!("second");
     draft["request"]["body"] = json!("corrected");

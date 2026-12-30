@@ -5,6 +5,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
+import { folderParts } from './requestFolders';
 import type { Studio } from './useStudio';
 
 export function CollectionPanel({
@@ -20,10 +21,11 @@ export function CollectionPanel({
   const header =
     c.authorization && Object.hasOwn(c.authorization, folder) ? c.authorization[folder] : undefined;
   const folders = new Set(Object.keys(c.authorization ?? {}));
-  for (const request of c.requests) {
-    const parts = request.folder.split('/');
-    for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
-  }
+  if (s.collectionTab === 'authorization')
+    for (const request of c.requests) {
+      const parts = folderParts(request.folder);
+      for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
+    }
   return (
     <>
       <div className="space-y-3 border-b px-5 pt-5 pb-1">

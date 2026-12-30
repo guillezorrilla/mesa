@@ -175,7 +175,11 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let response =
                 transport::send(&send, &|| running.as_ref().is_some_and(Named::cancelled))
                     .map_err(|reason| {
-                        Failure::internal(reason).with(json!({"reason":"api_transport"}))
+                        if reason == transport::CONFIRM_ORIGIN && send.connection.origin.is_none() {
+                            Failure::usage(reason).with(json!({"reason":"confirm_origin"}))
+                        } else {
+                            Failure::internal(reason).with(json!({"reason":"api_transport"}))
+                        }
                     })?;
             (
                 json!(response),

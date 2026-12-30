@@ -135,6 +135,7 @@ test('an invalid connection limit restores the original value on blur instead of
   assert(timeout);
   await act(async () => timeout.focus());
   await fill(timeout, '12000');
+  expect(current().settings.timeoutMs).toBe(30000);
   await fill(timeout, '120001');
   expect(timeout.getAttribute('aria-invalid')).toBe('true');
   await act(async () => timeout.blur());

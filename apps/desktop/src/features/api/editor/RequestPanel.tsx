@@ -32,6 +32,7 @@ export function RequestPanel({
   variables,
   presets,
   savePreset,
+  removePreset,
   scope,
   onChange,
   onSend: submit,
@@ -49,7 +50,7 @@ export function RequestPanel({
   variables: ApiPair[];
   scope: VariableScope;
   onChange: (request: ApiRequest) => void;
-  onSend: (extra?: ApiPair[], connection?: ApiConnection) => void;
+  onSend: (extra?: ApiPair[], connection?: ApiConnection, confirmOrigin?: () => void) => void;
   askResponse?: () => void;
   exchanges?: Exchanges;
   defaults?: ApiSettings;
@@ -75,19 +76,11 @@ export function RequestPanel({
   const names = missingNames(effective, variables);
   const { proxy, privateCa, clientCert, cookies } = request.settings;
   const pinned = exchanges?.entries.find((row) => row.pinned);
-  const privateHeader =
-    /[?&](?:token|key|api[-_]?key|secret|signature|password)=/i.test(request.url) ||
-    effective.headers.some(
-      (h) =>
-        h.enabled &&
-        (/authorization|cookie|api[-_]?key|secret|token/i.test(h.key) ||
-          h.description === 'API key authorization'),
-    );
   const onSend = () => {
     if (problem) return;
-    if (names.length || privateHeader || proxy || privateCa || clientCert || cookies)
+    if (names.length || request.auth === 'inherit' || proxy || privateCa || clientCert || cookies)
       setDialog('send');
-    else submit();
+    else submit(undefined, undefined, () => setDialog('send'));
   };
   const codeButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
@@ -193,6 +186,12 @@ export function RequestPanel({
               openTab={setTab}
               presets={presets}
               savePreset={savePreset}
+              removePreset={removePreset}
+              inherited={
+                request.auth === 'inherit' && inherited
+                  ? { key: inherited[1].key, source: inherited[0] || scope.collection.name }
+                  : undefined
+              }
             />
           )}
           {tab === 'Authorization' && (

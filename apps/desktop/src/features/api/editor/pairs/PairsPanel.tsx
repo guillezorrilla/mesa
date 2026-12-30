@@ -18,7 +18,11 @@ import { BulkEditPanel } from './BulkEditPanel';
 import { generatedHeaders } from './generatedHeaders';
 import { applyPreset, currentPreset, defaults } from './presets';
 
-export type Presets = { presets?: ApiPreset[]; savePreset?: (preset: ApiPreset) => void };
+export type Presets = {
+  presets?: ApiPreset[];
+  savePreset?: (preset: ApiPreset) => void;
+  removePreset?: (preset: ApiPreset) => void;
+};
 
 export function PairsPanel({
   kind,
@@ -27,7 +31,10 @@ export function PairsPanel({
   openTab,
   presets = [],
   savePreset,
+  removePreset,
+  inherited,
 }: Presets & {
+  inherited?: { key: string; source: string };
   kind: ApiPreset['kind'];
   request: ApiRequest;
   onChange: (request: ApiRequest) => void;
@@ -40,7 +47,7 @@ export function PairsPanel({
   const request = headers ? { ...original, headers: manualHeaders(original) } : original;
   const onChange = (next: ApiRequest) =>
     change(headers ? withHeaders(original, next.headers) : next);
-  const auto = headers ? generatedHeaders(request) : [];
+  const auto = headers ? generatedHeaders(request, inherited) : [];
   const options = [...defaults, ...presets].filter((p) => p.kind === kind);
   const title = name?.trim() ?? '';
   const current = currentPreset(request, kind, title);
@@ -94,6 +101,18 @@ export function PairsPanel({
                 {preset.name}
               </DropdownMenuItem>
             ))}
+            {removePreset && presets.some((p) => p.kind === kind) && (
+              <>
+                <DropdownMenuSeparator />
+                {presets
+                  .filter((p) => p.kind === kind)
+                  .map((p) => (
+                    <DropdownMenuItem key={p.name} onSelect={() => removePreset(p)}>
+                      Remove {p.name}
+                    </DropdownMenuItem>
+                  ))}
+              </>
+            )}
             {savePreset && current.rows.length > 0 && (
               <>
                 <DropdownMenuSeparator />

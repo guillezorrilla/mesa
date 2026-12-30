@@ -53,7 +53,7 @@ export function useExchanges(
     if (response) results[row.id] = response;
   }
 
-  async function send(once?: ApiPair[], connection?: ApiConnection) {
+  async function send(once?: ApiPair[], connection?: ApiConnection, confirmOrigin?: () => void) {
     if (!request || lock.current || !live || machine !== undefined) return;
     const id = crypto.randomUUID();
     lock.current = true;
@@ -77,6 +77,12 @@ export function useExchanges(
     if (result.ok) row.response = result.data;
     else {
       const details = result.error.details as { reason?: string } | undefined;
+      if (details?.reason === 'confirm_origin' && confirmOrigin) {
+        lock.current = false;
+        setRunning(undefined);
+        confirmOrigin();
+        return;
+      }
       const lost = result.error.code === 'internal' && details?.reason !== 'api_transport';
       row.error = lost
         ? 'The connection to Mesa ended without a confirmed response.'

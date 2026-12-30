@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { expect, test } from 'vitest';
 import {
   attached,
@@ -102,10 +103,21 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
     'https://shop.invalid/corrected',
   );
   await click(tab('Settings'));
-  await fill(document.querySelector<HTMLInputElement>('input[id$="timeout"]'), '1000');
+  const timeout = () => {
+    const field = document.querySelector<HTMLInputElement>('input[id$="timeout"]');
+    if (!field) throw new Error('Request timeout is missing');
+    return field;
+  };
+  await act(async () => timeout().focus());
+  await fill(timeout(), '1000');
+  await act(async () => timeout().blur());
   await click(radio('Workspace defaults'));
-  await fill(document.querySelector<HTMLInputElement>('input[id$="timeout"]'), '5000');
+  await act(async () => timeout().focus());
+  await fill(timeout(), '1000');
+  await fill(timeout(), '10000');
+  await act(async () => timeout().blur());
   await click(radio('This request'));
+  expect(timeout().value).toBe('1000');
   expect(response()).toContain('Draft or settings changed');
   await click(tab('Timing'));
   expect(response()).toContain('30000 ms');
