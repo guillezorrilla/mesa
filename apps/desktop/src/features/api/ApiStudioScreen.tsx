@@ -119,7 +119,18 @@ function Workbench({
           undo={s.undoImport}
         />
       )}
-      <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
+      <ErrorLine className="px-4 py-2">
+        {s.saveWithoutUndo ? (
+          <>
+            {s.error}{' '}
+            <Button size="sm" variant="outline" onClick={s.saveWithoutUndo}>
+              Save all without import undo
+            </Button>
+          </>
+        ) : (
+          s.error
+        )}
+      </ErrorLine>
       <div className="flex min-h-0 flex-1">
         {/* The runner dialog must survive responsive sidebar changes. */}
         <StudioLibrary key={workspace.id} studio={s} create={create} visible={panel} />

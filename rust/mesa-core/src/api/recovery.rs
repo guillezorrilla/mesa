@@ -1,6 +1,7 @@
 //! One import checkpoint, committed with the definitions and authenticated for that revision.
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 
 use super::{Workspace, WorkspaceView, store};
 use crate::cli::output::Failure;
@@ -46,23 +47,63 @@ fn cipher(profile: &str, create: bool) -> Result<LessSafeKey, Failure> {
         .map_err(|_| unavailable())
 }
 
-pub(super) fn seal(
-    profile: &str,
-    checkpoint: &mut Checkpoint,
-    revision: u64,
-) -> Result<String, Failure> {
-    if checkpoint.revision != revision - 1 || checkpoint.destinations.is_empty() {
+// Snapshots contain only affected items. Rebuild the workspace before checking credentials.
+fn contextualize(snapshot: &Workspace, current: &Workspace) -> Workspace {
+    let mut full = snapshot.clone();
+    full.presets.extend_from_slice(&current.presets);
+    let collections: HashSet<_> = snapshot.collections.iter().map(|c| &c.id).collect();
+    let environments: HashSet<_> = snapshot.environments.iter().map(|e| &e.id).collect();
+    full.collections.extend(
+        current
+            .collections
+            .iter()
+            .filter(|c| !collections.contains(&c.id))
+            .cloned(),
+    );
+    full.environments.extend(
+        current
+            .environments
+            .iter()
+            .filter(|e| !environments.contains(&e.id))
+            .cloned(),
+    );
+    full
+}
+
+fn validate(checkpoint: &Checkpoint, workspaces: &[Workspace]) -> Result<(), Failure> {
+    if checkpoint.destinations.is_empty() {
         return Err(Failure::usage(
             "Review the import against the current library.",
         ));
     }
+    let mut destinations: HashMap<_, _> = workspaces.iter().map(|w| (&w.id, w)).collect();
+    let mut before = Vec::new();
+    let mut draft = Vec::new();
     for entry in &checkpoint.destinations {
-        if entry.before.id != entry.draft.id {
-            return Err(Failure::usage("Import destinations changed."));
-        }
+        let current = destinations
+            .remove(&entry.before.id)
+            .filter(|w| w.id == entry.draft.id)
+            .ok_or_else(|| Failure::usage("Import destinations changed."))?;
+        before.push(contextualize(&entry.before, current));
+        draft.push(contextualize(&entry.draft, current));
     }
-    store::validate_workspaces(checkpoint.destinations.iter().map(|d| &d.before))?;
-    store::validate_workspaces(checkpoint.destinations.iter().map(|d| &d.draft))?;
+    store::validate_workspaces(&before)?;
+    store::validate_workspaces(&draft)
+}
+
+pub(super) fn seal(
+    profile: &str,
+    checkpoint: &mut Checkpoint,
+    revision: u64,
+    workspaces: &[Workspace],
+) -> Result<String, Failure> {
+    if checkpoint.revision != revision - 1 {
+        return Err(Failure::usage(
+            "Review the import against the current library.",
+        ));
+    }
+    validate(checkpoint, workspaces)
+        .map_err(|error| error.with(serde_json::json!({"reason":"invalid_import_undo"})))?;
     checkpoint.revision = revision;
     let mut bytes = serde_json::to_vec(checkpoint).map_err(|_| unavailable())?;
     let nonce = random::bytes::<NONCE_LEN>()?;
@@ -76,7 +117,12 @@ pub(super) fn seal(
     Ok(base64url::encode(&[&nonce[..], &bytes].concat()))
 }
 
-pub(super) fn open(profile: &str, sealed: &str, revision: u64) -> Result<Checkpoint, Failure> {
+pub(super) fn open(
+    profile: &str,
+    sealed: &str,
+    revision: u64,
+    workspaces: &[Workspace],
+) -> Result<Checkpoint, Failure> {
     let mut bytes = base64url::decode(sealed).ok_or_else(unavailable)?;
     let (nonce, body) = bytes
         .split_at_mut_checked(NONCE_LEN)
@@ -88,5 +134,7 @@ pub(super) fn open(profile: &str, sealed: &str, revision: u64) -> Result<Checkpo
             body,
         )
         .map_err(|_| unavailable())?;
-    serde_json::from_slice(plain).map_err(|_| unavailable())
+    let checkpoint = serde_json::from_slice(plain).map_err(|_| unavailable())?;
+    validate(&checkpoint, workspaces)?;
+    Ok(checkpoint)
 }

@@ -745,6 +745,42 @@ fn api_migration_roundtrip() {
         call("save", &unsafe_undo.to_string())["error"]["code"],
         "usage"
     );
+    let header =
+        json!({"key":"Authorization","value":"Bearer {{login}}","enabled":true,"description":""});
+    for side in ["before", "draft"] {
+        for preset in [false, true] {
+            let mut unsafe_undo = updated.clone();
+            let destination = &mut unsafe_undo["workspaces"][0];
+            if preset {
+                destination["presets"] = json!([{"kind":"headers","name":"Login","rows":[header]}]);
+            } else {
+                destination["collections"][0]["requests"][0]["headers"] = json!([header]);
+            }
+            let entry = &mut unsafe_undo["importUndo"]["destinations"][0];
+            entry["before"]["collections"] = json!([]);
+            entry["draft"]["collections"] = json!([]);
+            entry[side]["environments"][0]["variables"] = json!([
+                {"key":"login","value":"private-canary","enabled":true,"description":""}
+            ]);
+            let rejected = call("save", &unsafe_undo.to_string());
+            assert_eq!(
+                rejected["error"]["details"]["reason"],
+                "invalid_import_undo"
+            );
+        }
+    }
+    let mut unnamed = updated.clone();
+    unnamed["importUndo"]["destinations"][0]["before"]["collections"][0]["requests"][0]["name"] =
+        json!("");
+    assert_eq!(
+        call("save", &unnamed.to_string())["error"]["details"]["reason"],
+        "invalid_import_undo"
+    );
+    unnamed.as_object_mut().unwrap().remove("importUndo");
+    unnamed["workspaces"][0]["collections"][0]["requests"][0]["name"] = json!("");
+    let invalid_library = call("save", &unnamed.to_string());
+    assert_eq!(invalid_library["error"]["code"], "usage");
+    assert!(invalid_library["error"]["details"]["reason"].is_null());
     assert_eq!(call("list", "")["data"], before);
     let applied = call("save", &updated.to_string());
     assert_eq!(

@@ -131,6 +131,8 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     'api export': () => envelope({ info: { name: 'API templates' }, item: [] }),
     'api save': (_, input) => {
       const library = JSON.parse(input ?? '{}') as ApiLibrary;
+      if (library.importUndo && writes.length === 2)
+        return failure('Give each API item a name.', 'usage', { reason: 'invalid_import_undo' });
       writes.push(library);
       return envelope({ ...library, revision: library.revision + 1 });
     },
@@ -260,6 +262,19 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
       other,
     ],
   });
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(radio('Replace'));
+  await click(button('Apply replacements'));
+  await click(button('Save all'));
+  expect(writes).toHaveLength(2);
+  expect(document.body.textContent).toContain('Cannot keep undo for the latest import.');
+  expect(button('Undo import')).toBeDefined();
+  await click(button('Save all without import undo'));
+  expect(writes[2]?.revision).toBe(5);
+  expect(writes[2]?.importUndo).toBeUndefined();
+  expect(writes[2]?.workspaces[0]?.collections[0]?.name).toBe('Ships');
+  expect(button('Undo import')).toBeUndefined();
   expect(calls.some((args) => args.includes('send'))).toBe(false);
 });
 

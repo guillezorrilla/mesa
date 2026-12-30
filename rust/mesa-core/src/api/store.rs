@@ -185,9 +185,7 @@ fn validate(library: &Library) -> Result<(), Failure> {
     validate_workspaces(&library.workspaces)
 }
 
-pub(super) fn validate_workspaces<'a>(
-    workspaces: impl IntoIterator<Item = &'a Workspace>,
-) -> Result<(), Failure> {
+pub(super) fn validate_workspaces(workspaces: &[Workspace]) -> Result<(), Failure> {
     let mut ids = HashSet::new();
     let mut check = |id: &str, name: &str| {
         if id.trim().is_empty() || !ids.insert(id.to_owned()) {
@@ -325,7 +323,7 @@ pub(super) fn list(path: &Path) -> Result<Library, Failure> {
 pub(super) fn reopen(path: &Path, profile: &str) -> Result<Library, Failure> {
     let mut library = list(path)?;
     if let Some(sealed) = library.sealed_undo.take() {
-        match super::recovery::open(profile, &sealed, library.revision) {
+        match super::recovery::open(profile, &sealed, library.revision, &library.workspaces) {
             Ok(checkpoint) => library.import_undo = Some(checkpoint),
             Err(_) => library.undo_unavailable = Some(true),
         }
@@ -355,7 +353,8 @@ pub(super) fn save(path: &Path, mut library: Library, profile: &str) -> Result<L
         library.revision += 1;
         let mut undo = library.import_undo.take();
         if let Some(checkpoint) = &mut undo {
-            match super::recovery::seal(profile, checkpoint, library.revision) {
+            match super::recovery::seal(profile, checkpoint, library.revision, &library.workspaces)
+            {
                 Ok(sealed) => library.sealed_undo = Some(sealed),
                 Err(error) => return Change::Fail(error),
             }
