@@ -73,6 +73,12 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     failed: 1,
     steps: [step(1, 1), step(1, 0), step(2, 1), step(2, 0, 422)],
   };
+  const interrupted = {
+    state: 'cancelled',
+    planned: 4,
+    failed: 1,
+    steps: [step(1, 1), { ...step(1, 0), passed: false, waitMs: undefined, error: 'cancelled' }],
+  };
   const pending = deferred();
   const runs: ApiRun[] = [];
   let cancelled: unknown;
@@ -84,7 +90,7 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     },
     'api cancel': (_, input) => {
       cancelled = JSON.parse(input ?? '');
-      pending.resolve(envelope({ state: 'cancelled', planned: 4, failed: 0, steps: [] }));
+      pending.resolve(envelope(interrupted));
       return envelope({ cancelled: true });
     },
   });
@@ -138,7 +144,14 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   expect(runs[1]?.runId).not.toBe(runs[0]?.runId);
   await click(button('Cancel run'));
   expect(cancelled).toEqual({ runId: runs[1]?.runId });
-  expect(document.body.textContent).toContain('Cancelled');
+  const stopped = labelled('Run results')?.querySelector('tbody tr:last-child');
+  expect(stopped?.textContent).toContain('Cancelled after response');
+  expect(stopped?.textContent).toContain('HTTP 200');
+  expect(stopped?.textContent).not.toContain('Waited');
+  expect(document.body.textContent).toContain('2 of 4 steps, 1 failed');
+  expect(
+    JSON.parse(document.querySelector('[data-testid="api-run-json"]')?.textContent ?? ''),
+  ).toEqual(interrupted);
   expect(calls.some((args) => args.includes('save') || args.includes('send'))).toBe(false);
 });
 

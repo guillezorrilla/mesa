@@ -268,7 +268,7 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
                 "pm.visualizer.set('{{status}}', {status: pm.response.code});"
             ]}}],"item":[
                 {"name":"Start","request":"https://example.invalid/start/{{ship}}",
-                    "event":[{"listen":"test","script":{"exec":[source]}}]},
+                    "event":[{"listen":"test","script":{"exec":source}}]},
                 {"name":"Finish","request":"https://example.invalid/finish/{{orderId}}/{{ship}}"}
             ]}]
         });
@@ -286,6 +286,19 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     };
     for (source, reason) in [
         ("const _ = require('private-package');", "package"),
+        ("const_ = require('lodash');", "package"),
+        (
+            "pm.variables.set('id', pm.response.json().data.0);",
+            "script",
+        ),
+        (
+            "pm.test('bad', () => { pm.response.to.have.status(200); pm.expect(pm.response.responseTime).to.be.below(1); });",
+            "script",
+        ),
+        (
+            "pm.test('bad', (done) => { pm.response.to.have.status(200); });",
+            "completion",
+        ),
         (
             "pm.test('private-label', () => { pm.response.to.have.status(0200); });",
             "script",
@@ -313,8 +326,16 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
             "/collection/requests/0"
         );
     }
+    let overflow = format!(
+        "pm.test('many', () => {{ {} }});",
+        "pm.response.to.have.status(200);".repeat(32)
+    );
+    assert_eq!(
+        run(&import(&overflow), 2)["error"]["details"]["operation"],
+        "script"
+    );
     let mut plan = import(
-        "const _ = require('lodash'); pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));",
+        "pm.test('private-timing', () => { pm.expect(pm.response.responseTime).to.be.below(60001); pm.expect(pm.response.responseTime).to.be.at.most(60000); }); const _ = require('lodash'); pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));",
     );
     let mut conflict = plan.clone();
     conflict["collection"]["requests"][0]["runnerHooks"]["output"]["name"] = json!("previous");
@@ -339,6 +360,14 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     assert_eq!(result["data"]["state"], "bailed");
     assert_eq!(steps.len(), 3);
     assert_eq!(steps[0]["waitMs"], 5);
+    assert_eq!(
+        steps[0]["outcomes"],
+        json!([
+            {"label":"Status equals 200","passed":true},
+            {"label":"Response within 60000 ms","passed":true},
+            {"label":"Response within 60000 ms","passed":true}
+        ])
+    );
     assert_eq!(steps[1]["passed"], true);
     assert_eq!(steps[2]["statusView"], true);
     assert_eq!(steps[2]["row"], 2);
@@ -356,6 +385,14 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
         assert_eq!(child.join().unwrap()["data"]["state"], "cancelled");
     });
     plan["timeoutMs"] = json!(250);
-    assert_eq!(run(&plan, 9)["data"]["state"], "timeout");
+    let timed = run(&plan, 9);
+    let interrupted = &timed["data"]["steps"][0];
+    assert_eq!(timed["data"]["state"], "timeout");
+    assert_eq!(interrupted["status"], 200);
+    assert_eq!(interrupted["error"], "timeout");
+    assert_eq!(interrupted["passed"], false);
+    assert_eq!(interrupted["outcomes"], steps[0]["outcomes"]);
+    assert!(interrupted.get("waitMs").is_none());
+    assert!(!live.home.join(".mesa/default/asks/mapped.api-run").exists());
     assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 5);
 }

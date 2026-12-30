@@ -45,20 +45,28 @@ impl Events {
             {
                 return Err(Script);
             }
-            let lines = script["exec"].as_array().ok_or(Script)?;
-            if lines.len() > 128 {
+            let mut joined = String::new();
+            let source = match &script["exec"] {
+                Value::String(text) if text.len() <= 8192 => text.as_str(),
+                Value::Array(lines) if lines.len() <= 128 => {
+                    for (index, line) in lines.iter().enumerate() {
+                        let text = line.as_str().ok_or(Script)?;
+                        if index > 0 {
+                            joined.push('\n');
+                        }
+                        if joined.len() + text.len() > 8192 {
+                            return Err(Script);
+                        }
+                        joined.push_str(text);
+                    }
+                    &joined
+                }
+                _ => return Err(Script),
+            };
+            if source.lines().count() > 128 {
                 return Err(Script);
             }
-            let mut source = String::new();
-            for line in lines {
-                let text = line.as_str().ok_or(Script)?;
-                if source.len() + text.len() > 8192 {
-                    return Err(Script);
-                }
-                source.push_str(text);
-                source.push('\n');
-            }
-            let mut cursor = Cursor(&source);
+            let mut cursor = Cursor(source);
             let mut lodash = false;
             while !cursor.0.trim().is_empty() {
                 match event["listen"].as_str() {
@@ -80,7 +88,7 @@ impl Events {
                 if !cursor.eat(";") && !cursor.0.trim().is_empty() {
                     return Err(Script);
                 }
-                if !self.hooks.valid() || self.checks.len() > 32 {
+                if !self.hooks.valid() {
                     return Err(Script);
                 }
             }
@@ -90,7 +98,8 @@ impl Events {
 
     fn post(&mut self, c: &mut Cursor<'_>, lodash: &mut bool) -> Result<(), Unsupported> {
         if c.eat("const") {
-            if !c.eat("_")
+            if !c.0.starts_with(char::is_whitespace)
+                || !c.eat("_")
                 || !c.eat("=")
                 || !c.eat("require")
                 || !c.eat("(")
@@ -104,7 +113,8 @@ impl Events {
         } else if c.eat("pm.require") || c.eat("require") {
             return Err(Package);
         } else if c.eat("pm.visualizer.set") {
-            if !c.eat("(")
+            if self.hooks.show_status
+                || !c.eat("(")
                 || c.quoted()? != "{{status}}"
                 || !c.eat(",")
                 || !c.eat("{")
@@ -135,7 +145,12 @@ impl Events {
                 c.need("pm.response.json().")?;
                 let key = c.0.split_once(')').ok_or(Script)?.0;
                 c.0 = &c.0[key.len()..];
-                if key.contains('-') {
+                if key.contains('-')
+                    || key
+                        .trim()
+                        .split('.')
+                        .any(|part| part.starts_with(|c: char| c.is_ascii_digit()))
+                {
                     return Err(Script);
                 }
                 key.trim()
@@ -158,18 +173,22 @@ impl Events {
                 c.need("=>")?;
             }
             c.need("{")?;
-            if !c.eat("pm.response.to.have.status") {
-                c.need("pm.expect(pm.response.code).to.equal")?;
+            loop {
+                if self.checks.len() >= 32 {
+                    return Err(Script);
+                }
+                self.checks.push(c.assertion()?);
+                if !c.eat(";") {
+                    if asynchronous {
+                        return Err(Completion);
+                    }
+                    break;
+                }
+                if !c.0.trim_start().starts_with("pm.") {
+                    break;
+                }
             }
-            c.need("(")?;
-            let status = c.number()?;
-            if !(100..=599).contains(&status) {
-                return Err(Script);
-            }
-            self.checks.push(Check::Status(status));
-            c.need(")")?;
             if asynchronous {
-                c.need(";")?;
                 if c.eat("setTimeout") {
                     c.need("(")?;
                     c.need("done")?;
@@ -183,8 +202,8 @@ impl Events {
                 } else if !c.eat("done()") {
                     return Err(Completion);
                 }
+                c.eat(";");
             }
-            c.eat(";");
             c.need("}")?;
             c.need(")")?;
         }
@@ -218,6 +237,34 @@ impl<'a> Cursor<'a> {
         self.0 = rest;
         Ok(text)
     }
+    fn assertion(&mut self) -> Result<Check, Unsupported> {
+        let check = if self.eat("pm.expect(pm.response.responseTime).to.be.") {
+            let strict = self.eat("below");
+            if !strict {
+                self.need("at.most")?;
+            }
+            self.need("(")?;
+            // Mesa compares integer milliseconds inclusively.
+            let limit = self.number()?.saturating_sub(u16::from(strict));
+            if limit == 0 {
+                return Err(Script);
+            }
+            Check::WithinMs(limit.into())
+        } else {
+            if !self.eat("pm.response.to.have.status") {
+                self.need("pm.expect(pm.response.code).to.equal")?;
+            }
+            self.need("(")?;
+            let status = self.number()?;
+            if !(100..=599).contains(&status) {
+                return Err(Script);
+            }
+            Check::Status(status)
+        };
+        self.need(")")?;
+        Ok(check)
+    }
+
     fn number(&mut self) -> Result<u16, Unsupported> {
         let value = self.0.trim_start();
         let len = value.bytes().take_while(u8::is_ascii_digit).count();

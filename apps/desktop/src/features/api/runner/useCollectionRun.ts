@@ -70,6 +70,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
   async function cancel() {
     const runId = active.current;
     if (!runId || stopping) return;
+    setError('');
     setStopping(true);
     const result = await call('api.cancelRun', { runId });
     if (active.current === runId && (!result.ok || !result.data.cancelled)) {

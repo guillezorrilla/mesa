@@ -9,7 +9,7 @@ pub(super) fn report(
     stopped: Option<&str>,
     capture: Option<&str>,
 ) -> (Value, Option<Pair>) {
-    let (Ok(response), None) = (response, stopped) else {
+    let Ok(response) = response else {
         return (
             json!({"passed": false, "error": stopped.unwrap_or("request"), "outcomes":[]}),
             None,
@@ -38,6 +38,11 @@ pub(super) fn report(
     });
     if request.runner_hooks.show_status {
         result["statusView"] = json!(true);
+    }
+    if let Some(reason) = stopped {
+        result["passed"] = json!(false);
+        result["error"] = json!(reason);
+        return (result, None);
     }
     if request.runner_hooks.wait_ms > 0 {
         result["waitMs"] = json!(request.runner_hooks.wait_ms);
