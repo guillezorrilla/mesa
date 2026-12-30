@@ -57,7 +57,8 @@ const seen = async (
         worktree: { path: '/work/review', branch: 'review' },
         lastState: { state, confidence: 1, at: time(reply?.[1] ?? 1), source: 'hook' },
         ...(used && { context: { used, window: 200_000, at: time(5), source: 'transcript' } }),
-        ...(reply && { lastReply: { text: reply[0], at: time(reply[1]) } }),
+        // The event log keeps only the start of a long reply.
+        ...(reply && { lastReply: { text: `${reply[0].slice(0, 2)}...`, at: time(reply[1]) } }),
       }),
     ]),
   );
