@@ -1,10 +1,10 @@
 # API Studio tests and coverage
 
-A request's tests run when it is sent. `mesa api check --json` and **Run on response** run them again on a captured response, without sending anything. Each one shows its expected and actual value.
+A request's tests run when it is sent. `mesa api check --json` and **Run on response** run them again on a captured response, without sending anything. Each one shows what it expects and what the response gave. The pencil opens its fields in the row.
 
 ## Suggestions
 
-`mesa api check` also suggests tests. Each has a `from`:
+`mesa api check` also suggests tests, as **Generate tests** does in the app. Each has a `from`:
 
 - `response`: what the captured response already passes.
 - `contract`: what the OpenAPI file promises for that status, also when the response breaks it. Only the status, required fields and their types count. A nullable field is checked for presence. Optional fields and `oneOf` or `anyOf` choices are left out.
@@ -22,7 +22,7 @@ A suggestion can be edited before it is added. One that repeats a test of the re
 
 ## Coverage
 
-**Find project tests** (`mesa api investigate` with `"kind":"tests"`) looks in the selected checkout for tests that call the request's method and route. `coverage.cases` has one row for each status that the contract, a status test or the response names:
+**Repository > Find repository tests** (`mesa api investigate` with `"kind":"tests"`) looks in the selected checkout for tests that call the request's method and route. `coverage.cases` has one row for each status that the contract, a status test or the response names:
 
 | Field | Meaning |
 | --- | --- |
@@ -42,4 +42,4 @@ The agent is asked not to run repository code. It gets the masked request and re
 | CLI cases `api_test_coverage`: rechecks, suggestions, contract proposals, route matching, gaps | Real CLI, Git and files in a fixture home. The captured responses are invented and nothing is sent |
 | Desktop cases `test coverage`: editing, duplicates, stale replies, contract fallback, coverage rows, approval of a test task | Simulated DOM and bridge: all Mesa answers are invented |
 
-Not exercised: a signed-in agent writing or running tests, the native app window, and a rendered narrow window.
+Not exercised: a signed-in agent writing or running tests, and the native app window.
