@@ -27,7 +27,8 @@ export function useSessionRequests(navigate: (view: WorkspaceView) => void) {
       promptInsertRequest,
       fileRequest,
     },
-    archiveSession: on(setArchive),
+    // Archive asks where the person is: showing the session would leave their view, and wake a sleeping one.
+    archiveSession: (id: string) => setArchive(next([id])),
     archiveSessions: (ids: string[]) => setArchive(next(ids)),
     dependencySession: on(setDependency),
     shareSession: on(setShare),
