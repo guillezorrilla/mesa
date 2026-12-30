@@ -337,6 +337,13 @@ pub(crate) fn filter_replies(
     }
 }
 
+pub(crate) fn idle_confidence(record: &Value, threshold: f64) -> Option<f64> {
+    let last = &record["lastState"];
+    last["confidence"]
+        .as_f64()
+        .filter(|c| last["state"] == "idle" && *c >= threshold)
+}
+
 /// The parent's own hook or native queue takes the same guarded batch, once.
 pub(crate) fn handoff(
     call: &crate::cli::dispatch::Call,
@@ -375,8 +382,16 @@ pub(crate) fn handoff(
     let mut outputs = json!({
         "via": via,
         "chars": prompt.encode_utf16().count(),
-        "confidence": 1,
+        "confidence": turn.idle_confidence.unwrap_or(1.0),
     });
+    let mut decisions = Vec::new();
+    if let Some(confidence) = turn.idle_confidence {
+        let (choice, _) = crate::sessions::board::faro::state_answer("idle", confidence);
+        outputs["probabilities"] = choice["probabilities"].clone();
+        decisions = crate::receipts::decision_entries::decision_entries(
+            &json!({"backend":"rules","answers":[choice]}),
+        );
+    }
     if let Some(tokens) = record.get("context").and_then(context_tokens) {
         outputs["contextTokens"] = tokens;
     }
@@ -393,6 +408,7 @@ pub(crate) fn handoff(
         ),
         project: Some(project.to_owned()),
         session: Some(parent.to_owned()),
+        decisions,
         inputs: json!({"session": parent, "reports": ids}),
         outputs,
         ..Default::default()
