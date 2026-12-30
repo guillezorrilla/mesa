@@ -38,6 +38,7 @@ enum Write {
 enum View {
     Cards,
     States,
+    Slack,
     Phone,
     Delivery,
 }
@@ -51,6 +52,14 @@ pub fn rows(call: &Call, scope: &str) -> Option<Result<Vec<Value>, Failed>> {
 /// All sessions for callers that need their current state but never display a PR.
 pub(crate) fn states(call: &Call) -> Option<Result<Vec<Value>, Failed>> {
     look(call, "all", true, View::States)
+}
+
+/// A long-running listener needs live session placements even if a newer Mesa
+/// wrote the task file. Task titles and progress are only for display.
+pub(crate) fn slack(call: &Call) -> Result<Vec<Value>, crate::cli::output::Failure> {
+    let rows = look(call, "board", true, View::Slack)
+        .ok_or_else(|| crate::cli::output::Failure::internal("the board does not read"))?;
+    Ok(rows?)
 }
 
 /// Phone rows need the same placements and crew, but never show foreign rows, diffs or PRs.
@@ -90,9 +99,13 @@ fn look(
     let placements = PathBuf::from(crate::profile::context::path(call, "placements")?);
     let supervisor = crate::decisions::place::supervising(call)?;
     let supervise = supervisor.as_deref().map(|p| (p, placements.as_path()));
-    let tasks = match crate::tasks::file::read(&root.join("tasks.json"))? {
-        Ok((tasks, _)) => tasks,
-        Err(failure) => return Some(Err(failure.into())),
+    let tasks = if matches!(view, View::Slack) {
+        Vec::new()
+    } else {
+        match crate::tasks::file::read(&root.join("tasks.json"))? {
+            Ok((tasks, _)) => tasks,
+            Err(failure) => return Some(Err(failure.into())),
+        }
     };
     let now_ms = crate::shared::state::now_ms();
     let now = crate::shared::state::iso(now_ms);
@@ -496,7 +509,7 @@ fn look(
                 .then_with(|| a["startedAt"].as_str().cmp(&b["startedAt"].as_str()))
         });
     }
-    let (rows, counted) = if matches!(view, View::Phone) {
+    let (rows, counted) = if matches!(view, View::Phone | View::Slack) {
         (managed, Map::new())
     } else {
         line_counts(call, &root, &registry, config.is_some(), managed)?

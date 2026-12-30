@@ -13,6 +13,41 @@ use serde_json::{Value, json};
 
 const COMMANDS: &str = include_str!("../../mesa-core/commands.json");
 
+#[test]
+fn serve_refreshes_a_running_older_slack_listener_without_opening_connectors() {
+    let live = Live::new();
+    let slack = common::slack::Slack::new(&live);
+    slack.connect(&live);
+    let mark = ".mesa/default/slack-listener.json";
+    live.write(mark, r#"{"pid":123,"version":"0.1.0"}"#);
+    let version = serde_json::from_str::<Value>(COMMANDS).unwrap()["version"].clone();
+    live.write("current", &json!({"pid":456,"version":version}).to_string());
+    live.tool(
+        "launchctl",
+        r#"case "$*" in
+  "print gui/501/com.mesa.slack.default")
+    if [ -f "$HOME/current" ]; then echo 'pid = 123'; else echo 'pid = 456'; fi ;;
+  "kickstart -k gui/501/com.mesa.slack.default")
+    echo restart >> "$HOME/restarts"
+    mv "$HOME/current" "$HOME/.mesa/default/slack-listener.json" ;;
+  *) exit 1 ;;
+esac"#,
+    );
+    let mut server = live
+        .command(&["serve"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    common::until("the listener on this version", || {
+        !live.home.join("current").exists()
+    });
+    drop(server.stdin.take());
+    assert!(server.wait().unwrap().success());
+    // Reading status on the current version must leave the same listener running.
+    live.json(&["slack", "status", "--json"], &slack.env());
+    assert_eq!(live.read("restarts"), "restart\n");
+}
+
 /// Started in a temp profile, it answers a call on stdin and one over its socket, in the
 /// caller's folder, and on stdin's end it stops and takes its socket away.
 #[test]

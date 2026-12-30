@@ -209,6 +209,35 @@ fn asleep(live: &Live, id: &str) -> bool {
 }
 
 #[test]
+fn a_slack_followup_ignores_newer_task_fields_on_first_delivery() {
+    let (live, slack) = asked();
+    let listener = slack.listen(&live);
+    slack.send(1, "e1", &says_in("1.1", "Ev0001", "scout one?"));
+    let first = ask_in(&live, &slack, "Ev0001", "sent");
+    answered(&live, &slack, &first);
+
+    // A newer Mesa adds a field to a task unrelated to this Slack thread.
+    let file = ".mesa/default/tasks.json";
+    let mut tasks: Value = serde_json::from_str(&live.read(file)).unwrap();
+    tasks["tasks"][0]["futureStep"] = json!("Check tides");
+    live.write(file, &tasks.to_string());
+    let followup = says_in("1.1", "Ev0002", "scout two?");
+    slack.send(1, "e2", &followup);
+    slack.send(1, "e3", &followup);
+    let sent = asks_once(&live, &slack, "one delivery", |asks| {
+        let log = listener.printed();
+        assert!(!log.contains(" waits:"), "{log}");
+        asks.iter()
+            .any(|a| a["mention"] == "Ev0002" && a["session"].is_string())
+    });
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["session"], first["session"]);
+    let both = typed(&live, &text(&first["session"]), "two?");
+    assert_eq!(both.matches("two?").count(), 1);
+    assert_eq!(live.read(file), tasks.to_string());
+}
+
+#[test]
 fn asks_of_one_thread_are_answered_in_order_in_its_one_session() {
     let (live, slack) = asked();
     let _listener = slack.listen(&live);

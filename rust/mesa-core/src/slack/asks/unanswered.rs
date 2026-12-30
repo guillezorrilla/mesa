@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::bots::crew::{self, Crew};
+use crate::bots::crew::Crew;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -26,7 +26,7 @@ pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
     if open.is_empty() {
         return Ok(false);
     }
-    let rows = crew::board(call)?;
+    let rows = crate::sessions::board::look::slack(call)?;
     let crew = Crew::load(call)?;
     let bots = store::list(call)?;
     for mention in &open {

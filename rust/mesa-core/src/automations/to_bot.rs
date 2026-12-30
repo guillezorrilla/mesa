@@ -27,7 +27,10 @@ pub(crate) fn ready(call: &Call, name: &str, thread: Option<&Thread>) -> Result<
         return Ok(());
     };
     let id = home["id"].as_str().unwrap_or_default();
-    let rows = crate::bots::crew::board(call)?;
+    let rows = match thread {
+        Some(_) => crate::sessions::board::look::slack(call)?,
+        None => crate::bots::crew::board(call)?,
+    };
     let row = rows.iter().find(|r| r["id"] == id);
     let Some(why) = busy(&home, row, threshold(call)?) else {
         return Ok(());
