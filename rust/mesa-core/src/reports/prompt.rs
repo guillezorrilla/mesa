@@ -130,7 +130,7 @@ pub fn prompt(reports: &[Value]) -> Option<String> {
     for r in sorted {
         lines.extend(report_lines(r));
     }
-    lines.push("Answer a child only if it needs one: mesa send <id> \"<text>\". Check the reports and continue the person's task while work is ready.".into());
+    lines.push("Answer a child only if it needs one: mesa send <id> \"<text>\". Send a fix to the worker that owns the branch: mesa worker --follow <id> \"<fix>\". Start what became ready: mesa worker <project> --ready. Then continue the person's task while work is ready, else end your turn (references/orchestration.md in the mesa skill).".into());
     Some(lines.join("\n"))
 }
 
@@ -252,6 +252,12 @@ mod tests {
             r("finished", json!({"message": ""})),
         ])
         .unwrap();
+        assert!(
+            sent.lines()
+                .last()
+                .unwrap()
+                .contains("mesa worker --follow")
+        );
         let read = read_prompt(&format!("Stop hook feedback:\n{sent}")).unwrap();
         let kinds: Vec<&str> = read.iter().map(|r| r["kind"].as_str().unwrap()).collect();
         assert_eq!(

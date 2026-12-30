@@ -14,7 +14,7 @@ decisions:
 sessions:
   log: true
   statusLineCost: false
-  prEvents: false
+  prEvents: true
   childReports: true
   reportHoldSeconds: 120
   sleepAfterMinutes: 0

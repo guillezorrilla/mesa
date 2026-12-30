@@ -109,13 +109,19 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
             crate::shared::formats::js_json::compact(&json!(cwd))
         ),
         match r["goal"].as_str().filter(|g| !g.is_empty()) {
-            Some(_) => format!("Your saved goal is in the startup prompt; keep it. Record: mesa show {id} --json."),
+            Some(_) => format!(
+                "Your saved goal is in the startup prompt; keep it. Record: mesa show {id} --json."
+            ),
             None => format!("Record: mesa show {id} --json."),
         },
-        format!("Help: mesa help --agent (an index), mesa help --agent <command> (one). Skills: {skills}, invoked here as {prefix}skill-name."),
-        "Coordinate: mesa sessions --json, mesa open [--after], send, handoff; check state before sending. Only a human answers permission or question prompts.".to_owned(),
+        format!(
+            "Help: mesa help --agent (an index), mesa help --agent <command> (one). Skills: {skills}, invoked here as {prefix}skill-name."
+        ),
+        reach(r).to_owned(),
         "Guardrails check sent prompts; never bypass a block without the user.".to_owned(),
-        format!("Vault (the mesa-vault skill): when past work bears on it, {vault}; mesa vault search <words> --json, read <path>, goals. After a design decision or a correction: search, then mesa vault save decision; save summary, save note only for lasting knowledge."),
+        format!(
+            "Vault (the mesa-vault skill): when past work bears on it, {vault}; mesa vault search <words> --json, read <path>, goals. After a design decision or a correction: search, then mesa vault save decision; save summary, save note only for lasting knowledge."
+        ),
     ];
     if let Some(additional) = r["additional"].as_array() {
         let used = lines.join("\n").len();
@@ -139,6 +145,16 @@ pub fn pointer(r: &Record, profile: &str, cwd: &str, decisions: bool, guidelines
     lines.join("\n")
 }
 
+/// How to reach other sessions. Only a session that is no child is told to coordinate workers.
+fn reach(r: &Record) -> &'static str {
+    let child = r.get("parent").is_some() && r.get("handoffFrom").is_none();
+    if child || r.get("brief").is_some_and(|b| b == true) {
+        "Message: mesa sessions --json, send; check state before sending. Only a human answers permission or question prompts."
+    } else {
+        "Several parts: coordinate workers, first read references/orchestration.md in the mesa skill. Message: mesa sessions --json, send. Only a human answers prompts."
+    }
+}
+
 /// `alsoIn`: as many additional projects as fit under the pointer's 1,000 bytes, then `and N more`.
 pub(crate) fn also_in(additional: &[Value], used: usize) -> String {
     let names: Vec<&str> = additional
@@ -158,4 +174,20 @@ pub(crate) fn also_in(additional: &[Value], used: usize) -> String {
         shown = &shown[..shown.len() - 1];
     }
     line(shown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worker_is_not_told_to_coordinate() {
+        let says = |r: Value| reach(&r).contains("coordinate workers");
+        assert!(says(json!({"id": "a1b2c3d4"})));
+        assert!(says(json!({"parent": "p", "handoffFrom": "p"})));
+        assert!(!says(json!({"parent": "p"})));
+        assert!(!says(
+            json!({"parent": "p", "handoffFrom": "p", "brief": true})
+        ));
+    }
 }

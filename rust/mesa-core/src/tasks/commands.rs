@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::{self, Call, Step};
 use crate::cli::output::{Failure, say_data};
+use crate::sessions::board::successors::Coordinates;
 use crate::shared::formats::schema::js_trim;
 use crate::shared::state::{Change, change_json, change_json_now, read_json};
 use crate::tasks::file::{is_live, valid, with_gates};
@@ -162,9 +163,10 @@ fn list_tasks(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     let mine = window.as_deref().filter(|_| !call.values.given("all"));
     let coordinator = call.values.value("coordinator").or(mine);
     let ready = call.values.given("ready");
+    let coordinates = coordinator.map(|c| Coordinates::of(call, c)).transpose()?;
     let visible = |t: &Value| {
         graph.is_none_or(|g| t["graph"] == g)
-            && coordinator.is_none_or(|c| t["coordinator"] == c)
+            && coordinates.as_ref().is_none_or(|c| c.task(t))
             && (mine.is_none() || !super::file::is_closed(t))
             && (!ready || super::file::is_open(t))
     };

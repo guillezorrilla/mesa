@@ -161,7 +161,7 @@ fn shape() -> S {
             pre(obj(vec![
                 ("log", boolean(true)),
                 ("statusLineCost", boolean(false)),
-                ("prEvents", boolean(false)),
+                ("prEvents", boolean(true)),
                 ("childReports", boolean(true)),
                 ("reportHoldSeconds", def(int(0.0, f64::MAX), json!(120))),
                 ("sleepAfterMinutes", def(int(0.0, f64::MAX), json!(0))),
