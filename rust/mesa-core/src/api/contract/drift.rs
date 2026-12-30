@@ -96,7 +96,7 @@ fn body_example(
     schema: &Value,
     fields: &mut BTreeSet<String>,
 ) -> Result<String, Failure> {
-    let mut example = serde_json::Map::new();
+    let mut properties = Vec::new();
     let mut pending = vec![(file.to_owned(), schema)];
     let mut visited = 0;
     while let Some((file, node)) = pending.pop() {
@@ -116,26 +116,14 @@ fn body_example(
                 .filter(|list| list.len() <= 256)
                 .ok_or_else(invalid)?
             {
-                let key = name(field)?;
-                if key.len() <= 48
-                    && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                    && !crate::api::store::sensitive(&key)
-                    && secret_in(key.as_bytes()).is_none()
-                    && let Ok((_, property, _)) =
-                        snapshot.resolve(&origin, &node["properties"][key.as_str()])
-                    && property["readOnly"] != true
-                    && property["format"] != "password"
-                {
-                    example.insert(
-                        key.clone(),
-                        sample(property["type"].as_str().unwrap_or("string")),
-                    );
-                }
-                fields.insert(key);
+                fields.insert(name(field)?);
             }
             if fields.len() > 256 {
                 return Err(invalid());
             }
+        }
+        if let Some(map) = node["properties"].as_object() {
+            properties.push((origin.clone(), map));
         }
         if let Some(parts) = node.get("allOf") {
             let parts = parts.as_array().ok_or_else(invalid)?;
@@ -146,6 +134,33 @@ fn body_example(
             }
             pending.extend(parts.iter().map(|part| (origin.clone(), part)));
         }
+    }
+    // Any component can require a field or restrict its use in a request.
+    let mut example = serde_json::Map::new();
+    'field: for key in fields.iter() {
+        if key.len() > 48
+            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || crate::api::store::sensitive(key)
+            || secret_in(key.as_bytes()).is_some()
+        {
+            continue;
+        }
+        let mut kind = "string";
+        for (file, map) in &properties {
+            let Some(property) = map.get(key) else {
+                continue;
+            };
+            let Ok((_, property, _)) = snapshot.resolve(file, property) else {
+                continue 'field;
+            };
+            if property["readOnly"] == true || property["format"] == "password" {
+                continue 'field;
+            }
+            if let Some(explicit) = property["type"].as_str() {
+                kind = explicit;
+            }
+        }
+        example.insert(key.clone(), sample(kind));
     }
     Ok(Value::Object(example).to_string())
 }
@@ -250,13 +265,16 @@ pub(super) fn operations(
     Ok(routes)
 }
 
-pub(super) fn breaking(before: &Routes, after: &Routes) -> Vec<String> {
+pub(super) fn breaking(before: &Routes, after: &Routes, lint: &mut Vec<String>) -> Vec<String> {
     let mut changes = Vec::new();
     for (label, old) in before {
         let Some(new) = after.get(label) else {
             changes.push(format!("Removed {label}"));
             continue;
         };
+        if old.shapes.partial && !new.shapes.partial {
+            lint.push(format!("{label} has response types checked only in part."));
+        }
         if !new.required.is_subset(&old.required) {
             changes.push(format!("{label} now requires additional parameters"));
         }

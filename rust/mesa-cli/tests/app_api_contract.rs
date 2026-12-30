@@ -304,6 +304,12 @@ fn api_contract_drift_response_types() {
         (json!({"type":"number"}), int(), false),
         (json!({"type":["string","null"]}), text(), false),
         (field(json!({})), field(text()), false),
+        (json!({"properties":{"count":int()}}), text(), false),
+        (
+            json!({"properties":{"count":int()}}),
+            json!({"properties":{"count":text()}}),
+            true,
+        ),
         (
             field(text()),
             json!({"type":"object","properties":{"private-canary":text(),"more":int()}}),
@@ -318,12 +324,17 @@ fn api_contract_drift_response_types() {
     ];
     let spec = |after: bool| {
         let mut paths = serde_json::Map::new();
+        let mime = if after {
+            "application/json"
+        } else {
+            "Application/JSON; charset=utf-8"
+        };
         for (at, (old, new, _)) in cases.iter().enumerate() {
             let schema = if after { new } else { old };
             paths.insert(
                 format!("/case{at:02}"),
                 json!({"get":{"operationId":format!("case{at}"),"responses":{"200":{"content":{
-                    "application/json; charset=utf-8":{"schema":schema}
+                    (mime):{"schema":schema}
                 }}}}}),
             );
         }
@@ -357,6 +368,46 @@ fn api_contract_drift_response_types() {
         "200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Ship","nullable":true}}}}
     }}}},"components":{"schemas":{"Ship":{"type":"object"}}}});
     fs::write(&api, beside.to_string()).unwrap();
+    assert_eq!(
+        call()["data"]["lint"],
+        json!(["GET /ships has response types checked only in part."])
+    );
+
+    // Two representations of the same media type are alternatives, not an allOf.
+    let variants = |content: Value| {
+        json!({"openapi":"3.0.3","paths":{"/ships":{"get":{
+            "operationId":"ships","responses":{"200":{"content":content}}
+        }}}})
+        .to_string()
+    };
+    let many = variants(json!({
+        "application/json":{"schema":text()},
+        "application/json; charset=utf-8":{"schema":int()}
+    }));
+    fs::write(&api, many).unwrap();
+    git(&["commit", "-qam", "Two representations"]);
+    fs::write(&api, variants(json!({"application/json":{"schema":int()}}))).unwrap();
+    assert_eq!(call()["data"]["breaking"], json!([]));
+
+    // Only the base is wide. Repeated references must share a single operation budget.
+    let wide = (0..1100)
+        .map(|i| (format!("p{i}"), text()))
+        .collect::<serde_json::Map<_, _>>();
+    let references = (0..200)
+        .map(|i| (format!("r{i}"), json!({"$ref":"#/components/schemas/Wide"})))
+        .collect::<serde_json::Map<_, _>>();
+    let mut base: Value = serde_json::from_str(&variants(
+        json!({"application/json":{"schema":{"properties":references}}}),
+    ))
+    .unwrap();
+    base["components"] = json!({"schemas":{"Wide":{"properties":wide}}});
+    fs::write(&api, base.to_string()).unwrap();
+    git(&["commit", "-qam", "Wide base"]);
+    fs::write(
+        &api,
+        variants(json!({"application/json":{"schema":text()}})),
+    )
+    .unwrap();
     assert_eq!(
         call()["data"]["lint"],
         json!(["GET /ships has response types checked only in part."])
@@ -422,9 +473,12 @@ fn api_contract_drift_exports_branded_offline_examples_from_the_reviewed_revisio
     });
     let schema = json!({"content":{"application/json":{
         "example":{"name":"private-canary"},
-        "schema":{"type":"object","required":["name","size","password","<script>"],
-            "properties":{"name":{"type":"string","default":"private-canary"},
-                "size":{"type":"integer","example":42},"password":{"type":"string"}}}
+        "schema":{"type":"object","allOf":[
+            {"required":["name","size","password","<script>","hidden","internal"]},
+            {"properties":{"name":{"type":"string","default":"private-canary"},
+                "size":{"type":"integer","example":42},"password":{"type":"string"},
+                "hidden":{"format":"password"},"internal":{"readOnly":true}}}
+        ]}
     }}});
     fs::write(&spec, routes.to_string()).unwrap();
     fs::write(&body, schema.to_string()).unwrap();
@@ -453,6 +507,7 @@ fn api_contract_drift_exports_branded_offline_examples_from_the_reviewed_revisio
         assert!(output.contains("Content-Type: application/json"));
         assert!(output.contains(r#""name":"example""#) && output.contains(r#""size":1"#));
         assert!(!output.contains("password") && !output.contains("<script>"));
+        assert!(!output.contains("hidden") && !output.contains("internal"));
         assert!(!output.contains("/local") && output.contains("POST /ships"));
     }
     assert!(

@@ -190,7 +190,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             "The contract changed or has no review. Review it again before generating.",
         ));
     }
-    let breaking = drift::breaking(&previous, &current);
+    let breaking = drift::breaking(&previous, &current, &mut lint);
     let added = current
         .keys()
         .filter(|key| !previous.contains_key(*key))
