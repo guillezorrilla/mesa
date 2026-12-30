@@ -1,9 +1,11 @@
 import {
   AGENT_LABELS,
+  AGENT_NAMES,
+  type Agent,
   type ApiAutomation,
   type ApiAutomationAction,
-  type ApiDiagnosisAgent,
   type ApiMonitorRun,
+  supportsAgentCapability,
 } from '@mesa/core/browser';
 import { useState } from 'react';
 import { CenteredState } from '@/components/status/CenteredState';
@@ -11,6 +13,7 @@ import { StepLine } from '@/components/steps/StepLine';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
+import { useOptional } from '@/lib/calls/useCommand';
 
 const keyOf = (run: ApiMonitorRun) => run.id ?? run.at;
 const outcome = (run: ApiMonitorRun) =>
@@ -29,8 +32,12 @@ export function FlowPanel({
 }) {
   const [key, select] = useState<number | string>();
   const defaultAgent = useAgentOf(undefined);
-  const [choice, choose] = useState<ApiDiagnosisAgent>();
-  const agent = choice ?? (defaultAgent === 'antigravity' ? undefined : defaultAgent);
+  const [choice, choose] = useState<Agent>();
+  const { data: agents } = useOptional('agents.list');
+  const available = AGENT_NAMES.filter(
+    (name) => agents?.[name]?.installed && supportsAgentCapability(name, 'headless'),
+  );
+  const agent = available.find((name) => name === (choice ?? defaultAgent));
   const selected = history.find((item) => keyOf(item) === key);
   const run = selected ?? history[0];
   if (!run) return <CenteredState message="Start the monitor to inspect a run." />;
@@ -103,6 +110,9 @@ export function FlowPanel({
       {id && !run.passed && !run.cancelled && (
         <div className="grid gap-2 border-t pt-3">
           <p>Ask which part to check first. The agent receives only these run details.</p>
+          {agent === 'antigravity' && (
+            <p className="text-muted-foreground text-xs">Antigravity CLI can search the web.</p>
+          )}
           <code className="break-words text-xs">
             HTTP {run.attempts.map((a) => a.status ?? 'none').join(', ')} / mapped{' '}
             {String(run.mapped)} / branch {run.branch ?? 'none'} / verification{' '}
@@ -113,15 +123,18 @@ export function FlowPanel({
               aria-label="Diagnosis agent"
               disabled={pending}
               value={agent ?? ''}
-              onChange={(e) => choose(e.target.value as ApiDiagnosisAgent)}
+              onChange={(e) => choose(e.target.value as Agent)}
             >
               {!agent && (
                 <option value="" disabled>
-                  Choose an agent
+                  {agents && !available.length ? 'No supported agents installed' : 'Choose an agent'}
                 </option>
               )}
-              <option value="claude">{AGENT_LABELS.claude}</option>
-              <option value="codex">{AGENT_LABELS.codex}</option>
+              {available.map((name) => (
+                <option key={name} value={name}>
+                  {AGENT_LABELS[name]}
+                </option>
+              ))}
             </NativeSelect>
             <Button
               size="sm"

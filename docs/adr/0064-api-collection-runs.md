@@ -15,7 +15,7 @@ Rust checks every selected request before starting curl. A blocked request stops
 
 | Capability | Desktop and local or user-run CI |
 | --- | --- |
-| Status, elapsed time and JSON pointer presence | Shared API Studio checks in saved order |
+| Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
 | HTTP application tests | CSV or JSON rows, one-step scalar capture, bail, cancellation, time limit |
 | Pre-request hooks | One dataset column mapped to a variable for this request |
 | Post-response hooks | Up to 32 status assertions, one named scalar capture, one status view and bounded completion waits |
@@ -58,7 +58,7 @@ jq '{collection: ., folder: "Fleet", runId: "fixture-1", bail: true,
 - A folder includes descendants. Default order is the collection array. An explicit `order` lists every selected request ID once. Each row runs in that order. Without data there is one iteration.
 - Enabled `variables` pairs override collection variables. Dataset columns override both. JSON dataset text is an array of objects with scalar string, boolean or number values. Use trusted data because variables can set destinations.
 - `captures` maps request IDs to JSON pointers. A successful step can provide a scalar of up to 64 KiB as `{{previous}}` to the next step in that row. The capture cannot change its origin. It is cleared on failure and at row boundaries.
-- Requests with inherited or unresolved authorization, credential headers or per-send connection material require an individual send. File and multipart drafts are export-only. Redacted response values cannot be chained.
+- Requests with inherited or unresolved authorization, credential headers or per-send connection material require an individual send. File and multipart drafts require an individual send so the user can confirm the files. Redacted response values cannot be chained.
 - The runner accepts up to 8 MiB of input, 128 columns, 1,000 steps total and `timeoutMs` up to 300000 (default). Per-request timeouts and transport size limits still apply. A failure stops the run when `bail` is true. HTTP status is an assertion only when configured.
 - Supply a unique `runId` of 1 to 64 letters, digits or hyphens for cancellation. From the same profile, pipe `{"runId":"fixture-1"}` to `mesa api cancel --json`. Cancellation stops the active curl and later requests. It cannot undo an exchange already sent.
 - A valid run returns a report in `data`, including failures. Exit codes are 0 for passing, 1 for failed or bailed, 2 for invalid or unsupported input, 9 for the run timeout and 130 for cancellation. Rows start at 1. Each `requestIndex` starts at 0 in the original collection. Reports omit names, IDs, URLs, payloads, headers, variables, pointer text, raw transport errors and script source.

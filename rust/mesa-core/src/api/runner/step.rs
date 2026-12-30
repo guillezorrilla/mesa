@@ -21,12 +21,12 @@ pub(super) fn report(
         .iter()
         .zip(&request.checks)
         .map(|(outcome, check)| {
-            let label = if matches!(check, Check::Status(_) | Check::WithinMs(_)) {
-                outcome.label.as_str()
-            } else if matches!(check, Check::JsonPointer(_)) {
-                "JSON contains path"
-            } else {
-                "Response check"
+            let label = match check {
+                Check::Status(_) | Check::WithinMs(_) => outcome.label.as_str(),
+                Check::JsonPointer(_) => "JSON contains path",
+                Check::Header { .. } => "Header check",
+                Check::JsonType { .. } => "JSON type",
+                Check::JsonEquals { .. } => "JSON value",
             };
             json!({"label": label, "passed": outcome.passed})
         })

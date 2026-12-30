@@ -36,8 +36,13 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
         {"name":"Fleet2","item":[{"name":"Skip","request":"https://example.invalid/never"}]}
     ]));
     let requests = &mut source["requests"];
-    requests[0]["checks"] =
-        json!([{"kind":"status","value":200},{"kind":"jsonPointer","value":"/private-path"}]);
+    requests[0]["checks"] = json!([
+        {"kind":"status","value":200},
+        {"kind":"jsonPointer","value":"/private-path"},
+        {"kind":"header","value":{"name":"X-Private","equals":"private-header"}},
+        {"kind":"jsonType","value":{"pointer":"/private-path","type":"string"}},
+        {"kind":"jsonEquals","value":{"pointer":"/private-path","equals":r#""private-id""#}}
+    ]);
     let start = requests[1]["id"].as_str().unwrap().to_owned();
     let mut plan = json!({
         "folder":"Fleet", "runId":"fixture-1", "order":[start,requests[0]["id"]],
@@ -120,7 +125,11 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
     assert_eq!(
         report["steps"][3]["outcomes"],
         json!([
-            {"label":"Status equals 200","passed":false},{"label":"JSON contains path","passed":true}
+            {"label":"Status equals 200","passed":false},
+            {"label":"JSON contains path","passed":true},
+            {"label":"Header check","passed":true},
+            {"label":"JSON type","passed":true},
+            {"label":"JSON value","passed":true}
         ])
     );
     assert_eq!(

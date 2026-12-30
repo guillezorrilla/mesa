@@ -107,9 +107,21 @@ Test a captured response against checks JSON from stdin and suggest more checks,
 
 Example: `cat checks.json | mesa api check --json`
 
+### `mesa api run`
+
+Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
+
+Example: `mesa api run --json < run.json`
+
+### `mesa api cancel`
+
+Stop a collection run, local check, webhook capture or diagnosis by its runId on stdin
+
+Example: `echo '{"runId":"fixture-1"}' | mesa api cancel --json`
+
 ### `mesa api snippet`
 
-Print a redacted cURL template from request and variables JSON on stdin without sending it
+Print a redacted client template from request, variables and optional language on stdin without sending it
 
 Example: `cat request.json | mesa api snippet --json`
 
@@ -131,6 +143,12 @@ Read the request correction or fix task an investigation reply proposes from JSO
 - `--revision <string>`: The revision the question attached; a different one now makes the reply stale
 
 Example: `cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json`
+
+### `mesa api automation`
+
+Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)
+
+Example: `echo '{"action":"inspect"}' | mesa api automation --json`
 
 ## archive
 

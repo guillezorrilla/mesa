@@ -1,4 +1,5 @@
-export type ApiDiagnosisAgent = 'claude' | 'codex';
+import type { Agent } from '../agents/names.js';
+
 export type ApiFlow = {
   endpoint: '/health' | '/ready';
   map: 'ok' | 'retried';
@@ -45,7 +46,7 @@ export type ApiAutomation = {
   replay?: Attempt;
   diagnosis?: {
     id: string;
-    agent: ApiDiagnosisAgent;
+    agent: Agent;
     input: {
       statuses: (number | null)[];
       mapped: boolean | null;
@@ -58,6 +59,6 @@ export type ApiAutomation = {
 export type ApiAutomationAction =
   | { action: 'inspect' | 'pause' }
   | { action: 'resume' | 'run' | 'tick' | 'capture'; runId: string }
-  | { action: 'diagnose'; id: string; agent: ApiDiagnosisAgent; approved: true; runId: string }
+  | { action: 'diagnose'; id: string; agent: Agent; approved: true; runId: string }
   | { action: 'replay' | 'clear'; id: string }
   | ({ action: 'configure' } & ApiMonitorSettings);

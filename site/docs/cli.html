@@ -93,8 +93,14 @@
 <h3 id="mesa-api-check"><code>mesa api check</code></h3>
 <p>Test a captured response against checks JSON from stdin and suggest more checks, without sending a request</p>
 <p>Example: <code>cat checks.json | mesa api check --json</code></p>
+<h3 id="mesa-api-run"><code>mesa api run</code></h3>
+<p>Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation</p>
+<p>Example: <code>mesa api run --json &lt; run.json</code></p>
+<h3 id="mesa-api-cancel"><code>mesa api cancel</code></h3>
+<p>Stop a collection run, local check, webhook capture or diagnosis by its runId on stdin</p>
+<p>Example: <code>echo '{&quot;runId&quot;:&quot;fixture-1&quot;}' | mesa api cancel --json</code></p>
 <h3 id="mesa-api-snippet"><code>mesa api snippet</code></h3>
-<p>Print a redacted cURL template from request and variables JSON on stdin without sending it</p>
+<p>Print a redacted client template from request, variables and optional language on stdin without sending it</p>
 <p>Example: <code>cat request.json | mesa api snippet --json</code></p>
 <h3 id="mesa-api-investigate"><code>mesa api investigate [--project &lt;string&gt;] [--checkout &lt;string&gt;]</code></h3>
 <p>Build a sanitized question about a request and response from JSON on stdin, starting no session and sending no request</p>
@@ -111,6 +117,9 @@
 <li><code>--revision &lt;string&gt;</code>: The revision the question attached; a different one now makes the reply stale</li>
 </ul>
 <p>Example: <code>cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json</code></p>
+<h3 id="mesa-api-automation"><code>mesa api automation</code></h3>
+<p>Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)</p>
+<p>Example: <code>echo '{&quot;action&quot;:&quot;inspect&quot;}' | mesa api automation --json</code></p>
 <h2 id="archive">archive</h2>
 <h3 id="mesa-archive"><code>mesa archive &lt;session&gt; [more...]</code></h3>
 <p>End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed</p>

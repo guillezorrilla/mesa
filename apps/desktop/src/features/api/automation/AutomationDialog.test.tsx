@@ -135,15 +135,15 @@ test('automation run uses only the sanitized loopback example, shows retries and
   expect(button('Resume')).toBeTruthy();
   await click(tab('History'));
   expect(document.body.textContent).toContain('Sent ok = false / HTTP 422');
-  await choose(labelled('Diagnosis agent'), 'claude');
+  await choose(labelled('Diagnosis agent'), 'antigravity');
   await click(button('Approve diagnosis'));
   expect(actions.at(-1)).toMatchObject({
     action: 'diagnose',
-    agent: 'claude',
+    agent: 'antigravity',
     approved: true,
     id: 'run-1',
   });
-  expect(document.body.textContent).toContain('Claude Code / mapping');
+  expect(document.body.textContent).toContain('Antigravity CLI / mapping');
   await click(tab('Webhook'));
   expect(document.body.textContent).toContain('{"ok":true}');
   await click(button('Replay once'));

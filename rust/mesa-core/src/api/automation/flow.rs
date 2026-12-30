@@ -173,8 +173,11 @@ impl Monitor {
         let prompt = format!(
             "This local mock flow failed. Choose the first thing to check. Reply with exactly one word: route, example, mapping, transport. {input}"
         );
-        ask::allowed(agent)?;
-        let reply = ask::ask(call, agent, "", &prompt, 30, Some(running));
+        if !crate::agents::command::supports(agent, "headless") {
+            return Err(Failure::usage("Choose a supported diagnosis agent."));
+        }
+        // Only typed statuses, booleans and a branch enum enter this short question.
+        let reply = ask::ask_cheap_until(call, agent, &prompt, 30, &|| running.cancelled());
         let output = match reply.as_deref().map(str::trim) {
             _ if running.cancelled() => "cancelled",
             Ok(word @ ("route" | "example" | "mapping" | "transport")) => word,

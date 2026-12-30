@@ -238,6 +238,16 @@ pub(crate) fn ask_cheap(
     prompt: &str,
     seconds: u64,
 ) -> Result<String, Failure> {
+    ask_cheap_until(call, agent, prompt, seconds, &|| false)
+}
+
+pub(crate) fn ask_cheap_until(
+    call: &Call,
+    agent: &str,
+    prompt: &str,
+    seconds: u64,
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, Failure> {
     crate::profile::managed::rules::on("headless.enabled")?;
     crate::profile::managed::agents::starts(agent)?;
     let (program, args, input): (&str, Vec<String>, Option<&str>) = match agent {
@@ -285,7 +295,7 @@ pub(crate) fn ask_cheap(
         input,
         Some(&folder),
         &env,
-        &|| false,
+        stopped,
     );
     let said = answered(label(agent), seconds, ran)?;
     if agent == "antigravity" {

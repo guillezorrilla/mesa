@@ -166,7 +166,7 @@ printf 'mapping'"#,
     assert_eq!(call(9, ask.clone())["ok"], false);
     assert!(!live.home.join("input").exists());
     ask["approved"] = json!(true);
-    let diagnosis = call(9, ask);
+    let diagnosis = call(9, ask.clone());
     assert_eq!(diagnosis["data"]["diagnosis"]["agent"], "codex");
     assert_eq!(
         diagnosis["data"]["diagnosis"]["output"], "mapping",
@@ -177,6 +177,12 @@ printf 'mapping'"#,
             .unwrap()
             .contains(r#""mapped":false"#)
     );
+    live.tool(
+        "agy",
+        r#"printf '%s' '{"status":"SUCCESS","conversation_id":"d14214bf-73ee-408e-8699-dd276a3951ab","response":"route","duration_seconds":1}'"#,
+    );
+    ask["agent"] = json!("antigravity");
+    assert_eq!(call(9, ask)["data"]["diagnosis"]["output"], "route");
     plan["example"]["failFirst"] = json!(1);
     assert_eq!(call(9, plan)["ok"], true);
     let verified = act(10, "tick");

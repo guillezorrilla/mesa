@@ -236,7 +236,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
                   {task === 'capture'
                     ? 'Waiting for a webhook...'
                     : task === 'diagnose'
-                      ? 'Asking Codex...'
+                      ? 'Asking agent...'
                       : 'Updating local automation...'}
                 </Working>
                 {task && (
