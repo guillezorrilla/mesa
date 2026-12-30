@@ -32,6 +32,17 @@ test('request editor keeps descriptions when a repeated value temporarily matche
   expect(withParams(edited, bulk).url).toBe(edited.url);
 });
 
+test('request editor keeps descriptions in order when moving a duplicate group', () => {
+  const rows = parseParams(['tag=a', 'tag=a', 'page=1']).map((row, i) => ({
+    ...row,
+    description: String(i),
+  }));
+  const expected = [rows[2], rows[0], rows[1]];
+  expect(parseParams(['page=1', 'tag=a', 'tag=a'], rows)).toEqual(expected);
+  const edited = withUrl(withParams(request, rows), 'https://example.invalid/?page=1&tag=a&tag=a');
+  expect(queryParams(edited)).toEqual(expected);
+});
+
 test('request editor round trips body drafts and generates only active headers', () => {
   let current = request;
   function change(mode: ApiBodyDraft['mode'], edits: Partial<ApiBodyDraft> = {}) {
