@@ -51,7 +51,7 @@ export function ImportReceipt({
         <p className="text-muted-foreground text-xs">{relink}</p>
       </FoldGroup>
       <p role="status" className="text-muted-foreground text-xs tabular-nums">
-        {workspaceCount > 1 && `Undo affects all ${workspaceCount} workspaces. This workspace: `}
+        {workspaceCount > 1 && `Undo affects all ${workspaceCount} workspaces. Import report: `}
         {report.counts}
       </p>
     </div>

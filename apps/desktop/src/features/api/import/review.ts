@@ -21,9 +21,11 @@ export function protectBatch(files: Preview[]) {
   for (const { data } of files) {
     if (!data) continue;
     let cleared = false;
-    for (const group of [...data.environments, ...data.collections]) {
+    // Collection variables are private to their own collection and checked during parsing.
+    for (const group of data.environments) {
       for (const row of group.variables) {
         if (!row.value || !keys.has(row.key.trim())) continue;
+        if (/^(?:(?:Basic|Bearer) +)?\{\{[^{}]+\}\}$/i.test(row.value.trim())) continue;
         row.value = '';
         row.enabled = false;
         cleared = true;
@@ -187,4 +189,21 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     })),
   }));
   return { draft, groups, failed, replaced, report: { counts, details, entries } };
+}
+
+// Include failures and skipped files even when a destination has no edits to undo.
+export function batchReport(items: Migration[]): ImportReport {
+  return {
+    counts: items
+      .map(({ report }, index) =>
+        items.length > 1 ? `Destination ${index + 1}: ${report.counts}` : report.counts,
+      )
+      .join(' · '),
+    details: items.flatMap(({ workspace, report }) =>
+      report.details.map((line) => `${workspace.name}: ${line}`),
+    ),
+    entries: items
+      .flatMap(({ report }) => report.entries)
+      .map((row, index) => ({ ...row, entry: index + 1 })),
+  };
 }

@@ -10,7 +10,7 @@ import { useLatest } from '@/lib/useLatest';
 import { ImportDestinations } from './import/ImportDestinations';
 import { ImportPreviewPanel } from './import/ImportPreviewPanel';
 import { ImportSourceField } from './import/ImportSourceField';
-import { count, type Migration } from './import/review';
+import { batchReport, count, type Migration } from './import/review';
 import { useImport } from './import/useImport';
 import type { SessionDraft } from './sessionDraft';
 
@@ -118,9 +118,8 @@ export function ImportDialog({
             changes.some(({ workspace }) => !latest.current.workspaces.includes(workspace))
           )
             return false;
-          latest.current.add(
-            changes.map(({ workspace, draft, report }) => ({ workspace, draft, report })),
-          );
+          const report = batchReport(summaries ?? []);
+          latest.current.add(changes.map(({ workspace, draft }) => ({ workspace, draft, report })));
           close();
           return true;
         });

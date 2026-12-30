@@ -53,6 +53,8 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
     let mut output = TOTAL;
     let mut requests = 0;
     let mut rows = Vec::new();
+    let mut credentials = std::collections::BTreeSet::new();
+    let mut environments = Vec::new();
     for index in 0..zip.len() {
         let fallback = format!("Entry {}", index + 1);
         let Ok(member) = zip.by_index(index) else {
@@ -110,7 +112,12 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
                 if requests > REQUEST_LIMIT {
                     return Err("Split the ZIP into batches of at most 10000 requests.");
                 }
-                json!({"file":file,"data":data})
+                credentials.extend(data.credential_variables.iter().cloned());
+                let row = json!({"file":file,"data":data});
+                if !data.environments.is_empty() {
+                    environments.push((rows.len(), data));
+                }
+                row
             }
             Err(error) => json!({"file":file,"error":error}),
         };
@@ -121,6 +128,36 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
     }
     if rows.is_empty() {
         return Err("The ZIP has no files.");
+    }
+    // An environment may precede the collection that marks a key as private.
+    for (index, mut data) in environments {
+        let mut cleared = false;
+        for pair in data
+            .environments
+            .iter_mut()
+            .flat_map(|env| &mut env.variables)
+        {
+            if credentials.contains(pair.key.trim())
+                && !pair.value.is_empty()
+                && !super::placeholder(&pair.value)
+            {
+                pair.value.clear();
+                pair.enabled = false;
+                cleared = true;
+            }
+        }
+        if cleared {
+            super::warn(
+                &mut data.warnings,
+                "Cleared variables used for credentials in this export. Relink them locally.",
+            );
+            let row = &mut rows[index];
+            output += row.to_string().len();
+            row["data"] = json!(data);
+            output = output
+                .checked_sub(row.to_string().len())
+                .ok_or("The ZIP preview exceeds 32 MiB. Split the archive.")?;
+        }
     }
     Ok(rows)
 }

@@ -474,6 +474,14 @@ fn api_migration_roundtrip() {
         ),
         ("East/broken.json", "{canary"),
         ("../unsafe.json", collection),
+        (
+            "local.json",
+            r#"{"name":"Local","values":[{"key":"login","value":"private-canary"}]}"#,
+        ),
+        (
+            "routes.json",
+            r#"{"info":{"name":"API"},"item":[{"request":{"method":"GET","url":"https://example.invalid","header":[{"key":"Authorization","value":"Basic {{login}}"}]}}]}"#,
+        ),
     ] {
         zip.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();
@@ -488,7 +496,12 @@ fn api_migration_roundtrip() {
     }
     let inventory = call("archive", &format!("base64:{encoded}"));
     let entries = inventory["data"].as_array().expect("ZIP inventory");
-    assert_eq!(entries.len(), 4);
+    assert_eq!(entries.len(), 6);
+    assert!(!inventory.to_string().contains("private-canary"));
+    assert_eq!(
+        entries[4]["data"]["environments"][0]["variables"][0]["enabled"],
+        false
+    );
     assert_eq!(entries[0]["file"], "West/collection.json");
     assert_eq!(entries[1]["file"], "East/collection.json");
     assert!(entries[2]["error"].is_string() && entries[3]["error"].is_string());
