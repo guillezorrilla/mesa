@@ -20,8 +20,10 @@ import { PromptCard } from '@/features/sessions/answer/PromptCard';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useSidePlace } from '@/lib/window/side/SideContext';
 import { AskComposer } from './ask/AskComposer';
+import { ChatTabs } from './ask/ChatTabs';
 import { ConversationPanel } from './ask/ConversationPanel';
 import { CoveragePanel } from './ask/CoveragePanel';
+import { FollowUpActions } from './ask/FollowUpActions';
 import { changeTurn } from './ask/threads';
 import { type AskProps, useAsk } from './ask/useAsk';
 import type { OpenEvidence } from './ask/useEvidence';
@@ -71,7 +73,7 @@ export function AskDialog(
   const earlier = thread.conversations.filter((each) => each !== s.active);
   // In-memory exchanges disappear on restart. Keep their sessions reachable here.
   const others = props.sessions.filter(
-    (row) => row.managed && row.apiAsk && !thread.conversations.some((c) => c.session === row.id),
+    (row) => row.managed && row.apiAsk && !props.sessionsHere.has(row.id),
   );
   const goal = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -104,25 +106,29 @@ export function AskDialog(
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-2 pl-4">
         <Sparkles className="size-4" aria-hidden />
         <h2 className="mr-auto font-medium text-sm">Ask AI</h2>
-        {s.active && (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            title="New conversation"
-            disabled={s.acting}
-            onClick={() => change(() => ({ active: undefined }))}
-          >
-            <Plus />
-            <span className="sr-only">New conversation</span>
-          </Button>
-        )}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title="New conversation"
+          disabled={s.acting}
+          onClick={() => props.addChat()}
+        >
+          <Plus />
+          <span className="sr-only">New conversation</span>
+        </Button>
         <Button size="icon-sm" variant="ghost" title="Close" disabled={s.acting} onClick={close}>
           <X />
           <span className="sr-only">Close</span>
         </Button>
       </header>
+      <ChatTabs {...props} />
       {!s.active && (
         <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-1 border-b p-2">
+          {s.needsProject && (
+            <p role="status" className="px-2 text-sm">
+              Choose the project containing the code to continue.
+            </p>
+          )}
           <ProjectField {...s.project} compact general disabled={s.acting} />
           {s.checkout && (
             <SegmentedControl
@@ -244,8 +250,15 @@ export function AskDialog(
             The draft changed. This question uses the original exchange and excludes your edits.
           </p>
         )}
+        {s.earlierExchange && (
+          <p role="status" className="text-muted-foreground text-xs">
+            This answer is from an earlier send. Your next question uses the current exchange.
+          </p>
+        )}
         {active && (
           <ConversationPanel
+            earlierExchange={s.earlierExchange}
+            sessions={props.sessions}
             key={active.session}
             conversation={active}
             row={s.row}
@@ -260,6 +273,17 @@ export function AskDialog(
             }
             moving={s.acting}
             onFile={(project, file) => leave(() => props.onFile(project, file))}
+          />
+        )}
+        {request && active?.turns.at(-1)?.reply && !s.earlierExchange && (
+          <FollowUpActions
+            canEdit={s.canEditRequest}
+            disabled={s.acting || s.waits || s.working}
+            choose={(kind) => {
+              if (s.general && kind !== 'request') props.addChat(kind);
+              else change(() => ({ kind }));
+              goal.current?.focus();
+            }}
           />
         )}
         {s.kind === 'tests' && s.preview && (
@@ -278,7 +302,7 @@ export function AskDialog(
             }
           />
         )}
-        {s.kind === 'investigate' && s.general && !s.active && (
+        {s.kind === 'investigate' && s.general && !s.active && !s.needsProject && (
           <p className="text-muted-foreground text-xs">
             Choose a project to trace the handler, validator and tests.
           </p>

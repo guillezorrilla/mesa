@@ -16,6 +16,7 @@ import {
   PROJECTS,
   radio,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
 import { AskDialog } from '../AskDialog';
 import { useThreads } from './threads';
@@ -43,6 +44,7 @@ const goal = () => document.querySelector<HTMLTextAreaElement>('#api-ask-goal');
 const time = (minute: number) => `2026-09-25T12:${String(minute).padStart(2, '0')}:00.000Z`;
 
 let show: (rows: TreeRow[]) => void = () => {};
+let switchEnvironment: (name: string) => void = () => {};
 let respond: (exchange: string) => void = () => {};
 let write: (request: ApiRequest) => void = () => {};
 const seen = async (
@@ -64,18 +66,25 @@ const seen = async (
   );
   await attached();
 };
-function Draft(props: { onRequest: (request: ApiRequest) => void; checkout?: string }) {
+function Draft(props: {
+  onRequest: (request: ApiRequest) => void;
+  checkout?: string;
+  interactive?: boolean;
+}) {
   const [draft, setDraft] = useState(request);
   write = setDraft;
   const [sessions, setSessions] = useState<TreeRow[]>([]);
+  const [environment, setEnvironment] = useState('');
+  switchEnvironment = setEnvironment;
   const [exchange, setExchange] = useState('first');
   show = setSessions;
   respond = setExchange;
-  const threads = useThreads(['w', 'a'], ['', exchange]);
+  const threads = useThreads(['w', draft.id], [environment, exchange]);
   return (
     <AskDialog
+      key={threads.chatKey}
       {...threads}
-      thread={{ ...threads.thread, kind: 'investigate' }}
+      thread={props.interactive ? threads.thread : { ...threads.thread, kind: 'investigate' }}
       source={{ project: 'lantern-cove', checkout: props.checkout }}
       request={draft}
       response={response}
@@ -405,4 +414,69 @@ test('investigate retest warns when a new conversation returns to the session ho
   await attached();
   expect(text()).not.toContain('already read what you removed');
   expect(prompts).toHaveLength(1);
+});
+
+test('chat tabs keep one draft on A and three independent chats on B across another send', async () => {
+  const { bridge, prompts } = fixture(['Add a note.']);
+  await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
+  await attached();
+  await fill(goal(), 'Only on A');
+  await act(async () => write({ ...request, id: 'b' }));
+  await attached();
+  await fill(goal(), 'Why?');
+  await click(button('Start session'));
+  await seen('idle', ['Add a note.', 1]);
+  await attached();
+  expect(button('Apply to draft'), text()).toBeDefined();
+  await click(button('New conversation'));
+  await fill(goal(), 'Second draft');
+  await click(button('New conversation'));
+  await fill(goal(), 'Third draft');
+  await act(async () => write(request));
+  expect(tab('Chat 2')).toBeUndefined();
+  expect(goal()?.value).toBe('Only on A');
+  await act(async () => write({ ...request, id: 'b' }));
+  expect(tab('Chat 3')?.getAttribute('aria-selected')).toBe('true');
+  expect(goal()?.value).toBe('Third draft');
+  await click(tab('Chat 2'));
+  expect(goal()?.value).toBe('Second draft');
+  await click(tab('Chat 1'));
+  await attached();
+  expect(text()).toContain('Add a note.');
+  await act(async () => respond('second'));
+  await attached();
+  expect(text()).toContain('earlier send');
+  expect(button('Apply to draft')).toBeUndefined();
+  expect(tab('Chat 3')).toBeDefined();
+  await click(tab('Chat 2'));
+  await click(labelled('Remove response'));
+  await act(async () => switchEnvironment('another'));
+  await attached();
+  expect(tab('Chat 2')).toBeUndefined();
+  expect(labelled('Remove response')).toBeUndefined();
+  expect(button('Add response')).toBeDefined();
+  expect(prompts).toHaveLength(1);
+});
+
+test('sidebar actions prepare editable proposals without sending or losing a follow-up', async () => {
+  const { bridge, prompts, calls } = fixture(['Check the handler.']);
+  await renderWithMesa(<Draft interactive onRequest={() => {}} />, bridge);
+  await attached();
+  await fill(goal(), 'Why?');
+  await click(button('Start session'));
+  await seen('idle', ['Check the handler.', 1]);
+  await fill(goal(), 'Keep my question');
+  await click(button('Fix request'));
+  expect(goal()?.value).toContain('smallest correction');
+  await click(button('Generate regression test'));
+  expect(goal()?.value).toContain('regression test');
+  await click(button('Fix in code'));
+  expect(goal()?.value).toContain('code fix');
+  await click(button('Ask'));
+  expect(goal()?.value).toBe('Keep my question');
+  await fill(goal(), 'fix it');
+  await attached();
+  expect(button('Investigate')?.getAttribute('aria-pressed')).toBe('true');
+  expect(prompts).toHaveLength(1);
+  expect(calls.some((args) => args[1] === 'api' && args[2] === 'send')).toBe(false);
 });

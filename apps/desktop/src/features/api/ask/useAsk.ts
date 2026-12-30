@@ -15,6 +15,7 @@ import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { useCall } from '@/lib/calls/useCommand';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { knownContext, matchesPreview, withoutContext } from './context';
+import { followUp } from './followUps';
 import type { Thread, Turn, useThreads } from './threads';
 import { useAnswer } from './useAnswer';
 
@@ -82,14 +83,19 @@ export function useAsk(props: AskProps) {
       : holder.agent
     : runsWith.agent || defaultAgent;
 
-  const kind = request ? thread.kind : 'ask';
+  const mode = request ? thread.kind : 'ask';
+  const { kind, prompt: suggestion } = followUp(mode, request ? thread.drafts[mode] : undefined);
+  const draftText = thread.drafts[mode] ?? suggestion;
+  const needsProject = general && (mode === 'code' || mode === 'regression');
   const has = { request: !!request, response: !!(response || error) };
   const attached = (part: 'request' | 'response') => has[part] && !thread.detached.includes(part);
   const row = active ? sessions.find((each) => each.id === active.session) : holder;
   useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
+  const earlierExchange = !!previous && previous.exchange !== props.exchange;
   const context =
     active &&
+    !earlierExchange &&
     previous?.reply &&
     row?.managed &&
     row.lastReply?.at === previous.repliedAt &&
@@ -138,7 +144,7 @@ export function useAsk(props: AskProps) {
   }, [call, key, count, editing]);
   const preview = read?.at === `${count} ${key}` ? read : undefined;
 
-  const question = thread.drafts[kind] ?? preview?.data?.suggestion ?? '';
+  const question = draftText ?? preview?.data?.suggestion ?? '';
   const working = row?.lastState.state === 'working' || row?.lastState.state === 'queued';
   const waits = !!row && WAITING_STATES.has(row.lastState.state);
   const unavailable =
@@ -148,7 +154,10 @@ export function useAsk(props: AskProps) {
       row.agent !== agent ||
       (runsWith.agent && runsWith.agent !== agent) ||
       (runsWith.model && runsWith.model !== row.model));
+  const canEditRequest = !props.sent && attached('request');
   const ready =
+    !needsProject &&
+    (mode !== 'request' || canEditRequest) &&
     !!question.trim() &&
     !!preview?.data &&
     !acting &&
@@ -188,6 +197,7 @@ export function useAsk(props: AskProps) {
       }
       const turn: Turn = {
         id: crypto.randomUUID(),
+        exchange: props.exchange,
         after,
         kind,
         question: question.trim(),
@@ -197,7 +207,7 @@ export function useAsk(props: AskProps) {
         agentSessionId: row?.agentSessionId,
         revision: revision ?? undefined,
       };
-      const drafts = { ...thread.drafts, [kind]: '' };
+      const drafts = { ...thread.drafts, [mode]: suggestion ? undefined : '' };
       if (existing) {
         const sent = await call('sessions.send', { id: existing, prompt });
         if (!sent.ok) {
@@ -206,6 +216,7 @@ export function useAsk(props: AskProps) {
         }
         change(({ conversations }) => ({
           drafts,
+          kind: suggestion ? 'ask' : mode,
           active: existing,
           conversations: conversations.some((each) => each.session === existing)
             ? conversations.map((each) =>
@@ -238,6 +249,7 @@ export function useAsk(props: AskProps) {
       const session = opened.data.id;
       change((now) => ({
         drafts,
+        kind: suggestion ? 'ask' : mode,
         active: session,
         conversations: [
           ...now.conversations,
@@ -255,6 +267,10 @@ export function useAsk(props: AskProps) {
 
   return {
     kind,
+    needsProject,
+    canEditRequest,
+    earlierExchange,
+    mode,
     message: { ask: { ...ask, question }, code },
     has,
     attached,
@@ -276,7 +292,7 @@ export function useAsk(props: AskProps) {
     previewError: preview?.error,
     retry: () => retry({ key, count: count + 1 }),
     question,
-    write: (text: string) => change((now) => ({ drafts: { ...now.drafts, [kind]: text } })),
+    write: (text: string) => change((now) => ({ drafts: { ...now.drafts, [mode]: text } })),
     active,
     holder,
     row,

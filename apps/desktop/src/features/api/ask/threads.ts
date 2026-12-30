@@ -2,11 +2,13 @@ import type { ApiAskKind, ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { useState } from 'react';
 import type { RunsWith } from '@/features/models/modelItems';
 import { useAct } from '@/lib/calls/useAct';
+import type { Mode } from './followUps';
 
 /** One question as it was sent, with the context it carried then. */
 export type Turn = {
   id: string;
   kind: ApiAskKind;
+  exchange?: string;
   question: string;
   /** The whole message, as the agent got it. */
   prompt: string;
@@ -42,8 +44,8 @@ export type Conversation = {
 };
 /** What Ask AI holds for one exchange until the studio closes. */
 export type Thread = {
-  kind: ApiAskKind;
-  drafts: Partial<Record<ApiAskKind, string>>;
+  kind: Mode;
+  drafts: Partial<Record<Mode, string>>;
   /** Removed by the person, so never attached again until they add it back. */
   detached: ('request' | 'response')[];
   /** Unset is the collection's own project. */
@@ -63,47 +65,71 @@ const empty: Thread = {
 };
 export type Change = (change: (thread: Thread) => Partial<Thread>) => void;
 
-const choices = ['detached', 'project', 'location', 'runsWith'] as const;
+type Chats = { selected: number; tabs: Thread[] };
+type RequestChats = { environments: Record<string, Chats>; defaults: Thread };
+function fresh({ project, location, runsWith, detached }: Thread, kind: Mode = 'ask'): Thread {
+  return { ...empty, kind, project, location, runsWith, detached };
+}
 
-/**
- * A thread per exchange of a request: its environment and send. A new exchange starts from the
- * context and agent last chosen for that request, so nothing removed comes back with a new response.
- */
-export function useThreads(request: (string | undefined)[], exchange: (string | undefined)[] = []) {
-  const [all, setAll] = useState<{
-    threads: Record<string, Thread>;
-    chosen: Record<string, Partial<Thread>>;
-  }>({ threads: {}, chosen: {} });
-  const place = JSON.stringify(request.map((part) => part ?? ''));
-  const key = JSON.stringify([...request, ...exchange].map((part) => part ?? ''));
-  const read = ({ threads, chosen }: typeof all) => threads[key] ?? { ...empty, ...chosen[place] };
-  // A session that starts after another request was opened still lands in its own thread.
-  const change: Change = (next) =>
+/** Tabs belong to a request in one environment. A send replaces evidence, not the chats. */
+export function useThreads(
+  request: (string | undefined)[],
+  [environment, exchange]: (string | undefined)[] = [],
+) {
+  const [all, setAll] = useState<Record<string, RequestChats>>({});
+  const place = JSON.stringify(request);
+  const key = JSON.stringify(environment ?? null);
+  const byEnvironment = all[place]?.environments ?? {};
+  const initial: Chats = { selected: 0, tabs: [all[place]?.defaults ?? empty] };
+  const { selected, tabs } = byEnvironment[key] ?? initial;
+  const thread = tabs[selected] ?? empty;
+  const update = (next: (chats: Chats) => Chats) =>
     setAll((now) => {
-      const thread = read(now);
-      const patch = next(thread);
-      const picked = choices.filter((name) => name in patch).map((name) => [name, patch[name]]);
-      return {
-        threads: { ...now.threads, [key]: { ...thread, ...patch } },
-        chosen: picked.length
-          ? { ...now.chosen, [place]: { ...now.chosen[place], ...Object.fromEntries(picked) } }
-          : now.chosen,
-      };
+      const environments = now[place]?.environments ?? {};
+      const updated = next(environments[key] ?? initial);
+      const defaults = fresh(updated.tabs[updated.selected] ?? empty);
+      return { ...now, [place]: { defaults, environments: { ...environments, [key]: updated } } };
     });
-  /** The parts `session` read: of this exchange, and the request from any exchange of it. */
-  const readBy = (session?: string) =>
-    Object.entries(all.threads)
-      .filter(([name]) => name.startsWith(place.slice(0, -1)))
-      .flatMap(([name, { conversations }]) =>
-        conversations
-          .filter((each) => each.session === session)
-          .flatMap((each) => each.turns.flatMap((turn) => turn.attachments))
-          .map(({ kind }) => kind)
-          .filter((kind) => name === key || kind === 'request'),
-      );
-  // A modal can replace the drawer while its session is still opening.
+  // Keep asynchronous results with the tab that submitted the question.
+  const change: Change = (next) =>
+    update((chats) => ({
+      ...chats,
+      tabs: chats.tabs.map((tab, i) => (i === selected ? { ...tab, ...next(tab) } : tab)),
+    }));
+  const addChat = (kind: Mode = 'ask') =>
+    update((chats) => ({
+      selected: chats.tabs.length,
+      tabs: [...chats.tabs, fresh(thread, kind)],
+    }));
+  const readBy = (session?: string) => {
+    const parts = new Set<ApiAttachment['kind']>();
+    for (const [env, chats] of Object.entries(byEnvironment)) {
+      for (const tab of chats.tabs) {
+        const chat = tab.conversations.find((each) => each.session === session);
+        for (const turn of chat?.turns ?? []) {
+          for (const { kind } of turn.attachments) {
+            if (kind === 'request' || (env === key && turn.exchange === exchange)) parts.add(kind);
+          }
+        }
+      }
+    }
+    return [...parts];
+  };
+  const sessionsHere = new Set(tabs.flatMap((tab) => tab.conversations.map((c) => c.session)));
   const submission = useAct();
-  return { thread: read(all), change, readBy, submission };
+  return {
+    thread,
+    change,
+    readBy,
+    submission,
+    exchange,
+    tabs,
+    selected,
+    sessionsHere,
+    addChat,
+    selectChat: (index: number) => update((chats) => ({ ...chats, selected: index })),
+    chatKey: JSON.stringify([place, key, selected]),
+  };
 }
 
 /** A context use that fell, or went away, was compacted: only later turns are relied on again. */

@@ -141,7 +141,7 @@ function Workbench({
         setDialog={setDialog}
         create={create}
         newProtocol={() => setDialog({ kind: 'request' })}
-        ask={() => ask('ask')}
+        ask={() => setDialog('ask')}
         studioWindow={studioWindow}
       />
       {s.importReport && (
@@ -387,6 +387,7 @@ function Workbench({
       )}
       {dialog === 'ask' && (
         <AskDialog
+          key={threads.chatKey}
           room={width}
           {...threads}
           source={s.source}
