@@ -5,8 +5,19 @@ export type ApiContractInput = {
   spec: string;
   base: string;
   target?: string;
+  native?: string;
+  operation?: string;
+  method?: string;
   collection?: Pick<ApiRequest, 'method' | 'url'>[];
-  action: 'review' | 'draft' | 'append' | 'export';
+  action:
+    | 'review'
+    | 'draft'
+    | 'append'
+    | 'export'
+    | 'exportSdk'
+    | 'exportCli'
+    | 'createRequest'
+    | 'changeMethod';
   snapshot?: string;
   selected?: string[];
 };
@@ -24,6 +35,9 @@ export type ApiContractReview = {
   operations: string[];
   docs: string;
   sdk: string;
+  cli: string;
+  templates: Record<string, string>;
+  sources: Record<string, string>;
   exported: string | null;
   draft: ApiCollection | null;
 };

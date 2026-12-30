@@ -194,7 +194,7 @@ export function useImport(
     ...summary,
     allowPartial,
     setAllowPartial,
-    planning: plan.pending,
+    planning: pending || plan.pending,
     fileCount: draft || git || files.length ? summary.groups.length : 0,
   }));
   const disabled =

@@ -50,6 +50,12 @@ fn key(value: &str) -> bool {
         && crate::decisions::guardrail::patterns::secret_in(value.as_bytes()).is_none()
 }
 
+impl Binding {
+    pub(super) fn valid_output(&self) -> bool {
+        key(&self.name) && self.source.len() <= 128 && self.source.split('.').all(key)
+    }
+}
+
 impl RunnerHooks {
     pub fn empty(&self) -> bool {
         self == &Self::default()
@@ -61,8 +67,6 @@ impl RunnerHooks {
                 .input
                 .as_ref()
                 .is_none_or(|b| key(&b.name) && key(&b.source) && b.name != "previous")
-            && self.output.as_ref().is_none_or(|b| {
-                key(&b.name) && b.source.len() <= 128 && b.source.split('.').all(key)
-            })
+            && self.output.as_ref().is_none_or(Binding::valid_output)
     }
 }

@@ -1495,7 +1495,7 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
     let check = |checks: serde_json::Value| {
         let response = json!({"status":422,"elapsedMs":32,"bytes":60,
             "headers":[{"key":"content-type","value":"application/json","enabled":true,"description":""}],
-            "body":r#"{"errors":[{"field":"berth"}],"token":"invented-secret"}"#});
+            "body":r#"{"errors":[{"field":"berth"}],"token":"invented-secret","note":null}"#});
         let input = json!({"checks":checks,"response":response}).to_string();
         live.said(&["api", "check", "--json"], &input, &[])
     };
@@ -1527,6 +1527,15 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
     let again = check(json!(all));
     assert_eq!(again["data"]["suggestions"], json!([]), "{again}");
     assert_eq!(again["data"]["outcomes"][0]["passed"], false);
+    let nullable = check(json!([{"kind":"jsonType","value":{"pointer":"/note","type":"string"}}]));
+    assert_eq!(nullable["data"]["outcomes"][0]["passed"], false);
+    assert!(
+        !nullable["data"]["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["check"] == json!({"kind":"jsonPointer","value":"/note"}))
+    );
 
     // Only the selected worktree has this route. Its test file is never executed.
     let checkout = live.home.join("review");
@@ -1539,8 +1548,10 @@ fn api_test_coverage_rechecks_a_saved_response_offline() {
         "review/tests/orders.test.js",
         r#"throw Error("private-code");
 api.get('/v1/orders').expect(422);
-api.post('/v1/orders').expect(201);
-api.post('/v1/orders/bulk').expect(422);"#,
+api.post('/v1/orders').set('Content-Type', 'application/json; charset=utf-8').expect(201);
+api.post('/v1/orders/bulk').expect(422);
+api.post('/v1/orders'); api.post('/other')
+  .expect(422);"#,
     );
     live.write(
         "review/src/latest.ts",
@@ -1565,23 +1576,29 @@ api.post('/v1/orders/bulk').expect(422);"#,
         "response":{"status":422,"elapsedMs":32,"bytes":2,"headers":[],"body":"{}",
             "outcomes":first["data"]["outcomes"]}
     });
-    let asked = live.said(
-        &[
-            "api",
-            "investigate",
-            "--project",
-            "lantern-cove",
-            "--checkout",
-            path,
-            "--json",
-        ],
-        &input.to_string(),
-        &[],
-    );
+    let investigate = |input: &serde_json::Value| {
+        live.said(
+            &[
+                "api",
+                "investigate",
+                "--project",
+                "lantern-cove",
+                "--checkout",
+                path,
+                "--json",
+            ],
+            &input.to_string(),
+            &[],
+        )
+    };
+    let asked = investigate(&input);
     let data = &asked["data"];
     assert_eq!(
         data["coverage"]["matches"],
-        json!([{"path":"tests/orders.test.js","line":3,"status":201}]),
+        json!([
+            {"path":"tests/orders.test.js","line":3,"status":201},
+            {"path":"tests/orders.test.js","line":5,"status":null}
+        ]),
         "{asked}"
     );
     assert_eq!(data["coverage"]["gaps"].as_array().unwrap().len(), 1);
@@ -1592,11 +1609,92 @@ api.post('/v1/orders/bulk').expect(422);"#,
             .contains("expect HTTP 422")
     );
     let prompt = data["prompt"].as_str().unwrap();
+    let root = data["coverage"]["checkout"].as_str().unwrap();
+    assert_eq!(std::path::Path::new(root), checkout.canonicalize().unwrap());
+    assert!(!prompt.contains(root));
+    let hit = &data["coverage"]["matches"][0];
+    let opened = live.said(
+        &[
+            "files",
+            "open",
+            "--decide",
+            "--in",
+            "mesa",
+            "--checkout",
+            root,
+            "--line",
+            &hit["line"].to_string(),
+            "--json",
+            "--",
+            "lantern-cove",
+            hit["path"].as_str().unwrap(),
+        ],
+        "",
+        &[],
+    );
+    assert_eq!(opened["data"]["checkout"]["path"], root, "{opened}");
+    assert_eq!(opened["data"]["path"], hit["path"]);
+    assert_eq!(opened["data"]["line"], 3);
     assert!(
         prompt.contains("tests/orders.test.js:3")
             && prompt.contains("Test failed: Status equals 201")
     );
     assert!(!asked.to_string().contains("private-"));
+    // The assertion belongs to the chained route, not to the next request.
+    live.write(
+        "review/tests/boundary.test.js",
+        r#"api.post('/v1/orders')
+  .send({ quantity: 0 })
+  .expect(422);
+api.post('/v1/orders')
+  .send(payload).expect(422);
+api.post('/v1/orders')
+  .set("Note", "escaped \"; .expect(403)").expect(422)"#,
+    );
+    let covered = investigate(&input);
+    assert_eq!(covered["data"]["coverage"]["gaps"], json!([]), "{covered}");
+    assert_eq!(
+        covered["data"]["coverage"]["matches"],
+        json!([
+            {"path":"tests/orders.test.js","line":3,"status":201},
+            {"path":"tests/boundary.test.js","line":1,"status":422},
+            {"path":"tests/boundary.test.js","line":4,"status":422},
+            {"path":"tests/boundary.test.js","line":6,"status":422},
+            {"path":"tests/orders.test.js","line":5,"status":null}
+        ])
+    );
+    assert!(!covered.to_string().contains("quantity"));
+    let mut detail = input.clone();
+    detail["request"]["url"] = json!("https://example.invalid/v1/orders/7");
+    detail["response"]["outcomes"] = json!([
+        {"label":"Header content-type equals private-header","passed":false},
+        {"label":"/errors/0/field equals private-value","passed":false},
+        {"label":"Body is object","passed":false}
+    ]);
+    live.write(
+        "review/tests/detail.test.js",
+        "api.post('/v1/orders/:id').expect(201);\napi.post('/v1/orders/7'); expect(total).toBe(422);",
+    );
+    let detail_report = investigate(&detail);
+    let prompt = detail_report["data"]["prompt"].as_str().unwrap();
+    assert!(prompt.contains("Test failed: Header content-type"));
+    assert!(prompt.contains("Test failed: /errors/0/field"));
+    assert!(prompt.contains("Test failed: Body is object"));
+    assert!(!detail_report.to_string().contains("private-"));
+    let coverage = &detail_report["data"]["coverage"];
+    assert_eq!(
+        coverage["matches"],
+        json!([
+            {"path":"tests/detail.test.js","line":1,"status":201},
+            {"path":"tests/detail.test.js","line":2,"status":null}
+        ]),
+        "{detail_report}"
+    );
+    assert_eq!(coverage["gaps"].as_array().unwrap().len(), 1);
+    detail["sent"] = json!({"method":"POST","route":"/v1/orders"});
+    let stale = investigate(&detail);
+    assert_eq!(stale["ok"], true, "{stale}");
+    assert!(stale["data"]["coverage"].is_null());
     let refused =
         check(json!([{"kind":"jsonEquals","value":{"pointer":"/token","equals":"\"x\""}}]));
     assert_eq!(refused["error"]["code"], "usage");

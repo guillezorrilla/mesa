@@ -6,9 +6,14 @@ import type { DataOf } from '@/lib/client';
 import type { Studio } from '../useStudio';
 import type { locationFields } from './HandoffFields';
 
-export function canShareTemplates(collection: ApiCollection) {
+export function canShareTemplates(collection: ApiCollection, allowCapture = false) {
   return collection.requests.every(
-    (r) => !r.client && !r.requiresScript && !Object.values(r.runnerHooks ?? {}).some(Boolean),
+    (r) =>
+      !r.client &&
+      !r.requiresScript &&
+      !Object.entries(r.runnerHooks ?? {}).some(
+        ([key, value]) => value && !(allowCapture && key === 'output' && !r.checks?.length),
+      ),
   );
 }
 
@@ -17,8 +22,13 @@ export function useSharing({ workspace, revision, workspaceDirty }: Studio) {
   const copy = useCopyText();
   const [author, setAuthor] = useState('');
   const [includePaths, setIncludePaths] = useState(false);
-  const supported = new Set(workspace.collections.filter(canShareTemplates).map((c) => c.id));
-  const [selected, setSelected] = useState(() => [...supported]);
+  // Captures require an explicit selection. Postman export stays hook-free.
+  const supported = new Set(
+    workspace.collections.filter((c) => canShareTemplates(c, true)).map((c) => c.id),
+  );
+  const [selected, setSelected] = useState(() =>
+    workspace.collections.filter((c) => canShareTemplates(c)).map((c) => c.id),
+  );
   const [destination, setDestination] = useState<typeof locationFields>();
   const [preview, setPreview] = useState<DataOf<'api.share'>>();
   const [error, setError] = useState('');
