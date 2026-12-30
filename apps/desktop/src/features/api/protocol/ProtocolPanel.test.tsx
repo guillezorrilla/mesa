@@ -289,9 +289,37 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
       await fill(labelled('Live message') as HTMLInputElement, 'publish');
       await click(button('Send message'));
       expect(JSON.parse(sent.at(-1) ?? '')).toEqual({ message: 'publish' });
+      await push(
+        { type: 'message', sequence: 2, direction: 'Sent', data: 'publish', matches: true, qos: 1 },
+        { type: 'message', sequence: 3, direction: 'Received', data: 'publish', matches: true },
+      );
+      expect(button('Send message')?.disabled).toBe(true);
+      expect(output()).toContain('Waiting for broker acknowledgement');
+      await push({ type: 'puback', messageSequence: 2 });
+      expect(output()).toContain('Broker acknowledged #2');
+      expect(button('Send message')?.disabled).toBe(false);
+      await fill(labelled('Live message') as HTMLInputElement, 'another');
+      await click(button('Send message'));
     }
     await click(button('Disconnect'));
     expect(output()).toContain('Cancelled');
+    if (kind === 'MQTT') {
+      expect(output()).toContain('Publish unconfirmed');
+      await fill(field('Request body'), 'on connect');
+      await click(button('Connect'));
+      await push({ type: 'ready' });
+      await click(button('Disconnect'));
+      expect(output()).toContain('Publish unconfirmed');
+
+      await click(button('Connect'));
+      await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'Subscription refused' });
+      expect(output()).toContain('Subscription refused');
+      expect(output()).not.toContain('Publish unconfirmed');
+
+      await click(button('Connect'));
+      await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'lost' });
+      expect(output()).toContain('Publish unconfirmed');
+    }
   }
   await create('Kafka');
   await fill(labelled('Request URL') as HTMLInputElement, 'kafka://127.0.0.1:9092');
@@ -399,4 +427,31 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   expect(sent).toHaveLength(3);
   expect(JSON.parse(sent[2] ?? '').connection).toBeUndefined();
   await click(button('Cancel'));
+
+  let opened!: (id: string) => void;
+  platform.follow.protocol = () =>
+    new Promise<string>((resolve) => {
+      opened = resolve;
+    });
+  await click(button('Send'));
+  await click(button('Cancel'));
+  expect(button('Stopping...')?.disabled).toBe(true);
+  await act(async () => show(false));
+  await act(async () => show(true));
+  expect(button('Stopping...')?.disabled).toBe(true);
+  await act(async () => opened('late'));
+  expect(labelled('Protocol events')?.textContent).toContain('Cancelled');
+  expect(follows.calls.at(-1)).toEqual(['close', 'late']);
+  expect(follows.calls).not.toContainEqual(['ready', 'late']);
+  expect(sent).toHaveLength(3);
+
+  platform.follow.close = async () => {
+    throw new Error('close failed');
+  };
+  await click(button('Send'));
+  await act(async () => show(false));
+  await act(async () => show(true));
+  expect(button('Stopping...')?.disabled).toBe(true);
+  await act(async () => opened('hidden'));
+  expect(labelled('Protocol events')?.textContent).toContain('Could not confirm disconnection.');
 });

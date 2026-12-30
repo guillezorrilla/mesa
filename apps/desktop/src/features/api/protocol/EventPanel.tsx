@@ -1,4 +1,5 @@
 import type { ApiEvent } from '@mesa/core/browser';
+import { SendHorizontal } from 'lucide-react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
@@ -7,6 +8,8 @@ function Result({ event }: { event: ApiEvent }) {
   switch (event.type) {
     case 'connected':
       return <Muted>Connected</Muted>;
+    case 'puback':
+      return <Muted>Broker acknowledged #{event.messageSequence}</Muted>;
     case 'closed':
       return <Muted>Peer disconnected {event.code}</Muted>;
     case 'grpc':
@@ -97,31 +100,56 @@ export function EventPanel({
   events,
   state,
   error,
+  pendingAck,
 }: {
   events: ApiEvent[];
   state: string;
   error: string;
+  pendingAck: boolean;
 }) {
   return (
     <section
       aria-label="Protocol events"
       className="flex min-h-44 flex-1 flex-col border-t bg-background"
     >
-      <div className="flex items-center gap-3 bg-panel px-5 py-2" aria-live="polite">
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-panel px-5 py-2"
+        aria-live="polite"
+      >
         <h3 className="font-semibold">Events</h3>
         <Muted>{state}</Muted>
+        {pendingAck && (
+          <Muted>
+            {state === 'Running'
+              ? 'Waiting for broker acknowledgement'
+              : 'Publish unconfirmed. Check the broker before resending.'}
+          </Muted>
+        )}
       </div>
       <div className="flex-1 overflow-auto px-5 text-[13px] [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap">
         {events.length === 0 && !error && (
           <CenteredState
-            message={state === 'Running' ? 'Waiting for the first event...' : 'No events received.'}
+            icon={state === 'Ready' ? SendHorizontal : undefined}
+            message={
+              state === 'Ready'
+                ? 'Start a request to see events.'
+                : state === 'Running'
+                  ? 'Waiting for the first event...'
+                  : 'No events received.'
+            }
           />
         )}
         <ol className="divide-y">
           {events.map((event) => (
             <li
               className="space-y-1 py-2"
-              key={'sequence' in event ? (event.sequence ?? event.type) : event.type}
+              key={
+                event.type === 'puback'
+                  ? `ack-${event.messageSequence}`
+                  : 'sequence' in event
+                    ? (event.sequence ?? event.type)
+                    : event.type
+              }
             >
               <Result event={event} />
             </li>

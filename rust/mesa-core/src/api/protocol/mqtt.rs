@@ -89,18 +89,24 @@ pub(super) fn send(
                     return Err("The broker refused the MQTT subscription.".into());
                 }
                 subscribed = true;
-                emit(json!({"type":"connected"}))?;
+                emit(json!({"type":"connected","pendingAck":publishing && config.qos == Some(1)}))?;
             }
             Event::Outgoing(Outgoing::Publish(id)) => {
-                messages.record("Sent", &pending.take().ok_or(FAILED)?, emit)?;
+                let text = pending.take().ok_or(FAILED)?;
+                let sequence = messages.record("Sent", &text, &mut |mut event| {
+                    event["qos"] = json!(config.qos.unwrap_or(0));
+                    event["retained"] = json!(retain);
+                    emit(event)
+                })?;
                 published = true;
-                awaiting = (id != 0).then_some(id);
+                awaiting = (id != 0).then_some((id, sequence));
             }
-            Event::Incoming(Incoming::PubAck(ack)) if awaiting == Some(ack.pkid) => {
-                awaiting = None;
-                if !follow && received {
-                    return Ok(());
+            Event::Incoming(Incoming::PubAck(ack)) => {
+                let (id, sequence) = awaiting.take().ok_or(FAILED)?;
+                if id != ack.pkid {
+                    return Err(FAILED.into());
                 }
+                emit(json!({"type":"puback","messageSequence":sequence}))?;
             }
             Event::Incoming(Incoming::Publish(packet)) => {
                 if packet.topic != topic {
@@ -114,11 +120,11 @@ pub(super) fn send(
                     emit(event)
                 })?;
                 received |= !publishing || (published && !packet.retain);
-                if !follow && received && awaiting.is_none() {
-                    return Ok(());
-                }
             }
             _ => {}
+        }
+        if subscribed && !follow && received && awaiting.is_none() {
+            return Ok(());
         }
     }
     Err("MQTT session timed out.".into())

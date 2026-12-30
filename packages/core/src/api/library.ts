@@ -70,7 +70,8 @@ export type ApiProtocol =
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
 export type ApiEvent =
-  | { type: 'connected' }
+  | { type: 'connected'; pendingAck?: boolean }
+  | { type: 'puback'; messageSequence: number }
   | { type: 'closed'; code: number | null }
   | { type: 'grpc'; code: number; headers: string[]; trailers: string[] }
   | {
