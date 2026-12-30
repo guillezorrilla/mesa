@@ -92,7 +92,7 @@ export function useAsk(props: AskProps) {
     active &&
     previous?.reply &&
     row?.managed &&
-    row.lastReply?.text.trim() === previous.reply.trim() &&
+    row.lastReply?.at === previous.repliedAt &&
     row.alive &&
     row.agent === active?.runsWith.agent
       ? knownContext(active, row.agentSessionId, (kind) =>

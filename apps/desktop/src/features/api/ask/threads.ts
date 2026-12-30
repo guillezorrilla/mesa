@@ -19,6 +19,8 @@ export type Turn = {
   after?: string;
   /** A completed answer from the same transcript turn as the submitted prompt. */
   reply?: string;
+  /** When the agent logged that answer, to tell it from a later turn's. Its logged text is cut. */
+  repliedAt?: string;
   /** Stopped from here, so what the agent had written is no answer. */
   stopped?: boolean;
   /** A correction taken from its answer, and the draft before it. */

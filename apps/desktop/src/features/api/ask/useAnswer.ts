@@ -67,8 +67,8 @@ export function useAnswer(
     !queued(row)
       ? finishedAt
       : undefined;
-  const keep = useEffectEvent((session: string, turn: string, reply: string) => {
-    change((now) => changeTurn(now, session, turn, { reply, agentSessionId }));
+  const keep = useEffectEvent((session: string, turn: string, reply: string, repliedAt: string) => {
+    change((now) => changeTurn(now, session, turn, { reply, repliedAt, agentSessionId }));
   });
   useEffect(() => {
     if (!session || !pending || !signal) return;
@@ -82,7 +82,7 @@ export function useAnswer(
         messages = all.data.messages;
       }
       const reply = answerOf(pending, messages, signal);
-      if (reply) keep(session, pending.id, reply);
+      if (reply) keep(session, pending.id, reply, signal);
     });
     return () => {
       current = false;
