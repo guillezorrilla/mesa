@@ -40,7 +40,7 @@ pub(super) fn safe_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
-fn variable(text: &str) -> bool {
+pub(super) fn variable(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= 128
         && text
@@ -48,7 +48,7 @@ fn variable(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
 }
 
-fn reference(text: &str) -> bool {
+pub(super) fn reference(text: &str) -> bool {
     text.strip_prefix("{{")
         .and_then(|s| s.strip_suffix("}}"))
         .is_some_and(variable)
@@ -58,23 +58,58 @@ fn header_reference(text: &str) -> bool {
     placeholder(text) && reference(text.split_once(' ').map_or(text, |(_, rest)| rest))
 }
 
+pub(super) fn header_template(value: &str) -> &str {
+    if header_reference(value) { value } else { "" }
+}
+
+pub(super) fn body_template(request: &api::Request) -> &str {
+    let empty = request.body.is_empty()
+        && !request
+            .body_draft
+            .as_ref()
+            .is_some_and(api::BodyDraft::is_upload);
+    if empty || reference(&request.body) {
+        &request.body
+    } else {
+        "{{body}}"
+    }
+}
+
+// Contract-generated labels repeat the path, even when the URL is masked.
+pub(super) fn shared_name(request: &api::Request, paths: bool) -> String {
+    if request.name.contains(":/") || (!paths && request.name.contains('/')) {
+        let url = route(&request.url, paths, 0);
+        format!(
+            "{} {}",
+            request.method,
+            url.split('?').next().unwrap_or_default()
+        )
+    } else {
+        request.name.clone()
+    }
+}
+
 fn private_query(query: &str) -> bool {
     url::form_urlencoded::parse(query.as_bytes()).any(|(name, _)| api::store::sensitive(&name))
 }
 
 // Keep the authorization requirement even when the displayed query is only a placeholder.
-fn needs_auth(request: &api::Request) -> bool {
+pub(super) fn needs_auth(request: &api::Request) -> bool {
     request.auth.is_some()
         || request
             .headers
             .iter()
             .any(|h| h.enabled && api::store::credential_header(&h.key, &h.description))
-        || request
-            .url
-            .split('#')
-            .next()
-            .and_then(|s| s.split_once('?'))
-            .is_some_and(|(_, query)| private_query(query))
+        || query_credentials(request)
+}
+
+pub(super) fn query_credentials(request: &api::Request) -> bool {
+    request
+        .url
+        .split('#')
+        .next()
+        .and_then(|s| s.split_once('?'))
+        .is_some_and(|(_, query)| private_query(query))
         || request
             .params
             .iter()
@@ -82,7 +117,7 @@ fn needs_auth(request: &api::Request) -> bool {
 }
 
 // Never carry an origin, query value or fragment. Even path literals need explicit review.
-fn route(raw: &str, paths: bool, enabled_params: usize) -> String {
+pub(super) fn route(raw: &str, paths: bool, enabled_params: usize) -> String {
     let raw = raw.trim().split('#').next().unwrap_or_default();
     let (raw, filters) = raw
         .split_once('?')
@@ -187,13 +222,9 @@ impl Collection {
                     let url = route(&r.url, paths, enabled);
                     Request {
                         needs_auth: needs_auth(&r),
+                        name: shared_name(&r, paths),
+                        body: body_template(&r).to_owned(),
                         capture: r.runner_hooks.output,
-                        // Contract-generated labels repeat the path, even when the URL is masked.
-                        name: if r.name.contains(":/") || (!paths && r.name.contains('/')) {
-                            format!("{} {}", r.method, url.split('?').next().unwrap_or_default())
-                        } else {
-                            r.name
-                        },
                         method: r.method,
                         url,
                         headers: r
@@ -201,22 +232,10 @@ impl Collection {
                             .into_iter()
                             .filter(|h| h.enabled && token(&h.key))
                             .map(|h| Header {
+                                reference: header_template(&h.value).to_owned(),
                                 key: h.key,
-                                reference: if header_reference(&h.value) {
-                                    h.value
-                                } else {
-                                    String::new()
-                                },
                             })
                             .collect(),
-                        body: if (r.body.is_empty()
-                            && !r.body_draft.as_ref().is_some_and(api::BodyDraft::is_upload))
-                            || reference(&r.body)
-                        {
-                            r.body
-                        } else {
-                            "{{body}}".into()
-                        },
                     }
                 })
                 .collect(),

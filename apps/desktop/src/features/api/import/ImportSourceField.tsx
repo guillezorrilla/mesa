@@ -53,6 +53,8 @@ export function ImportSourceField(state: Selection) {
     setGit,
     target,
     setTarget,
+    base,
+    setBase,
   } = state;
   if (git)
     return (
@@ -69,6 +71,18 @@ export function ImportSourceField(state: Selection) {
         </Label>
         <p className="text-muted-foreground text-xs">
           Enter a branch, tag or commit to restore a saved handoff. Leave blank for local changes.
+        </p>
+        <Label className="grid gap-2">
+          Starting revision (optional)
+          <Input
+            value={base}
+            disabled={pending}
+            placeholder="Commit both copies started from"
+            onChange={(e) => setBase(e.target.value)}
+          />
+        </Label>
+        <p className="text-muted-foreground text-xs">
+          Merge uses it to tell your edits from incoming ones and to point out conflicts.
         </p>
         <Button type="button" variant="ghost" disabled={pending} onClick={() => setGit(undefined)}>
           Use files or pasted text
