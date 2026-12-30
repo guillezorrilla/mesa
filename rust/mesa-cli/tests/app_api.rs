@@ -191,7 +191,7 @@ fn api_request_editor() {
     let mut draft = json!({
         "request":{
             "id":"r","name":"Create","folder":"","description":"","method":"POST",
-            "url":"https://example.invalid/ships?tag=a%20b&tag=&token=private#private",
+            "url":"https://example.invalid/ships?t%61g=a%20b&tag=&&flag&to%6ben=private&page=%32#private",
             "params":[{"part":"tag=kept%2B","description":"first","enabled":false}],
             "headers":[
                 {"key":"Authorization","value":"Bearer private","enabled":true,"description":""},
@@ -202,7 +202,8 @@ fn api_request_editor() {
             "body":"{\"id\":9007199254740993,\"id\":{{order-id}},\"name\":\"private\"}",
             "bodyDraft":{"mode":"raw","format":"JSON","file":"private"},
             "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
-                "verifyTls":true,"httpVersion":"Auto"}
+                "verifyTls":true,"httpVersion":"Auto","noCache":true,"compression":true,
+                "connectMs":2500,"cookies":true}
         },
         "variables":[{"key":"token","value":"private","description":"","enabled":true}]
     });
@@ -218,18 +219,33 @@ fn api_request_editor() {
         assert!(!reply.to_string().contains("private"));
         let snippet = reply["data"]["snippet"].as_str().unwrap();
         assert!(
-            snippet.contains(marker) && snippet.contains("tag={{value}}&tag=&token={{secret}}")
+            snippet.contains(marker)
+                && snippet.contains("t%61g={{value}}&tag=&&{{query}}&to%6ben={{secret}}&page=%32")
         );
         assert!(snippet.contains("Bearer {{token}}") && snippet.contains("{{body}}"));
         assert!(!snippet.contains("X-Disabled"));
+        assert!(snippet.contains("Cache-Control") && snippet.contains("no-cache"));
+        let notes = reply["data"]["notes"].to_string();
+        assert!(notes.contains("{{query}}") && notes.contains("cookies"));
+        if language == "curl" {
+            assert!(snippet.contains("--compressed") && snippet.contains("--connect-timeout 2.5"));
+        }
         if language == "python" {
             assert!(reply["data"]["notes"].to_string().contains("repeated"));
         }
     }
+    draft["language"] = json!("curl");
+    draft["request"]["body"] = json!("");
+    draft["request"]["bodyDraft"] = json!({"mode":"binary","format":"Text","file":"private"});
+    let reply = call("snippet", &draft);
+    let snippet = reply["data"]["snippet"].as_str().unwrap();
+    assert!(snippet.contains("application/octet-stream") && snippet.contains("@<FILE>"));
+    assert!(!reply.to_string().contains("private"));
+    draft["request"]["bodyDraft"] = json!({"mode":"form-data","format":"Text"});
+    assert_eq!(call("snippet", &draft)["error"]["code"], "usage");
     draft["request"]["bodyDraft"] = json!({"mode":"form-data","format":"Text","multipart":[
         {"key":"image","value":"private","enabled":true,"file":true,"description":""}
     ]});
-    draft["language"] = json!("curl");
     let reply = call("snippet", &draft);
     assert!(
         reply["data"]["snippet"]

@@ -46,8 +46,8 @@ export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: 
     media !== expected &&
     !(expected === 'application/json' && media?.endsWith('+json'));
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
+    <div className="flex h-full flex-col gap-2">
+      <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-2">
         <RadioGroup
           aria-label="Body type"
           className="flex flex-wrap gap-3"
@@ -64,7 +64,7 @@ export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: 
                 id={id + value}
                 aria-label={value}
                 value={value}
-                className="size-3.5"
+                className="size-3.5 aria-checked:border-state-working aria-checked:text-state-working [&_svg]:fill-current"
               />
               {value}
             </label>

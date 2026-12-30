@@ -28,22 +28,26 @@ export function useUploads(
     selection.environment === environment &&
     selection.variables === variables;
   if (selection && !current) set(undefined);
-  const picks = current ? selection.picks : [];
+  const saved = current ? selection.picks : [];
   const draft = request.bodyDraft;
+  // Keep inactive selections local to this draft, out of both confirmation and send.
+  const picks = saved.filter(({ index }) =>
+    index === undefined ? draft?.mode === 'binary' : draft?.mode === 'form-data',
+  );
   const parts = draft?.multipart;
 
   function change(next: ApiRequest, file?: File, index?: number) {
     const body = next.bodyDraft;
-    const kept = picks.filter((pick) => {
-      const i = pick.index;
-      return (
-        i !== undefined &&
-        i !== index &&
-        body?.mode === 'form-data' &&
-        parts?.[i] === body.multipart?.[i]
-      );
+    const kept = saved.filter((pick) => {
+      if (file && pick.index === index) return false;
+      return pick.index === undefined
+        ? draft?.file === body?.file
+        : parts?.[pick.index] === body?.multipart?.[pick.index];
     });
-    const size = kept.reduce((sum, pick) => sum + pick.file.size, file?.size ?? 0);
+    const size = picks.reduce(
+      (sum, pick) => sum + (pick.index === index ? 0 : pick.file.size),
+      file?.size ?? 0,
+    );
     const error =
       size > limit ? 'Choose smaller files. The complete body must fit within 1 MiB.' : undefined;
     const selected = file && { index, file, error };

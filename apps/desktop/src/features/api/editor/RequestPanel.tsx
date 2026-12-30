@@ -5,7 +5,7 @@ import type {
   ApiResponse,
   ApiSettings,
 } from '@mesa/core/browser';
-import { CodeXml, SendHorizontal } from 'lucide-react';
+import { Circle, CodeXml, SendHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
@@ -93,7 +93,10 @@ export function RequestPanel({
       cookies
     )
       setDialog('send');
-    else void submit({ confirmOrigin: () => setDialog('send') });
+    else {
+      uploads.clear();
+      void submit({ confirmOrigin: () => setDialog('send') });
+    }
   };
   const codeButton = useRef<HTMLButtonElement>(null);
   const needsAuth = request.auth === 'blocked' || (request.auth === 'inherit' && !inherited);
@@ -191,7 +194,20 @@ export function RequestPanel({
             ['Params', params ? `Params ${params}` : 'Params'],
             ['Authorization', 'Authorization'],
             ['Headers', headers ? `Headers ${headers}` : 'Headers'],
-            ['Body', 'Body'],
+            [
+              'Body',
+              <>
+                Body
+                {(request.body ||
+                  request.bodyDraft?.mode === 'binary' ||
+                  request.bodyDraft?.mode === 'form-data') && (
+                  <Circle
+                    aria-label="Configured"
+                    className="ml-2 inline-block size-1.5 fill-current text-state-idle"
+                  />
+                )}
+              </>,
+            ],
             ['Tests', request.checks?.length ? `Tests ${request.checks.length}` : 'Tests'],
             ['Settings', 'Settings'],
           ]}

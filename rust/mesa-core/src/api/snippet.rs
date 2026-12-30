@@ -10,7 +10,7 @@ use crate::decisions::guardrail::patterns::secret_in;
 use crate::shared::process::shell_word;
 use serde::{Deserialize, Serialize};
 
-fn address(raw: &str) -> Result<String, String> {
+fn address(raw: &str, notes: &mut Vec<&'static str>) -> Result<String, String> {
     let invalid = "Enter an HTTP or HTTPS URL or a base URL variable without credentials.";
     let raw = raw.split('#').next().unwrap_or_default();
     let (base, query) = raw.split_once('?').unwrap_or((raw, ""));
@@ -32,28 +32,52 @@ fn address(raw: &str) -> Result<String, String> {
     }
 
     let mut out = base.to_owned();
-    for (i, part) in query.split('&').filter(|part| !part.is_empty()).enumerate() {
+    if !raw.contains('?') {
+        return Ok(out);
+    }
+    let mut bare = false;
+    for (i, part) in query.split('&').enumerate() {
         out.push(if i == 0 { '?' } else { '&' });
-        if !part.contains('=') {
-            out.push_str("{{query}}");
+        if part.is_empty() {
             continue;
         }
+        let Some((name, original)) = part.split_once('=') else {
+            bare = true;
+            out.push_str("{{query}}");
+            continue;
+        };
         let (key, value) = url::form_urlencoded::parse(part.as_bytes())
             .next()
             .ok_or(invalid)?;
-        out.extend(url::form_urlencoded::byte_serialize(key.as_bytes()));
+        // Classify decoded names, but preserve the spelling of encoded and repeated keys.
+        if secret_in(key.as_bytes()).is_some() {
+            return Err(invalid.into());
+        }
+        if name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.~%+*".contains(&b))
+        {
+            out.push_str(name);
+        } else {
+            out.extend(url::form_urlencoded::byte_serialize(key.as_bytes()));
+        }
         out.push('=');
         if value.is_empty()
-            || (placeholder(&value) && !value.chars().any(char::is_control))
+            || (placeholder(&value)
+                && !value.chars().any(char::is_control)
+                && secret_in(value.as_bytes()).is_none())
             || (matches!(key.as_ref(), "page" | "limit" | "offset")
                 && value.bytes().all(|c| c.is_ascii_digit()))
         {
-            out.push_str(&value);
+            out.push_str(original);
         } else if sensitive(&key) {
             out.push_str("{{secret}}");
         } else {
             out.push_str("{{value}}");
         }
+    }
+    if bare {
+        notes.push("Replace each {{query}} with the original field that had no equals sign.");
     }
     Ok(out)
 }
@@ -133,9 +157,9 @@ fn render_request(request: &Request, language: Language) -> Result<Export, Strin
     if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
         return Err("Unsupported HTTP method.".into());
     }
-    let url = address(&request.url)?;
-    let mut headers = vec![];
     let mut notes = vec![];
+    let url = address(&request.url, &mut notes)?;
+    let mut headers = vec![];
     if matches!(request.auth, Some(super::Auth::Curl(_))) {
         notes.push("Configure authentication in your client. One-time credentials are omitted.");
     }
@@ -151,20 +175,38 @@ fn render_request(request: &Request, language: Language) -> Result<Export, Strin
         unique.insert(row.key.to_ascii_lowercase());
         headers.push((row.key.as_str(), header_value(row)));
     }
+    let file = request
+        .body_draft
+        .as_ref()
+        .filter(|draft| draft.is_upload());
+    if file.is_some_and(|draft| matches!(draft.mode, Mode::Binary))
+        && unique.insert("content-type".into())
+    {
+        headers.push(("Content-Type", "application/octet-stream"));
+    }
+    if request.settings.no_cache && unique.insert("cache-control".into()) {
+        headers.push(("Cache-Control", "no-cache"));
+    }
     if unique.len() < headers.len() && language == Language::Python {
         notes.push("Requests keeps only the last value of repeated headers.");
     }
-    if request.settings.follow_redirects || !request.settings.verify_tls {
+    let settings = &request.settings;
+    if settings.follow_redirects || !settings.verify_tls || settings.tls.is_some() {
         notes.push("Redirect and TLS overrides are omitted.");
+    }
+    if settings.proxy || settings.private_ca || settings.client_cert || settings.cookies {
+        notes.push("Configure proxy, certificates and cookies separately in your client.");
+    }
+    if language != Language::Curl && settings.compression {
+        notes.push("The client controls response compression.");
+    }
+    if request.requires_script || !request.runner_hooks.empty() {
+        notes.push("Scripts and collection hooks are omitted.");
     }
     let body = !request.body.is_empty() && method != "HEAD";
     if !request.body.is_empty() && !body {
         notes.push("HEAD omits the body.");
     }
-    let file = request
-        .body_draft
-        .as_ref()
-        .filter(|draft| draft.is_upload());
     if file.is_some() && (language != Language::Curl || method == "HEAD") {
         return Err(
             "Choose cURL and a method other than HEAD for multipart or file export.".into(),
@@ -209,6 +251,12 @@ fn curl(request: &Request, template: Template) -> Result<String, String> {
         };
         lines.push(format!("--header {}", shell_word(&field)));
     }
+    if request.settings.compression {
+        lines.push("--compressed".into());
+    }
+    if let Some(ms) = request.settings.connect_ms {
+        lines.push(format!("--connect-timeout {}", ms as f64 / 1000.0));
+    }
     match request.settings.http_version.as_str() {
         "HTTP/1.1" => lines.push("--http1.1".into()),
         "HTTP/2" => lines.push("--http2".into()),
@@ -226,7 +274,16 @@ fn curl(request: &Request, template: Template) -> Result<String, String> {
         if matches!(draft.mode, Mode::Binary) {
             lines.push("--data-binary '@<FILE>'".into());
         } else {
-            for part in draft.multipart.iter().flatten().filter(|p| p.enabled) {
+            let mut parts = draft
+                .multipart
+                .iter()
+                .flatten()
+                .filter(|p| p.enabled)
+                .peekable();
+            if parts.peek().is_none() {
+                return Err("Enable a form-data field.".into());
+            }
+            for part in parts {
                 if !token(&part.key) {
                     return Err("Use literal field names for multipart export.".into());
                 }

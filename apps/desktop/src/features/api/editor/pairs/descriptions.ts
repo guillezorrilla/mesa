@@ -8,6 +8,20 @@ export function descriptions<T extends { description: string; enabled: boolean }
   const unused = new Set(previous);
   const matches = new Map<T, T>();
   const same = (row: T) => String(row.enabled) + exact(row);
+  // Pin unchanged positions only for groups that gained or lost copies. Reorders use FIFO.
+  if (previous.length === next.length) {
+    const delta = new Map<string, number>();
+    for (const id of previous.map(same)) delta.set(id, (delta.get(id) ?? 0) - 1);
+    for (const id of next.map(same)) delta.set(id, (delta.get(id) ?? 0) + 1);
+    next.forEach((row, index) => {
+      const original = previous[index];
+      const id = same(row);
+      if (original && delta.get(id) && same(original) === id) {
+        unused.delete(original);
+        matches.set(row, original);
+      }
+    });
+  }
   for (const identify of [same, exact, key]) {
     const groups = new Map<string, T[]>();
     for (const row of [...unused].reverse()) {
