@@ -1,0 +1,35 @@
+/* Hallmark: Studio-6-Agent, Mesa theme and control sizes.
+   Keep the editor mounted while the conversation takes the right column. */
+[data-api-studio]:has(> .api-ask-drawer) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  /* Header, optional import receipt and error, then the work area. */
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+
+  > * {
+    grid-column: 1 / -1;
+  }
+
+  > :has(+ .api-ask-drawer) {
+    grid-area: 4 / 1;
+    min-width: 0;
+  }
+
+  > .api-ask-drawer {
+    grid-area: 4 / 2;
+    width: 374px;
+  }
+}
+
+@container studio (width < 58rem) {
+  [data-api-studio]:has(> .api-ask-drawer) {
+    > :has(+ .api-ask-drawer) {
+      display: none;
+    }
+
+    > .api-ask-drawer {
+      grid-column: 1 / -1;
+      width: 100%;
+    }
+  }
+}

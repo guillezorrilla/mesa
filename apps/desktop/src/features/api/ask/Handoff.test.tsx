@@ -21,12 +21,11 @@ const answer = 'The handler requires a note.';
 const other = 'Unrelated answer';
 
 function Draft() {
-  const { thread, change, readBy } = useThreads(['draft']);
+  const threads = useThreads(['draft']);
   return (
     <AskDialog
-      thread={{ ...thread, kind: 'investigate' }}
-      change={change}
-      readBy={readBy}
+      {...threads}
+      thread={{ ...threads.thread, kind: 'investigate' }}
       source={{ project: 'lantern-cove', checkout }}
       request={{
         id: 'a',
