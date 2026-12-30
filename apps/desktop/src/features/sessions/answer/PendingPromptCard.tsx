@@ -2,6 +2,7 @@ import type { PendingPrompt, PromptOption } from '@mesa/core';
 import { promptTitle, typedAnswerHint } from '@mesa/core/browser';
 import { MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { RetryAlert } from '@/components/status/RetryAlert';
 import { Spinner } from '@/components/status/Spinner';
 import { Kbd } from '@/components/text/Kbd';
 import { MarkdownView } from '@/components/text/MarkdownView';
@@ -38,12 +39,24 @@ export function PendingPromptCard(props: {
   onTerminal?: () => void;
   className?: string;
 }) {
-  const { prompt, acting, pressed, answer } = usePendingPrompt(props.session, props.prompt);
+  const { prompt, acting, pressed, answer, readFailed, refetch } = usePendingPrompt(
+    props.session,
+    props.prompt,
+  );
   const card = useRef<HTMLElement>(null);
   const shown = prompt?.status === 'pending' ? prompt.id : undefined;
   useEffect(() => {
     if (shown && !props.quiet) card.current?.focus();
   }, [shown, props.quiet]);
+  if (!prompt && readFailed && props.onTerminal)
+    return (
+      <RetryAlert
+        className={props.className}
+        title="Could not load the prompt"
+        message="Try again or open the session to check whether the agent still needs an answer."
+        onRetry={refetch}
+      />
+    );
   if (!prompt) return null;
   if (prompt.status === 'unsupported') {
     if (!props.onTerminal)
@@ -57,12 +70,14 @@ export function PendingPromptCard(props: {
         data-testid="session-prompt"
         aria-label="The agent waits on an answer"
         className={cn(
-          'mx-4 mt-3 flex items-center gap-3 rounded-xl border bg-card p-4 text-sm',
+          'mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm',
           props.className,
         )}
       >
         <ShieldQuestion aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1">The agent waits on an answer only its terminal can take.</p>
+        <p className="min-w-0 flex-1 basis-44">
+          Review this prompt in the agent's terminal to continue.
+        </p>
         <Button size="sm" onClick={props.onTerminal}>
           Answer in the terminal
         </Button>
@@ -104,7 +119,7 @@ export function PendingPromptCard(props: {
         <>
           <header className="flex items-center gap-2">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <p className="line-clamp-2 font-semibold">
+            <p className="break-words font-semibold">
               {question ? prompt.summary : promptTitle(prompt)}
             </p>
           </header>

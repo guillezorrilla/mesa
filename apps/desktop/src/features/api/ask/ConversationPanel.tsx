@@ -10,13 +10,11 @@ import { Square } from 'lucide-react';
 import { TextLink } from '@/components/controls/TextLink';
 import { AgentMark } from '@/components/figures/AgentMark';
 import { FoldGroup } from '@/components/lists/FoldGroup';
-import { Notice } from '@/components/status/Notice';
 import { Working } from '@/components/status/Working';
 import { MarkdownView } from '@/components/text/MarkdownView';
 import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
 import { useInterrupt } from '@/features/sessions/chat/composer/useInterrupt';
-import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { AttachmentPreview, ReusedContext } from './AttachmentsField';
 import { MessageText } from './MessagePreview';
 import { ProposalPanel } from './ProposalPanel';
@@ -49,7 +47,6 @@ export function ConversationPanel(props: Props) {
     <section aria-label="Conversation" className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-auto text-muted-foreground">{projectLabel(project)}</span>
-        {state && <StateBadge state={state} />}
         {working && (
           <Button type="button" size="sm" variant="outline" disabled={stopping} onClick={interrupt}>
             <Square />
@@ -60,18 +57,6 @@ export function ConversationPanel(props: Props) {
           Open session
         </Button>
       </div>
-      {waits && (
-        <Notice
-          tone="warning"
-          title={
-            state === 'waiting-permission'
-              ? 'The agent asks for permission'
-              : 'The agent asks a question'
-          }
-        >
-          Open the session to answer it. This conversation stays here.
-        </Notice>
-      )}
       {turns.map((turn, index) => (
         <TurnView
           key={turn.id}
@@ -79,6 +64,7 @@ export function ConversationPanel(props: Props) {
           turn={turn}
           answer={turn.stopped ? undefined : turn.reply}
           last={index === turns.length - 1}
+          waits={waits}
           busy={!row || inTurn(row) || state === 'queued'}
         />
       ))}
@@ -91,9 +77,10 @@ function TurnView({
   answer,
   last,
   busy,
+  waits,
   onTurn,
   ...props
-}: Props & { turn: Turn; answer?: string; last: boolean; busy: boolean }) {
+}: Props & { turn: Turn; answer?: string; last: boolean; waits: boolean; busy: boolean }) {
   const follow = useEvidence(props.conversation, props.onFile);
   const { agent } = props.conversation.runsWith;
   const general = props.conversation.project === GENERAL_PROJECT;
@@ -171,13 +158,13 @@ function TurnView({
         </>
       ) : turn.stopped ? (
         <p className="text-muted-foreground text-xs">
-          You stopped this answer. Ask again to send its context again.
+          You stopped this answer. Ask again to retry with the same context.
         </p>
-      ) : last && busy ? (
+      ) : last && waits ? null : last && busy ? (
         <Working>Waiting for the answer...</Working>
       ) : (
         <p className="text-muted-foreground text-xs">
-          No finished answer confirmed here. Open the session to see what it wrote.
+          No final answer yet. Open the session to see the latest activity.
         </p>
       )}
     </article>

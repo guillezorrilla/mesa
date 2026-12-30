@@ -46,7 +46,7 @@ let show: (rows: TreeRow[]) => void = () => {};
 let respond: (exchange: string) => void = () => {};
 let write: (request: ApiRequest) => void = () => {};
 const seen = async (
-  state: 'idle' | 'working' | 'waiting-permission',
+  state: 'idle' | 'working' | 'waiting-permission' | 'waiting-question',
   reply?: [string, number],
   used?: number,
 ) => {
@@ -97,7 +97,38 @@ function fixture(answers: string[], elsewhere?: number) {
   const prompts: string[] = [];
   let kind = 'request';
   let held: Promise<unknown> | undefined;
+  let answered = false;
   const { bridge, calls } = fakeBridge({
+    prompt: () =>
+      answered
+        ? envelope({
+            status: 'pending',
+            session: 'reef',
+            id: 'q1',
+            kind: 'question',
+            tool: 'AskUserQuestion',
+            summary: 'Which route?',
+            options: [{ id: 'list', label: 'List orders' }],
+            freeText: true,
+          })
+        : envelope({
+            status: 'pending',
+            session: 'reef',
+            id: 'p1',
+            kind: 'permission',
+            tool: 'Bash',
+            summary: 'Read the test file',
+            options: [
+              { id: 'allow', label: 'Allow' },
+              { id: 'deny', label: 'Deny' },
+            ],
+            freeText: false,
+          }),
+    answer: () => {
+      const prompt = answered ? 'q1' : 'p1';
+      answered = true;
+      return envelope({ answered: true, prompt, receipt: null });
+    },
     'api investigate': (args, input) => {
       const { question, request, response, known = [] } = JSON.parse(input ?? '{}');
       const parts: ApiAttachment[] = [];
@@ -162,7 +193,7 @@ function fixture(answers: string[], elsewhere?: number) {
 }
 
 test('investigate retest takes no paused or stopped answer, and sends its context again', async () => {
-  const { bridge, prompts } = fixture(
+  const { bridge, prompts, calls } = fixture(
     ['Let me look.', 'Reading more.', 'A note is required.', 'No.', 'Yes.', 'Maybe.'],
     1,
   );
@@ -177,11 +208,40 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   expect(text()).not.toContain('Let me look.');
 
   // A permission prompt pauses the turn: its words so far are no answer, and no follow-up goes in.
+  await fill(goal(), 'And now?');
   await seen('waiting-permission');
   expect(text()).not.toContain('Let me look.');
-  await fill(goal(), 'And now?');
-  expect(button('Send follow-up')?.disabled).toBe(true);
+  expect(goal()).toBeNull();
+  expect(text()).toContain('Read the test file');
+  await click(labelled('Allow'));
+  expect(calls).toContainEqual([
+    '--json',
+    'answer',
+    '--via',
+    'app',
+    '--prompt',
+    'p1',
+    '--',
+    'reef',
+    'allow',
+  ]);
   await seen('working');
+  await seen('waiting-question');
+  expect(text()).toContain('Which route?');
+  await click(document.querySelector<HTMLButtonElement>('[data-option]') ?? undefined);
+  expect(calls).toContainEqual([
+    '--json',
+    'answer',
+    '--via',
+    'app',
+    '--prompt',
+    'q1',
+    '--',
+    'reef',
+    'list',
+  ]);
+  await seen('working');
+  expect(goal()?.value).toBe('And now?');
   await click(button('Stop'));
   await seen('idle');
   expect(text()).not.toContain('Let me look.');
