@@ -76,6 +76,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
             edit={edit}
             dirty={dirty}
             pending={pending}
+            pausable={!pending || (!!check.task && !check.stopping)}
             send={send}
             inspect={() => setTab('History')}
           />
@@ -99,6 +100,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
             busy={pending}
             pending={manual.pending}
             send={send}
+            open={setTab}
           />
         )}
         {tab === 'Webhook' && read.data && (

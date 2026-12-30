@@ -77,11 +77,17 @@ pub(super) struct Taken {
     input: String,
     pub(super) status: Option<u16>,
     pub(super) unmatched: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    can_add_example: Option<bool>,
     value: Option<String>,
     pub(super) branch: Option<StepBranch>,
 }
 
 impl Taken {
+    pub(super) fn check_example_path(&mut self) {
+        self.can_add_example = self.unmatched.then(|| path(&self.path, false));
+    }
+
     /// A path that still has its placeholder was never sent.
     pub(super) fn sent(&self) -> bool {
         !self.path.contains(VALUE)
@@ -181,6 +187,7 @@ impl Step {
             input,
             status: None,
             unmatched: false,
+            can_add_example: None,
             value: None,
             branch: None,
         };
@@ -202,6 +209,7 @@ impl Step {
         taken.status = Some(status);
         taken.unmatched = unmatched;
         if unmatched {
+            taken.check_example_path();
             return taken;
         }
         taken.value = serde_json::from_str::<Value>(&body).ok().and_then(|body| {

@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useNow } from '@/lib/time/useNow';
 import type { AutomationDraft } from './draft';
+import { MonitorHealth } from './MonitorHealth';
 
 /** The schedule, its limits and usage, and how the latest run went. */
 export function MonitorPanel({
@@ -14,6 +16,7 @@ export function MonitorPanel({
   edit,
   dirty,
   pending,
+  pausable,
   send,
   inspect,
 }: {
@@ -23,11 +26,15 @@ export function MonitorPanel({
   edit: (values: AutomationDraft) => void;
   dirty: boolean;
   pending: boolean;
+  /** Pause also stops a check that runs, but waits for a save. */
+  pausable: boolean;
   send: (action: ApiAutomationAction) => void;
   inspect: () => void;
 }) {
   const active = monitor.nextAt !== null;
-  const latest = monitor.history[0];
+  // A due check starts within a second here, so a longer wait means it could not.
+  const now = useNow();
+  const overdue = monitor.nextAt !== null && now - monitor.nextAt > 10_000;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -47,7 +54,7 @@ export function MonitorPanel({
         )}
         <Button
           size="sm"
-          disabled={pending || (!active && dirty)}
+          disabled={active ? !pausable : pending || dirty}
           onClick={() =>
             send(active ? { action: 'pause' } : { action: 'resume', runId: crypto.randomUUID() })
           }
@@ -60,7 +67,7 @@ export function MonitorPanel({
           ) : (
             <>
               <Play />
-              {latest ? 'Resume' : 'Start monitor'}
+              {monitor.history[0] ? 'Resume' : 'Start monitor'}
             </>
           )}
         </Button>
@@ -71,9 +78,10 @@ export function MonitorPanel({
           : installed
             ? 'The local scheduler can also run checks while this dialog is closed.'
             : 'Keep this dialog open for automatic checks. The local scheduler is off.'}
-        {monitor.nextAt !== null && ` Next check due ${new Date(monitor.nextAt).toLocaleString()}.`}
+        {monitor.nextAt !== null &&
+          ` ${overdue ? 'Check overdue since' : 'Next check due'} ${new Date(monitor.nextAt).toLocaleString()}.`}
       </p>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Label className="grid gap-1">
           Interval in seconds
           <Input
@@ -119,25 +127,7 @@ export function MonitorPanel({
         <span>{monitor.unmatched} unmatched</span>
         <span>{monitor.missed} missed runs</span>
       </div>
-      {latest && (
-        <div role="status" className="flex items-center gap-3 rounded-md border bg-panel px-3 py-2">
-          <strong
-            className={
-              latest.cancelled
-                ? 'text-muted-foreground'
-                : latest.passed
-                  ? 'text-state-idle'
-                  : 'text-state-failed'
-            }
-          >
-            {latest.cancelled ? 'Cancelled' : latest.passed ? 'Passed' : 'Failed'}
-          </strong>
-          <span>GET {latest.route}</span>
-          <Button className="ml-auto" size="sm" variant="ghost" onClick={inspect}>
-            Inspect flow
-          </Button>
-        </div>
-      )}
+      <MonitorHealth monitor={monitor} inspect={inspect} />
     </>
   );
 }
