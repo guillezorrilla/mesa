@@ -12,6 +12,8 @@ function describe({ kind, side, subject, fields = [], acceptable }: ApiHandoffCh
       return side === 'both' ? 'Removed here, edited in the handoff' : `Adds this ${subject}`;
     case 'removed':
       if (!acceptable) return 'Added here, kept';
+      if (subject === 'headers')
+        return 'Not in the handoff. They may only be turned off there. Accept to remove them here';
       if (side === 'both') return 'Removed in the handoff, edited here';
       return side ? 'Removed in the handoff' : 'Not in the handoff. Accept to remove it here';
     case 'edited':
@@ -38,6 +40,7 @@ function Change({ change }: { change: ApiHandoffChange }) {
     <span className="grid min-w-0 flex-1 gap-1 [overflow-wrap:anywhere]">
       <span className="flex flex-wrap items-center gap-2 text-sm">
         {change.name || 'Untitled'}
+        {change.subject === 'headers' && ' headers'}
         {change.side === 'both' && <Badge variant="outline">Conflict</Badge>}
       </span>
       <span className="font-normal">{describe(change)}</span>
@@ -47,9 +50,15 @@ function Change({ change }: { change: ApiHandoffChange }) {
   );
 }
 
-// A bulk action never settles a conflict, adds a second copy or removes work of unknown origin.
-function clear({ acceptable, kind, side }: ApiHandoffChange) {
-  return acceptable && side !== 'both' && kind !== 'ambiguous' && (kind !== 'removed' || !!side);
+// A bulk action never settles a conflict, adds a second copy, or removes headers or work of unknown origin.
+function clear({ acceptable, kind, side, subject }: ApiHandoffChange) {
+  return (
+    acceptable &&
+    side !== 'both' &&
+    kind !== 'ambiguous' &&
+    subject !== 'headers' &&
+    (kind !== 'removed' || !!side)
+  );
 }
 
 /** Both sides of each difference. Nothing is taken from the handoff until it is checked. */
@@ -89,7 +98,8 @@ export function HandoffChanges({
       </div>
       {bulk.length < open.length && (
         <p>
-          Check conflicts, repeated names and removals without a starting revision one at a time.
+          Check conflicts, repeated names, missing headers and removals without a starting revision
+          one at a time.
         </p>
       )}
       <p className="text-muted-foreground">

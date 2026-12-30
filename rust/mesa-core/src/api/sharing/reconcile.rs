@@ -149,6 +149,30 @@ fn variable_changes(
         .collect()
 }
 
+/// Says where an edit was made, and keeps only the fields the handoff changed.
+fn place(change: &mut Change, old: Option<Option<&Request>>, ours: &Request, theirs: &Request) {
+    let Some(prior) = old else { return };
+    let Some(prior) = prior else {
+        change.side = Some(Side::Both);
+        return;
+    };
+    let upstream = edit::diff(prior, theirs);
+    let here = edit::diff(ours, prior);
+    if !change.fields.iter().any(|f| upstream.contains(f)) {
+        change.side = Some(Side::Local);
+        change.acceptable = false;
+        return;
+    }
+    // Fields edited only here stay out of the change.
+    change.fields.retain(|f| upstream.contains(f));
+    let conflict = change
+        .fields
+        .iter()
+        .any(|f| here.contains(f) || edit::header_conflict(ours, prior, theirs, *f))
+        || (change.fields.contains(&Field::Path) && edit::hidden_path(ours, prior, theirs));
+    change.side = Some(if conflict { Side::Both } else { Side::Incoming });
+}
+
 pub(super) fn run(input: Input) -> Result<(Value, String), Failure> {
     let Input {
         mut local,
@@ -198,37 +222,29 @@ pub(super) fn run(input: Input) -> Result<(Value, String), Failure> {
                 changes.push(change);
                 continue;
             }
+            // Absent headers are reviewed apart, so accepting an edit never removes one.
+            let (gone, edited): (Vec<Field>, Vec<Field>) = edit::diff(ours, theirs)
+                .into_iter()
+                .partition(|f| *f == Field::RemovedHeaders);
+            let mut headers = new_change(&format!("headers:{}", theirs.id), name, Kind::Removed);
+            headers.subject = "headers";
             change.kind = Kind::Edited;
-            change.fields = edit::diff(ours, theirs);
-            if change.fields.is_empty() {
-                continue;
-            }
-            match old {
-                None => {}
-                Some(None) => change.side = Some(Side::Both),
-                Some(Some(prior)) => {
-                    let upstream = edit::diff(prior, theirs);
-                    let here = edit::diff(ours, prior);
-                    if change.fields.iter().any(|f| upstream.contains(f)) {
-                        // Fields edited only here stay out of the change.
-                        change.fields.retain(|f| upstream.contains(f));
-                        let conflict = change.fields.iter().any(|f| here.contains(f))
-                            || (change.fields.contains(&Field::Path)
-                                && edit::hidden_path(ours, prior, theirs));
-                        change.side = Some(if conflict { Side::Both } else { Side::Incoming });
-                    } else {
-                        change.side = Some(Side::Local);
-                        change.acceptable = false;
-                    }
+            for (mut change, fields) in [(change, edited), (headers, gone)] {
+                if fields.is_empty() {
+                    continue;
                 }
+                change.fields = fields;
+                place(&mut change, old, ours, theirs);
+                let (here, there) = edit::sides(ours, theirs, &change.fields);
+                change.local = Some(here);
+                change.incoming = Some(there);
+                if change.acceptable && accept.contains(&change.id) {
+                    change.accepted = true;
+                    edits.push((i, theirs, change.fields.clone()));
+                }
+                changes.push(change);
             }
-            let (here, there) = edit::sides(ours, theirs, &change.fields);
-            change.local = Some(here);
-            change.incoming = Some(there);
-            if change.acceptable && accept.contains(&change.id) {
-                change.accepted = true;
-                edits.push((i, theirs, change.fields.clone()));
-            }
+            continue;
         } else {
             if found.is_empty() {
                 change.side = old.map(|prior| match prior {

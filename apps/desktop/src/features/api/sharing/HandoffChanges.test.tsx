@@ -170,7 +170,7 @@ test('workspace sharing merges only accepted changes and undo restores the saved
   expect(saved.at(-1)?.workspaces[0]?.collections).toEqual([local]);
 });
 
-test('workspace sharing leaves conflicts, repeats and unknown removals out of the bulk action', async () => {
+test('workspace sharing leaves conflicts, repeats, header and unknown removals out of the bulk action', async () => {
   const change = (
     id: string,
     kind: ApiHandoffChange['kind'],
@@ -201,13 +201,23 @@ test('workspace sharing leaves conflicts, repeats and unknown removals out of th
         change('repeat', 'ambiguous'),
         change('unknown', 'removed'),
         change('dropped', 'removed', { side: 'incoming' }),
+        change('off', 'removed', {
+          subject: 'headers',
+          side: 'incoming',
+          fields: ['removedHeaders'],
+          local: 'GET {{baseUrl}}/ships\nX-Shop (value not shown)',
+        }),
       ]}
     />,
     fakeBridge({}).bridge,
   );
   expect(document.body.textContent).toContain('X-Region: {{west}}');
   expect(document.body.textContent).toContain('X-Region: {{east}}');
+  expect(document.body.textContent).toContain('X-Shop (value not shown)');
+  expect(document.body.textContent).toContain('They may only be turned off there');
   expect(button('Accept all')).toBeUndefined();
   await click(button('Accept clear changes'));
   expect(accept).toHaveBeenCalledWith(['conflict', 'added', 'dropped']);
+  await click(document.querySelectorAll<HTMLElement>('[role="checkbox"]')[5]);
+  expect(accept).toHaveBeenLastCalledWith(['conflict', 'off']);
 });

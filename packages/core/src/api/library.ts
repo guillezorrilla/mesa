@@ -264,10 +264,20 @@ export type ApiPlanInput = {
 /** One difference between a saved collection and a handoff of it. Holds templates, never values. */
 export type ApiHandoffChange = {
   id: string;
-  subject: 'request' | 'variable';
+  /** `headers`: saved headers the handoff lacks. It omits disabled ones, so absence is no proof. */
+  subject: 'request' | 'variable' | 'headers';
   kind: 'added' | 'edited' | 'removed' | 'ambiguous' | 'unsupported';
   name: string;
-  fields?: ('method' | 'path' | 'query' | 'headers' | 'body' | 'authorization' | 'capture')[];
+  fields?: (
+    | 'method'
+    | 'path'
+    | 'query'
+    | 'headers'
+    | 'removedHeaders'
+    | 'body'
+    | 'authorization'
+    | 'capture'
+  )[];
   /** Where it changed since the base revision. Absent without one. */
   side?: 'incoming' | 'local' | 'both';
   acceptable: boolean;

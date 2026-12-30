@@ -1,4 +1,6 @@
 //! Compare one saved request with a handoff template, then take only the accepted fields.
+use std::collections::HashSet;
+
 use serde::Serialize;
 
 use super::definitions::{
@@ -13,6 +15,7 @@ pub(super) enum Field {
     Path,
     Query,
     Headers,
+    RemovedHeaders,
     Body,
     Authorization,
     Capture,
@@ -61,14 +64,24 @@ pub(super) fn sides(saved: &Request, shared: &Request, fields: &[Field]) -> (Str
             // The summary already shows these.
             Field::Method | Field::Path | Field::Query => {}
             Field::Headers => {
+                let headers = compare_headers(saved, shared);
                 ours.extend(
-                    saved
-                        .headers
+                    headers
+                        .replaced
                         .iter()
-                        .filter(|h| dropped(h, shared))
-                        .map(header_line),
+                        .map(|&i| header_line(&saved.headers[i])),
                 );
-                theirs.extend(missing(saved, shared).into_iter().map(header_line));
+                theirs.extend(headers.added.into_iter().map(header_line));
+            }
+            Field::RemovedHeaders => {
+                let headers = compare_headers(saved, shared);
+                ours.extend(
+                    headers
+                        .removed
+                        .iter()
+                        .map(|&i| header_line(&saved.headers[i])),
+                );
+                theirs.push("Headers not in the handoff".into());
             }
             Field::Body => {
                 ours.push(body_line(saved));
@@ -130,26 +143,95 @@ fn same_header(saved: &Pair, shared: &Pair) -> bool {
         && (credential(saved) || header_template(&saved.value) == header_template(&shared.value))
 }
 
-fn missing<'a>(saved: &Request, shared: &'a Request) -> Vec<&'a Pair> {
+/// Saved rows by index, and the handoff rows no saved row matches.
+struct Headers<'a> {
+    replaced: Vec<usize>,
+    removed: Vec<usize>,
+    added: Vec<&'a Pair>,
+}
+
+impl Headers<'_> {
+    fn names(&self, saved: &Request, fields: &[Field]) -> HashSet<String> {
+        let mut names = HashSet::new();
+        let mut keep = |rows: &[usize]| {
+            names.extend(
+                rows.iter()
+                    .map(|&i| saved.headers[i].key.to_ascii_lowercase()),
+            );
+        };
+        if fields.contains(&Field::RemovedHeaders) {
+            keep(&self.removed);
+        }
+        if fields.contains(&Field::Headers) {
+            keep(&self.replaced);
+            names.extend(self.added.iter().map(|h| h.key.to_ascii_lowercase()));
+        }
+        names
+    }
+}
+
+/// Matches each occurrence once, as a name can repeat. A handoff leaves disabled and invalid
+/// headers out, so a row it lacks is replaced only when an unmatched row takes its name.
+fn compare_headers<'a>(saved: &Request, shared: &'a Request) -> Headers<'a> {
     let authorized = needs_auth(saved);
-    shared
+    let mut added: Vec<&Pair> = shared
         .headers
         .iter()
         .filter(|h| !(authorized && credential(h)))
-        .filter(|h| !saved.headers.iter().any(|old| same_header(old, h)))
-        .collect()
+        .collect();
+    let mut lost = vec![];
+    // Enabled rows match first, so a disabled copy never makes one look lost.
+    for enabled in [true, false] {
+        for (i, header) in saved.headers.iter().enumerate() {
+            if header.enabled != enabled {
+                continue;
+            }
+            if credential(header) {
+                added.retain(|h| !same_header(header, h));
+            } else if let Some(found) = added.iter().position(|h| same_header(header, h)) {
+                added.remove(found);
+            } else if enabled && token(&header.key) {
+                lost.push(i);
+            }
+        }
+    }
+    let mut spare = added.clone();
+    let (replaced, removed) = lost.into_iter().partition(|&i| {
+        let key = &saved.headers[i].key;
+        let found = spare.iter().position(|h| h.key.eq_ignore_ascii_case(key));
+        found.map(|at| spare.remove(at)).is_some()
+    });
+    Headers {
+        replaced,
+        removed,
+        added,
+    }
 }
 
-// Disabled and invalid headers never reach a handoff, so their absence says nothing.
-fn dropped(header: &Pair, shared: &Request) -> bool {
-    header.enabled
-        && token(&header.key)
-        && !credential(header)
-        && !shared.headers.iter().any(|h| same_header(header, h))
+/// One side can edit a header the other removed, or both can add it. Compare those by name.
+pub(super) fn header_conflict(
+    saved: &Request,
+    prior: &Request,
+    shared: &Request,
+    field: Field,
+) -> bool {
+    const BOTH: &[Field] = &[Field::Headers, Field::RemovedHeaders];
+    let here = compare_headers(saved, prior).names(saved, BOTH);
+    let upstream = compare_headers(prior, shared).names(prior, BOTH);
+    compare_headers(saved, shared)
+        .names(saved, &[field])
+        .iter()
+        .any(|name| here.contains(name) && upstream.contains(name))
+}
+
+fn without(headers: &mut Vec<Pair>, rows: &[usize]) {
+    let mut index = 0..;
+    headers.retain(|_| !index.next().is_some_and(|i| rows.contains(&i)));
 }
 
 /// Fields of `saved` that a handoff changes. Masked values never count as a difference.
 pub(super) fn diff(saved: &Request, shared: &Request) -> Vec<Field> {
+    let headers = compare_headers(saved, shared);
     let (ours, theirs) = (template(saved), template(shared));
     let (path, query) = ours.split_once('?').unwrap_or((ours.as_str(), ""));
     let (new_path, new_query) = theirs.split_once('?').unwrap_or((theirs.as_str(), ""));
@@ -163,8 +245,9 @@ pub(super) fn diff(saved: &Request, shared: &Request) -> Vec<Field> {
         ),
         (
             Field::Headers,
-            !missing(saved, shared).is_empty() || saved.headers.iter().any(|h| dropped(h, shared)),
+            !headers.added.is_empty() || !headers.replaced.is_empty(),
         ),
+        (Field::RemovedHeaders, !headers.removed.is_empty()),
         (Field::Body, body_template(saved) != body_template(shared)),
         (
             Field::Authorization,
@@ -216,15 +299,18 @@ pub(super) fn apply(saved: &mut Request, shared: &Request, fields: &[Field]) {
             // Both parts of the URL are written together below.
             Field::Path | Field::Query => {}
             Field::Headers => {
-                let added: Vec<Pair> = missing(saved, shared)
-                    .into_iter()
-                    .map(|h| Pair {
+                let headers = compare_headers(saved, shared);
+                without(&mut saved.headers, &headers.replaced);
+                saved
+                    .headers
+                    .extend(headers.added.into_iter().map(|h| Pair {
                         enabled: false,
                         ..h.clone()
-                    })
-                    .collect();
-                saved.headers.retain(|h| !dropped(h, shared));
-                saved.headers.extend(added);
+                    }));
+            }
+            Field::RemovedHeaders => {
+                let headers = compare_headers(saved, shared);
+                without(&mut saved.headers, &headers.removed);
             }
             Field::Body => {
                 saved.body.clone_from(&shared.body);
