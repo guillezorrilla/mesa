@@ -82,7 +82,7 @@ impl Look {
     fn new(call: &Call, file: &Path) -> Result<Look, Failure> {
         let open = asks::in_state(file, &[asks::QUEUED, asks::SENT]);
         Ok(Look {
-            rows: crew::board(call)?,
+            rows: crate::sessions::board::look::slack(call)?,
             // After the board, which writes what it saw to the records.
             crew: Crew::load(call)?,
             asked: open.iter().map(at).collect(),

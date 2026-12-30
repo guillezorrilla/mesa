@@ -226,8 +226,18 @@ impl Agent {
 
     /// A running agent of another version restarted onto this one; one that ended stays ended.
     pub fn update(&self, me: Option<&[String]>) {
-        if self.exists() && self.status().is_ok_and(|s| s.pid.is_some_and(|p| p != 0.0)) {
-            self.ensure(me);
+        if !self.exists() {
+            return;
+        }
+        // Startup and a concurrent status check must not both restart the same listener.
+        let lock = Path::new(&self.root).join(format!("{}-update.lock", self.log));
+        let Some(Ok(_guard)) = crate::shared::state::Lock::wait(&lock, 0, 0) else {
+            return;
+        };
+        if let Ok(found) = self.status()
+            && self.version_of(found.pid).is_some()
+        {
+            self.refresh(&found, me);
         }
     }
 
@@ -322,9 +332,14 @@ impl Agent {
         if found.pid.is_none_or(|p| p == 0.0) {
             return Some(self.start().map_or_else(|_| not(), |s| self.fields(&s)));
         }
+        self.refresh(&found, me)
+    }
+
+    fn refresh(&self, found: &Status, me: Option<&[String]>) -> Option<Value> {
+        let not = || json!({"listening": false});
         let ours = crate::cli::table::table().version.as_str();
         if self.version_of(found.pid).as_deref() == Some(ours) || !self.runs_this_cli(me?) {
-            return Some(self.fields(&found));
+            return Some(self.fields(found));
         }
         if self.restart().is_err() {
             return Some(not());

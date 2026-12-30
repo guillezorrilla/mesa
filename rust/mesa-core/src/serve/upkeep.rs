@@ -1,5 +1,4 @@
-//! What `mesa serve` does by itself while it serves: it clears away the temp files of killed writes,
-//! and refreshes the usage ledger, whose rows a look at the bots shows as they are.
+//! Background upkeep at app startup and while the command server runs.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,6 +18,15 @@ const LIMIT: Duration = Duration::from_secs(10 * 60);
 pub(crate) fn start(call: &Call) {
     let call = call.clone();
     std::thread::spawn(move || {
+        // A Slack listener outlives an app update. Refresh it before the first scheduled upkeep,
+        // without waiting for the person to open Connectors or asking the Keychain for tokens.
+        if let Some(agent) = crate::shared::launch_agent::Agent::slack(&call)
+            && agent.exists()
+            && !crate::profile::managed::rules::off("slack.enabled")
+            && crate::slack::settings::connected(&call).is_ok()
+        {
+            agent.update(crate::shared::self_path::me().as_deref());
+        }
         std::thread::sleep(FIRST);
         loop {
             for dir in folders(&call) {
