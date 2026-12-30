@@ -13,8 +13,12 @@ type Message = { ask: ApiAsk; code: { project?: string; checkout?: string } };
 /** Every word the agent will read, its standing instructions too, built when it is opened. */
 export function MessagePreview(props: Message) {
   return (
-    <FoldGroup name="Full message" folded>
+    <FoldGroup name="Review context" folded>
       <div className="rounded-lg border bg-panel p-1.5">
+        <p className="p-2 text-xs text-muted-foreground">
+          Attachments are masked. Your question is sent as written, along with Mesa's standing
+          instructions.
+        </p>
         <Built {...props} />
       </div>
     </FoldGroup>

@@ -237,6 +237,9 @@ test('investigate retest keeps removed context out of a new response and recheck
   const { bridge, calls, prompts, move } = fixture(['Add a note.']);
   await renderWithMesa(<Draft onRequest={(next) => applied.push(next)} />, bridge);
   await attached();
+  await click(labelled('Inspect request'));
+  expect(text()).toContain('POST /orders');
+  expect(prompts).toEqual([]);
   await click(labelled('Remove request'));
   await click(labelled('Remove project'));
   await attached();
