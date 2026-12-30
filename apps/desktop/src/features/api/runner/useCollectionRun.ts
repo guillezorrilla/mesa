@@ -24,7 +24,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
   const [error, setError] = useState('');
   const data = useDataset(setError);
   // What the last finished run used: only typing since then is lost on leaving.
-  const [ran, setRan] = useState({ text: '', captures });
+  const [ran, setRan] = useState({ text: '', captures, timeout });
   const [report, setReport] = useState<ApiRunReport>();
   const [running, start] = useTransition();
   const [stopping, setStopping] = useState(false);
@@ -43,6 +43,8 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
   const selected = scoped.filter((r) => !excluded.includes(r.id));
   const blocked = selected.find((r) => r.client || r.requiresScript || r.runnerHooks?.blocked);
 
+  const canRun = !running && !blocked && selected.length > 0 && data.status === 'ready';
+
   function move(index: number, by: number) {
     const source = scoped[index];
     const target = scoped[index + by];
@@ -57,7 +59,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
   }
 
   function run() {
-    if (active.current || blocked || !selected.length) return;
+    if (active.current || !canRun) return;
     const timeoutMs = Number(timeout);
     // The form checks this field only while its tab is open.
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
@@ -104,7 +106,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
         return request ? { ...step, requestIndex: collection.requests.indexOf(request) } : step;
       });
       setReport({ ...result.data, steps });
-      setRan({ text: data.text, captures });
+      setRan({ text: data.text, captures, timeout });
       setTab('results');
     });
   }
@@ -129,11 +131,12 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     selected,
     pick,
     blocked,
+    canRun,
     move,
     captures,
     setCaptures,
     data,
-    dirty: data.text !== ran.text || captures !== ran.captures,
+    dirty: data.text !== ran.text || captures !== ran.captures || timeout !== ran.timeout,
     tab,
     setTab,
     timeout,

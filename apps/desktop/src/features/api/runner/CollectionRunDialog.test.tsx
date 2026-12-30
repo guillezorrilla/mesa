@@ -34,6 +34,90 @@ const request = (id: string, folder: string): ApiRequest => ({
   checks: [{ kind: 'status', value: 200 }],
 });
 
+test('collection run sends only the selected requests with rows from a file', async () => {
+  const collection = {
+    id: 'c',
+    name: 'Fleet',
+    description: '',
+    variables: [],
+    requests: [request('First', ''), request('Second', ''), request('Third', '')],
+  };
+  const runs: ApiRun[] = [];
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      if (runs.length === 1) return failure('/collection/requests/1 - Use an individual send.');
+      return envelope({
+        state: 'passed',
+        planned: 1,
+        failed: 0,
+        steps: [{ row: 1, requestIndex: 1, passed: true, outcomes: [] }],
+      });
+    },
+  });
+  await renderWithMesa(<CollectionRunner disabled={false} collection={collection} />, bridge);
+  await click(button('Run collection'));
+  await click(labelled('Select all requests'));
+  expect(button('Run selection')?.disabled).toBe(true);
+  await click(labelled('Select all requests'));
+  await click(labelled('Run First'));
+  expect(document.body.textContent).toContain('2 of 3 selected');
+
+  await fill('api-run-timeout', '0');
+  await click(tab('Data'));
+  const picker = labelled('Dataset file');
+  if (!picker) throw new Error('no dataset file input');
+  const load = (file: File) =>
+    act(async () => {
+      Object.defineProperty(picker, 'files', {
+        configurable: true,
+        value: [file],
+      });
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  await click(button('Cancel'));
+  expect(document.body.textContent).toContain('Leave this setup?');
+  await click(button('Stay'));
+  await load(new File(['ship'], 'rows.txt'));
+  expect(document.body.textContent).toContain('Choose a .csv or .json file.');
+  const text = '[{"ship":"Kelp"}]';
+  await load(new File([' \n\t'], 'blank.csv'));
+  expect(document.body.textContent).toContain('The dataset is empty.');
+  expect(button('Run selection')?.disabled).toBe(true);
+  const pending = deferred();
+  const slow = new File(['ship\nOld'], 'slow.csv');
+  const read = slow.arrayBuffer.bind(slow);
+  slow.arrayBuffer = async () => {
+    await pending.promise;
+    return read();
+  };
+  await load(slow);
+  expect(button('Reading data...')?.disabled).toBe(true);
+  await fill('api-run-data', 'ship\nTyped');
+  expect(button('Run selection')?.disabled).toBe(false);
+  await load(slow);
+  await load(new File([text], 'rows.json'));
+  await act(async () => pending.resolve(undefined));
+  expect(document.body.textContent).not.toContain('Choose a .csv or .json file.');
+  expect(document.body.textContent).toContain('rows.json');
+
+  await click(button('Run selection'));
+  expect(runs).toHaveLength(0);
+  expect(document.body.textContent).toContain('Use a run timeout of 1 to 300000 ms.');
+  await fill('api-run-timeout', '500');
+  await click(button('Run selection'));
+  expect(runs[0]?.collection.requests.map((r) => r.id)).toEqual(['Second', 'Third']);
+  expect(runs[0]).toMatchObject({ order: ['Second', 'Third'], dataset: { format: 'json', text } });
+  expect(document.body.textContent).toContain('Third - Use an individual send.');
+
+  await click(button('Run selection'));
+  expect(labelled('Run results')?.textContent).toContain('Third');
+  const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
+  expect(JSON.parse(json).steps[0].requestIndex).toBe(2);
+  await click(button('Close'));
+  expect(document.body.textContent).not.toContain('Leave this setup?');
+});
+
 test('collection run blocks scripts, orders a folder, shows row two and cancels a repeat', async () => {
   const scope = 'Fleet/A/B/C/D/E';
   const collection = {
@@ -272,67 +356,4 @@ test('collection run uses the reviewed requests and environment through a same-I
   await click(button('Run collection'));
   expect(document.body.textContent).toContain('TLS verification off');
   expect(document.body.textContent).toContain('with Updated.');
-});
-
-test('collection run sends only the selected requests with rows from a file', async () => {
-  const collection = {
-    id: 'c',
-    name: 'Fleet',
-    description: '',
-    variables: [],
-    requests: [request('First', ''), request('Second', ''), request('Third', '')],
-  };
-  const runs: ApiRun[] = [];
-  const { bridge } = fakeBridge({
-    'api run': (_, input) => {
-      runs.push(JSON.parse(input ?? ''));
-      if (runs.length === 1) return failure('/collection/requests/1 - Use an individual send.');
-      return envelope({
-        state: 'passed',
-        planned: 1,
-        failed: 0,
-        steps: [{ row: 1, requestIndex: 1, passed: true, outcomes: [] }],
-      });
-    },
-  });
-  await renderWithMesa(<CollectionRunner disabled={false} collection={collection} />, bridge);
-  await click(button('Run collection'));
-  await click(labelled('Select all requests'));
-  expect(button('Run selection')?.disabled).toBe(true);
-  await click(labelled('Select all requests'));
-  await click(labelled('Run First'));
-  expect(document.body.textContent).toContain('2 of 3 selected');
-
-  await fill('api-run-timeout', '0');
-  await click(tab('Data'));
-  const picker = labelled('Dataset file');
-  if (!picker) throw new Error('no dataset file input');
-  const load = (name: string, text: string) =>
-    act(async () => {
-      Object.defineProperty(picker, 'files', {
-        configurable: true,
-        value: [new File([text], name)],
-      });
-      picker.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-  await load('rows.txt', 'ship');
-  expect(document.body.textContent).toContain('Choose a .csv or .json file.');
-  const text = '[{"ship":"Kelp"}]';
-  await load('rows.json', text);
-  expect(document.body.textContent).not.toContain('Choose a .csv or .json file.');
-  expect(document.body.textContent).toContain('rows.json');
-
-  await click(button('Run selection'));
-  expect(runs).toHaveLength(0);
-  expect(document.body.textContent).toContain('Use a run timeout of 1 to 300000 ms.');
-  await fill('api-run-timeout', '500');
-  await click(button('Run selection'));
-  expect(runs[0]?.collection.requests.map((r) => r.id)).toEqual(['Second', 'Third']);
-  expect(runs[0]).toMatchObject({ order: ['Second', 'Third'], dataset: { format: 'json', text } });
-  expect(document.body.textContent).toContain('Third - Use an individual send.');
-
-  await click(button('Run selection'));
-  expect(labelled('Run results')?.textContent).toContain('Third');
-  const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
-  expect(JSON.parse(json).steps[0].requestIndex).toBe(2);
 });

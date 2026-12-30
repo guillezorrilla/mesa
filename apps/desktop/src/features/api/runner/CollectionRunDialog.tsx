@@ -73,9 +73,16 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
       cancel={s.running ? 'Cancel run' : s.report ? 'Close' : 'Cancel'}
       onCancel={s.running ? s.cancel : close}
       submit={{
-        label: s.running ? (s.stopping ? 'Cancelling...' : 'Running...') : 'Run selection',
+        label:
+          s.data.status === 'loading'
+            ? 'Reading data...'
+            : s.running
+              ? s.stopping
+                ? 'Cancelling...'
+                : 'Running...'
+              : 'Run selection',
         testId: 'api-run-submit',
-        disabled: s.running || !!blocked || !s.selected.length,
+        disabled: !s.canRun,
       }}
       onSubmit={s.run}
     >
