@@ -15,7 +15,6 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::command;
 use crate::projects::files;
-use crate::sessions::window::ports;
 use crate::shared::hash::sha256;
 
 // The ID remains reserved when the user detaches a draft and removes its origin.
@@ -103,39 +102,12 @@ pub(super) fn prepare(
     let watched: BTreeSet<_> = tracked.values().map(String::as_str).collect();
     let mut warnings = vec![];
     let mut sources = sources::read(&checkout, &changes, &watched, &mut warnings);
-    let running = if sources.is_empty() {
-        vec![]
-    } else {
-        ports::serving(call, &checkout)
-    };
-    let revision = sha256(
-        json!([
-            key,
-            head,
-            commit,
-            running,
-            status["branch"],
-            changes,
-            library.revision,
-            tracked,
-            sources,
-            warnings
-        ])
-        .to_string()
-        .as_bytes(),
-    );
-    if status["known"] == revision {
-        return Ok(json!({"unchanged":true}));
-    }
-    let mut previous = Vec::new();
-    let mut prior_paths = BTreeMap::new();
     let mut requests = Vec::new();
     let mut owners = BTreeMap::new();
     let mut compared = BTreeSet::new();
     let mut relevant = BTreeSet::new();
     for source in &sources {
         let path = source.path;
-        let change = source.change;
         if spec(path) || watched.contains(path) {
             relevant.insert(path);
         }
@@ -169,13 +141,40 @@ pub(super) fn prepare(
             warnings.extend(notes.into_iter().map(|note| format!("{path} - {note}")));
         }
         compared.insert(path);
+    }
+    let declared = servers::relate(&mut requests);
+    let (server, variables) = servers::choose(&requests, declared, call, &checkout, &mut warnings);
+    let revision = sha256(
+        json!([
+            key,
+            head,
+            commit,
+            server,
+            status["branch"],
+            changes,
+            library.revision,
+            tracked,
+            sources,
+            warnings
+        ])
+        .to_string()
+        .as_bytes(),
+    );
+    if status["known"] == revision {
+        return Ok(json!({"unchanged":true}));
+    }
+    let mut previous = Vec::new();
+    let mut prior_paths = BTreeMap::new();
+    for source in &sources {
+        let path = source.path;
+        let change = source.change;
+        if !compared.contains(path) || change.is_null() {
+            continue;
+        }
         let old_path = change["oldPath"]
             .as_str()
             .filter(|p| spec(p) || routes::supported(p))
             .unwrap_or(path);
-        if change.is_null() {
-            continue;
-        }
         let old = files::at_commit(checkout.clone(), &commit, old_path)
             .ok()
             .and_then(|file| {
@@ -202,8 +201,6 @@ pub(super) fn prepare(
     }
     // A port belongs to the collection, so changing it leaves every request as it was.
     servers::relate(&mut previous);
-    let declared = servers::relate(&mut requests);
-    let (server, variables) = servers::choose(&requests, declared, &running, &mut warnings);
     let mut before = BTreeMap::new();
     for row in &previous {
         before.entry(row.id.clone()).or_insert_with(|| version(row));

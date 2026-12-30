@@ -128,6 +128,7 @@ export function StudioLibrary({
                     >
                       {c.origin || c.source ? <GitBranch /> : <Boxes />}
                       <span className="truncate">{c.name}</span>
+                      {c.origin && <span className="ml-auto text-state-working text-xs">Mesa</span>}
                     </MenuRow>
                   </div>
                   {open && (

@@ -2,6 +2,8 @@
 use serde_json::{Value, json};
 
 use crate::api::{Pair, Request};
+use crate::cli::dispatch::Call;
+use crate::sessions::window::ports;
 
 const BASE: &str = "{{baseUrl}}";
 
@@ -19,8 +21,8 @@ fn origin(url: &str) -> Option<&str> {
     (tail.is_empty() || tail.starts_with(['/', '?', '#'])).then(|| &url[..url.len() - tail.len()])
 }
 
-fn port(origin: &str) -> Option<&str> {
-    origin.rsplit(':').next()
+fn port(origin: &str) -> Option<u16> {
+    origin.rsplit(':').next()?.parse().ok()
 }
 
 /// Moves the first declared local origin of `rows` to {{baseUrl}} and returns it.
@@ -39,12 +41,16 @@ pub(super) fn relate(rows: &mut [Request]) -> Option<String> {
 pub(super) fn choose(
     rows: &[Request],
     declared: Option<String>,
-    running: &[String],
+    call: &Call,
+    checkout: &Value,
     warnings: &mut Vec<String>,
 ) -> (Value, Vec<Pair>) {
     if !rows.iter().any(|row| row.url.starts_with(BASE)) {
         return (Value::Null, vec![]);
     }
+    let declared_port = declared.as_deref().and_then(port);
+    let serving = ports::serving(call, checkout, declared_port);
+    let running = serving.origins.as_slice();
     let live = declared
         .as_ref()
         .filter(|url| running.iter().any(|live| port(live) == port(url)))
@@ -59,14 +65,22 @@ pub(super) fn choose(
             "The source declares {url}, but this checkout serves {live}. Verify baseUrl before sending."
         ));
     }
+    if rows.iter().any(|row| origin(&row.url).is_some()) {
+        warnings.push("Some requests declare another local server. Verify their ports.".into());
+    }
     if live.is_none() && running.len() > 1 {
         warnings.push(format!(
             "This checkout serves {}. Choose one as baseUrl before sending.",
             running.join(", ")
         ));
+        return (Value::Null, vec![]);
     }
-    if rows.iter().any(|row| origin(&row.url).is_some()) {
-        warnings.push("Some requests declare another local server. Verify their ports.".into());
+    if live.is_none() && serving.declared_unverified {
+        warnings.push(
+            "Cannot confirm this checkout owns the declared listener. Set baseUrl before sending."
+                .into(),
+        );
+        return (Value::Null, vec![]);
     }
     let Some(url) = live.or(declared.as_ref()) else {
         return (Value::Null, vec![]);
