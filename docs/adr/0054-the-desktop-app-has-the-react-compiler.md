@@ -47,3 +47,11 @@ The test suite found the clock, and one fake that changed an object in place and
 ## Amendment 2026-12-24: the diff, the files and the side pane compile (after #1337)
 
 A skipped component costs what it draws. In #1685 the panel of a session's changes was skipped, so every render coloured the whole diff again. The components and hooks of Files, Git, the side pane, the terminal's find and the Browser panel are therefore written so that the compiler takes them: a ref is taken out of its object before it is handed on, and `finally` is the promise's. Two are left as written: `FileBody`, which reads the length of an editor's text while it renders, and `useFileTree`. Elsewhere the rule above holds.
+
+## Amendment 2026-12-30: the compiler's Rust port runs it
+
+`apps/desktop/reactCompiler.ts` now turns on the `compiler` option of `@vitejs/plugin-react` 6.4, which runs `oxc-transform-react`, the Rust port of the React Compiler, in place of `babel-plugin-react-compiler` through `@rolldown/plugin-babel`. The three Babel packages are gone from the app. The build and the tests still share the one file, and `validateNoImpureFunctionsInRender` is still on: a component that reads `Date.now()` or `Math.random()` while it renders is left as written, checked on both.
+
+Measured on the owner's Mac, on the same code: `vite build` took 23 to 32 s through Babel and 2.4 to 3.2 s through the port, against 2.6 s with no compiler. With the same Vite, the port's bundle had 1,520 lines with a compiled cache and Babel's 1,482, and 15.28 MB of JavaScript against 15.15 MB. Newer Vite, React, Tailwind and TypeScript releases on their own made no build faster.
+
+`@vitejs/plugin-react` calls the port experimental. To go back, restore the Babel preset in `reactCompiler.ts` and `react()` in `vite.config.ts`. The phone app keeps Expo's own compiler setup.
