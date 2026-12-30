@@ -4100,6 +4100,11 @@
     "text": "mesa share remove <share> Delete a share at the store, so its link opens nothing Example: mesa share remove a1b2c3d4"
   },
   {
+    "title": "CLI reference / mesa share request",
+    "href": "/docs/cli#mesa-share-request",
+    "text": "mesa share request [--project <string>] [--paths] [--expect <string>] [--yes] Preview one sanitized API Studio request from stdin or publish it by sealed link --project: Apply the linked project's sharing policy --paths: Include reviewed path segments, still hiding the origin and query values --expect: Confirm the exact request and destination from the preview --yes: Publish the reviewed request template Example: cat request.json | mesa share request --json"
+  },
+  {
     "title": "CLI reference / mesa share show",
     "href": "/docs/cli#mesa-share-show",
     "text": "mesa share show <session> Print the shared conversation that a session here goes on from Example: mesa share show a1b2c3d4"

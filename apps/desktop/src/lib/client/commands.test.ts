@@ -18,6 +18,7 @@ import { projectsCommands } from './projects/projects';
 import { prsCommands } from './projects/prs';
 import { skillsCommands } from './projects/skills';
 import { worktreesCommands } from './projects/worktrees';
+import { requestLinkCommands } from './sessions/requestLink';
 import { reviewCommands } from './sessions/review';
 import { sessionsCommands } from './sessions/sessions';
 import { slashCommandsCommands } from './sessions/slash';
@@ -44,6 +45,7 @@ test('no command name is defined by two domain tables', () => {
     prsCommands,
     reviewCommands,
     instructionsCommands,
+    requestLinkCommands,
     sessionsCommands,
     settingsCommands,
     skillsCommands,

@@ -1,4 +1,4 @@
-import type { ProjectRow, SharedSummary } from '@mesa/core';
+import type { ProjectRow, SharedSessionSummary } from '@mesa/core';
 import { agentLabel, counted, GENERAL_PROJECT, projectLabel } from '@mesa/core/browser';
 import { Bot, CopyPlus, Folder, MessagesSquare, ShieldCheck, Users } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -19,7 +19,7 @@ import { SharedWithoutProject, type WithoutProject } from './SharedWithoutProjec
 const NOT_TOLD = 'The agent would not know that this session is shared.';
 
 /** What another person's session can do here, said in every state that shows one. */
-export const SHARED_NOTE = (
+const SHARED_NOTE = (
   <>
     <ShieldCheck aria-hidden className="size-4 shrink-0 self-start text-state-idle" />
     <span>
@@ -35,7 +35,7 @@ export const SHARED_NOTE = (
  * session continues. Its words are another person's, so they show as plain text only.
  */
 export function SharedContents(props: {
-  shared: SharedSummary;
+  shared: SharedSessionSummary;
   link: string;
   host?: string;
   projects: ProjectRow[] | undefined;

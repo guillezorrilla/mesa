@@ -1,4 +1,4 @@
-import type { SharedSummary } from '@mesa/core';
+import type { SharedSessionSummary } from '@mesa/core';
 import { counted } from '@mesa/core/browser';
 import { FileDiff } from 'lucide-react';
 import { Stat } from '@/components/figures/Stat';
@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { ShareFact } from '../ShareFact';
 
 /** The files a share changed, another person's words; those of `misfits` are different here. */
-export function SharedFiles(props: { files: SharedSummary['files']; misfits: string[] }) {
+export function SharedFiles(props: { files: SharedSessionSummary['files']; misfits: string[] }) {
   const { files, misfits } = props;
   const sum = (key: 'added' | 'removed') => files.reduce((all, file) => all + file[key], 0);
   if (!files.length) return <ShareFact icon={FileDiff} title="No changes in it" />;

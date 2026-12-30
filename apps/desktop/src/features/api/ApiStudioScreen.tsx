@@ -20,12 +20,13 @@ import { ContractDialog } from './contract/ContractDialog';
 import { BreadcrumbField } from './editor/BreadcrumbField';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
-import { ImportDialog } from './ImportDialog';
+import { ImportDialog, type SharedRequest } from './ImportDialog';
 import { ImportReceipt } from './import/ImportReceipt';
 import { ProtocolPanel } from './protocol/ProtocolPanel';
 import { StudioHeader, StudioTabs } from './StudioHeader';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
+import { RequestShareActions } from './sharing/RequestShareActions';
 import { SharingDialog } from './sharing/SharingDialog';
 import { type NewKind, useStudio } from './useStudio';
 import type { StudioWindow } from './window/useStudioWindow';
@@ -36,6 +37,7 @@ type Props = {
   studioWindow?: StudioWindow;
   onDirtyChange?: (dirty: boolean) => void;
   draft?: SessionDraft;
+  sharedRequest?: SharedRequest;
   clearDraft?: () => void;
   projects: ProjectRow[];
   /** The board's sessions, for the state and answers of those asked from here. */
@@ -72,12 +74,14 @@ function Workbench({
   onSession,
   onFile,
   draft,
+  sharedRequest,
   clearDraft,
 }: Props & { initial: ApiLibrary; navigation: ReturnType<typeof useKeptNavigation> }) {
   const [dialog, setDialog] = useState<Dialog>();
   const s = useStudio(
     initial,
     !!draft ||
+      !!sharedRequest ||
       dialog === 'import' ||
       dialog === 'contract' ||
       dialog === 'sharing' ||
@@ -230,11 +234,20 @@ function Workbench({
                     onChange={(name) => editRequest({ ...request, name })}
                   />
                 </div>
+                {!request.client && !machine && (
+                  <div className="ml-auto flex shrink-0">
+                    <RequestShareActions
+                      key={request.id}
+                      request={request}
+                      project={s.source?.project}
+                    />
+                  </div>
+                )}
                 {s.source && !backend && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="ml-auto"
+                    className="min-w-0 shrink"
                     title={s.source.file}
                     onClick={() => s.source && onSession(s.source.session)}
                   >
@@ -336,6 +349,16 @@ function Workbench({
           add={(items) => s.migrate(items, draft)}
           close={() => clearDraft?.()}
           draft={draft}
+        />
+      )}
+      {machine === undefined && sharedRequest && !draft && !dialog && (
+        <ImportDialog
+          initialText={sharedRequest.json}
+          revision={s.revision}
+          workspace={workspace}
+          workspaces={s.workspaces}
+          add={s.migrate}
+          close={sharedRequest.close}
         />
       )}
       {dialog === 'import' && (

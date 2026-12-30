@@ -18,8 +18,21 @@ export const isShareLink = (text: string): boolean => LINK.test(text) || OWN.tes
 /** Whether `url` is a share link macOS opens Mesa with. */
 export const isAppShareLink = (url: string): boolean => url.startsWith('mesa:') && isShareLink(url);
 
-/** What `mesa share read --summary` prints: another person's words, each cut to one line. */
-export type SharedSummary = {
+/** One validated, redacted HTTP template. No local request or workspace metadata. */
+export type SharedRequestTemplate = {
+  item: [
+    {
+      request: { method: string; url: string; header?: { key: string }[]; body?: { raw: string } };
+    },
+  ];
+};
+
+/** What `mesa share read --summary` prints: a session summary or one validated request template. */
+export type SharedSummary =
+  | SharedSessionSummary
+  | { version: 3; kind: 'apiRequest'; template: SharedRequestTemplate };
+
+export type SharedSessionSummary = {
   crewCount?: number;
   title: string | null;
   project: string | null;
@@ -68,7 +81,7 @@ export type SharedConversation = SharedTalk & {
 };
 
 type SharedTalk = Pick<
-  SharedSummary,
+  SharedSessionSummary,
   'title' | 'project' | 'agent' | 'model' | 'turns' | 'older' | 'files' | 'patch'
 > & {
   messages: SharedMessage[];

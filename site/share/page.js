@@ -7,6 +7,7 @@ import { backAgain, byItself, hand, onMac, setByItself } from './hand.js';
 import { elsewhere, shareAt } from './link.js';
 import { fetched, opened, Shut, Unreached } from './open.js';
 import { reportDialog } from './report.js';
+import { requestView } from './request.js';
 
 const page = document.getElementById('page');
 const continues = document.getElementById('continue');
@@ -210,14 +211,26 @@ async function start() {
   const offer = () => onMac() && byItself() && !backAgain() && hand(share.app);
   try {
     const { sealed, expires } = await fetched(share);
-    draw(share, await opened(sealed, share.key), expires);
+    const bundle = await opened(sealed, share.key);
+    if (bundle.kind === 'apiRequest') {
+      document.title = 'Shared API request | Mesa';
+      page.replaceChildren(
+        requestView(
+          bundle.method,
+          () => hand(share.app),
+          () => reportDialog(share),
+        ),
+      );
+      return;
+    }
+    draw(share, bundle, expires);
     offer();
   } catch (why) {
     const there = why instanceof Unreached ? elsewhere(location) : undefined;
     if (there?.itself) return location.replace(there.url);
     if (!(why instanceof Shut))
       return shut(
-        'This page could not show the session',
+        'This page could not show the share',
         'Reload the page, or open the link in Mesa.',
       );
     shut(why.message, why.detail, why.app ? share.app : undefined, there?.url);

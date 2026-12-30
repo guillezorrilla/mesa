@@ -8154,6 +8154,30 @@
       "example": "mesa share remove a1b2c3d4"
     },
     {
+      "name": "share request",
+      "summary": "Preview one sanitized API Studio request from stdin or publish it by sealed link",
+      "args": [],
+      "flags": {
+        "project": {
+          "type": "string",
+          "description": "Apply the linked project's sharing policy"
+        },
+        "paths": {
+          "type": "boolean",
+          "description": "Include reviewed path segments, still hiding the origin and query values"
+        },
+        "expect": {
+          "type": "string",
+          "description": "Confirm the exact request and destination from the preview"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Publish the reviewed request template"
+        }
+      },
+      "example": "cat request.json | mesa share request --json"
+    },
+    {
       "name": "share show",
       "summary": "Print the shared conversation that a session here goes on from",
       "args": [

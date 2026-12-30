@@ -5,7 +5,7 @@ export function StopSharingDialog(props: { onStop: () => void; onCancel: () => v
   return (
     <ActionDialog
       testId="stop-sharing"
-      title="Stop sharing this session?"
+      title="Stop sharing this link?"
       description="The link stops working for everyone who has it. Share again to make a new one."
       submit={{
         label: 'Stop sharing',

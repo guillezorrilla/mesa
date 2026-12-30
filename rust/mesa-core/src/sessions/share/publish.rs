@@ -26,7 +26,7 @@ use crate::shared::formats::js_json::str_of;
 use crate::shared::state::now_iso;
 
 /// How long a share lasts, and the longest it may (apps/broker/src/shares/limits.ts).
-const DAYS: u64 = 7;
+pub(super) const DAYS: u64 = 7;
 const MAX_DAYS: u64 = 30;
 
 /// `--expires`, none without it.
@@ -161,21 +161,45 @@ pub(super) fn share(call: &Call, scope: &Scope) -> Result<ExitCode, ExitCode> {
     if !agreed(call, id, (&sealed, &audience), &place, days).map_err(refuse)? {
         return Ok(not_shared(call));
     }
-    let root = path_of(call, "root");
-    let placed = place
-        .send(Path::new(&root), &sealed.bytes, days)
-        .map_err(refuse)?;
-    let at = now_iso();
-    let mut share = json!({"session": id, "at": at, "expiresAt": placed.expires_at,
-        "days": days, "diff": parts.diff, "last": parts.last, "key": key.text(),
-        "audience": audience.name()});
+    let mut share =
+        json!({"session":id,"diff":parts.diff,"last":parts.last,"audience":audience.name()});
     holds(&mut share, &sealed);
+    let (link, at, expires_at) =
+        upload(call, &place, key, &sealed.bytes, days, share, already).map_err(refuse)?;
+    let shared = json!({"id":link.id(),"at":at,"expiresAt":expires_at});
+    mark(call, id, shared);
+    Ok(said(
+        call,
+        id,
+        (&sealed, &audience),
+        &link,
+        ("Shared", &expires_at, &place),
+    ))
+}
+
+/// Keep ownership in the Keychain, or take back the upload before returning an error.
+pub(super) fn upload(
+    call: &Call,
+    place: &Place,
+    key: Key,
+    bytes: &[u8],
+    days: u64,
+    mut share: Value,
+    check: impl FnOnce(&Shares) -> Result<(), Failure>,
+) -> Result<(Link, String, String), Failure> {
+    let root = path_of(call, "root");
+    let placed = place.send(Path::new(&root), bytes, days)?;
+    let at = now_iso();
+    share["at"] = json!(at);
+    share["expiresAt"] = json!(placed.expires_at);
+    share["days"] = json!(days);
+    share["key"] = json!(key.text());
     for (name, value) in place.kept(&placed).as_object().into_iter().flatten() {
         share[name] = value.clone();
     }
     let link = Link { at: placed.at, key };
     let saved = kept::change(call, |kept| {
-        already(kept)?;
+        check(kept)?;
         kept.insert(link.id().to_owned(), share);
         Ok(())
     });
@@ -191,12 +215,9 @@ pub(super) fn share(call: &Call, scope: &Scope) -> Result<ExitCode, ExitCode> {
             )
         });
         let message = format!("{}; {left}", failure.message);
-        return Err(refuse(Failure::new(failure.code, message)));
+        return Err(Failure::new(failure.code, message));
     }
-    let shared = json!({"id": link.id(), "at": at, "expiresAt": placed.expires_at});
-    mark(call, id, shared);
-    let how = ("Shared", &*placed.expires_at, &place);
-    Ok(said(call, id, (&sealed, &audience), &link, how))
+    Ok((link, at, placed.expires_at))
 }
 
 fn holds(share: &mut Value, sealed: &Sealed) {
@@ -214,6 +235,11 @@ pub(super) fn update(call: &Call) -> Result<ExitCode, ExitCode> {
     let given = parts(call).map_err(refuse)?;
     let days = expires(call).map_err(refuse)?;
     let (id, was) = known(call, session).map_err(refuse)?;
+    if was["kind"] == "apiRequest" {
+        return Err(refuse(Failure::usage(
+            "Review and share the request again to make a new link.",
+        )));
+    }
     let session = str_of(&was, "session");
     let scope = scope(call, session).map_err(refuse)?;
     company::may_keep(&was).map_err(|failure| {

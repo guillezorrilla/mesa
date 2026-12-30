@@ -11,5 +11,6 @@ mod manage;
 pub(crate) mod opening;
 mod place;
 mod publish;
+mod request;
 pub(crate) mod seal;
 mod store;

@@ -59,6 +59,29 @@ test('a sealed share opens with its key alone', async () => {
   await expect(opened(strange.bytes, strange.key)).rejects.toThrow('does not open');
 });
 
+test('a request link offers explicit review in Mesa without exposing a command or a session', async () => {
+  const { opened, bundle } = await load('open.js');
+  const { requestView } = await load('request.js');
+  const request = { method: 'POST', url: '{{baseUrl}}/{{route1}}' };
+  const item = { request, name: '<img src=untrusted>' };
+  const share = { version: 3, kind: 'apiRequest', template: { item: [item] } };
+  const { key, bytes } = sealed(JSON.stringify(share));
+  const read = await opened(bytes, key);
+  expect(read).toEqual({ kind: 'apiRequest', method: 'POST' });
+  const open = vi.fn();
+  const view = requestView(read.method, open, vi.fn());
+  expect(view.textContent).toContain('Shared POST request');
+  expect(view.textContent).not.toMatch(/Continue|untrusted|--from-share/);
+  expect(view.querySelector('img')).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  view.querySelector('button').click();
+  expect(open).toHaveBeenCalledOnce();
+  for (const items of [[], [item, item], [{ request: { ...request, method: '<img>' } }]])
+    expect(() => bundle(JSON.stringify({ ...share, template: { item: items } }))).toThrow(
+      'cannot be read',
+    );
+});
+
 test('a newer, a broken and a huge share each say so', async () => {
   const { opened } = await load('open.js');
   const says = async (plain: string | Buffer) => {

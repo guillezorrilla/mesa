@@ -46,6 +46,9 @@ pub(super) fn forget(call: &Call, id: &str, session: &str) -> Result<(), Failure
         // A key left behind goes with the next share that does.
         let _ = super::bucket::keys::sweep(call);
     }
+    if session.is_empty() {
+        return Ok(());
+    }
     let sessions = path_of(call, "sessions");
     crate::sessions::record::store::update(Path::new(&sessions), session, |record| {
         let this = record
@@ -84,18 +87,23 @@ pub(super) fn remove(call: &Call) -> Result<ExitCode, ExitCode> {
         kept::is_own(&was),
         &json!({"audience": was["audience"]}),
     );
+    let subject = if session.is_empty() {
+        "an API request".to_owned()
+    } else {
+        format!("session {session}")
+    };
     let action = Action {
         kind_type: "action",
         kind: "share",
-        summary: format!("Removed the share of session {session} from {store}"),
+        summary: format!("Removed the share of {subject} from {store}"),
         project: super::seal::sealing::project(call, session),
-        session: Some(session.to_owned()),
+        session: (!session.is_empty()).then(|| session.to_owned()),
         inputs: json!({}),
         outputs: json!({"removed": id, "to": {"store": store, "id": id}}),
         ..Action::default()
     };
     let data = json!({"id": id, "session": session, "removed": true, "left": left});
-    let mut text = format!("Removed the share of session {session}: its link opens nothing now.");
+    let mut text = format!("Removed the share of {subject}: its link opens nothing now.");
     if left {
         text +=
             &format!(" Its file could not be deleted: if {store} still exists, delete {id} there.");
@@ -141,6 +149,13 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
         row.insert("ownServer".to_owned(), json!(server));
         row.insert("audience".to_owned(), json!(audience::name_of(share)));
         row.insert("ended".to_owned(), json!(kept::ended(share)));
+        if share["kind"] == "apiRequest" {
+            row.insert("kind".into(), json!("apiRequest"));
+            row.insert("title".into(), json!("API request"));
+            row.insert("session".into(), json!(""));
+            row.insert("project".into(), Value::Null);
+            return Value::Object(row);
+        }
         let session = Value::Object(get(sessions, str_of(share, "session")).unwrap_or_default());
         let project = session["project"].as_str().map(project_label);
         let title = project.map(|project| title(&session, project));
@@ -156,6 +171,11 @@ pub(super) fn list(call: &Call) -> Result<ExitCode, ExitCode> {
             str_of(r, "id"),
             str_of(r, "expiresAt"),
         );
+        let session = if r["kind"] == "apiRequest" {
+            "API request"
+        } else {
+            session
+        };
         let until = if r["ended"] == true { "ended" } else { "until" };
         format!(
             "{session}  {id}  {until} {at}  {} bytes  {}",

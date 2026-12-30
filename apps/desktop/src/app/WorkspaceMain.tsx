@@ -2,8 +2,10 @@ import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@me
 import { useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
 import { SideWindow } from '@/components/layout/SideWindow';
+import { useToast } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { ApiStudioScreen } from '@/features/api/ApiStudioScreen';
+import type { SharedRequest } from '@/features/api/ImportDialog';
 import { OpenSessionDraft, type SessionDraft } from '@/features/api/sessionDraft';
 import type { StudioWindow } from '@/features/api/window/useStudioWindow';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
@@ -61,6 +63,7 @@ export function WorkspaceMain(props: {
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
   studio: StudioWindow;
+  sharedRequest?: SharedRequest;
   onApiDirtyChange: (dirty: boolean) => void;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** Where Reviews is or was left; none before its first visit. */
@@ -87,6 +90,7 @@ export function WorkspaceMain(props: {
     navigate(next);
     if (studio.side) studio.focusMain();
   };
+  const toast = useToast();
   const [apiDraft, setApiDraft] = useState<SessionDraft>();
   // Each project's tab, so going back to one keeps it.
   const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
@@ -125,6 +129,11 @@ export function WorkspaceMain(props: {
       >
         <OpenSessionDraft
           value={(draft) => {
+            if (props.sharedRequest) {
+              toast('Finish reviewing the shared request in API Studio first.');
+              navigate({ kind: 'api' });
+              return;
+            }
             setApiDraft(draft);
             navigate({ kind: 'api' });
           }}
@@ -187,6 +196,7 @@ export function WorkspaceMain(props: {
             studioWindow={studio}
             onDirtyChange={props.onApiDirtyChange}
             draft={apiDraft}
+            sharedRequest={props.sharedRequest}
             clearDraft={() => setApiDraft(undefined)}
             projects={projects.data ?? []}
             sessions={props.sessions}

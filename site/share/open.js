@@ -24,7 +24,7 @@ export class Unreached extends Shut {}
 
 const CHANGED = () =>
   new Shut(
-    'This link does not open the session',
+    'This link does not open the share',
     'The end of the link is its key, and this one does not fit. Copy the whole link again, or ask for a new one.',
   );
 const TOO_BIG = () =>
@@ -44,7 +44,7 @@ const NOT_HERE = () => {
   );
 };
 const UNREAD = () =>
-  new Shut('This share cannot be read', 'It opened, but what is in it is no session Mesa knows.');
+  new Shut('This share cannot be read', 'Its contents are not in a format Mesa recognizes.');
 
 /** The maker of the share wrote `name`: only its first words, as text. */
 const forCompany = (name) => {
@@ -174,6 +174,15 @@ export function bundle(text) {
   }
   // Its session is sealed again, with a key that this page cannot have.
   if (read?.version === COMPANY && typeof read.company === 'string') throw forCompany(read.name);
+  // Only Mesa validates and imports the template. Keep the web preview to the method alone.
+  if (read?.version === 3 && read.kind === 'apiRequest') {
+    const items = read.template?.item;
+    const request = Array.isArray(items) && items.length === 1 && items[0]?.request;
+    const method = request?.method;
+    if (typeof method !== 'string' || !/^[A-Z]{1,16}$/.test(method) || !words(request.url))
+      throw UNREAD();
+    return { kind: 'apiRequest', method };
+  }
   if (typeof read?.version === 'number' && read.version > VERSION)
     throw new Shut(
       'This share was made by a newer Mesa',

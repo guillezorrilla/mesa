@@ -142,6 +142,7 @@ function AppShell() {
                           onRowsChange={shell.setSessions}
                           onSessionsLoaded={shell.onSessionsLoaded}
                           studio={shell.studio}
+                          sharedRequest={dialogs.sharedRequest}
                           onApiDirtyChange={workspace.setApiDirty}
                           onFilesDirtyChange={workspace.setFilesDirty}
                           reviews={workspace.reviews}

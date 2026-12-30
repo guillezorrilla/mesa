@@ -52,6 +52,11 @@ pub(crate) fn given(call: &Call, asked: Option<&str>) -> Result<Option<Shared>, 
     crate::profile::context::person_only("mesa open --from-share")?;
     let link = given_link(link)?;
     let bundle = fetched(call, &link)?;
+    if bundle["kind"] == "apiRequest" {
+        return Err(Failure::usage(
+            "Open this request in API Studio. It cannot start a session.",
+        ));
+    }
     let patch = bundle["diff"]["patch"].as_str().unwrap_or_default();
     let apply = call.values.given("apply-diff");
     if apply && patch.is_empty() {

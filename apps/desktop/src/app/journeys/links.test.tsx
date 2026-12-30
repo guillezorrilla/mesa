@@ -5,6 +5,8 @@ import { expect, test } from 'vitest';
 import { MesaRoot } from '@/lib/bridge/MesaRoot';
 import type { Bridge } from '@/lib/client';
 import {
+  attached,
+  click,
   deferred,
   envelope,
   failure,
@@ -171,6 +173,36 @@ test.each([true, false])(
     expect(toastTexts(byTestId)).toEqual([]);
   },
 );
+
+test('a request link prefills Studio only after review and waits for explicit preview', async () => {
+  const template = {
+    info: { name: 'API templates' },
+    item: [{ name: 'GET request 1', request: { method: 'GET', url: '{{baseUrl}}/shops' } }],
+  };
+  const { bridge, calls } = fakeBridge({
+    'share read': () => envelope({ version: 3, kind: 'apiRequest', template }),
+    'api list': () => envelope({ revision: 0, workspaces: [] }),
+  });
+  const byTestId = await renderWithMesa(
+    <App />,
+    bridge,
+    fakePlatform({
+      deepLinks: {
+        current: async () => [`mesa://share/${'s'.repeat(22)}#${'K'.repeat(43)}`],
+        onOpen: async () => () => {},
+      },
+    }),
+  );
+  expect(byTestId('api-import')).toHaveLength(0);
+  await click(byTestId('shared-request-review')[0]);
+  await attached();
+  expect(byTestId('shared-request-dialog')).toHaveLength(0);
+  const text = document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]');
+  expect(JSON.parse(text?.value ?? '')).toEqual(template);
+  expect(byTestId('api-import-submit')[0]?.textContent).toBe('Preview import');
+  expect(calls.filter((args) => args[1] === 'api').map((args) => args[2])).toEqual(['list']);
+  expect(calls.some((args) => args[1] === 'open')).toBe(false);
+});
 
 test('a share link shows the share and starts nothing, and no later link replaces it', async () => {
   let opened: (urls: string[]) => void = () => {};

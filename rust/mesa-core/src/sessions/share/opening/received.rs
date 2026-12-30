@@ -65,6 +65,9 @@ fn schema(child: bool) -> S {
 pub(super) fn read(plain: &[u8]) -> Result<Value, Failure> {
     let broken = || Failure::usage("this share holds no session Mesa can read");
     let value: Value = serde_json::from_slice(plain).map_err(|_| broken())?;
+    if value["version"] == super::super::request::VERSION {
+        return super::super::request::read(value);
+    }
     if value["version"].as_u64().is_some_and(|v| v > VERSION) {
         return Err(Failure::usage(
             "this share was made by a newer Mesa: update Mesa to open it",

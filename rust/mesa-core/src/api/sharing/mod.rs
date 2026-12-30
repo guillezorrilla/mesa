@@ -14,6 +14,17 @@ use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
 use definitions::Collection;
 
+// A request link always uses the same base, even if a handoff would retain a named origin.
+pub(super) fn request_route(request: &crate::api::Request) -> Result<String, &'static str> {
+    let mut route = edit::template(request);
+    let end = route.find(['/', '?']).unwrap_or(route.len());
+    route.replace_range(..end, "{{baseUrl}}");
+    if secret_in(route.as_bytes()).is_some() {
+        return Err("Remove credentials from the path or share without paths.");
+    }
+    Ok(route)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Export {

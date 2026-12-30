@@ -519,3 +519,107 @@ fn sharing_a_coordinator_includes_only_its_current_crew() {
         "{blocked}"
     );
 }
+
+#[test]
+fn share_request() {
+    let live = Live::new();
+    let store = Store::new(&live);
+    let mut request = json!({
+        "id":"canary","name":"canary","folder":"canary","description":"canary",
+        "method":"POST","url":"https://canary.invalid/shops/{{id}}/fruit?token=canary#canary",
+        "headers":[{"key":"Authorization","value":KEYS[0],"enabled":true,"description":"canary"}],
+        "body":"canary","settings":{"timeoutMs":30000,"followRedirects":false,
+            "maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}
+    });
+    let share = |draft: &Value, flags: &[&str]| {
+        let args = [&["share", "request", "--json"], flags].concat();
+        let result = live.said(&args, &draft.to_string(), &store.env());
+        no_key_in("request preview", &result.to_string());
+        assert!(!result.to_string().contains("canary"));
+        result
+    };
+    let preview = share(&request, &[]);
+    assert_eq!(preview["ok"], true, "{preview}");
+    let data = &preview["data"];
+    assert_eq!(data["audience"], "link");
+    assert_eq!(data["days"], 7);
+    let row = &data["template"]["item"][0]["request"];
+    assert_eq!(row["method"], "POST");
+    assert_eq!(row["url"], "{{baseUrl}}/{{route1}}?param0={{query1_0}}");
+    assert_eq!(row["header"][0]["disabled"], true);
+    assert_eq!(row["body"]["raw"], "{{body1}}");
+    let expect = format!("--expect={}", data["expect"].as_str().unwrap());
+    let confirm = ["--yes", expect.as_str()];
+    assert_eq!(share(&request, &["--yes"])["ok"], false);
+    request["body"] = json!("changed");
+    assert_eq!(share(&request, &confirm)["ok"], false);
+    request["body"] = json!("canary");
+    let mut blocked = request.clone();
+    blocked["client"] = json!({"kind":"WebSocket","expected":""});
+    assert_eq!(share(&blocked, &[])["ok"], false);
+    assert_eq!(share(&request, &["--project=unregistered"])["ok"], false);
+    assert_eq!(share(&request, &["--yes", "--paths", &expect])["ok"], false);
+    let routed = share(&request, &["--paths"]);
+    let path = &routed["data"]["template"]["item"][0]["request"]["url"];
+    assert_eq!(
+        path,
+        "{{baseUrl}}/shops/{{id}}/fruit?{{queryName1}}={{queryValue1}}"
+    );
+    let mut named = request.clone();
+    named["url"] = json!("{{canary}}/shops/{{id}}/fruit?find=canary");
+    assert_eq!(
+        share(&named, &["--paths"])["data"]["template"]["item"][0]["request"]["url"],
+        *path
+    );
+    named["url"] = json!(format!("https://canary.invalid/shops/{}", KEYS[0]));
+    assert_eq!(share(&named, &["--paths"])["ok"], false);
+    assert!(store.state.lock().unwrap().heard.is_empty());
+    let made = share(&request, &confirm);
+    assert_eq!(made["ok"], true, "{made}");
+    let link = made["data"]["link"].as_str().unwrap();
+    let id = made["data"]["id"].as_str().unwrap();
+    let list = live.json(&["share", "list", "--json"], &store.env());
+    assert_eq!(list["data"][0]["kind"], "apiRequest");
+    assert_eq!(list["data"][0]["id"], id);
+    let copied = live.json(&["share", "link", id, "--json"], &store.env());
+    assert_eq!(copied["data"]["url"], link);
+    let read = || {
+        live.said(
+            &["share", "read", "-", "--summary", "--json"],
+            link,
+            &store.env(),
+        )
+    };
+    assert_eq!(
+        read()["data"],
+        json!({"version":3,"kind":"apiRequest","template":data["template"]})
+    );
+    let opened = live.said(&["open", "--from-share", "-", "--json"], link, &store.env());
+    assert!(message(&opened).contains("API Studio"), "{opened}");
+    let update = live.said(
+        &["share", "update", id, "--yes", "--json"],
+        "",
+        &store.env(),
+    );
+    assert_eq!(update["ok"], false);
+    nowhere_but_the_keychain(&live, link.split_once('#').unwrap().1);
+    nowhere_but_the_keychain(&live, "canary");
+    live.json(&["share", "remove", id, "--json"], &store.env());
+    assert!(store.state.lock().unwrap().shares.is_empty());
+    assert_eq!(read()["ok"], false);
+
+    let expect = format!("--expect={}", routed["data"]["expect"].as_str().unwrap());
+    let published = share(&request, &["--paths", "--yes", &expect]);
+    let link = published["data"]["link"].as_str().unwrap();
+    let restored = live.said(&["share", "read", "-", "--json"], link, &store.env());
+    assert_eq!(restored["data"]["template"], routed["data"]["template"]);
+    live.json(
+        &[
+            "share",
+            "remove",
+            published["data"]["id"].as_str().unwrap(),
+            "--json",
+        ],
+        &store.env(),
+    );
+}
