@@ -2,6 +2,7 @@ import type { GitChange } from '@mesa/core';
 import type { ApiDraft } from '@mesa/core/browser';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import { useProfileKept } from '@/lib/profileKept';
 
 export type DraftTarget = {
   draftOwners: RefObject<Map<string, ApiDraft['owners']>>;
@@ -14,16 +15,21 @@ export type DraftTarget = {
 
 // Each successful branch look supplies fresh changes, even for a second edit of the same file.
 export function useSessionDraft(
-  { project, checkout, branch, changes, draftOwners }: DraftTarget,
+  { project, checkout, session, branch, changes, draftOwners }: DraftTarget,
   machine?: string,
 ) {
   const call = useCall();
   const target = JSON.stringify([machine, project, checkout]);
   const known = useRef<string | undefined>(undefined);
   const [result, setResult] = useState<ApiDraft | { error: string }>();
-  const [paused, pause] = useState(false);
+  // Leaving the session, or Mesa, keeps the choice.
+  const [paused, pause, ready] = useProfileKept<boolean>(
+    'api',
+    `paused.${JSON.stringify([machine, project, checkout, session])}`,
+    false,
+  );
   useEffect(() => {
-    if (paused) return;
+    if (paused || !ready) return;
     let current = true;
     async function read() {
       const reply = await call('api.draft', {
@@ -47,7 +53,7 @@ export function useSessionDraft(
     return () => {
       current = false;
     };
-  }, [call, project, checkout, branch, changes, paused, draftOwners, target]);
+  }, [call, project, checkout, branch, changes, paused, ready, draftOwners, target]);
   function rememberOwners(owners: ApiDraft['owners']) {
     draftOwners.current.set(target, owners);
   }

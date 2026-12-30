@@ -28,6 +28,8 @@ export type ApiCollection = {
     session: string;
     file: string;
     head: string | null;
+    /** The generated `{{baseUrl}}`, to tell a new port from an edited one. */
+    baseUrl?: string;
     owners: Record<string, string>;
     accepted?: Record<string, string>;
     baselines?: ApiDraft['baselines'];
@@ -228,7 +230,7 @@ export type ApiPlanRow = {
   additions?: { requests: string[]; variables: number[] };
 };
 
-/** Detached, unsent checkout requests and their comparison with HEAD. */
+/** Detached, unsent checkout requests and their comparison with the branch they left. */
 export type ApiDraft = {
   collection: ApiCollection;
   revision: string;
@@ -252,8 +254,11 @@ export type ApiDraft = {
     }
   >;
   compared: string[];
+  /** The local server `{{baseUrl}}` stands for, and whether a session of the checkout runs it. */
+  server?: { url: string; running: boolean } | null;
   created: number;
   changed: number;
   retired: string[];
+  moves?: Record<string, string>;
   warnings: string[];
 };

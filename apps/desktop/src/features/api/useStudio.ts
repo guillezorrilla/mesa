@@ -115,8 +115,18 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
       })),
     });
   }
-  function edit(item: ApiCollection) {
+  /** `moved` names a request whose ID changed, so its tab and responses follow it. */
+  function edit(item: ApiCollection, moved?: { from: string; to: string }) {
     const next = replace(collections, item);
+    if (moved) {
+      const follow = (id: string) => (id === moved.from ? moved.to : id);
+      exchanges.follow(moved.from, moved.to);
+      update({
+        collections: next,
+        view: view && { ...view, current: follow(current), tabs: tabs.map(follow) },
+      });
+      return;
+    }
     const previous = collections.find((c) => c.id === item.id);
     if (previous && item.requests.length < previous.requests.length) {
       update({

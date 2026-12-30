@@ -14,7 +14,8 @@ import { useElementWidth } from '@/lib/window/useElementSize';
 import { AskDialog } from './AskDialog';
 import { useThreads } from './ask/threads';
 import type { OpenEvidence } from './ask/useEvidence';
-import { BackendDraftPanel } from './BackendDraftPanel';
+import { BackendDraftPanel } from './backend/BackendDraftPanel';
+import { useBackendDraft } from './backend/useBackendDraft';
 import { CollectionPanel } from './CollectionPanel';
 import { ContractDialog } from './contract/ContractDialog';
 import { PairTable } from './editor/PairTable';
@@ -26,7 +27,6 @@ import { StudioHeader, StudioTabs } from './StudioHeader';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { SharingDialog } from './sharing/SharingDialog';
-import { useBackendDraft } from './useBackendDraft';
 import { type NewKind, useStudio } from './useStudio';
 
 type Props = {

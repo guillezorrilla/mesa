@@ -2,6 +2,8 @@ use super::{Budget, Collection, Request, Settings, Value, address, id, text, war
 
 mod inputs;
 
+pub(in crate::api) const RELATIVE: &str = "Set {{baseUrl}} for relative OpenAPI paths.";
+
 pub(in crate::api) fn collection(
     doc: &Value,
     warnings: &mut Vec<String>,
@@ -85,7 +87,7 @@ pub(in crate::api) fn collection(
             let header_bytes = security.as_ref().map_or(0, inputs::Security::header_bytes);
             budget.request(2 * base.len() + 3 * path.len() + 24 + header_bytes)?;
             let base = if base.is_empty() || base.starts_with('/') {
-                warn(warnings, "Set {{baseUrl}} for relative OpenAPI paths.");
+                warn(warnings, RELATIVE);
                 format!("{{baseUrl}}{base}")
             } else {
                 base.into()
