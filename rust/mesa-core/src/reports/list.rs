@@ -87,14 +87,16 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                 r["id"] == parent && r["view"] != "structured" && r.get("endedAt").is_none()
             }) {
                 // Keep ownership in the ledger so a successor can claim the same news.
+                let wake = asked.is_none()
+                    && r["lastState"]["state"] == "idle"
+                    && r["lastState"]["confidence"]
+                        .as_f64()
+                        .is_some_and(|c| c >= threshold);
                 let reason = if asked.as_ref().is_some_and(|a| a.waits) {
                     "the parent asked the person a question"
                 } else if !crate::reports::delivery::hook_ready(call, r, &pending) {
                     "The guardrail or hook size limit prevents automatic delivery. Read pending news with mesa reports --json"
-                } else if asked.is_none()
-                    && r["lastState"]["confidence"]
-                        .as_f64()
-                        .is_some_and(|c| c >= threshold)
+                } else if wake
                     && let Some(thread) = crate::agents::codex::queue::idle(
                         call,
                         r,
@@ -139,6 +141,10 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     }
                     "Check pending news with mesa reports --json"
                 } else {
+                    // The signal carries no news. Only the owning hook can claim it.
+                    if wake && crate::hooks::rewake::eligible(call, r) {
+                        crate::hooks::rewake::notify(dir, parent);
+                    }
                     "Terminal news waits for the parent's next agent hook. Read pending news with mesa reports --json"
                 };
                 deliveries.push(json!({"session": parent, "reports": ids, "status": "waiting",

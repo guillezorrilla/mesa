@@ -34,13 +34,23 @@ fn confirmed_turn(log: &[Map<String, Value>], session: &str, thread: &str) -> bo
     else {
         return false;
     };
-    for hook in parent {
+    while let Some(hook) = parent.next() {
         if !owns(hook) {
             return false;
         }
         match hook["event"].as_str() {
             Some("UserPromptSubmit") => return hook["payload"]["turn_id"] == turn,
-            Some("SessionStart" | "SessionEnd" | "Stop") => return false,
+            // A speaking Stop continues the same turn. Consume the pair together.
+            Some("StopContinued") if hook["payload"]["turn_id"] == turn => {
+                if !parent.next().is_some_and(|prior| {
+                    owns(prior) && prior["event"] == "Stop" && prior["payload"]["turn_id"] == turn
+                }) {
+                    return false;
+                }
+            }
+            Some("SessionStart" | "SessionEnd" | "Stop" | "StopContinued" | "Interrupt") => {
+                return false;
+            }
             _ => {}
         }
     }

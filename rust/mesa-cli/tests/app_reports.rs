@@ -419,7 +419,21 @@ mod parent_news {
             live.write(LOG, &guarded);
             assert_eq!(deliver(&live)[0]["status"], "waiting");
         }
-        live.write(LOG, &restored);
+        let continuation = event("StopContinued", NATIVE, "fresh");
+        live.write(LOG, &format!("{restored}{continuation}\n"));
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        for invalid in [
+            format!("{restored}{stop}\n"),
+            format!("{log}{continuation}\n{stop}\n"),
+            format!(
+                "{restored}{}\n{stop}\n",
+                event("StopContinued", NATIVE, "other")
+            ),
+        ] {
+            live.write(LOG, &invalid);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+        }
+        live.write(LOG, &format!("{restored}{continuation}\n{stop}\n"));
         let sent = deliver(&live);
         assert_eq!(sent[0]["status"], "delivered", "{sent}");
         assert_eq!(sent[0]["via"], "codex-queue");
@@ -427,6 +441,155 @@ mod parent_news {
         assert_eq!(deliver(&live), json!([]));
         assert_eq!(live.read("native").matches("c3c3c3c3 (").count(), 1);
         assert!(!live.home.join("unexpected").exists());
+    }
+
+    fn reporting_family(agent: &str, view: &str) -> Live {
+        let live = family(agent);
+        live.session(
+            PARENT,
+            json!({"agent":agent,"agentSessionId":NATIVE,"view":view}),
+        );
+        for (child, provider) in [
+            ("c3c3c3c3", "claude"),
+            ("a1a1a1a1", "codex"),
+            ("b2b2b2b2", "antigravity"),
+        ] {
+            live.session(child, json!({"parent":PARENT,"agent":provider,"view":view}));
+            live.json(
+                &["report", "done", provider, "--json"],
+                &[("MESA_SESSION_ID", child)],
+            );
+        }
+        live
+    }
+
+    fn all_children_once(text: &str) {
+        for child in ["a1a1a1a1", "b2b2b2b2", "c3c3c3c3"] {
+            assert_eq!(text.matches(&format!("{child} (")).count(), 1, "{text}");
+        }
+    }
+
+    #[test]
+    fn terminal_parent_takes_each_providers_reports_once() {
+        for agent in ["codex", "claude", "antigravity"] {
+            let live = reporting_family(agent, "terminal");
+            let signal = live.home.join(".mesa/default/sessions/p1a2b3c4.wake");
+            if agent == "codex" {
+                live.idle_codex(PARENT);
+                for (event, thread) in [
+                    ("SessionStart", "other"),
+                    ("UserPromptSubmit", NATIVE),
+                    ("Stop", NATIVE),
+                ] {
+                    let payload =
+                        json!({"session_id":thread,"turn_id":"one","hook_event_name":event});
+                    let (status, out, err) = live.run(
+                        &["hook", "codex", "--json"],
+                        &payload.to_string(),
+                        &[("MESA_SESSION_ID", PARENT)],
+                    );
+                    assert_eq!(status, Some(0), "{out}{err}");
+                }
+                assert!(live.read(LOG).contains("SessionIdentityAmbiguous"));
+            }
+            let state = |state: &str| {
+                let last =
+                    json!({"state":state,"confidence":1,"source":"hook","at":super::common::now()});
+                live.session(
+                    PARENT,
+                    json!({"agent":agent,"agentSessionId":NATIVE,"lastState":last}),
+                )
+            };
+            for waiting in ["working", "waiting-question", "waiting-permission"] {
+                state(waiting);
+                assert_eq!(deliver(&live)[0]["status"], "waiting");
+                assert!(!signal.exists() && !live.home.join("native").exists());
+            }
+            state("idle");
+            let sent = deliver(&live);
+            if agent == "codex" {
+                assert_eq!(sent[0]["via"], "codex-queue", "{sent}");
+                all_children_once(&live.read("native"));
+            } else {
+                assert_eq!(sent[0]["status"], "waiting");
+                assert_eq!(pending(&live), 3);
+                if agent == "claude" {
+                    assert!(signal.is_file());
+                    let wake = |id: &str| {
+                        let payload = json!({"hook_event_name":"FileChanged","session_id":id,"file_path":signal});
+                        live.run(
+                            &["hook", "claude", "--continues"],
+                            &payload.to_string(),
+                            &[("MESA_SESSION_ID", PARENT)],
+                        )
+                    };
+                    assert_eq!(wake("other").0, Some(0));
+                    state("waiting-question");
+                    assert_eq!(wake(NATIVE).0, Some(0));
+                    state("idle");
+                    let (code, words, err) = wake(NATIVE);
+                    assert_eq!(code, Some(2), "{words}{err}");
+                    all_children_once(&words);
+                    assert_eq!(wake(NATIVE).0, Some(0));
+                } else {
+                    assert!(!signal.exists());
+                    all_children_once(&hook(&live, agent, "PreInvocation", ""));
+                }
+            }
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!live.home.join("unexpected").exists());
+        }
+    }
+
+    #[test]
+    fn structured_parent_takes_each_providers_reports_once() {
+        use super::common::phone::{host, request};
+        use std::io::Write;
+        for agent in ["codex", "claude", "antigravity"] {
+            let live = reporting_family(agent, "structured");
+            live.tool(
+                "tmux",
+                r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@p1a2b3c4\t123\tmesa\t/\t1\t0\t\t\tlatest\n' ;;
+  *show-hooks*|*set-hook*) exit 0 ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#,
+            );
+            let event = |name: &str, asked: bool| {
+                live.write(LOG,&format!("{}\n",json!({
+                "event":name,"at":super::common::now(),"agent":agent,"agentSessionId":NATIVE,
+                "mesaSessionId":PARENT,"payload":{"session_id":NATIVE},"asksPerson":asked
+            })))
+            };
+            event("UserPromptSubmit", false);
+            let active = deliver(&live);
+            assert_eq!(active[0]["state"], "working", "{agent}: {active}");
+            assert_eq!(active[0]["status"], "waiting");
+            event("Stop", true);
+            let held = deliver(&live);
+            assert!(
+                held[0]["reason"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("question"),
+                "{agent}: {held}"
+            );
+            assert_eq!(pending(&live), 3);
+            event("Stop", false);
+            let socket = host(&live, PARENT);
+            let response = std::thread::spawn(move || {
+                let (mut stream, body) = request(&socket);
+                writeln!(stream, "{{\"ok\":true}}").unwrap();
+                body
+            });
+            let sent = deliver(&live);
+            assert_eq!(sent[0]["status"], "delivered", "{agent}: {sent}");
+            let body = response.join().unwrap();
+            assert_eq!(body["type"], "send");
+            all_children_once(body["text"].as_str().unwrap());
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!live.home.join("unexpected").exists());
+        }
     }
 
     #[test]

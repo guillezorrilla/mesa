@@ -34,6 +34,18 @@ pub(crate) fn install(ctx: &Ctx, id: &str, hooks: &mut Value) {
     hooks["FileChanged"] = json!([{"hooks":[wake]}]);
 }
 
+pub(crate) fn eligible(call: &Call, r: &Value) -> bool {
+    r["agent"] == "claude"
+        && r["kind"] == "interactive"
+        && r["view"] != "structured"
+        && !send::waiting(r)
+        && r["agentSessionId"].as_str().is_some_and(|s| !s.is_empty())
+        && ["endedAt", "sleeping", "switching", "backgroundId"]
+            .iter()
+            .all(|k| r.get(*k).is_none())
+        && matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
+}
+
 pub(super) fn deliver(
     call: &Call,
     dir: &Path,
@@ -46,18 +58,9 @@ pub(super) fn deliver(
         return ExitCode::SUCCESS;
     };
     if call.json
-        || r["agent"] != "claude"
-        || r["kind"] != "interactive"
-        || r["view"] == "structured"
-        || send::waiting(r)
-        || ["endedAt", "sleeping", "switching", "backgroundId"]
-            .iter()
-            .any(|k| r.get(*k).is_some())
+        || !eligible(call, r)
         || payload.get("agent_id").is_some()
-        || !payload["session_id"]
-            .as_str()
-            .is_some_and(|s| !s.is_empty() && r["agentSessionId"] == s)
-        || !matches!(crate::bots::home::held::paused_home(call, r), Ok(None))
+        || payload["session_id"] != r["agentSessionId"]
     {
         return ExitCode::SUCCESS;
     }
@@ -67,20 +70,40 @@ pub(super) fn deliver(
     {
         return ExitCode::SUCCESS;
     }
-    let mut code = ExitCode::SUCCESS;
+    let code = std::cell::Cell::new(ExitCode::SUCCESS);
     let events = crate::profile::context::path_of(call, "events");
     let person_only = crate::reports::delivery::asked(Path::new(&events), id).is_some();
-    queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, |text| {
+    let mut write = |text: &str| {
         let ok = out
             .write_all(text.as_bytes())
             .and_then(|_| out.flush())
             .is_ok();
-        code = if ok {
+        code.set(if ok {
             ExitCode::from(2)
         } else {
             ExitCode::FAILURE
-        };
+        });
         ok
-    });
-    code
+    };
+    queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, &mut write);
+    if code.get() != ExitCode::SUCCESS || person_only || r["lastState"]["state"] != "idle" {
+        return code.get();
+    }
+    if let Ok(config) = crate::profile::config::opened(call)
+        && let Some(threshold) = config["decisions"]["threshold"].as_f64()
+        && r["lastState"]["confidence"]
+            .as_f64()
+            .is_some_and(|c| c >= threshold)
+        && let Some(Some(turn)) = super::plan::turn_reports(call, &Some(config), dir, id)
+    {
+        use crate::sessions::input::handoff::Outcome;
+        crate::reports::delivery::handoff(call, dir, &turn, "Claude wake hook", |text, _| {
+            if write(text) {
+                Outcome::Accepted
+            } else {
+                Outcome::Retry
+            }
+        });
+    }
+    code.get()
 }
