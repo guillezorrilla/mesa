@@ -165,7 +165,10 @@ fn place(change: &mut Change, old: Option<Option<&Request>>, ours: &Request, the
     }
     // Fields edited only here stay out of the change.
     change.fields.retain(|f| upstream.contains(f));
-    let conflict = change.fields.iter().any(|f| here.contains(f))
+    let conflict = change
+        .fields
+        .iter()
+        .any(|f| here.contains(f) || edit::header_conflict(ours, prior, theirs, *f))
         || (change.fields.contains(&Field::Path) && edit::hidden_path(ours, prior, theirs));
     change.side = Some(if conflict { Side::Both } else { Side::Incoming });
 }

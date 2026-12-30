@@ -704,3 +704,72 @@ fn api_workspace_sharing_missing_headers_need_their_own_acceptance() {
     assert_eq!(headers[1], local["requests"][0]["headers"][2]);
     assert_eq!(headers[2]["value"], "{{east}}");
 }
+
+/// A header can change category between the sides, and its name can repeat.
+#[test]
+fn api_workspace_sharing_headers_keep_conflicts_and_repeats() {
+    let live = Live::new();
+    let collection = |headers: &[(&str, &str)]| {
+        let headers: Vec<_> = headers
+            .iter()
+            .map(|(key, value)| json!({"key":key,"value":value,"enabled":true,"description":""}))
+            .collect();
+        json!({"id":"fleet","name":"Fleet","description":"","variables":[],"requests":[{
+            "id":"list","name":"List","folder":"","description":"","method":"GET",
+            "url":"{{baseUrl}}/ships","headers":headers,"body":"","settings":{"timeoutMs":30000,
+                "followRedirects":false,"maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}}]})
+    };
+    let merge = |local: &Value, incoming: &Value, base: &Value, accept: Value| {
+        let input =
+            json!({"reconcile":{"local":local,"incoming":incoming,"base":[base],"accept":accept}});
+        let result = live.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+        assert_eq!(result["ok"], true, "{result}");
+        result["data"].clone()
+    };
+    let none = collection(&[]);
+    let west = collection(&[("X-Region", "{{west}}")]);
+    let east = collection(&[("x-region", "{{east}}")]);
+    let north = collection(&[("X-Region", "{{north}}")]);
+    for (local, incoming, base, subject) in [
+        // Both sides add the name, one edits what the other removes, then the reverse.
+        (&west, &east, &none, "request"),
+        (&east, &none, &west, "headers"),
+        (&none, &east, &west, "request"),
+        (&east, &north, &west, "request"),
+    ] {
+        let changes = merge(local, incoming, base, json!([]))["changes"].clone();
+        assert_eq!(changes.as_array().unwrap().len(), 1, "{changes}");
+        assert_eq!(changes[0]["subject"], subject, "{changes}");
+        assert_eq!(changes[0]["side"], "both", "{changes}");
+    }
+    // An edit to one name does not conflict with a removal of another.
+    let two = collection(&[("X-Region", "{{west}}"), ("X-Shop", "{{shop}}")]);
+    let changes = merge(&two, &east, &two, json!([]))["changes"].clone();
+    assert_eq!(changes[0]["fields"], json!(["headers"]));
+    assert_eq!(changes[0]["side"], "incoming");
+    assert_eq!(changes[1]["subject"], "headers");
+    assert_eq!(changes[1]["side"], "incoming");
+
+    // Omitting one of two rows is a removal. It never rides along with an ordinary edit.
+    let both = collection(&[("X-Region", "{{west}}"), ("X-Region", "{{east}}")]);
+    let changes = merge(&both, &west, &both, json!([]))["changes"].clone();
+    assert_eq!(changes.as_array().unwrap().len(), 1, "{changes}");
+    assert_eq!(changes[0]["subject"], "headers");
+    assert_eq!(
+        changes[0]["local"],
+        "GET {{baseUrl}}/ships\nX-Region: {{east}}"
+    );
+    // One new row replaces one saved row. The other stays until its removal is accepted.
+    let changes = merge(&both, &north, &both, json!([]))["changes"].clone();
+    assert_eq!(changes.as_array().unwrap().len(), 2, "{changes}");
+    let values = |accept: Value| {
+        let merged = merge(&both, &north, &both, accept);
+        let headers = merged["collection"]["requests"][0]["headers"].clone();
+        let rows = headers.as_array().unwrap();
+        json!(rows.iter().map(|h| &h["value"]).collect::<Vec<_>>())
+    };
+    let (edit, removal) = (&changes[0]["id"], &changes[1]["id"]);
+    assert_eq!(values(json!([edit])), json!(["{{east}}", "{{north}}"]));
+    assert_eq!(values(json!([removal])), json!(["{{west}}"]));
+    assert_eq!(values(json!([edit, removal])), json!(["{{north}}"]));
+}
