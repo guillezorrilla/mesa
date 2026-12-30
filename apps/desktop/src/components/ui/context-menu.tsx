@@ -2,6 +2,7 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import { useLayer } from '@/lib/window/side/SideContext';
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -83,7 +84,7 @@ function ContextMenuContent({
     if (content) openedAt.current = performance.now();
   }, []);
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={useLayer()}>
       <ContextMenuPrimitive.Content
         ref={opened}
         // Near an edge of the window the menu opens under the pointer, over one of its items.

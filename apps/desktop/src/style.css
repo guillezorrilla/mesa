@@ -270,6 +270,22 @@
   }
 }
 
+/*
+ * Two windows on one page's code (lib/window/side/joinWindow.ts). Radix counts what is open in both
+ * together, so a menu in one would leave the other deaf to the pointer.
+ */
+:root[data-joined]
+:is(
+  body,
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"]
+) {
+  /* biome-ignore lint/complexity/noImportantStyles: Radix writes it on the element. */
+  pointer-events: auto !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

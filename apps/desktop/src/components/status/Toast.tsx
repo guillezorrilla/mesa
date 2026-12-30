@@ -11,6 +11,7 @@ import {
 import { IconButton } from '@/components/controls/IconButton';
 import { usePlace } from '@/lib/place/usePlace';
 import { useWords } from '@/lib/place/words';
+import { useLatest } from '@/lib/useLatest';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 
@@ -56,9 +57,23 @@ const InPlaceContext = createContext<(text: string) => () => void>(() => () => {
 
 /**
  * Shows toasts by their tone; `useToast()` returns the function that adds one, an alert unless
- * told, with a link when given.
+ * told, with a link when given. One inside another leaves its toasts to that one unless `apart`:
+ * its children are in a window of their own.
  */
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({
+  children,
+  apart = true,
+}: {
+  children: ReactNode;
+  apart?: boolean;
+}) {
+  // Read as it is called: the functions stay the same, as a read that alerts starts over with them.
+  const outer = useLatest({
+    apart,
+    show: useToast(),
+    settled: useSettled(),
+    say: use(InPlaceContext),
+  });
   const [messages, setMessages] = useState<(Message & { id: number })[]>([]);
   const last = useRef(0);
   /** The failures the screen says in place now, one entry for each place. */
@@ -77,6 +92,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
   const show = useCallback(
     (text: string, tone: Tone = 'alert', link?: ToastLink) => {
+      if (!outer.current.apart) return outer.current.show(text, tone, link);
       const id = ++last.current;
       if (tone === 'confirmation') {
         setMessages((all) => [...all, { id, text, tone, link }]);
@@ -92,24 +108,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           : [...all, { id, text, tone, link }],
       );
     },
-    [dismiss],
+    [dismiss, outer],
   );
   const settled = useCallback(
-    (text: string) =>
+    (text: string) => {
+      outer.current.settled(text);
       setMessages((all) =>
         all.some((m) => m.text === text) ? all.filter((m) => m.text !== text) : all,
-      ),
-    [],
+      );
+    },
+    [outer],
   );
   const sayInPlace = useCallback(
     (text: string) => {
+      if (!outer.current.apart) return outer.current.say(text);
       inPlace.current.push(text);
       settled(text);
       return () => {
         inPlace.current.splice(inPlace.current.indexOf(text), 1);
       };
     },
-    [settled],
+    [settled, outer],
   );
   return (
     <ToastContext value={show}>

@@ -1252,7 +1252,7 @@ Not: a file after an `@`, which the agent reads itself.
 The Rust version of one core unit, a crate in `rust/crates/<unit>/` (ADR-0034, ADR-0036): `src/port.rs` and its recording (`cases.jsonl`, what the TypeScript returned and threw), which `tests/cases.rs` holds the port to. Since ADR-0035 the Rust is what runs; the recording pins the behaviour it took over.
 Not: rewrite, migration (a migration is the whole move, made of ports).
 
-**API Studio** is the profile's workbench for HTTP requests and [local protocol clients](docs/api-studio-clients.md). A workspace groups collections of request definitions and environments of variable overrides. Responses stay in the open studio. An investigation is a question about one exchange, answered by a Mesa session that gets only the masked context shown; its turns stay with that exchange while the studio is open.
+**API Studio** is the profile's workbench for HTTP requests and [local protocol clients](docs/api-studio-clients.md). A workspace groups collections of request definitions and environments of variable overrides. Responses stay in the open studio. An investigation is a question about one exchange, answered by a Mesa session that gets only the masked context shown; its turns stay with that exchange while the studio is open. API Studio is embedded in Mesa's window, and can move to one window of its own and back with all of that (ADR-0065).
 
 A [contract review](docs/api-handoff.md) compares a local OpenAPI specification with a pinned Git commit. A Native Git v3 collection is a folder of request YAML files and optional definitions. The review snapshot binds the compared sources and collection to the checkout or selected revision.
 

@@ -6,6 +6,7 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { useOpenFile } from '@/features/files/useOpenFile';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { useSidePlace } from '@/lib/window/side/SideContext';
 import { AskComposer } from './ask/AskComposer';
 import { ConversationPanel } from './ask/ConversationPanel';
 import { CoveragePanel } from './ask/CoveragePanel';
@@ -33,9 +34,11 @@ export function AskDialog(
   const { thread, change, sessions, request, close } = props;
   const s = useAsk(props);
   const openFile = useOpenFile();
+  const apart = !!useSidePlace()?.window;
   // Closed first: the studio is kept hidden behind the session, and shows the exchange on return.
+  // In its own window it stays in view beside the session.
   const leave = (go: () => void) => {
-    close();
+    if (!apart) close();
     go();
   };
   const earlier = thread.conversations.filter((each) => each !== s.active);

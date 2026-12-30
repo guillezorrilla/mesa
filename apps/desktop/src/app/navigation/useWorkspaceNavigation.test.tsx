@@ -9,7 +9,7 @@ test('unsaved file edits hold back another place until they are discarded', asyn
   const place = { ...THIS_MAC, guard: { current: undefined as typeof THIS_MAC.guard.current } };
   let nav: ReturnType<typeof useWorkspaceNavigation> | undefined;
   function Workspace() {
-    nav = useWorkspaceNavigation();
+    nav = useWorkspaceNavigation({ side: undefined, focus: () => {} });
     return null;
   }
   await renderWithMesa(
@@ -36,7 +36,7 @@ test('API Studio drafts guard a machine switch and quit while another view is ac
   const place = { ...THIS_MAC, guard: { current: undefined as typeof THIS_MAC.guard.current } };
   let nav: ReturnType<typeof useWorkspaceNavigation> | undefined;
   function Workspace() {
-    nav = useWorkspaceNavigation();
+    nav = useWorkspaceNavigation({ side: undefined, focus: () => {} });
     return null;
   }
   await renderWithMesa(

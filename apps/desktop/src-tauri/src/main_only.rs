@@ -63,17 +63,20 @@ mod tests {
             asks("main", "tauri://localhost/", "run_mesa").unwrap(),
             "ran"
         );
-        for url in [
-            "mesa-preview://aaaaaaaa/report.html",
-            "tauri://localhost/",
-            "https://tide.test/",
-        ] {
-            assert!(asks("browser-aaaaaaaa", url, "run_mesa").is_err(), "{url}");
-            // One of Tauri's own, which its capability keeps to the main webview.
-            assert!(
-                asks("browser-aaaaaaaa", url, "plugin:event|listen").is_err(),
-                "{url}"
-            );
+        // API Studio's own window has no commands either: the main page makes its calls.
+        for label in ["browser-aaaaaaaa", crate::studio_window::LABEL] {
+            for url in [
+                "mesa-preview://aaaaaaaa/report.html",
+                "tauri://localhost/",
+                "https://tide.test/",
+            ] {
+                assert!(asks(label, url, "run_mesa").is_err(), "{label} {url}");
+                // One of Tauri's own, which its capability keeps to the main webview.
+                assert!(
+                    asks(label, url, "plugin:event|listen").is_err(),
+                    "{label} {url}"
+                );
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { StudioWindow } from '@/features/api/window/useStudioWindow';
 import { useProjectFilter } from '@/features/projects/filter/useProjectFilter';
 import type { SettingsCategory } from '@/features/settings/categories';
 import { usePlace } from '@/lib/place/usePlace';
@@ -9,9 +10,10 @@ import type { Overlay } from './navigation';
 /**
  * Where the workspace is: the view in the main pane, the overlay open over it, and the view held
  * back while the open project has unsaved file edits. `navigate` opens an overlay for the views
- * that are one, and asks before leaving a project with unsaved files.
+ * that are one, and asks before leaving a project with unsaved files. API Studio in a window of its
+ * own is no view: going there puts that window in front.
  */
-export function useWorkspaceNavigation() {
+export function useWorkspaceNavigation(studio: Pick<StudioWindow, 'side' | 'focus'>) {
   const [view, setView] = useState<WorkspaceView>({ kind: 'sessions' });
   const [apiDirty, setApiDirty] = useState(false);
   const [filesDirty, setFilesDirty] = useState(false);
@@ -40,6 +42,16 @@ export function useWorkspaceNavigation() {
   const [reviewsProject, setReviewsProject] = useProjectFilter(
     view.kind === 'reviews' ? view : undefined,
   );
+  // API Studio leaves for its own window to what was open before it, and comes back into view.
+  const [besideApi, setBesideApi] = useState<WorkspaceView>({ kind: 'sessions' });
+  const [apart, setApart] = useState(false);
+  if (view.kind !== 'api' && view !== besideApi) setBesideApi(view);
+  if (!!studio.side !== apart) {
+    setApart(!!studio.side);
+    if (studio.side) setView(besideApi);
+    else if (filesDirty && view.kind === 'project') holdBack(() => setView({ kind: 'api' }));
+    else setView({ kind: 'api' });
+  }
   const [overlay, setOverlay] = useState<Overlay>();
   const [settings, setSettings] = useState<{ category: SettingsCategory; project?: string }>();
   // What the company guide, which fills the window, was opened over.
@@ -58,6 +70,10 @@ export function useWorkspaceNavigation() {
       if (next.kind === 'company' && view.kind !== 'company')
         setBeforeGuide({ view, settings: overlay === 'settings' });
       setOverlay(undefined);
+      if (next.kind === 'api' && studio.side) {
+        studio.focus();
+        return;
+      }
       if (
         filesDirty &&
         view.kind === 'project' &&
@@ -66,7 +82,7 @@ export function useWorkspaceNavigation() {
         holdBack(() => setView(next));
       else setView(next);
     },
-    [filesDirty, holdBack, overlay, view],
+    [filesDirty, holdBack, overlay, studio, view],
   );
   // Another place is another tree, which would drop every open file's edits too.
   const holds = apiDirty || unsaved || (filesDirty && view.kind === 'project');

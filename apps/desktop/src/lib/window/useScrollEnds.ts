@@ -11,6 +11,8 @@ export function useScrollEnds() {
   // A ref that watches, not an effect: a dialog's box is there only after its portal is.
   const ref = (box: HTMLElement | null) => {
     if (!box) return;
+    // An observer hears only the window it was made in, which may not be the app's.
+    const { ResizeObserver } = box.ownerDocument.defaultView ?? window;
     const sizes = new ResizeObserver(() => look(box));
     const watch = () => {
       for (const each of [box, ...box.children]) sizes.observe(each);
