@@ -12,7 +12,7 @@ export type ApiEnvironment = { id: string; name: string; variables: ApiPair[] };
 export type ApiCollection = {
   id: string;
   name: string;
-  source?: { project: string; session: string; file: string };
+  source?: { project: string; checkout?: string; session: string; file: string };
   description: string;
   variables: ApiPair[];
   requests: ApiRequest[];

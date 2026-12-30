@@ -1,4 +1,4 @@
-//! Definitions and workspace selections persist. Each save compares revisions under the write lock.
+//! Only definitions persist. Each save compares the revision under the same lock as the write.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Library, Pair, Workspace};
+use super::{Library, Pair, Request, Workspace};
 use crate::cli::output::Failure;
 use crate::shared::state::{Change, change_json, read_json};
 
@@ -36,7 +36,7 @@ pub(super) fn sensitive(key: &str) -> bool {
     .any(|part| key.contains(part))
 }
 
-pub(super) fn placeholder(value: &str) -> bool {
+fn placeholder_name(value: &str) -> Option<&str> {
     let value = value.trim();
     let value = value
         .split_once(' ')
@@ -47,11 +47,29 @@ pub(super) fn placeholder(value: &str) -> bool {
     value
         .strip_prefix("{{")
         .and_then(|v| v.strip_suffix("}}"))
-        .is_some_and(|name| !name.trim().is_empty() && !name.contains(['{', '}']))
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && !name.contains(['{', '}']))
 }
 
-fn credentials(key: &str, value: &str) -> Result<(), Failure> {
-    if sensitive(key) && !value.is_empty() && !placeholder(value) {
+pub(super) fn placeholder(value: &str) -> bool {
+    placeholder_name(value).is_some()
+}
+
+pub(super) fn credential_header(key: &str, description: &str) -> bool {
+    sensitive(key) || description == "API key authorization"
+}
+
+pub(super) fn credential_names(requests: &[Request]) -> HashSet<&str> {
+    requests
+        .iter()
+        .flat_map(|r| &r.headers)
+        .filter(|row| credential_header(&row.key, &row.description))
+        .filter_map(|row| placeholder_name(&row.value))
+        .collect()
+}
+
+fn credentials(private: bool, value: &str) -> Result<(), Failure> {
+    if private && !value.is_empty() && !placeholder(value) {
         return Err(Failure::usage(
             "Use a {{variable}} for credentials and supply its value only when sending.",
         ));
@@ -59,9 +77,14 @@ fn credentials(key: &str, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn pairs(rows: &[Pair]) -> Result<(), Failure> {
-    rows.iter()
-        .try_for_each(|row| credentials(&row.key, &row.value))
+fn variables(rows: &[Pair], names: &HashSet<&str>) -> Result<(), Failure> {
+    for row in rows {
+        credentials(
+            sensitive(&row.key) || names.contains(row.key.trim()),
+            &row.value,
+        )?;
+    }
+    Ok(())
 }
 
 fn validate_view(workspace: &Workspace) -> Result<(), Failure> {
@@ -122,10 +145,7 @@ fn validate(library: &Library) -> Result<(), Failure> {
     for workspace in &library.workspaces {
         check(&workspace.id, &workspace.name)?;
         validate_view(workspace)?;
-        for environment in &workspace.environments {
-            check(&environment.id, &environment.name)?;
-            pairs(&environment.variables)?;
-        }
+        let mut environment_secrets = HashSet::new();
         for collection in &workspace.collections {
             check(&collection.id, &collection.name)?;
             if let Some(source) = &collection.source
@@ -140,14 +160,18 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     "A collection source needs a project, session and relative file path.",
                 ));
             }
-            pairs(&collection.variables)?;
+            let names = credential_names(&collection.requests);
+            variables(&collection.variables, &names)?;
+            environment_secrets.extend(names);
             for request in &collection.requests {
                 check(&request.id, &request.name)?;
                 request.validate().map_err(Failure::usage)?;
-                pairs(&request.headers)?;
+                for row in &request.headers {
+                    credentials(credential_header(&row.key, &row.description), &row.value)?;
+                }
                 if let Some((_, query)) = request.url.split_once('?') {
                     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-                        credentials(&key, &value)?;
+                        credentials(sensitive(&key), &value)?;
                     }
                 }
                 if url::Url::parse(&request.url)
@@ -156,6 +180,10 @@ fn validate(library: &Library) -> Result<(), Failure> {
                     return Err(Failure::usage("Remove credentials from the request URL."));
                 }
             }
+        }
+        for environment in &workspace.environments {
+            check(&environment.id, &environment.name)?;
+            variables(&environment.variables, &environment_secrets)?;
         }
     }
     Ok(())
@@ -197,4 +225,52 @@ pub(super) fn save(path: &Path, mut library: Library) -> Result<Library, Failure
         Change::Next(json!(library), library)
     })
     .ok_or_else(|| Failure::internal("Cannot update the API library. Check the file and retry."))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::import;
+
+    #[test]
+    fn import_guard_keeps_header_credentials_send_only_in_both_scopes() {
+        let preview = import::parse(r#"{
+            "info":{"name":"Shop"},
+            "variable":[{"key":"login","value":"private"},{"key":"pin","value":"other"}],
+            "item":[
+                {"request":{"url":"{{host}}/a","header":[{"key":"Authorization","value":"Basic {{ login }}"}],
+                    "body":{"mode":"raw","raw":"{}","options":{"raw":{"language":"json"}}}}},
+                {"request":{"url":"{{host}}/b","header":[{"key":"X-API-Key","value":"{{pin}}"},
+                    {"key":"content-type","value":"application/custom"}],
+                    "body":{"mode":"raw","raw":"{}","options":{"raw":{"language":"json"}}}}}
+            ]
+        }"#).unwrap();
+        let c = &preview.collections[0];
+        assert!(
+            c.variables
+                .iter()
+                .all(|row| row.value.is_empty() && !row.enabled)
+        );
+        assert!(!preview.warnings.is_empty());
+        assert_eq!(c.requests[0].headers[1].value, "application/json");
+        assert_eq!(c.requests[1].headers.len(), 2);
+        assert_eq!(c.requests[1].headers[1].value, "application/custom");
+
+        let mut library: Library = serde_json::from_value(json!({
+            "revision":0,"workspaces":[{"name":"Lab","id":"w","collections":preview.collections,
+                "environments":[{"id":"e","name":"Local","variables":[]}]
+            }]
+        }))
+        .unwrap();
+        assert!(validate(&library).is_ok());
+        let mut literal = c.variables[0].clone();
+        literal.value = "private".into();
+        library.workspaces[0].environments[0]
+            .variables
+            .push(literal);
+        assert!(validate(&library).is_err());
+        library.workspaces[0].environments.clear();
+        library.workspaces[0].collections[0].variables[1].value = "other".into();
+        assert!(validate(&library).is_err());
+    }
 }

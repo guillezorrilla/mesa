@@ -4,6 +4,12 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 
+const placeholder = /\{\{([^{}]+)\}\}/g;
+
+function namesIn(field: string) {
+  return Array.from(field.matchAll(placeholder), (match) => match[1]?.trim());
+}
+
 function values(rows: ApiPair[]) {
   return new Map(rows.filter((row) => row.enabled).map((row) => [row.key.trim(), row.value]));
 }
@@ -17,8 +23,7 @@ export function missingNames(request: ApiRequest, variables: ApiPair[]) {
   ];
   const names = new Set<string>();
   for (const field of fields) {
-    for (const match of field.matchAll(/\{\{([^{}]+)\}\}/g)) {
-      const key = match[1]?.trim();
+    for (const key of namesIn(field)) {
       if (key && !known.get(key)) names.add(key);
     }
   }
@@ -46,11 +51,10 @@ export function SendDialog({
     enabled: true,
   }));
   const map = values([...variables, ...extra]);
+  const urlNames = new Set(namesIn(request.url));
   let destination = '';
   try {
-    const url = new URL(
-      request.url.replace(/\{\{([^{}]+)\}\}/g, (_, key) => map.get(key.trim()) ?? ''),
-    );
+    const url = new URL(request.url.replace(placeholder, (_, key) => map.get(key.trim()) ?? ''));
     if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password)
       destination = url.origin;
   } catch {
@@ -93,7 +97,7 @@ export function SendDialog({
                 set(next);
               }}
             />
-            {request.url.includes(`{{${name}}}`) && (
+            {urlNames.has(name) && (
               <span className="text-xs text-muted-foreground">
                 Used in the URL. Avoid sensitive values.
               </span>

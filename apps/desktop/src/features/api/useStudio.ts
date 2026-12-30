@@ -119,7 +119,12 @@ export function useStudio(initial: ApiLibrary) {
     });
   }
   function add(items: Pick<ApiImport, 'collections' | 'environments'>, draft?: SessionDraft) {
-    const source = draft && { project: draft.project, file: draft.file, session: draft.session };
+    const source = draft && {
+      project: draft.project,
+      checkout: draft.checkout,
+      file: draft.file,
+      session: draft.session,
+    };
     const incoming = source ? items.collections.map((c) => ({ ...c, source })) : items.collections;
     update({
       collections: [...collections, ...incoming],
@@ -165,6 +170,17 @@ export function useStudio(initial: ApiLibrary) {
       });
     }
   }
+  const dirty = workspaces.some(changed);
+  const newer = initial.revision > saved.revision;
+  if (newer && !dirty && !pending && !sending) adopt(initial);
+
+  function adopt(data: ApiLibrary) {
+    setSaved(data);
+    setLibrary(data);
+    setHistory({});
+    setVariablesFor(undefined);
+    setError('');
+  }
   function save() {
     start(async () => {
       const result = await call('api.save', library);
@@ -184,10 +200,7 @@ export function useStudio(initial: ApiLibrary) {
         setError(result.error.message);
         return;
       }
-      setSaved(result.data);
-      setLibrary(result.data);
-      setHistory({});
-      setError('');
+      adopt(result.data);
     });
   }
   async function send(extra: ApiPair[] = []) {
@@ -232,10 +245,13 @@ export function useStudio(initial: ApiLibrary) {
     results,
     last,
     variables,
-    error,
+    error:
+      newer && dirty
+        ? 'The API library changed elsewhere. Your edits are still here. Reload to discard them.'
+        : error,
     pending,
     busy: !!sending,
-    dirty: workspaces.some(changed),
+    dirty,
     workspaceDirty: changed(workspace),
     canSave: saved !== library,
     tabs: tabs.map((id) => requests.find((r) => r.id === id)).filter((r): r is ApiRequest => !!r),

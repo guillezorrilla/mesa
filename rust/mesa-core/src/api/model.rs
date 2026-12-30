@@ -56,6 +56,8 @@ pub struct Collection {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CollectionSource {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<String>,
     pub project: String,
     pub session: String,
     pub file: String,

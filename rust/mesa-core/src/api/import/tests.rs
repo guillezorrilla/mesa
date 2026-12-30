@@ -66,3 +66,24 @@ paths:
     let json = parse(r#"{"openapi":"3.1.0","paths":{"/items":{"post":{}}}}"#).unwrap();
     assert_eq!(json.collections[0].requests[0].url, "{{baseUrl}}/items");
 }
+
+#[test]
+fn import_guard_limits_shared_paths_before_copying_them() {
+    let long = "a".repeat(1 << 18);
+    let mut paths = serde_json::Map::new();
+    for i in 0..34 {
+        paths.insert(format!("/{i}"), serde_json::json!({"get":{}}));
+    }
+    let openapi = serde_json::json!({"openapi":"3.1.0","servers":[{"url":long}],"paths":paths});
+    let postman = serde_json::json!({"info":{},"item":[{"name":long,
+        "item":vec![serde_json::json!({"request":"{{host}}/item"});34]}]});
+    for doc in [openapi, postman] {
+        let error = parse(&doc.to_string()).unwrap_err();
+        assert!(error.contains("expands beyond"));
+    }
+    let mut budget = super::Budget {
+        requests: super::REQUEST_LIMIT,
+        bytes: 0,
+    };
+    assert!(budget.request(0).is_err());
+}

@@ -1,8 +1,9 @@
-use super::{Collection, Request, Settings, Value, address, id, text, warn};
+use super::{Budget, Collection, Request, Settings, Value, address, id, text, warn};
 
 pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
     let paths = doc["paths"].as_object().ok_or("Expected OpenAPI paths.")?;
     let mut requests = vec![];
+    let mut budget = Budget::default();
     if doc.get("components").is_some() || doc.get("security").is_some() {
         warn(
             warnings,
@@ -70,6 +71,8 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 }
                 None => "",
             };
+            // Braces may double, and the fallback name repeats the path.
+            budget.request(2 * base.len() + 3 * path.len() + 24)?;
             let base = if base.is_empty() || base.starts_with('/') {
                 warn(warnings, "Set {{baseUrl}} for relative OpenAPI paths.");
                 format!("{{baseUrl}}{base}")
