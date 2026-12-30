@@ -42,9 +42,12 @@ export function ProtocolPanel({
   const streaming = client.kind === 'SSE' || socket;
   const busy = run.state === 'Running';
   const { names, inherited, scheme } = sendDetails(request, variables, collection.authorization);
-  const inheritedHeader = inherited && typeof inherited[1] !== 'string' ? inherited : undefined;
+  const supported =
+    inherited && (typeof inherited[1] !== 'string' || inherited[1] === 'none')
+      ? inherited
+      : undefined;
   const needsAuth =
-    !!scheme || request.auth === 'blocked' || (request.auth === 'inherit' && !inheritedHeader);
+    !!scheme || request.auth === 'blocked' || (request.auth === 'inherit' && !supported);
   const problem = needsAuth
     ? 'Choose a header in Authorization or select No auth.'
     : request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data'
@@ -141,7 +144,9 @@ export function ProtocolPanel({
             headers={request.headers}
             auth={needsAuth ? 'blocked' : request.auth}
             inherited={
-              inheritedHeader ? `Using ${inheritedHeader[0] || collection.name}` : undefined
+              supported
+                ? `Using ${supported[0] || collection.name}${supported[1] === 'none' ? ' (No auth)' : ''}`
+                : undefined
             }
             onChange={(headers, auth) => onChange({ ...request, headers, auth })}
           />

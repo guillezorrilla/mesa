@@ -168,15 +168,14 @@ fn execute(
         (MAX_RESPONSE + MAX_HEADERS + 1) as u64,
         stopped,
     ) {
-        Some(process::Launched::Done(status, out, err)) if status.success() => {
+        Some(process::Launched::Done(status, out, err))
+            if status.success() || status.code() == Some(28) =>
+        {
+            exchange.incomplete = !status.success();
             let header_bytes = std::str::from_utf8(&err)
                 .ok()
                 .and_then(|text| text.split_whitespace().nth(5)?.parse::<usize>().ok());
             (out, Timing::read(&err), header_bytes)
-        }
-        Some(process::Launched::Done(status, out, _)) if status.code() == Some(28) => {
-            exchange.incomplete = true;
-            (out, None, None)
         }
         Some(process::Launched::Done(status, _, _)) => {
             return Err(match status.code() {
@@ -200,28 +199,18 @@ fn execute(
             super::Scheme::Digest | super::Scheme::Ntlm
         ))
     );
-    let parsed = parse(&out, elapsed(), header_bytes.filter(|_| negotiated));
-    let (mut response, protocol) = if exchange.incomplete {
-        let (mut response, protocol) = parsed.map_err(|_| TIMEOUT)?;
-        exchange::complete_records(&mut response).ok_or(TIMEOUT)?;
-        (response, protocol)
+    let parsed = parse(
+        &out,
+        elapsed(),
+        header_bytes.filter(|_| negotiated),
+        exchange.incomplete,
+    );
+    let (response, protocol, binary) = if exchange.incomplete {
+        parsed.map_err(|_| TIMEOUT)?
     } else {
         parsed?
     };
-    let bytes = &out[out.len() - response.bytes..];
-    exchange.binary = bytes.contains(&0)
-        || std::str::from_utf8(bytes).is_err()
-        || response.headers.iter().any(|h| {
-            h.key == "content-type"
-                && h.value.split(';').next().is_some_and(|media| {
-                    media
-                        .trim()
-                        .eq_ignore_ascii_case("application/octet-stream")
-                })
-        });
-    if exchange.binary {
-        response.body = super::MASK.into();
-    }
+    exchange.binary = binary;
     exchange.hops.push(Hop {
         method: hop.method.into(),
         status: response.status,
@@ -301,7 +290,8 @@ fn parse(
     out: &[u8],
     elapsed_ms: u64,
     negotiated_headers: Option<usize>,
-) -> Result<(Response, &[u8]), String> {
+    incomplete: bool,
+) -> Result<(Response, &[u8], bool), String> {
     let invalid = "Invalid or oversized HTTP response.";
     let mut rest = out;
     let mut remaining = MAX_HEADERS;
@@ -326,6 +316,29 @@ fn parse(
             return Err(invalid.into());
         }
         let protocol = head.split(|b| *b == b' ').next().unwrap_or_default();
+        let mut media = headers
+            .iter()
+            .filter(|(name, _)| name == "content-type")
+            .filter_map(|(_, value)| value.split(';').next().map(str::trim));
+        let first = media.next().unwrap_or_default();
+        let body = if incomplete {
+            if media.next().is_some() {
+                return Err(TIMEOUT.into());
+            }
+            exchange::complete_records(rest, first).ok_or(TIMEOUT)?
+        } else {
+            rest
+        };
+        let octet_stream = std::iter::once(first)
+            .chain(media)
+            .any(|value| value.eq_ignore_ascii_case("application/octet-stream"));
+        let text = std::str::from_utf8(body)
+            .ok()
+            .filter(|s| !octet_stream && !s.contains('\0'));
+        let binary = text.is_none();
+        if incomplete && binary {
+            return Err(TIMEOUT.into());
+        }
         return Ok((
             Response {
                 status,
@@ -339,16 +352,13 @@ fn parse(
                         description: String::new(),
                     })
                     .collect(),
-                body: std::str::from_utf8(rest)
-                    .ok()
-                    .filter(|s| !s.contains('\0'))
-                    .unwrap_or(super::MASK)
-                    .to_owned(),
+                body: text.unwrap_or(super::MASK).to_owned(),
                 bytes: rest.len(),
                 outcomes: vec![],
                 exchange: None,
             },
             protocol,
+            binary,
         ));
     }
 }
@@ -361,12 +371,14 @@ mod tests {
     fn redirect_keeps_the_request_on_307_and_drops_the_body_on_303() {
         let request: Request = serde_json::from_value(serde_json::json!({
             "id":"r","name":"Submit","folder":"","description":"","method":"POST",
-            "url":"https://example.test/create","headers":[],"body":"@literal",
+            "url":"https://example.test/create","headers":[{"key":"X-Test","value":"ready","enabled":true,"description":""}],"body":"@literal",
             "settings":crate::api::Settings::default()
         }))
         .unwrap();
         let mut hop = Resolved::new(&request, &[], &[]).unwrap();
-        let (mut response, _) = parse(b"HTTP/2 307\r\nLocation: /next\r\n\r\n", 0, None).unwrap();
+        assert_eq!(hop.headers, vec![("X-Test".to_owned(), "ready".to_owned())]);
+        let (mut response, _, _) =
+            parse(b"HTTP/2 307\r\nLocation: /next\r\n\r\n", 0, None, false).unwrap();
         assert!(redirect(&mut hop, &response, 0, false).is_err());
         assert!(redirect(&mut hop, &response, 2, false).unwrap());
         assert_eq!(hop.url.path(), "/next");
@@ -392,7 +404,7 @@ mod tests {
         }
         let out =
             b"HTTP/1.1 100 Continue\r\n\r\nHTTP/2 302\r\nLocation: /x\r\n\r\nHTTP/2 200\r\n\r\n";
-        let (response, _) = parse(out, 10, None).unwrap();
+        let (response, _, _) = parse(out, 10, None, false).unwrap();
         assert_eq!(response.status, 302);
         assert_eq!(response.body, "HTTP/2 200\r\n\r\n");
     }

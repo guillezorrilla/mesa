@@ -95,7 +95,7 @@ impl<'a> Resolved<'a> {
         )?;
         query_credentials(&url, &mut private);
         // A private variable can appear under an ordinary field name.
-        let fields = [&request.url, &request.body].into_iter().chain(
+        let templates = [&request.url, &request.body].into_iter().chain(
             request
                 .headers
                 .iter()
@@ -103,7 +103,7 @@ impl<'a> Resolved<'a> {
                 .flat_map(|h| [&h.key, &h.value]),
         );
         let mut used = std::collections::HashSet::new();
-        for field in fields {
+        for field in templates {
             for part in field.split("{{").skip(1) {
                 if let Some((name, _)) = part.split_once("}}")
                     && used.insert(name.trim())

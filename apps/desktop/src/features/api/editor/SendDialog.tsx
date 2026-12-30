@@ -107,20 +107,27 @@ export function SendDialog({
   const urlNames = new Set(namesIn(request.url));
   const socket = request.client?.kind === 'WebSocket' || request.client?.kind === 'Socket.IO';
   const protocol = socket ? 'ws:' : request.client?.kind === 'MQTT' ? 'mqtt:' : undefined;
-  let destination = '';
-  try {
-    const url = new URL(
-      request.url.replace(placeholder, (_, key) => map.get(key.trim())?.row.value ?? ''),
-    );
-    if (
-      (protocol ? url.protocol === protocol : ['http:', 'https:'].includes(url.protocol)) &&
-      !url.username &&
-      !url.password
-    )
-      destination = protocol === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
-  } catch {
-    /* A base URL can be one of the missing values. */
+  function origin(values: Record<string, string>, omit?: string) {
+    try {
+      const url = new URL(
+        request.url.replace(placeholder, (_, raw: string) => {
+          const key = raw.trim();
+          if (key === omit) return '';
+          return Object.hasOwn(values, key) ? (values[key] ?? '') : (map.get(key)?.row.value ?? '');
+        }),
+      );
+      if (
+        (protocol ? url.protocol === protocol : ['http:', 'https:'].includes(url.protocol)) &&
+        !url.username &&
+        !url.password
+      )
+        return protocol === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
+    } catch {
+      // A base URL can be one of the missing values.
+    }
+    return '';
   }
+  const destination = origin(inputs);
   return (
     <ActionDialog
       title={
@@ -182,12 +189,23 @@ export function SendDialog({
               spellCheck={false}
               value={extra[i]?.value ?? ''}
               onChange={(e) => {
-                const next = { ...inputs, [name]: e.target.value };
-                if (urlNames.has(name)) {
+                const value = e.target.value;
+                const next = { ...inputs, [name]: value };
+                const target = urlNames.has(name) ? origin(next) : destination;
+                if (target !== destination) {
                   setCredentials(initialCredentials(scheme));
                   edit([]);
                   update({});
-                  for (const key of names) if (!urlNames.has(key)) delete next[key];
+                  // Keep only the inputs that form the origin itself, such as host and port.
+                  for (const key of Object.keys(inputs)) {
+                    if (key === name) continue;
+                    if (
+                      !urlNames.has(key) ||
+                      (destination && origin(inputs, key) === destination) ||
+                      (target && origin(next, key) === target)
+                    )
+                      delete next[key];
+                  }
                 }
                 set(next);
               }}

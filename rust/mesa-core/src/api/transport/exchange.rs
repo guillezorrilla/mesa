@@ -159,28 +159,24 @@ pub(super) fn redact(response: &mut Response, private: Vec<String>, tests: &[Che
 }
 
 // curl can time out mid-record. Only a terminated event or JSON line is inspectable.
-pub(super) fn complete_records(response: &mut Response) -> Option<()> {
-    let media = response
-        .headers
-        .iter()
-        .find(|h| h.key == "content-type")?
-        .value
-        .split(';')
-        .next()?
-        .trim()
-        .to_ascii_lowercase();
-    let body = &mut response.body;
-    let end = match media.as_str() {
-        "text/event-stream" => ["\r\n\r\n", "\n\n"]
-            .iter()
-            .filter_map(|sep| body.rfind(*sep).map(|pos| pos + sep.len()))
+pub(super) fn complete_records<'a>(body: &'a [u8], media: &str) -> Option<&'a [u8]> {
+    let end = match media.to_ascii_lowercase().as_str() {
+        "text/event-stream" => [b"\r\n\r\n".as_slice(), b"\n\n"]
+            .into_iter()
+            .filter_map(|sep| {
+                body.windows(sep.len())
+                    .rposition(|w| w == sep)
+                    .map(|pos| pos + sep.len())
+            })
             .max()?,
-        "application/x-ndjson" | "application/ndjson" => body.rfind('\n')? + 1,
-        "application/json-seq" => body.rfind('\x1e')?,
+        "application/x-ndjson" | "application/ndjson" => {
+            body.iter().rposition(|&b| b == b'\n')? + 1
+        }
+        "application/json-seq" => body.iter().rposition(|&b| b == 0x1e)?,
         _ => return None,
     };
-    body.truncate(end);
-    (!body.trim().is_empty()).then_some(())
+    let records = &body[..end];
+    (!records.trim_ascii().is_empty()).then_some(records)
 }
 
 pub(super) fn cookie_values(response: &Response, private: &mut Vec<String>) {
