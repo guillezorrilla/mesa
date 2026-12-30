@@ -357,3 +357,35 @@ test('collection run uses the reviewed requests and environment through a same-I
   expect(document.body.textContent).toContain('TLS verification off');
   expect(document.body.textContent).toContain('with Updated.');
 });
+
+test('hiding the library during a run keeps the run and its report open', async () => {
+  const collection = { id: 'c', name: 'Ships', variables: [], requests: [request('List', '')] };
+  const workspace = {
+    id: 'w',
+    name: 'Local',
+    collections: [collection],
+    environments: [],
+    view: { current: 'List', tabs: ['List'] },
+  };
+  const pending = deferred();
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api run': () => pending.promise,
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  const toggle = labelled('Toggle library');
+  await click(button('Run collection'));
+  await click(document.querySelector<HTMLElement>('[data-testid="api-run-submit"]') ?? undefined);
+  expect(button('Cancel run')).toBeDefined();
+  await act(async () => toggle?.click());
+  expect(document.querySelector('aside[hidden]')).toBeTruthy();
+  expect(calls.some((args) => args.includes('cancel'))).toBe(false);
+  await act(async () =>
+    pending.resolve(envelope({ state: 'passed', planned: 1, failed: 0, steps: [] })),
+  );
+  expect(document.querySelector('[data-testid="api-run-json"]')).toBeTruthy();
+});

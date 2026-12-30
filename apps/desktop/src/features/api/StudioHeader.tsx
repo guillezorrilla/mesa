@@ -2,6 +2,7 @@ import {
   Ellipsis,
   FileDiff,
   FileOutput,
+  Layers,
   PanelLeft,
   Plus,
   RefreshCw,
@@ -10,7 +11,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useId } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
+import { MenuRow } from '@/components/controls/MenuRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,11 +46,14 @@ export function StudioHeader({
   ask: () => void;
 }) {
   const { workspace, collection } = s;
+  const tools = useId();
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 @max-[54rem]/studio:gap-1 @max-[54rem]/studio:px-2">
       <div className="mr-1 flex items-center gap-2 border-r pr-3">
         <h1 className="font-semibold text-base">API Studio</h1>
-        <Badge variant="secondary">Beta</Badge>
+        <Badge variant="secondary" className="@max-[48rem]/studio:hidden">
+          Beta
+        </Badge>
       </div>
       <WorkspaceMenu
         workspace={workspace}
@@ -83,35 +89,11 @@ export function StudioHeader({
         <Upload />
         Import
       </Button>
-      {!machine && (
-        <>
-          <div className="hidden gap-2 @[71rem]/studio:flex">
-            {localTools.map(({ id, label, icon: Icon }) => (
-              <Button key={id} size="sm" variant="outline" onClick={() => setDialog(id)}>
-                <Icon /> {label}
-              </Button>
-            ))}
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton
-                className="@[71rem]/studio:hidden"
-                icon={Ellipsis}
-                label="More API tools"
-              />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {localTools.map(({ id, label, icon: Icon }) => (
-                <DropdownMenuItem key={id} onSelect={() => setDialog(id)}>
-                  <Icon /> {label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
-      )}
-      <div className="ml-auto flex items-center gap-1">
-        <span className="max-w-32 truncate text-muted-foreground text-xs" title={machine}>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        <span
+          className={`max-w-32 truncate text-muted-foreground text-xs ${machine ? '' : '@max-[48rem]/studio:hidden'}`}
+          title={machine}
+        >
           {machine ?? 'This Mac'}
         </span>
         {s.busy && !s.exchanges.sending && (
@@ -124,12 +106,6 @@ export function StudioHeader({
             Cancel request
           </Button>
         )}
-        <IconButton
-          label="Reload library"
-          icon={RefreshCw}
-          disabled={s.busy}
-          onClick={() => (s.dirty ? setDialog('reload') : s.reload())}
-        />
         <Button
           size="sm"
           variant={s.dirty ? 'default' : 'ghost'}
@@ -139,10 +115,42 @@ export function StudioHeader({
           <Save />
           {s.pending ? 'Working...' : 'Save all'}
         </Button>
-        <Button size="sm" variant="secondary" disabled={s.exchanges.sending} onClick={ask}>
+        <Button size="sm" variant="outline" disabled={s.exchanges.sending} onClick={ask}>
           <Sparkles />
           Ask AI
         </Button>
+        <IconButton
+          icon={Ellipsis}
+          label="More API tools"
+          className="active:bg-picked"
+          popoverTarget={tools}
+        />
+        <div
+          id={tools}
+          popover="auto"
+          className="m-auto w-44 rounded-md border bg-popover p-1 whitespace-normal text-popover-foreground shadow-lg [position-area:bottom_span-left] supports-[position-area:bottom]:inset-auto supports-[position-area:bottom]:m-0"
+        >
+          {!machine &&
+            localTools.map(({ id, label, icon: Icon }) => (
+              <MenuRow
+                key={id}
+                popoverTarget={tools}
+                popoverTargetAction="hide"
+                onClick={() => setDialog(id)}
+              >
+                <Icon /> {label}
+              </MenuRow>
+            ))}
+          <MenuRow
+            aria-label="Reload library"
+            popoverTarget={tools}
+            popoverTargetAction="hide"
+            disabled={s.busy}
+            onClick={() => (s.dirty ? setDialog('reload') : s.reload())}
+          >
+            <RefreshCw /> Reload library
+          </MenuRow>
+        </div>
       </div>
     </header>
   );
@@ -155,20 +163,26 @@ export function StudioTabs({
 }: Actions & { toggleLibrary: () => void }) {
   const { workspace, request, collection } = s;
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b bg-panel px-2 py-1">
+    <div className="flex shrink-0 items-center gap-2 border-b bg-panel px-2 py-1.5">
       <IconButton icon={PanelLeft} label="Toggle library" onClick={toggleLibrary} />
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
         {s.tabs.map((r) => (
           <div
             key={r.id}
             aria-current={request === r}
-            className="flex items-center rounded-md aria-current:bg-picked"
+            className="flex min-w-32 items-center rounded-md aria-current:bg-picked"
           >
-            <Button variant="ghost" size="sm" onClick={() => s.open(r)}>
-              <span className={`font-mono text-xs ${methodColor(r.method)}`}>
+            <Button
+              variant="ghost"
+              className="min-w-0 shrink px-2 pr-1"
+              title={r.name}
+              size="sm"
+              onClick={() => s.open(r)}
+            >
+              <span className={`font-mono text-[11px] font-semibold ${methodColor(r.method)}`}>
                 {r.client?.kind ?? r.method}
               </span>
-              <span className="max-w-40 truncate">{r.name}</span>
+              <span className="max-w-40 truncate font-normal text-[13px]">{r.name}</span>
             </Button>
             <IconButton
               icon={X}
@@ -182,8 +196,11 @@ export function StudioTabs({
           <IconButton icon={Plus} label="Add request" onClick={() => create('request')} />
         )}
       </div>
-      <div className="w-44">
+      <div className="flex w-36 max-w-[38%] items-center @max-[60rem]/studio:w-28">
+        <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <NativeSelect
+          size="sm"
+          className="border-transparent pl-2 text-[13px] shadow-none dark:bg-transparent"
           aria-label="Active environment"
           value={s.activeEnv}
           onChange={(e) => s.activate(e.target.value)}

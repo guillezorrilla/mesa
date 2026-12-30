@@ -120,7 +120,8 @@ function Workbench({
       )}
       <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
       <div className="flex min-h-0 flex-1">
-        {panel && <StudioLibrary key={workspace.id} studio={s} create={create} />}
+        {/* The runner dialog must survive responsive sidebar changes. */}
+        <StudioLibrary key={workspace.id} studio={s} create={create} visible={panel} />
         <div className="flex min-w-0 flex-1 flex-col">
           <StudioTabs studio={s} toggleLibrary={() => setLibraryOverride(!panel)} create={create} />
           {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
