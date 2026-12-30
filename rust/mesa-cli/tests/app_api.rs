@@ -475,12 +475,13 @@ fn api_migration_roundtrip_extensions() {
     assert_eq!(
         nested["unsupported"],
         json!({
-            "Skipped extensions at collection":1,
-            "Skipped extensions at collection/item/1":1,
-            "Skipped extensions at collection/item/1/item/0":1,
-            "Skipped extensions at collection/item/1/item/0/request":2
+            "custom fields at collection":1,
+            "custom fields at collection/item/1":1,
+            "custom fields at collection/item/1/item/0":1,
+            "custom fields at collection/item/1/item/0/request":2
         })
     );
+    assert_eq!(nested["warnings"].as_array().unwrap().len(), 1);
     let request = &nested["collections"][0]["requests"][1];
     assert_eq!(request["folder"], "Shop");
     assert_eq!(request["url"], "https://example.invalid/shop");
@@ -489,7 +490,7 @@ fn api_migration_roundtrip_extensions() {
     let large = preview(json!({"info":{},"item":items}));
     let counts = large["unsupported"].as_object().unwrap();
     assert_eq!(counts.len(), 33);
-    assert_eq!(counts["Skipped extensions at other paths"], 6);
+    assert_eq!(counts["custom fields at other paths"], 6);
 }
 
 #[test]

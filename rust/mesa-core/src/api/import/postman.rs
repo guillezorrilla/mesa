@@ -27,16 +27,23 @@ pub(super) fn identity(value: &Value) -> Option<String> {
 pub(super) fn collection(doc: &Value, preview: &mut Import) -> Result<Collection, String> {
     let mut description = text(&doc["info"]["description"]).to_owned();
     let mut requests = vec![];
+    let mut traversal = Traversal::default();
     items(
         doc,
         "collection",
         &mut requests,
         &mut description,
         preview,
-        &mut Traversal::default(),
+        &mut traversal,
         (None, &Events::default()),
     )?;
     let warnings = &mut preview.warnings;
+    if traversal.extension_paths > 0 {
+        warn(
+            warnings,
+            "Custom Postman fields will be skipped. Keep the original file if you need them.",
+        );
+    }
     let variables = pairs(&doc["variable"], warnings, &mut preview.unsupported);
     Ok(Collection {
         origin: None,
@@ -208,9 +215,9 @@ impl Traversal {
         // Only structural indexes are safe to report. Bound the number of generated paths.
         let label = if self.extension_paths < 32 {
             self.extension_paths += 1;
-            format!("Skipped extensions at {path}")
+            format!("custom fields at {path}")
         } else {
-            "Skipped extensions at other paths".into()
+            "custom fields at other paths".into()
         };
         *unsupported.entry(label).or_default() += count;
     }
