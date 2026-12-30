@@ -116,7 +116,7 @@ export function ResponseSearch({
           />
         </search>
       )}
-      <div className="min-h-0 overflow-auto">
+      <div className="min-h-[44px] overflow-auto">
         {count ? (
           <pre className={codeStyle}>
             {visible.map((start, i) => {
