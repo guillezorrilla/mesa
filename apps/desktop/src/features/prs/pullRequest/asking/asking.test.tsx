@@ -62,6 +62,55 @@ test('an answer sits on its line for me alone, becomes a comment, and closes', a
   expect(card('Answer, cache.ts:41')).toBeNull();
 });
 
+test('a follow-up goes to the agent I chose, with the turns before it, and joins its answer', async () => {
+  const read: (string | undefined)[] = [];
+  const { asked } = await showPr(
+    prDetail,
+    {
+      'prs ask': (args, stdin) => {
+        read.push(stdin);
+        return args.includes('--follow-up')
+          ? envelope({ agent: 'codex', answer: 'Yes.', head: prDetail().headSha })
+          : answered('Per size.');
+      },
+    },
+    { agent },
+  );
+  await ask('line 42', 'Why the width?');
+  const answer = () => card('Answer, cache.ts:42');
+  await click(inside(answer(), 'Ask a follow-up'));
+  await click(labelled('Choose who to ask'));
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  expect(items.map((item) => item.textContent)).toEqual([
+    'Project defaultClaude Code',
+    'Claude Code',
+    'Codex',
+    'Antigravity CLI',
+  ]);
+  await click(items[2]);
+  await fill(box('Your follow-up'), 'Always?');
+  await press(box('Your follow-up'), 'Enter', { metaKey: true });
+  expect(asked('ask')[1]).toEqual([
+    '--text=Always?',
+    '--path=src/edge/cache.ts',
+    '--line=42',
+    '--side=new',
+    '--agent=codex',
+    '--follow-up',
+    expect.stringMatching(/^--id=/),
+    '--',
+    'storefront',
+    '477',
+  ]);
+  expect(read).toEqual([
+    undefined,
+    JSON.stringify([{ question: 'Why the width?', answer: 'Per size.' }]),
+  ]);
+  for (const words of ['Codex answered', 'Why the width?', 'Per size.', 'Always?', 'Yes.'])
+    expect(answer()?.textContent).toContain(words);
+  expect(box('Your follow-up')).toBeNull();
+});
+
 test('an ask that fails says so and keeps the question', async () => {
   await showPr(
     prDetail,

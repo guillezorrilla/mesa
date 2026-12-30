@@ -10,9 +10,9 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::antigravity::guarded;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, usage_error};
-use crate::sessions::run::agy_logs;
 use crate::sessions::run::headless::{PIPELINE, TEXT_ONLY, headless, lean_profile};
 use crate::sessions::start::launch::{Ctx, GENERAL};
 use crate::shared::process::shell_word;
@@ -275,7 +275,7 @@ fn start(
         None => crate::profile::context::path_of(call, "generalRuns"),
     };
     let given = if agy_logs {
-        given.map(|s| agy_logs::context(&s))
+        given.map(|s| guarded::context(&s))
     } else {
         given
     };
@@ -294,7 +294,7 @@ fn start(
         let input = crate::agents::reading::run_result::input_file(&runs, id);
         let output = crate::agents::reading::run_result::output_file(&runs, id);
         if agy_logs {
-            return agy_logs::launch(&command(id), &input, &output);
+            return guarded::launch(&command(id), &input, &output);
         }
         let stdin = if given.is_some() {
             shell_word(&input)
@@ -388,10 +388,7 @@ fn start(
         if agy_logs {
             // A dedicated workspace hook also denies search_web, outside agy's permission rules.
             let hooks = format!("{folder}/.agents");
-            if let Err(code) = mkdir(&hooks) {
-                return Some(Err(code));
-            }
-            if let Err(code) = agy_logs::install(Path::new(&hooks)) {
+            if let Err(code) = guarded::install(Path::new(&hooks)) {
                 return Some(Err(code));
             }
         } else {

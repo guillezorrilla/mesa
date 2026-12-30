@@ -103,9 +103,9 @@ pub fn agent_gate(
 /// `logs query` (cloud-service.ts `query`): the entries read, then the query a `cloud-logs` run
 /// writes from them (logs/ask.rs).
 pub fn query(call: &Call) -> Option<ExitCode> {
-    let agent = match crate::logs::cloud::agent::requested(call) {
+    let agent = match crate::agents::command::requested(call) {
         Ok(agent) => agent,
-        Err(code) => return Some(code),
+        Err(failure) => return Some(failure.answer(call.json)),
     };
     let mut query = match q::from_call(call) {
         Ok(query) => query,

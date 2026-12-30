@@ -19,6 +19,8 @@ export function WritingField(props: {
   placeholder: string;
   initial?: string;
   save: string;
+  /** What its button's arrow opens. */
+  saveMenu?: ReactNode;
   hint?: string;
   /** In a card already. */
   bare?: boolean;
@@ -49,6 +51,7 @@ export function WritingField(props: {
       choice={props.choice}
       placeholder={props.placeholder}
       save={props.save}
+      saveMenu={props.saveMenu}
       hint={props.hint}
       bare={props.bare}
       focus={props.focus}

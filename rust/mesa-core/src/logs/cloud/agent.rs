@@ -12,20 +12,6 @@ use crate::cli::dispatch::Call;
 /// gcp-config.ts `PROD_ASK`.
 const PROD_ASK: &str = "Entries Ask reads are sent to the model";
 
-/// An explicit agent for an investigation or handoff. Reject unknown names before any cloud read.
-pub(super) fn requested(call: &Call) -> Result<Option<&str>, ExitCode> {
-    match call.values.value("agent") {
-        Some("agy") => Ok(Some("antigravity")),
-        Some(name) if crate::agents::command::binary(name).is_none() => {
-            Err(crate::cli::output::usage_error(
-                call.json,
-                "--agent must be claude, codex or antigravity (agy)",
-            ))
-        }
-        agent => Ok(agent),
-    }
-}
-
 /// `Caller`: whether mesa runs in a Mesa window, and the run session whose it is.
 pub struct Caller {
     pub in_window: bool,
@@ -179,6 +165,12 @@ fn word(c: Option<&char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
 }
 
+/// Whether `i` is inside a word. In JSON's text a line starts after `\n`, whose letter is no part of one.
+fn inside(s: &[char], i: usize) -> bool {
+    let escape = i > 1 && s[i - 2] == '\\' && matches!(s[i - 1], 'n' | 'r' | 't');
+    i > 0 && word(s.get(i - 1)) && !escape
+}
+
 /// `/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g` at `i`: where the match ends.
 fn email_at(s: &[char], i: usize) -> Option<usize> {
     let local = |c: &char| word(Some(c)) || ".+-".contains(*c);
@@ -227,7 +219,7 @@ fn address_at(
     sep: char,
     groups: (usize, usize),
 ) -> Option<usize> {
-    if !digit(&s[i]) || (i > 0 && word(s.get(i - 1))) {
+    if !digit(&s[i]) || inside(s, i) {
         return None;
     }
     let mut ends = vec![i];
@@ -247,6 +239,24 @@ fn address_at(
         }
     }
     None
+}
+
+/// A shortened IPv6 address, such as `fe80::1`, at `i`: where it ends.
+fn short_address_at(s: &[char], i: usize) -> Option<usize> {
+    let part = |c: &char| c.is_ascii_hexdigit() || *c == ':';
+    if !part(&s[i]) || inside(s, i) || (i > 0 && s[i - 1] == ':') {
+        return None;
+    }
+    let run: String = s[i..].iter().take_while(|c| part(c)).collect();
+    if word(s.get(i + run.len())) || !run.contains("::") {
+        return None;
+    }
+    // A name such as `add::bed` has no digit.
+    let ends = [run.as_str(), run.trim_end_matches(':')];
+    let address = |t: &&str| {
+        t.contains(|c: char| c.is_ascii_digit()) && t.parse::<std::net::Ipv6Addr>().is_ok()
+    };
+    ends.into_iter().find(address).map(|t| i + t.len())
 }
 
 /// Each match `find` gives, left to right, replaced by `with`.
@@ -274,13 +284,14 @@ pub fn mask_text(text: &str) -> String {
     let hex: fn(&char) -> bool = |c| c.is_ascii_hexdigit();
     let digit: fn(&char) -> bool = |c| c.is_ascii_digit();
     let text = replace(text, "<email>", email_at);
+    let text = replace(&text, "<ip>", short_address_at);
     let text = replace(&text, "<ip>", |s, i| address_at(s, i, hex, 4, ':', (3, 7)));
     replace(&text, "<ip>", |s, i| {
         address_at(s, i, digit, 3, '.', (3, 3))
     })
 }
 
-/// mask.ts `maskEntry`: its service, message and context fields masked.
+/// mask.ts `maskEntry`: its service, message, context fields and detail masked.
 pub fn mask_entry(entry: &Value) -> Value {
     let mut entry = entry.clone();
     if let Some(service) = entry["service"].as_str().filter(|s| !s.is_empty()) {
@@ -292,7 +303,28 @@ pub fn mask_entry(entry: &Value) -> Value {
             *v = json!(mask_text(v.as_str().unwrap_or_default()));
         }
     }
+    if let Some(detail) = entry.get_mut("detail") {
+        mask_values(detail);
+    }
     entry
+}
+
+/// Masks each text `value` holds, however deep.
+fn mask_values(value: &mut Value) {
+    match value {
+        Value::String(text) => *text = mask_text(text),
+        Value::Array(list) => list.iter_mut().for_each(mask_values),
+        Value::Object(map) => {
+            let own = std::mem::take(map).into_iter();
+            *map = own
+                .map(|(key, mut value)| {
+                    mask_values(&mut value);
+                    (mask_text(&key), value)
+                })
+                .collect();
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -306,7 +338,23 @@ mod tests {
             "mail <email> at <ip> and <ip> x 1.2.3.4567 a@b"
         );
         assert_eq!(mask_text("a:b:c:d: 1:2:3:4:5:6:7:8:9"), "<ip>: <ip>:9");
+        assert_eq!(
+            mask_text(r"2001:db8::1, ::1: {start\n10.0.0.12} std::fmt add::bed v2::Bell"),
+            r"<ip>, <ip>: {start\n<ip>} std::fmt add::bed v2::Bell"
+        );
         assert!(prod_word("cluster=\"prod-1\"") && prod_word("PRODUCTION") && prod_word("x_prod"));
         assert!(!prod_word("products") && !prod_word("eprod") && !prod_word("productions"));
+    }
+
+    #[test]
+    fn a_masked_detail_holds_no_address() {
+        let entry = json!({"message": "m", "fields": {}, "detail":
+            {"httpRequest": {"remoteIp": "2001:db8::1", "status": 500}, "who": ["kim@example.com"],
+                "log": "start\n10.0.0.12 GET /\nkim@example.com", "kim@example.com": true}});
+        assert_eq!(
+            mask_entry(&entry)["detail"],
+            json!({"httpRequest": {"remoteIp": "<ip>", "status": 500}, "who": ["<email>"],
+                "log": "start\n<ip> GET /\n<email>", "<email>": true})
+        );
     }
 }

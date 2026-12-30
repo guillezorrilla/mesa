@@ -3,6 +3,7 @@
 use crate::common;
 
 use common::case;
+use serde_json::json;
 
 #[test]
 fn example_031_logs() {
@@ -36,6 +37,167 @@ fn logs_rejects_unknown_agents_before_a_read() {
         assert_eq!(code, Some(2));
         assert!(out.contains("--agent must be"), "{out}");
     }
+}
+
+/// `logs ask --entry`: the entry is read by its id however old it is, and what the agent is given is
+/// that entry whole and masked, with its trace, instead of the newest entries.
+#[test]
+fn logs_ask_about_an_entry() {
+    let live = common::Live::new();
+    let entry = |id: &str, time: &str, message: &str| {
+        json!({"insertId": id, "timestamp": time, "severity": "ERROR", "trace": "projects/x/traces/t1",
+            "resource": {"labels": {"container_name": "harbor"}},
+            "httpRequest": {"status": 503, "remoteIp": "10.0.0.12"},
+            "jsonPayload": {"message": message, "company": "Lantern Cove"}})
+    };
+    let asked = entry(
+        "asked1",
+        "2026-01-02T09:00:00Z",
+        "The bell failed for kim@example.com",
+    );
+    let traced = entry("trace1", "2026-01-02T08:59:59Z", "Rang twice");
+    let newest = entry("newest1", "2026-01-05T09:00:00Z", "Unrelated");
+    live.write("asked.json", &json!([asked]).to_string());
+    live.write("traced.json", &json!([asked, traced]).to_string());
+    live.write("newest.json", &json!([newest]).to_string());
+    live.tool(
+        "gcloud",
+        r#"echo "$*" >> "$HOME/gcloud-asked"
+case "$*" in
+  *'--project lantern-cove-9 '*) echo 'not here' >&2; exit 1 ;;
+  *insertId=*) cat "$HOME/asked.json" ;;
+  *trace:*) cat "$HOME/traced.json" ;;
+  *'container_name="harbor"'* | *'severity>=ERROR'*) echo '[]' ;;
+  'logging read '*) cat "$HOME/newest.json" ;;
+  *) echo 'not here' >&2; exit 1 ;;
+esac"#,
+    );
+    live.tool(
+        "claude",
+        r#"case "$1" in agents) echo '[]'; exit 0 ;; --version) echo '2.1.358'; exit 0 ;; esac
+cat > "$HOME/ask"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"It failed [asked1].","session_id":"36c173f2-803e-4845-bd97-a032b37c6d6d","duration_ms":5}'"#,
+    );
+    let config = live.read(".mesa/default/config.yaml").replace(
+        "logs:\n",
+        "logs:\n  gcp: { projects: [tide-tables-123, lantern-cove-9], envs: { beta: 'resource.labels.cluster_name=\"beta\"' } }\n",
+    );
+    live.write(".mesa/default/config.yaml", &config);
+    let ask = |more: &[&str]| {
+        let args = [&["logs", "ask", "Why?", "--json"], more].concat();
+        live.said(&args, "", &[])
+    };
+    let said = ask(&["--entry=tide-tables-123/asked1@2026-01-02T09:00:00Z"]);
+    assert_eq!(said["data"]["cited"], json!(["asked1"]), "{said}");
+    let given = live.read("ask");
+    let whole = r#""detail":{"httpRequest":{"status":503,"remoteIp":"<ip>"}}"#;
+    for part in ["The bell failed for <email>", whole, "Rang twice"] {
+        assert!(given.contains(part), "{part}\n{given}");
+    }
+    assert!(
+        !given.contains("newest1") && !given.contains("kim@"),
+        "{given}"
+    );
+    let reads = live.read("gcloud-asked");
+    let by_id = reads.lines().find(|l| l.contains("insertId=")).unwrap();
+    assert!(
+        by_id.contains(r#"cluster_name="beta""#) && by_id.contains("2026-01-02T09:00:00"),
+        "{by_id}"
+    );
+
+    // A follow-up of the whole range still has what the answer cited.
+    let id = said["data"]["conversation"].as_str().unwrap();
+    ask(&[&format!("--conversation={id}")]);
+    let given = live.read("ask");
+    assert!(
+        given.contains("newest1") && given.contains("The entries those answers cited"),
+        "{given}"
+    );
+    assert!(given.contains("The bell failed for <email>"), "{given}");
+
+    // A project that cannot be read is a warning beside what the others gave.
+    let gone = "--entry=lantern-cove-9/gone1";
+    let said = ask(&["--entry=tide-tables-123/asked1", gone]);
+    assert_eq!(said["data"]["entries"][0]["id"], "asked1", "{said}");
+    let warnings = said["data"]["warnings"].to_string();
+    assert!(warnings.contains("lantern-cove-9"), "{said}");
+    assert_eq!(ask(&[gone])["ok"], false);
+    let both = ask(&[gone, "--group=tide-tables-123/g1"]);
+    assert_eq!(both["error"]["code"], "usage", "{both}");
+
+    let wrong = ask(&["--entry=asked1"]);
+    assert_eq!(wrong["error"]["code"], "usage", "{wrong}");
+
+    // The services picked still say it reads prod.
+    let prod = ask(&[
+        "--entry=tide-tables-123/asked1",
+        "--service=tide-tables-123/harbor-prod",
+    ]);
+    assert_eq!(prod["error"]["code"], "needs_approval", "{prod}");
+}
+
+/// A question about an error group tells how it varies, and says when the group is not there.
+#[test]
+fn logs_ask_about_a_group() {
+    let live = common::Live::new();
+    let entry = |id: &str, time: &str, company: &str| {
+        json!({"insertId": id, "timestamp": time, "severity": "ERROR",
+            "resource": {"labels": {"container_name": "harbor"}},
+            "jsonPayload": {"message": "TideError: the bell failed", "company": company}})
+    };
+    let entries = [
+        entry("bell2", "2026-01-05T09:00:01Z", "Lantern Cove"),
+        entry("bell1", "2026-01-05T09:00:00Z", "Harbor Inn"),
+    ];
+    live.write("errors.json", &json!(entries).to_string());
+    live.tool(
+        "gcloud",
+        r#"case "$*" in 'logging read '*) cat "$HOME/errors.json" ;; *) echo 'not here' >&2; exit 1 ;; esac"#,
+    );
+    live.tool(
+        "claude",
+        r#"case "$1" in agents) echo '[]'; exit 0 ;; --version) echo '2.1.358'; exit 0 ;; esac
+cat > "$HOME/ask"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"It failed.","session_id":"36c173f2-803e-4845-bd97-a032b37c6d6d","duration_ms":5}'"#,
+    );
+    let config = live.read(".mesa/default/config.yaml").replace(
+        "logs:\n",
+        "logs:\n  gcp: { projects: [tide-tables-123], envs: { beta: 'resource.labels.cluster_name=\"beta\"' } }\n",
+    );
+    live.write(".mesa/default/config.yaml", &config);
+    let read = live.said(
+        &["logs", "errors", "--env=beta", "--since=30d", "--json"],
+        "",
+        &[],
+    );
+    let id = read["data"]["groups"][0]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{read}"));
+    let given = |group: &str| {
+        let group = format!("--group=tide-tables-123/{group}");
+        let args = [
+            "logs",
+            "ask",
+            "Why?",
+            "--env=beta",
+            "--since=30d",
+            "--json",
+            &group,
+        ];
+        let said = live.said(&args, "", &[]);
+        assert_eq!(said["ok"], true, "{said}");
+        live.read("ask")
+    };
+    let known = given(id);
+    for part in [
+        "those asked about, then the",
+        "Lantern Cove",
+        "Harbor Inn",
+        "bell2",
+    ] {
+        assert!(known.contains(part), "{part}\n{known}");
+    }
+    assert!(given("gone").contains("not among these in this range"));
 }
 
 #[test]

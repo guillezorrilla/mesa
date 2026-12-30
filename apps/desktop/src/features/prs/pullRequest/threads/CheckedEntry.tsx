@@ -1,7 +1,7 @@
 import type { PrDetail } from '@mesa/core';
 import { Bot } from 'lucide-react';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
-import { agentWord } from '../asking/agentWord';
+import { agentWord } from '@/features/models/agentWord';
 import { Entry } from '../cards/Entry';
 import { SaidText } from '../cards/SaidText';
 

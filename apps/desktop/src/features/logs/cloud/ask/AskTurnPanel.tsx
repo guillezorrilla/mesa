@@ -33,8 +33,10 @@ export function AskTurnPanel(props: {
   const { turn } = props;
   const run = runLine(turn);
   return (
-    <li className="grid gap-2">
-      <p className="justify-self-end rounded-lg bg-muted px-3 py-1.5 text-sm">{turn.question}</p>
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <p className="justify-self-end rounded-lg bg-muted px-3 py-1.5 text-sm [overflow-wrap:anywhere]">
+        {turn.question}
+      </p>
       <AskAnswerPanel
         answer={turn.answer}
         cited={turn.cited}

@@ -149,7 +149,7 @@ fn lower_at(s: &[char], at: usize, word: &str) -> bool {
 }
 
 /// tokens.ts `requestIds`: what `REQUEST` captures, match after match.
-fn request_ids(message: &str) -> Vec<String> {
+pub(crate) fn request_ids(message: &str) -> Vec<String> {
     let s: Vec<char> = message.chars().collect();
     let mut found = Vec::new();
     let mut i = 0;
