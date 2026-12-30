@@ -14,35 +14,41 @@ export function MonitorHealth({
 }) {
   const { history, lastCompletedPassed: healthy, transitionAt } = monitor;
   const latest = history[0];
+  const passed = latest?.passed ?? healthy;
   const gap = monitor.gap ?? history.find((run) => run.gap)?.gap;
   return (
     <>
-      {latest && (
+      {passed != null && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-panel px-3 py-2"
         >
           <strong
             className={
-              latest.cancelled
+              latest?.cancelled
                 ? 'text-muted-foreground'
-                : latest.passed
+                : passed
                   ? 'text-state-idle'
                   : 'text-state-failed'
             }
           >
-            {latest.cancelled ? 'Cancelled' : latest.passed ? 'Passed' : 'Failed'}
+            {latest?.cancelled ? 'Cancelled' : passed ? 'Passed' : 'Failed'}
           </strong>
-          <span>GET {latest.route}</span>
+          {latest ? <span>GET {latest.route}</span> : <span>Last completed check</span>}
           {transitionAt != null && healthy === false && (
             <span className="text-muted-foreground">Failing since {at(transitionAt)}</span>
           )}
           {transitionAt != null && healthy && (
             <span className="text-muted-foreground">Recovered {at(transitionAt)}</span>
           )}
-          <Button className="ml-auto" size="sm" variant="ghost" onClick={inspect}>
-            Inspect flow
-          </Button>
+          {latest?.transition && !latest.notification && (
+            <span className="text-state-failed">Inbox notification unconfirmed</span>
+          )}
+          {latest && (
+            <Button className="ml-auto" size="sm" variant="ghost" onClick={inspect}>
+              Inspect flow
+            </Button>
+          )}
         </div>
       )}
       {gap && <p className="text-muted-foreground">{missedLine(gap)}</p>}
