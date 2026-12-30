@@ -149,6 +149,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")
             })?;
+            if input.request.client.is_some() {
+                return Err(Failure::usage("Snippets require an HTTP request."));
+            }
             input.request.authorize(&input.authorization)?;
             let export = snippet::render(input).map_err(Failure::usage)?;
             (json!(export), export.snippet)

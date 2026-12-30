@@ -293,6 +293,7 @@ function Workbench({
                   key={JSON.stringify([request.id, s.activeEnv])}
                   request={request}
                   client={request.client}
+                  collection={collection}
                   variables={s.variables}
                   onChange={s.change}
                 />

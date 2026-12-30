@@ -20,7 +20,7 @@ import { PairsPanel, type Presets } from './pairs/PairsPanel';
 import { queryParams, withUrl } from './queryParams';
 import { ResponsePanel } from './ResponsePanel';
 import type { Exchanges } from './response/useExchanges';
-import { missingNames, SendDialog } from './SendDialog';
+import { SendDialog, sendDetails } from './SendDialog';
 import { SettingsPanel } from './SettingsPanel';
 import { SnippetPanel } from './SnippetPanel';
 import { TestsPanel } from './TestsPanel';
@@ -64,16 +64,7 @@ export function RequestPanel({
   const [dialog, setDialog] = useState<'send' | 'snippet'>();
   const [expanded, expand] = useState(false);
   const problem = bodyProblem(request.bodyDraft);
-  const inherited = Object.entries(authorization ?? {})
-    .filter(
-      ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
-    )
-    .sort(([a], [b]) => b.length - a.length)[0];
-  const effective =
-    request.auth === 'inherit' && inherited
-      ? { ...request, headers: [...request.headers, inherited[1]] }
-      : request;
-  const names = missingNames(effective, variables);
+  const { inherited, names, privateHeader } = sendDetails(request, variables, authorization);
   const { proxy, privateCa, clientCert, cookies } = request.settings;
   const pinned = exchanges?.entries.find((row) => row.pinned);
   const onSend = () => {

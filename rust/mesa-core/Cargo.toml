@@ -24,6 +24,11 @@ claude-stream-events = { path = "../crates/claude-stream-events" }
 codex-appserver-events = { path = "../crates/codex-appserver-events" }
 js-json = { path = "../crates/js-json" }
 yaml = { path = "../crates/yaml" }
+rumqttc = { version = "0.25", default-features = false }
+tonic = { version = "0.14.11", default-features = false, features = ["channel"] }
+tokio = { version = "1", features = ["rt", "time", "net"] }
+protox-parse = "0.10"
+prost-reflect = { version = "0.16", features = ["serde"] }
 tungstenite = { version = "=0.30.0", features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 notify = "=8.2.2"

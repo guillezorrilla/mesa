@@ -5,6 +5,7 @@ mod request;
 
 pub(crate) use connection::Connection;
 pub use exchange::Exchange;
+pub(super) use exchange::scrub;
 use exchange::{Hop, Timing};
 
 use super::{Pair, Request, Response};

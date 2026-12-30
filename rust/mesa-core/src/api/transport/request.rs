@@ -1,6 +1,6 @@
 //! Resolve templates once and serialize each hop as curl configuration on stdin.
 use super::{MAX_HEADERS, MAX_RESPONSE, Pair, Request, endpoint};
-use crate::api::model::token;
+use crate::api::{model::token, protocol::Client};
 use crate::shared::net::http;
 use std::collections::HashMap;
 use url::Url;
@@ -12,7 +12,8 @@ pub(in crate::api) struct Resolved<'a> {
     pub method: &'a str,
     pub body: String,
     pub(super) options: String,
-    pub(super) private: Vec<String>,
+    pub(in crate::api) private: Vec<String>,
+    pub headers: Vec<(String, String)>,
 }
 
 impl<'a> Resolved<'a> {
@@ -22,13 +23,37 @@ impl<'a> Resolved<'a> {
             .filter(|p| p.enabled && !p.key.trim().is_empty())
             .map(|p| (p.key.trim(), p.value.as_str()))
             .collect();
-        let url = endpoint(&expand(&request.url, &vars, MAX_HEADERS, Field::Url)?, None)?;
+        let raw = expand(&request.url, &vars, MAX_HEADERS, Field::Url)?;
+        let scheme = match request.client {
+            Some(Client::WebSocket { .. } | Client::SocketIo { .. }) => Some("ws"),
+            Some(Client::Mqtt { .. }) => Some("mqtt"),
+            _ => None,
+        };
+        let url = if let Some(scheme) = scheme {
+            Url::parse(&raw)
+                .ok()
+                .filter(|url| {
+                    url.scheme() == scheme
+                        && url.has_host()
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                        && url.fragment().is_none()
+                        && !raw.chars().any(char::is_control)
+                        && !raw.contains('\\')
+                })
+                .ok_or_else(|| {
+                    format!("Use {scheme}:// with a loopback IP and no credentials or fragment.")
+                })?
+        } else {
+            endpoint(&raw, None)?
+        };
         let method = request.method.as_str();
         if method.len() > 128 || method.eq_ignore_ascii_case("CONNECT") {
             return Err("Unsupported HTTP method.".into());
         }
+        let mut fields = Vec::new();
         let (mut config, body_type, mut private) =
-            headers(&request.headers, &vars, request.auth.is_some())?;
+            headers(&request.headers, &vars, request.auth.is_some(), &mut fields)?;
         private.extend(
             url.query_pairs()
                 .filter(|(k, _)| crate::api::sensitive(k))
@@ -81,6 +106,7 @@ impl<'a> Resolved<'a> {
             method,
             body,
             options: config,
+            headers: fields,
             private,
         })
     }
@@ -172,6 +198,7 @@ fn headers(
     rows: &[Pair],
     vars: &HashMap<&str, &str>,
     inherited: bool,
+    fields: &mut Vec<(String, String)>,
 ) -> Result<(String, Field, Vec<String>), String> {
     let mut private = vec![];
     let mut body_type = None;
@@ -241,6 +268,7 @@ fn headers(
             format!("{key}: {value}")
         };
         lines.push_str(&format!("header = {}\n", http::quoted(&line)));
+        fields.push((key, value));
         if lines.len() > MAX_HEADERS {
             return Err("Request headers are too large.".into());
         }
@@ -263,7 +291,7 @@ mod tests {
         let rows = [row];
         let mut vars = HashMap::from([("key", "X-Test"), ("value", "{{literal}}")]);
         assert_eq!(
-            headers(&rows, &vars, false).unwrap().0,
+            headers(&rows, &vars, false, &mut vec![]).unwrap().0,
             "header = \"X-Test: {{literal}}\"\n"
         );
         assert!(expand("{{missing}}", &vars, MAX_BODY, Field::Raw).is_err());
@@ -274,9 +302,13 @@ mod tests {
         assert!(expand("{{value}}", &vars, 12, Field::Form).is_err());
         vars.insert("key", "@file");
         vars.insert("value", "ok");
-        assert!(headers(&rows, &vars, false).is_err());
+        assert!(headers(&rows, &vars, false, &mut vec![]).is_err());
         vars.insert("key", "X-Test");
         vars.insert("value", "secret\r\nExtra: value");
-        assert!(!headers(&rows, &vars, false).unwrap_err().contains("secret"));
+        assert!(
+            !headers(&rows, &vars, false, &mut vec![])
+                .unwrap_err()
+                .contains("secret")
+        );
     }
 }

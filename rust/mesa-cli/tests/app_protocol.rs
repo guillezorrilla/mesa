@@ -1,4 +1,5 @@
 //! An invented library and disposable loopback peers, including a stalled request.
+mod peers;
 use crate::common::{Live, http};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -24,7 +25,7 @@ fn api_protocol_clients() {
                 (
                     200,
                     "application/json",
-                    r#"{"data":{"ship":"Buoy"},"errors":[{"message":"No speed"}]}"#,
+                    r#"{"data":{"ship":"Buoy","echo":["invented-once","Bearer invented-once"]},"errors":[{"message":"No speed"}]}"#,
                 )
             }
             "POST /soap HTTP/1.1" => {
@@ -87,6 +88,10 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
     let gql = send(&request);
     assert_eq!(gql["data"]["events"][1]["data"]["ship"], "Buoy", "{gql}");
     assert_eq!(gql["data"]["events"][1]["errors"][0]["message"], "No speed");
+    assert_eq!(
+        gql["data"]["events"][1]["data"]["echo"],
+        json!(["[redacted]", "[redacted]"])
+    );
     request["client"]["variables"] = json!("[]");
     assert_eq!(send(&request)["ok"], false);
     request["client"] = json!({"kind":"SOAP","action":"urn:list"});
@@ -131,6 +136,29 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
     );
     assert_eq!(call("list", &Value::Null), saved);
 
+    for action in ["send", "snippet"] {
+        assert_eq!(call(action, &input(&query))["ok"], false);
+    }
+    request["headers"] = json!([]);
+    request["url"] = json!("mqtt://127.0.0.1:1");
+    request["client"] = json!({"kind":"MQTT","topic":"fleet/#","expected":""});
+    assert!(
+        send(&request)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("wildcards")
+    );
+    request["url"] = json!("ws://127.0.0.1:1");
+    request["client"] = json!({"kind":"Socket.IO","event":"connect","expected":""});
+    assert!(
+        send(&request)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("reserved")
+    );
+    peers::websocket(&live, input(&query));
+    peers::grpc(&live, input(&query));
+
     // Cancel the whole follow as the desktop does. The delayed peer must see EOF promptly.
     for mut delayed in [query, stream_request] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -154,6 +182,7 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
             assert!(started.elapsed() < Duration::from_secs(5));
             std::thread::sleep(Duration::from_millis(10));
         };
+        peer.set_nonblocking(false).unwrap();
         peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut buf = [0; 4096];
         assert!(peer.read(&mut buf).unwrap() > 0);

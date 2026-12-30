@@ -37,11 +37,25 @@ export type ApiBodyDraft = {
   variables?: string;
 };
 export type ApiProtocol =
+  | { kind: 'Socket.IO'; event: string; expected: string }
+  | { kind: 'MQTT'; topic: string; expected: string }
+  | { kind: 'WebSocket'; expected: string }
+  | { kind: 'gRPC'; schema: string; method: string }
   | { kind: 'GraphQL'; schema: string; operationName: string; variables: string }
   | { kind: 'SOAP'; action: string }
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
 export type ApiEvent =
+  | { type: 'connected' }
+  | { type: 'closed'; code: number | null }
+  | { type: 'grpc'; code: number; headers: string[]; trailers: string[] }
+  | {
+      type: 'message';
+      sequence: number;
+      direction: 'Sent' | 'Received';
+      data: unknown;
+      matches: boolean;
+    }
   | { type: 'status'; status: number; contentType: string }
   | { type: 'graphql'; data: unknown; errors: unknown[] | null }
   | { type: 'soap'; xml: string; fault: boolean }

@@ -14,7 +14,7 @@ function namesIn(field: string) {
   return Array.from(field.matchAll(placeholder), (match) => match[1]?.trim());
 }
 
-export function missingNames(request: ApiRequest, variables: ApiPair[]) {
+function missingNames(request: ApiRequest, variables: ApiPair[]) {
   const known = effectiveVariables(variables);
   const fields = [
     request.url,
@@ -28,6 +28,32 @@ export function missingNames(request: ApiRequest, variables: ApiPair[]) {
     }
   }
   return [...names];
+}
+
+export function sendDetails(
+  request: ApiRequest,
+  variables: ApiPair[],
+  authorization?: Record<string, ApiPair>,
+) {
+  const inherited = Object.entries(authorization ?? {})
+    .filter(
+      ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
+    )
+    .sort(([a], [b]) => b.length - a.length)[0];
+  const effective =
+    request.auth === 'inherit' && inherited
+      ? { ...request, headers: [...request.headers, inherited[1]] }
+      : request;
+  const names = missingNames(effective, variables);
+  const privateHeader =
+    /[?&](?:token|key|api[-_]?key|secret|signature|password)=/i.test(request.url) ||
+    effective.headers.some(
+      (h) =>
+        h.enabled &&
+        (/authorization|cookie|api[-_]?key|secret|token/i.test(h.key) ||
+          h.description === 'API key authorization'),
+    );
+  return { inherited, names, privateHeader };
 }
 
 export function SendDialog({
@@ -51,7 +77,7 @@ export function SendDialog({
       ['privateCa', 'Private CA file'],
       ['clientCert', 'Client certificate with key'],
     ] as const
-  ).filter(([key]) => request.settings[key]);
+  ).filter(([key]) => !request.client && request.settings[key]);
   const [inputs, set] = useState<string[]>([]);
   const extra = names.map((key, i) => ({
     key,
@@ -61,13 +87,19 @@ export function SendDialog({
   }));
   const map = effectiveVariables([...variables, ...extra]);
   const urlNames = new Set(namesIn(request.url));
+  const socket = request.client?.kind === 'WebSocket' || request.client?.kind === 'Socket.IO';
+  const scheme = socket ? 'ws:' : request.client?.kind === 'MQTT' ? 'mqtt:' : undefined;
   let destination = '';
   try {
     const url = new URL(
       request.url.replace(placeholder, (_, key) => map.get(key.trim())?.row.value ?? ''),
     );
-    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password)
-      destination = url.origin;
+    if (
+      (scheme ? url.protocol === scheme : ['http:', 'https:'].includes(url.protocol)) &&
+      !url.username &&
+      !url.password
+    )
+      destination = scheme === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
   } catch {
     /* A base URL can be one of the missing values. */
   }
@@ -94,7 +126,11 @@ export function SendDialog({
     >
       <div className="space-y-4">
         <div className="break-all font-mono text-sm">
-          {request.method} {destination || 'Enter a valid HTTP or HTTPS destination'}
+          {request.client?.kind ?? request.method}{' '}
+          {destination ||
+            (scheme
+              ? `Enter a ${scheme}// destination`
+              : 'Enter a valid HTTP or HTTPS destination')}
         </div>
         {names.map((name, i) => (
           <label htmlFor={`api-once-${i}`} className="grid gap-1 break-all text-sm" key={name}>
@@ -135,7 +171,7 @@ export function SendDialog({
             />
           </label>
         ))}
-        {request.settings.cookies && (
+        {!request.client && request.settings.cookies && (
           <div className="space-y-2">
             <h4 className="font-medium">Cookies for this origin</h4>
             {cookies.map((row, i) => {
@@ -182,7 +218,7 @@ export function SendDialog({
             </Button>
           </div>
         )}
-        {!request.settings.verifyTls && (
+        {!request.client && !request.settings.verifyTls && (
           <ErrorLine>TLS verification is off for this request.</ErrorLine>
         )}
       </div>

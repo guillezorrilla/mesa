@@ -3,11 +3,36 @@ use super::{Client, Emit, Resolved, graphql, soap, sse};
 use crate::shared::{net::http, process};
 use serde_json::json;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, SocketAddr};
 use std::process::{Command, Stdio};
-use url::Host;
 
 const LIMIT: u64 = 4 << 20;
 const FAILED: &str = "Local request failed. Check the peer and request timeout.";
+
+pub(super) fn validate(request: &Resolved<'_>, origin: Option<&str>) -> Result<SocketAddr, String> {
+    let url = &request.url;
+    let ip = url
+        .host_str()
+        .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
+        .filter(IpAddr::is_loopback)
+        .ok_or("Use a loopback IP address such as 127.0.0.1 or [::1].")?;
+    let port = url.port_or_known_default().unwrap_or(1883);
+    if let Some(origin) = origin {
+        let actual = if url.scheme() == "mqtt" {
+            url[..url::Position::BeforePath].to_owned()
+        } else {
+            url.origin().ascii_serialization()
+        };
+        if origin != actual {
+            return Err("Confirm the resolved origin for this send.".into());
+        }
+    }
+    if request.body.len() > 1 << 20 {
+        return Err("Use a request up to 1 MiB.".into());
+    }
+    crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;
+    Ok(SocketAddr::new(ip, port))
+}
 
 pub(super) fn send(
     request: Resolved<'_>,
@@ -15,15 +40,6 @@ pub(super) fn send(
     client: &Client,
     emit: &mut Emit<'_>,
 ) -> Result<(), String> {
-    match request.url.host() {
-        Some(Host::Ipv4(ip)) if ip.is_loopback() => (),
-        Some(Host::Ipv6(ip)) if ip.is_loopback() => (),
-        _ => return Err("Use a loopback IP address such as 127.0.0.1 or [::1].".into()),
-    }
-    if request.body.len() > 1 << 20 {
-        return Err("Use a request up to 1 MiB.".into());
-    }
-    crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;
     let mut curl = Command::new(process::program(http::CURL))
         .env_clear()
         .args(["-q", "--no-buffer", "-K", "-"])

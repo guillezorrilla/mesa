@@ -135,11 +135,11 @@
     },
     {
       "name": "api protocol",
-      "summary": "Run a loopback GraphQL, SOAP or SSE request from request and variables JSON on stdin",
+      "summary": "Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin",
       "flags": {
         "follow": {
           "type": "boolean",
-          "description": "Read one line after ready and print JSON lines as events arrive"
+          "description": "Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects"
         }
       },
       "example": "cat request.json | mesa api protocol --json"

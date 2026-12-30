@@ -46,7 +46,9 @@ export function StudioLibrary({
       >
         {s.workspace.collections.map((c) => {
           const list = c.requests.filter(
-            (r) => match(c.name) || match([r.method, r.folder, r.name, r.url].join(' ')),
+            (r) =>
+              match(c.name) ||
+              match([r.client?.kind ?? r.method, r.folder, r.name, r.url].join(' ')),
           );
           return (
             <div key={c.id} hidden={!list.length && !match(c.name)}>

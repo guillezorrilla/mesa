@@ -1,4 +1,4 @@
-import type { ApiEvent, ApiPair, ApiRequest } from '@mesa/core/browser';
+import type { ApiConnection, ApiEvent, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 
@@ -43,7 +43,23 @@ export function useProtocol() {
     else closed(true);
   }
 
-  async function send(request: ApiRequest, variables: ApiPair[]) {
+  async function message(message: string) {
+    const run = current.current;
+    if (!run?.id || run.closing) return;
+    try {
+      await follow.write(run.id, JSON.stringify({ message }));
+    } catch {
+      finish(run, 'Failed', lost);
+    }
+  }
+
+  async function send(
+    request: ApiRequest,
+    variables: ApiPair[],
+    once: ApiPair[],
+    authorization?: Record<string, ApiPair>,
+    connection?: ApiConnection,
+  ) {
     if (current.current) return;
     const run: Run = {};
     current.current = run;
@@ -71,7 +87,9 @@ export function useProtocol() {
         if (line.type === 'ready') {
           if (submitted) return;
           submitted = true;
-          void follow.write(id, JSON.stringify({ request, variables })).catch(fail);
+          void follow
+            .write(id, JSON.stringify({ request, variables, once, authorization, connection }))
+            .catch(fail);
         } else if (line.type === 'end') {
           if (line.ok) finish(run, 'Finished');
           else finish(run, 'Failed', line.reason && line.reason !== 'lost' ? line.reason : lost);
@@ -91,6 +109,7 @@ export function useProtocol() {
     events,
     error,
     send,
+    message,
     cancel: () => {
       if (current.current) finish(current.current, 'Cancelled');
     },

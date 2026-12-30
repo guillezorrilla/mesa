@@ -4,6 +4,10 @@ import { NativeSelect } from '@/components/ui/native-select';
 export const clients: Record<string, ApiProtocol | undefined> = {
   HTTP: undefined,
   GraphQL: { kind: 'GraphQL', schema: '', operationName: '', variables: '{}' },
+  WebSocket: { kind: 'WebSocket', expected: '' },
+  'Socket.IO': { kind: 'Socket.IO', event: '', expected: '' },
+  MQTT: { kind: 'MQTT', topic: '', expected: '' },
+  gRPC: { kind: 'gRPC', schema: '', method: '' },
   SOAP: { kind: 'SOAP', action: '' },
   SSE: { kind: 'SSE', lastEventId: '', eventName: '' },
 };

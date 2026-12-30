@@ -4,6 +4,32 @@ import { Muted } from '@/components/text/Muted';
 
 function Result({ event }: { event: ApiEvent }) {
   switch (event.type) {
+    case 'connected':
+      return <Muted>Connected</Muted>;
+    case 'closed':
+      return <Muted>Peer disconnected {event.code}</Muted>;
+    case 'grpc':
+      return (
+        <>
+          <Muted>gRPC OK ({event.code})</Muted>
+          {!!event.headers.length && <p>Headers - {event.headers.join(', ')}</p>}
+          {!!event.trailers.length && <p>Trailers - {event.trailers.join(', ')}</p>}
+        </>
+      );
+    case 'message':
+      return (
+        <>
+          <div className="flex gap-3">
+            <span className="font-mono">
+              #{event.sequence} {event.direction}
+            </span>
+            {!event.matches && <span className="text-state-failed">Expected text missing</span>}
+          </div>
+          <pre>
+            {typeof event.data === 'string' ? event.data : JSON.stringify(event.data, null, 2)}
+          </pre>
+        </>
+      );
     case 'status':
       return (
         <div className="flex gap-3 text-xs">
@@ -74,10 +100,7 @@ export function EventPanel({
       <div className="overflow-auto px-5 text-[13px] [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap">
         <ol className="divide-y">
           {events.map((event) => (
-            <li
-              className="space-y-1 py-2"
-              key={event.type === 'event' ? event.sequence : event.type}
-            >
+            <li className="space-y-1 py-2" key={'sequence' in event ? event.sequence : event.type}>
               <Result event={event} />
             </li>
           ))}

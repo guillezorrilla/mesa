@@ -1,7 +1,12 @@
 //! One explicit local exchange. The desktop follows the same events the CLI collects.
 mod graphql;
+mod grpc;
+mod messages;
+mod mqtt;
 mod soap;
+mod socket_io;
 mod sse;
+mod websocket;
 mod wire;
 
 use super::{Pair, SendInput, input, transport::Resolved};
@@ -17,13 +22,33 @@ use std::process::ExitCode;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Client {
+    #[serde(rename = "Socket.IO")]
+    SocketIo {
+        event: String,
+        expected: String,
+    },
+    #[serde(rename = "MQTT")]
+    Mqtt {
+        topic: String,
+        expected: String,
+    },
+    WebSocket {
+        expected: String,
+    },
+    #[serde(rename = "gRPC")]
+    Grpc {
+        schema: String,
+        method: String,
+    },
     GraphQL {
         schema: String,
         operation_name: String,
         variables: String,
     },
     #[serde(rename = "SOAP")]
-    Soap { action: String },
+    Soap {
+        action: String,
+    },
     #[serde(rename = "SSE")]
     Sse {
         last_event_id: String,
@@ -52,12 +77,17 @@ pub(super) fn run(call: &Call) -> Result<ExitCode, Failure> {
     if call.values.given("follow") {
         line(json!({"type":"ready"})).map_err(Failure::internal)?;
         let mut source = String::new();
-        let result = std::io::stdin()
+        let read = std::io::stdin()
             .lock()
             .take(8 << 20)
             .read_line(&mut source)
-            .map_err(|_| String::from("Cannot read request."))
-            .and_then(|_| exchange(&source, &mut line));
+            .map_err(|_| String::from("Cannot read request."));
+        let result = read.and_then(|size| {
+            if size == 8 << 20 && !source.ends_with('\n') {
+                return Err("Use a request line under 8 MiB.".into());
+            }
+            exchange(&source, true, &mut line)
+        });
         line(json!({"type":"end","ok":result.is_ok(),"reason":result.as_ref().err()}))
             .map_err(Failure::internal)?;
         return Ok(if result.is_ok() {
@@ -67,7 +97,7 @@ pub(super) fn run(call: &Call) -> Result<ExitCode, Failure> {
         });
     }
     let mut events = Vec::new();
-    exchange(&input()?, &mut |event| {
+    exchange(&input()?, false, &mut |event| {
         events.push(event);
         Ok(())
     })
@@ -84,22 +114,22 @@ pub(super) fn run(call: &Call) -> Result<ExitCode, Failure> {
 
 type Emit<'a> = dyn FnMut(Value) -> Result<(), String> + 'a;
 
-fn exchange(source: &str, emit: &mut Emit<'_>) -> Result<(), String> {
+fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), String> {
     let SendInput {
         mut request,
         mut variables,
         authorization,
+        connection,
         once,
         ..
     } = serde_json::from_str(source)
         .map_err(|_| "Pipe JSON containing a client request and variables.")?;
-    request.authorize(&authorization).map_err(|err| err.message)?;
-    variables.extend(once);
+    request
+        .authorize(&authorization)
+        .map_err(|err| err.message)?;
+    variables.extend_from_slice(&once);
     request.validate()?;
-    let client = request
-        .client
-        .take()
-        .ok_or("Choose GraphQL, SOAP or SSE.")?;
+    let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
     let mut header = |key: &str, value: &str| {
         request.headers.push(Pair {
             key: key.into(),
@@ -108,7 +138,11 @@ fn exchange(source: &str, emit: &mut Emit<'_>) -> Result<(), String> {
             description: String::new(),
         });
     };
-    match &client {
+    match client {
+        Client::WebSocket { .. }
+        | Client::SocketIo { .. }
+        | Client::Mqtt { .. }
+        | Client::Grpc { .. } => {}
         Client::GraphQL { schema, .. } => {
             if !schema.trim().is_empty() {
                 graphql::queries(schema)?;
@@ -137,7 +171,13 @@ fn exchange(source: &str, emit: &mut Emit<'_>) -> Result<(), String> {
             }
         }
     }
-    request.method = if matches!(client, Client::Sse { .. }) {
+    request.method = if matches!(
+        client,
+        Client::Sse { .. }
+            | Client::WebSocket { .. }
+            | Client::SocketIo { .. }
+            | Client::Mqtt { .. }
+    ) {
         "GET"
     } else {
         "POST"
@@ -145,7 +185,28 @@ fn exchange(source: &str, emit: &mut Emit<'_>) -> Result<(), String> {
     .into();
     request.settings.verify_tls = true;
     let mut resolved = Resolved::new(&request, &variables)?;
-    match &client {
+    let mut private = std::mem::take(&mut resolved.private);
+    private.extend(
+        once.iter()
+            .chain(variables.iter().filter(|v| super::sensitive(&v.key)))
+            .map(|v| v.value.clone()),
+    );
+    private.retain(|v| !v.is_empty());
+    private.sort_unstable();
+    private.dedup();
+    if private.len() > 64 {
+        return Err("Use at most 64 private values.".into());
+    }
+    let emit = &mut |mut event: Value| {
+        for (key, value) in event.as_object_mut().unwrap() {
+            if !matches!(key.as_str(), "type" | "direction") {
+                super::transport::scrub(value, &private);
+            }
+        }
+        emit(event)
+    };
+    let timeout = request.settings.timeout_ms;
+    match client {
         Client::GraphQL {
             operation_name,
             variables,
@@ -157,6 +218,20 @@ fn exchange(source: &str, emit: &mut Emit<'_>) -> Result<(), String> {
             soap::fault(&resolved.body)?;
         }
         Client::Sse { .. } => resolved.body.clear(),
+        _ => {}
     }
-    wire::send(resolved, request.settings.timeout_ms, &client, emit)
+    let addr = wire::validate(&resolved, connection.origin.as_deref())?;
+    match client {
+        Client::WebSocket { expected } => {
+            websocket::send(resolved, addr, timeout, expected, None, follow, emit)
+        }
+        Client::SocketIo { event, expected } => {
+            websocket::send(resolved, addr, timeout, expected, Some(event), follow, emit)
+        }
+        Client::Mqtt { topic, expected } => {
+            mqtt::send(resolved, addr, timeout, topic, expected, follow, emit)
+        }
+        Client::Grpc { schema, method } => grpc::send(resolved, timeout, schema, method, emit),
+        _ => wire::send(resolved, timeout, client, emit),
+    }
 }

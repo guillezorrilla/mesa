@@ -168,7 +168,7 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
         folder,
         url: '',
         ...(client && { client }),
-        method: client && client.kind !== 'SSE' ? 'POST' : 'GET',
+        method: client && ['GraphQL', 'SOAP', 'gRPC'].includes(client.kind) ? 'POST' : 'GET',
         description: '',
         headers: [],
         body: '',

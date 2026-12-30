@@ -3,6 +3,7 @@ use super::{Resolved, Response};
 use crate::api::{Settings, sensitive};
 use crate::decisions::guardrail::patterns::secret_in;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[path = "redaction.rs"]
 mod redaction;
@@ -80,6 +81,41 @@ impl Exchange {
 }
 
 const MASK: &str = "[redacted]";
+
+pub(in crate::api) fn scrub(value: &mut Value, private: &[String]) -> bool {
+    match value {
+        Value::Array(list) => {
+            let mut changed = false;
+            for value in list {
+                changed |= scrub(value, private);
+            }
+            changed
+        }
+        Value::Object(fields) => {
+            let mut changed = false;
+            for (key, value) in fields {
+                if sensitive(key) {
+                    *value = Value::String(MASK.into());
+                    changed = true;
+                } else {
+                    changed |= scrub(value, private);
+                }
+            }
+            changed
+        }
+        Value::String(text)
+            if text
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with("bearer ")
+                || private.iter().any(|v| text.contains(v)) =>
+        {
+            *value = Value::String(MASK.into());
+            true
+        }
+        _ => false,
+    }
+}
 
 pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
     for row in &response.headers {

@@ -1,53 +1,72 @@
-import type { ApiPair, ApiProtocol, ApiRequest } from '@mesa/core/browser';
+import type {
+  ApiCollection,
+  ApiConnection,
+  ApiPair,
+  ApiProtocol,
+  ApiRequest,
+} from '@mesa/core/browser';
 import { SendHorizontal, Square } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { TabLine } from '@/components/controls/TabLine';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { usePlace } from '@/lib/place/usePlace';
 import { AuthorizationPanel } from '../editor/AuthorizationPanel';
 import { PairTable } from '../editor/PairTable';
-import { missingNames, SendDialog } from '../editor/SendDialog';
+import { SendDialog, sendDetails } from '../editor/SendDialog';
 import { UrlField } from '../editor/UrlField';
 import { EventPanel } from './EventPanel';
+import { ProtocolFields } from './ProtocolFields';
 import { SchemaPanel } from './SchemaPanel';
 import { useProtocol } from './useProtocol';
 
-const envelope = `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
-  <s:Body>
-  </s:Body>
-</s:Envelope>`;
-
 export function ProtocolPanel({
   request,
+  collection,
   client,
   variables,
   onChange,
 }: {
   request: ApiRequest;
+  collection: ApiCollection;
   client: ApiProtocol;
   variables: ApiPair[];
   onChange: (request: ApiRequest) => void;
 }) {
-  const id = useId();
   const run = useProtocol();
   const remote = usePlace().machine;
   const [tab, setTab] = useState('request');
   const [prompt, setPrompt] = useState(false);
-  const streaming = client.kind === 'SSE';
+  const socket = 'expected' in client;
+  const streaming = client.kind === 'SSE' || socket;
   const busy = run.state === 'Running';
-  const names = missingNames(request, variables);
-  const submit = (extra: ApiPair[] = []) => void run.send(request, [...variables, ...extra]);
+  const { names, privateHeader, inherited } = sendDetails(
+    request,
+    variables,
+    collection.authorization,
+  );
+  const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
+    void run.send(request, variables, extra, collection.authorization, connection);
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
   const headers = (headers: ApiPair[]) => onChange({ ...request, headers });
   const last = run.events.at(-1);
-  const tabs: [string, string][] = [
-    ['request', streaming ? 'Stream' : client.kind === 'SOAP' ? 'Envelope' : 'Operation'],
-  ];
+  const label = {
+    GraphQL: 'Operation',
+    SOAP: 'Envelope',
+    gRPC: 'RPC',
+    SSE: 'Stream',
+    WebSocket: 'Messages',
+    'Socket.IO': 'Messages',
+    MQTT: 'Messages',
+  };
+  const tabs: [string, string][] = [['request', label[client.kind]]];
   if (client.kind === 'GraphQL') tabs.push(['schema', 'Schema']);
-  tabs.push(['auth', 'Authorization'], ['headers', 'Headers']);
+  if (client.kind !== 'MQTT')
+    tabs.push(
+      ['auth', 'Authorization'],
+      ['headers', client.kind === 'gRPC' ? 'Metadata' : 'Headers'],
+    );
 
   if (remote)
     return (
@@ -78,7 +97,7 @@ export function ProtocolPanel({
           <Button
             size="lg"
             disabled={!request.url.trim()}
-            onClick={() => (names.length ? setPrompt(true) : submit())}
+            onClick={() => (names.length || privateHeader ? setPrompt(true) : submit())}
           >
             <SendHorizontal />
             {streaming ? 'Connect' : 'Send'}
@@ -86,7 +105,14 @@ export function ProtocolPanel({
         )}
       </div>
       <div className="px-5 pb-2 text-xs text-muted-foreground">
-        Loopback IPs only on this Mac. No redirects. Timeout {request.settings.timeoutMs / 1000} s.
+        {client.kind === 'MQTT'
+          ? 'Use mqtt:// with a loopback IP.'
+          : socket
+            ? 'Use ws:// with a loopback IP.'
+            : client.kind === 'gRPC'
+              ? 'Use an HTTP origin with a loopback IP.'
+              : 'Loopback IPs only on this Mac.'}{' '}
+        No redirects. Timeout {request.settings.timeoutMs / 1000} s.
       </div>
       <TabLine
         label="Protocol request"
@@ -102,7 +128,20 @@ export function ProtocolPanel({
         inert={busy}
         className="min-h-44 flex-1 space-y-3 overflow-auto px-5 py-3 text-[13px]"
       >
-        {tab === 'auth' && <AuthorizationPanel headers={request.headers} onChange={headers} />}
+        {tab === 'auth' && (
+          <AuthorizationPanel
+            headers={request.headers}
+            auth={request.auth}
+            inherited={
+              inherited
+                ? `Using ${inherited[0] || collection.name}`
+                : 'Set authorization on the collection or folder before sending.'
+            }
+            onChange={(headers, inherit) =>
+              onChange({ ...request, headers, auth: inherit ? 'inherit' : undefined })
+            }
+          />
+        )}
         {tab === 'headers' && <PairTable rows={request.headers} onChange={headers} />}
         {tab === 'schema' && client.kind === 'GraphQL' && (
           <SchemaPanel
@@ -128,111 +167,27 @@ export function ProtocolPanel({
           />
         )}
         {tab === 'request' && (
-          <>
-            {client.kind === 'GraphQL' && (
-              <label htmlFor={`${id}-operation-name`} className="grid gap-1">
-                Operation name
-                <Input
-                  id={`${id}-operation-name`}
-                  aria-label="Operation name"
-                  value={client.operationName}
-                  placeholder="Optional for one operation"
-                  onChange={(e) => update({ ...client, operationName: e.target.value })}
-                />
-              </label>
-            )}
-            {client.kind === 'SOAP' && (
-              <label htmlFor={`${id}-soap-action`} className="grid gap-1">
-                SOAP action
-                <Input
-                  id={`${id}-soap-action`}
-                  aria-label="SOAP action"
-                  value={client.action}
-                  placeholder="urn:ListShips"
-                  onChange={(e) => update({ ...client, action: e.target.value })}
-                />
-              </label>
-            )}
-            {!streaming && (
-              <label htmlFor={`${id}-request-body`} className="grid gap-1">
-                {client.kind === 'SOAP' ? 'SOAP 1.1 envelope' : 'GraphQL operation'}
-                <Textarea
-                  className="min-h-28 font-mono"
-                  spellCheck={false}
-                  id={`${id}-request-body`}
-                  aria-label="Request body"
-                  placeholder={
-                    client.kind === 'SOAP' ? envelope : 'Write a query or insert one from Schema'
-                  }
-                  value={request.body}
-                  onChange={(e) => onChange({ ...request, body: e.target.value })}
-                />
-              </label>
-            )}
-            {client.kind === 'SOAP' && !request.body && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onChange({ ...request, body: envelope })}
-              >
-                Insert envelope
-              </Button>
-            )}
-            {client.kind === 'GraphQL' && (
-              <label htmlFor={`${id}-graphql-variables`} className="grid gap-1">
-                Variables (JSON)
-                <Textarea
-                  id={`${id}-graphql-variables`}
-                  aria-label="GraphQL variables"
-                  className="font-mono"
-                  spellCheck={false}
-                  value={client.variables}
-                  onChange={(e) => update({ ...client, variables: e.target.value })}
-                />
-                <span className="text-muted-foreground">
-                  Variables are saved. Use Authorization for credentials.
-                </span>
-              </label>
-            )}
-            {client.kind === 'SSE' && (
-              <>
-                <label htmlFor={`${id}-expected-event`} className="grid gap-1">
-                  Expected event
-                  <Input
-                    id={`${id}-expected-event`}
-                    aria-label="Expected event"
-                    placeholder="Any event"
-                    value={client.eventName}
-                    onChange={(e) => update({ ...client, eventName: e.target.value })}
-                  />
-                </label>
-                <label htmlFor={`${id}-last-event-id`} className="grid gap-1">
-                  Last event ID
-                  <Input
-                    id={`${id}-last-event-id`}
-                    aria-label="Last event ID"
-                    placeholder="Start without an ID"
-                    value={client.lastEventId}
-                    onChange={(e) => update({ ...client, lastEventId: e.target.value })}
-                  />
-                </label>
-                {last?.type === 'event' && last.id && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => update({ ...client, lastEventId: last.id })}
-                  >
-                    Use last received ID
-                  </Button>
-                )}
-                <p className="text-muted-foreground">
-                  Reconnect manually. Each stream stops at 500 events or 4 MiB.
-                </p>
-              </>
-            )}
-          </>
+          <ProtocolFields client={client} request={request} onChange={onChange} last={last} />
         )}
       </div>
+      {socket && busy && run.events[0]?.type === 'connected' && (
+        <form
+          className="flex gap-2 px-5 pb-3"
+          action={async (form) => {
+            await run.message(String(form.get('message')));
+          }}
+        >
+          <Input
+            aria-label="Live message"
+            name="message"
+            placeholder="Send text without saving it"
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
+          <Button type="submit">Send message</Button>
+        </form>
+      )}
       <EventPanel events={run.events} state={run.state} error={run.error} />
       {prompt && (
         <SendDialog
