@@ -113,22 +113,28 @@ export function review(
   let requests = 0;
   const details: string[] = [];
   let missing = 0;
-  let access = 0;
+  let requiresAccess = 0;
+  let inert = 0;
+  let skippedResources = 0;
   const groups = files.map(({ file, data, error, references, sourceNumber }) => {
     for (const ref of references ?? []) {
       if (ref.status === 'Missing') missing++;
-      if (ref.status === 'Requires access') access++;
+      if (ref.status === 'Requires access') requiresAccess++;
       if (ref.status === 'Unsupported') unsupported++;
     }
     const warnings = data?.warnings ?? [];
     draft.warnings.push(...warnings);
-    const omissions = Object.entries(data?.unsupported ?? {}).map(([kind, n]) => {
-      unsupported += n;
-      return `${kind} (${n})`;
-    });
+    // Older previews also listed these resource rows as unsupported.
+    const omissions = Object.entries(data?.unsupported ?? {})
+      .filter(([kind]) => kind !== 'Disabled scripts' && kind !== 'Authentication settings')
+      .map(([kind, n]) => {
+        unsupported += n;
+        return `${kind} (${n})`;
+      });
     const items: (ApiCollection | ApiEnvironment)[] = data
       ? [...data.collections, ...data.environments]
       : [];
+    let access = 0;
     const rows = items.map((item) => {
       const row = byId.get(item.id);
       if (!row) throw new Error('Incomplete import plan. Preview again.');
@@ -187,8 +193,25 @@ export function review(
       scope,
       status: !keepsMarkers && status === 'Preserved inertly' ? 'Skipped' : status,
     }));
+    const markers = resources?.filter((r) => r.kind === 'Disabled script marker').length ?? 0;
+    // Count inherited authorization once. Only fall back to blocked requests without a source row.
+    requiresAccess += resources?.filter((r) => r.status === 'Requires access').length || access;
+    for (const resource of resources ?? []) {
+      if (resource.status === 'Preserved inertly') inert++;
+      if (resource.status === 'Skipped') skippedResources++;
+    }
+    const markerNote = markers
+      ? `Disabled scripts (${markers}) ${keepsMarkers ? 'preserved inertly' : 'skipped'}`
+      : '';
     details.push(
-      [file, error, ...rows.map((r) => `${r.outcome} ${r.name}`), ...omissions, warnings.join(' ')]
+      [
+        file,
+        error,
+        ...rows.map((r) => `${r.outcome} ${r.name}`),
+        ...omissions,
+        markerNote,
+        warnings.join(' '),
+      ]
         .filter(Boolean)
         .join('\n'),
     );
@@ -203,6 +226,7 @@ export function review(
       sourceNumber,
       resources,
       keepsMarkers,
+      markers,
     };
   });
   const failed = files.filter((f) => f.error).length;
@@ -221,13 +245,17 @@ export function review(
     `${skipped} skipped`,
     `${unsupported} unsupported`,
     `${failed} failed`,
+    ...(inert ? [`${inert} preserved inertly`] : []),
+    ...(skippedResources ? [`${count(skippedResources, 'resource')} skipped`] : []),
     ...(missing ? [`${missing} missing`] : []),
-    ...(access ? [`${access} require${access === 1 ? 's' : ''} access`] : []),
+    ...(requiresAccess
+      ? [`${requiresAccess} require${requiresAccess === 1 ? 's' : ''} access`]
+      : []),
   ].join(', ');
   // File paths, labels and error details stay in the local review only.
   const entries = groups.map(
     (
-      { error, rows, omissions, references, sourceNumber, data, resources, keepsMarkers },
+      { error, rows, omissions, references, sourceNumber, markers, resources, keepsMarkers },
       index,
     ) => ({
       entry: sourceNumber ?? index + 1,
@@ -237,9 +265,9 @@ export function review(
       unsupported: omissions,
       references,
       resources,
-      disabledScriptMarkers: data?.unsupported?.['Disabled scripts']
+      disabledScriptMarkers: markers
         ? {
-            count: data.unsupported['Disabled scripts'],
+            count: markers,
             status: keepsMarkers ? 'Preserved inertly' : 'Skipped',
           }
         : undefined,

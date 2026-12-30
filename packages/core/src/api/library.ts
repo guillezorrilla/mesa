@@ -1,5 +1,20 @@
 /** Profile-local definitions. Exchanges are deliberately separate from the saved library. */
-export type ApiLibrary = { revision: number; activeWorkspace?: string; workspaces: ApiWorkspace[] };
+export type ApiLibrary = {
+  revision: number;
+  activeWorkspace?: string;
+  workspaces: ApiWorkspace[];
+  undoUnavailable?: boolean;
+  importUndo?: {
+    revision: number;
+    counts: string;
+    destinations: {
+      before: ApiWorkspace;
+      draft: ApiWorkspace;
+      previousView?: ApiWorkspace['view'];
+      appliedView?: ApiWorkspace['view'];
+    }[];
+  };
+};
 export type ApiWorkspace = {
   id: string;
   name: string;

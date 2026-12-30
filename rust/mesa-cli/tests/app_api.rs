@@ -439,6 +439,7 @@ esac"#);
 #[test]
 fn api_migration_roundtrip() {
     let live = Live::new();
+    live.local_network();
     let call = |action: &str, input: &str| {
         let result = live.said(&["api", action, "--json"], input, &[]);
         assert!(!result.to_string().contains("canary"));
@@ -653,10 +654,7 @@ fn api_migration_roundtrip() {
         "GET"
     );
     assert_eq!(call("list", "")["data"]["revision"], 0);
-    assert_eq!(
-        original["unsupported"],
-        json!({"Disabled scripts":2,"Authentication settings":1,"Saved examples":1})
-    );
+    assert_eq!(original["unsupported"], json!({"Saved examples":1}));
     let env = call(
         "import",
         r#"{"id":"bay","name":"Bay","_postman_variable_scope":"globals","values":[{"key":"token","value":"canary"}]}"#,
@@ -734,6 +732,56 @@ fn api_migration_roundtrip() {
     w["collections"][0]["id"] = replace[0]["targetId"].clone();
     w["collections"][0]["requests"][0]["id"] =
         replace[0]["requestIds"][request["id"].as_str().unwrap()].clone();
+    let mut prior = workspace.clone();
+    prior["collections"][0]["description"] = json!("private unsaved draft");
+    updated["importUndo"] = json!({
+        "revision":before["revision"], "counts":"1 replaced",
+        "destinations":[{"before":prior,"draft":updated["workspaces"][0]}]
+    });
+    let mut unsafe_undo = updated.clone();
+    unsafe_undo["importUndo"]["destinations"][0]["before"]["collections"][0]["variables"] =
+        json!([{"key":"token","value":"canary","enabled":true,"description":""}]);
+    assert_eq!(
+        call("save", &unsafe_undo.to_string())["error"]["code"],
+        "usage"
+    );
+    let header =
+        json!({"key":"Authorization","value":"Bearer {{login}}","enabled":true,"description":""});
+    for side in ["before", "draft"] {
+        for preset in [false, true] {
+            let mut unsafe_undo = updated.clone();
+            let destination = &mut unsafe_undo["workspaces"][0];
+            if preset {
+                destination["presets"] = json!([{"kind":"headers","name":"Login","rows":[header]}]);
+            } else {
+                destination["collections"][0]["requests"][0]["headers"] = json!([header]);
+            }
+            let entry = &mut unsafe_undo["importUndo"]["destinations"][0];
+            entry["before"]["collections"] = json!([]);
+            entry["draft"]["collections"] = json!([]);
+            entry[side]["environments"][0]["variables"] = json!([
+                {"key":"login","value":"private-canary","enabled":true,"description":""}
+            ]);
+            let rejected = call("save", &unsafe_undo.to_string());
+            assert_eq!(
+                rejected["error"]["details"]["reason"],
+                "invalid_import_undo"
+            );
+        }
+    }
+    let mut unnamed = updated.clone();
+    unnamed["importUndo"]["destinations"][0]["before"]["collections"][0]["requests"][0]["name"] =
+        json!("");
+    assert_eq!(
+        call("save", &unnamed.to_string())["error"]["details"]["reason"],
+        "invalid_import_undo"
+    );
+    unnamed.as_object_mut().unwrap().remove("importUndo");
+    unnamed["workspaces"][0]["collections"][0]["requests"][0]["name"] = json!("");
+    let invalid_library = call("save", &unnamed.to_string());
+    assert_eq!(invalid_library["error"]["code"], "usage");
+    assert!(invalid_library["error"]["details"]["reason"].is_null());
+    assert_eq!(call("list", "")["data"], before);
     let applied = call("save", &updated.to_string());
     assert_eq!(
         applied["data"]["workspaces"][0]["collections"][0]["name"],
@@ -743,11 +791,28 @@ fn api_migration_roundtrip() {
         call("save", &updated.to_string())["error"]["code"],
         "conflict"
     );
-    let mut restore = before.clone();
-    restore["revision"] = applied["data"]["revision"].clone();
+    let file = live.home.join(".mesa/default/api.json");
+    let disk = std::fs::read_to_string(&file).unwrap();
+    assert!(!disk.contains("private unsaved draft") && !disk.contains("importUndo"));
+    let mut reopened = call("list", "")["data"].clone();
+    assert_eq!(reopened, applied["data"]);
+    assert_eq!(reopened["importUndo"]["revision"], 2);
+    assert_eq!(reopened["importUndo"]["destinations"][0]["before"], prior);
+    let mut stale = updated.clone();
+    stale["revision"] = json!(2);
+    assert_eq!(call("save", &stale.to_string())["ok"], false);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), disk);
+    reopened["workspaces"][0] = reopened["importUndo"]["destinations"][0]["before"].take();
+    reopened.as_object_mut().unwrap().remove("importUndo");
+    assert_eq!(call("save", &reopened.to_string())["data"]["revision"], 3);
     assert_eq!(
-        call("save", &restore.to_string())["data"]["workspaces"],
-        before["workspaces"]
+        call("list", "")["data"]["workspaces"],
+        json!([prior, other])
+    );
+    assert!(
+        !std::fs::read_to_string(file)
+            .unwrap()
+            .contains("sealedUndo")
     );
 }
 

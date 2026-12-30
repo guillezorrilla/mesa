@@ -80,7 +80,21 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
               ],
               environments: [],
               warnings: ['Skipped scripts.'],
-              unsupported: { 'Disabled scripts': 2 },
+              unsupported: { 'Saved examples': 1 },
+              resources: [
+                {
+                  kind: 'Disabled script marker',
+                  scope: 'collection',
+                  status: 'Preserved inertly',
+                },
+                {
+                  kind: 'Disabled script marker',
+                  scope: 'collection',
+                  status: 'Preserved inertly',
+                },
+                { kind: 'Authorization', scope: 'collection', status: 'Requires access' },
+                { kind: 'Saved example', scope: 'request', status: 'Unsupported' },
+              ],
             }
           : {
               collections: [],
@@ -117,6 +131,8 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     'api export': () => envelope({ info: { name: 'API templates' }, item: [] }),
     'api save': (_, input) => {
       const library = JSON.parse(input ?? '{}') as ApiLibrary;
+      if (library.importUndo && writes.length === 2)
+        return failure('Give each API item a name.', 'usage', { reason: 'invalid_import_undo' });
       writes.push(library);
       return envelope({ ...library, revision: library.revision + 1 });
     },
@@ -152,7 +168,9 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
       new File(['bay'], 'bay.json'),
       new File(['bad'], 'bad.txt'),
     ]);
-    expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
+    expect(find('api-import')[0]?.textContent).toContain(
+      '1 unsupported, 1 failed, 2 preserved inertly, 1 requires access',
+    );
     expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
     expect(find('api-import')[0]?.textContent).toContain('2 of 2 selected');
     await click(button('Compare with Fleet'));
@@ -197,7 +215,9 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   expect(writes).toEqual([]);
   await click(button('Apply replacements'));
   expect(description()?.value).toBe('Incoming');
-  expect(document.body.textContent).toContain('2 replaced, 0 skipped, 2 unsupported, 1 failed');
+  expect(document.body.textContent).toContain(
+    '2 replaced, 0 skipped, 1 unsupported, 1 failed, 2 preserved inertly, 1 requires access',
+  );
   await click(button('Copy report'));
   const report = platform.pasteboard[0] ?? '';
   expect(report).not.toMatch(/local-canary|Ships|Bay|fleet\.json|bad\.txt/);
@@ -242,6 +262,19 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
       other,
     ],
   });
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(radio('Replace'));
+  await click(button('Apply replacements'));
+  await click(button('Save all'));
+  expect(writes).toHaveLength(2);
+  expect(document.body.textContent).toContain('Cannot keep undo for the latest import.');
+  expect(button('Undo import')).toBeDefined();
+  await click(button('Save all without import undo'));
+  expect(writes[2]?.revision).toBe(5);
+  expect(writes[2]?.importUndo).toBeUndefined();
+  expect(writes[2]?.workspaces[0]?.collections[0]?.name).toBe('Ships');
+  expect(button('Undo import')).toBeUndefined();
   expect(calls.some((args) => args.includes('send'))).toBe(false);
 });
 
@@ -256,8 +289,9 @@ test('migration roundtrip plans each destination separately and undoes both in o
   const writes: ApiLibrary[] = [];
   const plans: ApiPlanInput[] = [];
   const inventories: string[] = [];
+  let saved: ApiLibrary = { revision: 3, activeWorkspace: 'West', workspaces };
   const { bridge } = fakeBridge({
-    'api list': () => envelope({ revision: 3, activeWorkspace: 'West', workspaces }),
+    'api list': () => envelope(saved),
     'api import': (_, input) => {
       const { name } = JSON.parse(input ?? '{}');
       if (name === 'Empty')
@@ -332,7 +366,13 @@ test('migration roundtrip plans each destination separately and undoes both in o
     'api save': (_, input) => {
       const library = JSON.parse(input ?? '{}') as ApiLibrary;
       writes.push(library);
-      return envelope({ ...library, revision: library.revision + 1 });
+      const revision = library.revision + 1;
+      saved = {
+        ...library,
+        revision,
+        importUndo: library.importUndo && { ...library.importUndo, revision },
+      };
+      return envelope(saved);
     },
   });
   const platform = fakePlatform();
@@ -426,8 +466,13 @@ test('migration roundtrip plans each destination separately and undoes both in o
       ],
     },
   ]);
+  await click(labelled('Reload library'));
+  await attached();
+  expect(button('Saved import')).toBeDefined();
+  expect(document.body.textContent).toContain('Undo affects all 2 workspaces.');
   await click(button('Undo import'));
   await click(button('Save all'));
   expect(writes).toHaveLength(2);
   expect(writes[1]).toMatchObject({ revision: 4, workspaces });
+  expect(writes[1]?.importUndo).toBeUndefined();
 });

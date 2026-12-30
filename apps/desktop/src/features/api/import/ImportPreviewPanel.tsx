@@ -184,7 +184,7 @@ export function ImportPreviewPanel({
       {replaced > 0 && (
         <Notice tone="warning" title={`Replace ${count(replaced, 'existing draft')}?`}>
           Replacement overwrites the entire definition, including local edits. New items are copied.
-          Undo before editing imported items, reloading or leaving API Studio.
+          Save all keeps undo for the latest import. Undo before editing imported items.
         </Notice>
       )}
       <div className="divide-y rounded-md border px-3">

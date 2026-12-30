@@ -7,6 +7,12 @@ use serde_json::Value;
 pub struct Library {
     pub revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub import_undo: Option<super::recovery::Checkpoint>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sealed_undo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_unavailable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub active_workspace: Option<String>,
     pub workspaces: Vec<Workspace>,
 }
