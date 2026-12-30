@@ -42,6 +42,12 @@ export function AskComposer({
       }}
     >
       <ErrorLine>{s.refused}</ErrorLine>
+      {s.mode === 'request' && !s.canEditRequest && (
+        <p role="status">
+          Fix request needs the current draft attached. Switch to Ask to continue without a
+          correction.
+        </p>
+      )}
       {!s.active && s.working && (
         <Working>This session is busy. Wait for it to finish or choose Main checkout.</Working>
       )}

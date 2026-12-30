@@ -154,9 +154,10 @@ export function useAsk(props: AskProps) {
       row.agent !== agent ||
       (runsWith.agent && runsWith.agent !== agent) ||
       (runsWith.model && runsWith.model !== row.model));
+  const canEditRequest = !props.sent && attached('request');
   const ready =
     !needsProject &&
-    (mode !== 'request' || attached('request')) &&
+    (mode !== 'request' || canEditRequest) &&
     !!question.trim() &&
     !!preview?.data &&
     !acting &&
@@ -267,6 +268,7 @@ export function useAsk(props: AskProps) {
   return {
     kind,
     needsProject,
+    canEditRequest,
     earlierExchange,
     mode,
     message: { ask: { ...ask, question }, code },

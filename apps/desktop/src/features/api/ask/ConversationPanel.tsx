@@ -163,7 +163,7 @@ function TurnView({
               }
             />
           </div>
-          {last && (!props.earlierExchange || turn.fix) && (
+          {(turn.fix || (last && !props.earlierExchange)) && (
             <ProposalPanel
               {...props}
               fixRow={turn.fix ? props.sessions.find((item) => item.id === turn.fix) : undefined}

@@ -10,7 +10,7 @@ export function ChatTabs({ tabs, selected, selectChat, submission }: AskProps) {
       <TabLine
         label="Request chats"
         look="pill"
-        className="flex-wrap"
+        className="flex-wrap [&>button]:min-w-0 [&>button]:flex-1 [&>button]:basis-20 [&>button]:px-2"
         value={String(selected)}
         onChange={(index) => selectChat(Number(index))}
         tabs={tabs.map((tab, index) => {
@@ -18,13 +18,9 @@ export function ChatTabs({ tabs, selected, selectChat, submission }: AskProps) {
             ?.question;
           return [
             String(index),
-            <span
-              key={tab.active ?? 'draft'}
-              className="block max-w-36 truncate text-xs"
-              title={first}
-            >
+            <span key={tab.active ?? 'draft'} className="block truncate text-xs" title={first}>
               Chat {index + 1}
-              {first && ` · ${first}`}
+              {first && tabs.length < 3 && ` · ${first}`}
             </span>,
           ];
         })}

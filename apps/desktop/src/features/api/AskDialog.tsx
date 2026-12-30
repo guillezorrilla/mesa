@@ -277,7 +277,7 @@ export function AskDialog(
         )}
         {request && active?.turns.at(-1)?.reply && !s.earlierExchange && (
           <FollowUpActions
-            canEdit={!props.sent && s.attached('request')}
+            canEdit={s.canEditRequest}
             disabled={s.acting || s.waits || s.working}
             choose={(kind) => {
               if (s.general && kind !== 'request') props.addChat(kind);
@@ -302,7 +302,7 @@ export function AskDialog(
             }
           />
         )}
-        {s.kind === 'investigate' && s.general && !s.active && (
+        {s.kind === 'investigate' && s.general && !s.active && !s.needsProject && (
           <p className="text-muted-foreground text-xs">
             Choose a project to trace the handler, validator and tests.
           </p>

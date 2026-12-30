@@ -44,6 +44,7 @@ const goal = () => document.querySelector<HTMLTextAreaElement>('#api-ask-goal');
 const time = (minute: number) => `2026-09-25T12:${String(minute).padStart(2, '0')}:00.000Z`;
 
 let show: (rows: TreeRow[]) => void = () => {};
+let switchEnvironment: (name: string) => void = () => {};
 let respond: (exchange: string) => void = () => {};
 let write: (request: ApiRequest) => void = () => {};
 const seen = async (
@@ -73,10 +74,12 @@ function Draft(props: {
   const [draft, setDraft] = useState(request);
   write = setDraft;
   const [sessions, setSessions] = useState<TreeRow[]>([]);
+  const [environment, setEnvironment] = useState('');
+  switchEnvironment = setEnvironment;
   const [exchange, setExchange] = useState('first');
   show = setSessions;
   respond = setExchange;
-  const threads = useThreads(['w', draft.id], ['', exchange]);
+  const threads = useThreads(['w', draft.id], [environment, exchange]);
   return (
     <AskDialog
       key={threads.chatKey}
@@ -445,6 +448,13 @@ test('chat tabs keep one draft on A and three independent chats on B across anot
   expect(text()).toContain('earlier send');
   expect(button('Apply to draft')).toBeUndefined();
   expect(tab('Chat 3')).toBeDefined();
+  await click(tab('Chat 2'));
+  await click(labelled('Remove response'));
+  await act(async () => switchEnvironment('another'));
+  await attached();
+  expect(tab('Chat 2')).toBeUndefined();
+  expect(labelled('Remove response')).toBeUndefined();
+  expect(button('Add response')).toBeDefined();
   expect(prompts).toHaveLength(1);
 });
 

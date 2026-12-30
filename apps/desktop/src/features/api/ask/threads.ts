@@ -66,24 +66,30 @@ const empty: Thread = {
 export type Change = (change: (thread: Thread) => Partial<Thread>) => void;
 
 type Chats = { selected: number; tabs: Thread[] };
-const initial: Chats = { selected: 0, tabs: [empty] };
+type RequestChats = { environments: Record<string, Chats>; defaults: Thread };
+function fresh({ project, location, runsWith, detached }: Thread, kind: Mode = 'ask'): Thread {
+  return { ...empty, kind, project, location, runsWith, detached };
+}
 
 /** Tabs belong to a request in one environment. A send replaces evidence, not the chats. */
 export function useThreads(
   request: (string | undefined)[],
   [environment, exchange]: (string | undefined)[] = [],
 ) {
-  const [all, setAll] = useState<Record<string, Record<string, Chats>>>({});
+  const [all, setAll] = useState<Record<string, RequestChats>>({});
   const place = JSON.stringify(request);
-  const key = environment ?? '';
-  const byEnvironment = all[place] ?? {};
+  const key = JSON.stringify(environment ?? null);
+  const byEnvironment = all[place]?.environments ?? {};
+  const initial: Chats = { selected: 0, tabs: [all[place]?.defaults ?? empty] };
   const { selected, tabs } = byEnvironment[key] ?? initial;
   const thread = tabs[selected] ?? empty;
   const update = (next: (chats: Chats) => Chats) =>
-    setAll((now) => ({
-      ...now,
-      [place]: { ...now[place], [key]: next(now[place]?.[key] ?? initial) },
-    }));
+    setAll((now) => {
+      const environments = now[place]?.environments ?? {};
+      const updated = next(environments[key] ?? initial);
+      const defaults = fresh(updated.tabs[updated.selected] ?? empty);
+      return { ...now, [place]: { defaults, environments: { ...environments, [key]: updated } } };
+    });
   // Keep asynchronous results with the tab that submitted the question.
   const change: Change = (next) =>
     update((chats) => ({
@@ -91,13 +97,10 @@ export function useThreads(
       tabs: chats.tabs.map((tab, i) => (i === selected ? { ...tab, ...next(tab) } : tab)),
     }));
   const addChat = (kind: Mode = 'ask') =>
-    update((chats) => {
-      const { project, location, runsWith, detached } = thread;
-      return {
-        selected: chats.tabs.length,
-        tabs: [...chats.tabs, { ...empty, kind, project, location, runsWith, detached }],
-      };
-    });
+    update((chats) => ({
+      selected: chats.tabs.length,
+      tabs: [...chats.tabs, fresh(thread, kind)],
+    }));
   const readBy = (session?: string) => {
     const parts = new Set<ApiAttachment['kind']>();
     for (const [env, chats] of Object.entries(byEnvironment)) {
@@ -112,12 +115,7 @@ export function useThreads(
     }
     return [...parts];
   };
-  const sessionsHere = new Set(
-    Object.values(all)
-      .flatMap((envs) => Object.values(envs))
-      .flatMap((chats) => chats.tabs)
-      .flatMap((tab) => tab.conversations.map((c) => c.session)),
-  );
+  const sessionsHere = new Set(tabs.flatMap((tab) => tab.conversations.map((c) => c.session)));
   const submission = useAct();
   return {
     thread,
