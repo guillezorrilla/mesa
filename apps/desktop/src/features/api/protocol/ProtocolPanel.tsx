@@ -16,6 +16,7 @@ import { AuthorizationPanel } from '../editor/AuthorizationPanel';
 import { PairTable } from '../editor/PairTable';
 import { SendDialog, sendDetails } from '../editor/SendDialog';
 import { UrlField } from '../editor/UrlField';
+import { acceptsMessages, protocolScheme } from './client';
 import { EventPanel } from './EventPanel';
 import { ProtocolFields } from './ProtocolFields';
 import { SchemaPanel } from './SchemaPanel';
@@ -38,25 +39,32 @@ export function ProtocolPanel({
   const [tab, setTab] = useState('request');
   const [prompt, setPrompt] = useState(false);
   const run = useProtocol(() => setPrompt(true));
-  const socket = 'expected' in client;
+  const socket = acceptsMessages(client);
+  const protocol = protocolScheme(client);
+  const broker = client.kind === 'MQTT' || client.kind === 'Kafka';
   const streaming = client.kind === 'SSE' || socket;
   const busy = run.state === 'Running';
-  const { names, inherited, scheme } = sendDetails(request, variables, collection.authorization);
+  const outgoing =
+    client.kind === 'Kafka' && client.operation === 'Consume' ? { ...request, body: '' } : request;
+  const { names, inherited, scheme } = sendDetails(outgoing, variables, collection.authorization);
   const supported =
     inherited && (typeof inherited[1] !== 'string' || inherited[1] === 'none')
       ? inherited
       : undefined;
   const needsAuth =
     !!scheme || request.auth === 'blocked' || (request.auth === 'inherit' && !supported);
-  const problem = needsAuth
-    ? 'Choose a header in Authorization or select No auth.'
-    : request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data'
-      ? 'File and multipart bodies require an HTTP request.'
-      : request.runnerHooks || request.requiresScript
-        ? 'This protocol client cannot run request scripts or hooks.'
-        : undefined;
+  const problem =
+    broker && (request.auth || request.headers.some((h) => h.enabled))
+      ? 'This broker requires No auth and no enabled headers.'
+      : needsAuth
+        ? 'Choose a header in Authorization or select No auth.'
+        : request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data'
+          ? 'File and multipart bodies require an HTTP request.'
+          : request.runnerHooks || request.requiresScript
+            ? 'This protocol client cannot run request scripts or hooks.'
+            : undefined;
   const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
-    void run.send(request, variables, extra, collection.authorization, connection);
+    void run.send(outgoing, variables, extra, collection.authorization, connection);
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
   const headers = (headers: ApiPair[]) => onChange({ ...request, headers });
   const last = run.events.at(-1);
@@ -68,10 +76,11 @@ export function ProtocolPanel({
     WebSocket: 'Messages',
     'Socket.IO': 'Messages',
     MQTT: 'Messages',
+    Kafka: 'Records',
   };
   const tabs: [string, string][] = [['request', label[client.kind]]];
   if (client.kind === 'GraphQL') tabs.push(['schema', 'Schema']);
-  if (client.kind !== 'MQTT')
+  if (!broker || request.auth || request.headers.length || tab === 'auth' || tab === 'headers')
     tabs.push(
       ['auth', 'Authorization'],
       ['headers', client.kind === 'gRPC' ? 'Metadata' : 'Headers'],
@@ -84,11 +93,11 @@ export function ProtocolPanel({
       </ErrorLine>
     );
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <div className="flex shrink-0 gap-2 px-5 pb-2">
+    <div className="@container/protocol flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+      <div className="flex shrink-0 flex-col gap-2 px-5 pb-2 @sm/protocol:flex-row">
         <div
           inert={busy}
-          className="flex min-w-0 flex-1 items-center rounded-lg border border-input focus-within:border-state-working"
+          className="flex min-w-0 items-center @sm/protocol:flex-1 rounded-lg border border-input focus-within:border-state-working"
         >
           <span className="px-3 font-medium">{client.kind}</span>
           <UrlField
@@ -109,18 +118,16 @@ export function ProtocolPanel({
             onClick={() => (names.length ? setPrompt(true) : submit())}
           >
             <SendHorizontal />
-            {streaming ? 'Connect' : 'Send'}
+            {client.kind === 'Kafka' ? client.operation : streaming ? 'Connect' : 'Send'}
           </Button>
         )}
       </div>
       <div className="px-5 pb-2 text-xs text-muted-foreground">
-        {client.kind === 'MQTT'
-          ? 'Use mqtt:// with a loopback IP.'
-          : socket
-            ? 'Use ws:// with a loopback IP.'
-            : client.kind === 'gRPC'
-              ? 'Use an HTTP origin with a loopback IP.'
-              : 'Loopback IPs only on this Mac.'}{' '}
+        {protocol
+          ? `Use ${protocol}// with a loopback IP.`
+          : client.kind === 'gRPC'
+            ? 'Use an HTTP origin with a loopback IP.'
+            : 'Loopback IPs only on this Mac.'}{' '}
         No redirects. Timeout {request.settings.timeoutMs / 1000} s.
       </div>
       {problem && <ErrorLine className="px-5">{problem}</ErrorLine>}
@@ -136,7 +143,7 @@ export function ProtocolPanel({
         role="tabpanel"
         aria-label="Protocol request"
         inert={busy}
-        className="min-h-44 flex-1 space-y-3 overflow-auto px-5 py-3 text-[13px]"
+        className="@container/fields min-h-44 flex-1 space-y-3 overflow-auto px-5 py-3 text-[13px]"
       >
         {tab === 'auth' && (
           <AuthorizationPanel
@@ -168,6 +175,7 @@ export function ProtocolPanel({
                 client: {
                   ...client,
                   operationName: query.name,
+                  stream: query.body.startsWith('subscription '),
                   variables: JSON.stringify(query.variables, null, 2),
                 },
               });
@@ -181,7 +189,7 @@ export function ProtocolPanel({
       </div>
       {socket && busy && run.connected && (
         <form
-          className="flex gap-2 px-5 pb-3"
+          className="flex flex-col gap-2 px-5 pb-3 @sm/protocol:flex-row"
           action={async (form) => {
             await run.message(String(form.get('message')));
           }}
@@ -189,7 +197,11 @@ export function ProtocolPanel({
           <Input
             aria-label="Live message"
             name="message"
-            placeholder="Send text without saving it"
+            placeholder={
+              client.kind === 'WebSocket' && client.binary
+                ? 'Send padded base64'
+                : 'Send text without saving it'
+            }
             autoComplete="off"
             spellCheck={false}
             required

@@ -38,7 +38,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             };
             let path = call.one("path")?;
             if call.values.given("head") {
-                return Some(match head(checkout, path) {
+                return Some(match at_commit(checkout, "HEAD", path) {
                     Ok(file) => {
                         let text = file["text"].as_str()?.to_owned();
                         say_data(json, &file, &text)
@@ -534,12 +534,12 @@ pub(crate) fn file_target(target: &str) -> Option<(&str, Option<Option<u64>>)> {
     Some((path, line))
 }
 
-/// The text of `path` in the last commit, empty and `tracked: false` when that has no such file.
-pub(crate) fn head(checkout: Value, path: &str) -> Result<Value, Refusal> {
+/// The text of `path` in `commit`, empty and `tracked: false` when that has no such file.
+pub(crate) fn at_commit(checkout: Value, commit: &str, path: &str) -> Result<Value, Refusal> {
     let relative = git_path::port::relative_file_path(path.to_owned())
         .map_err(|message| ("usage", message))?;
     let root = checkout["path"].as_str().unwrap_or_default();
-    let spec = format!("HEAD:./{relative}");
+    let spec = format!("{commit}:./{relative}");
     let args = ["-C", root, "show", &spec];
     let ran = crate::shared::process::run_bytes_at_most("git", &args, 10, None, MAX_READ as u64)
         .flatten()

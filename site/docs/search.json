@@ -1212,12 +1212,12 @@
   {
     "title": "CLI reference / mesa api schema",
     "href": "/docs/cli#mesa-api-schema",
-    "text": "mesa api schema List query templates from local GraphQL introspection JSON on stdin Example: cat schema.json | mesa api schema --json"
+    "text": "mesa api schema List operation templates from local GraphQL introspection JSON on stdin Example: cat schema.json | mesa api schema --json"
   },
   {
     "title": "CLI reference / mesa api protocol",
     "href": "/docs/cli#mesa-api-protocol",
-    "text": "mesa api protocol [--follow] Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin --follow: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects Example: cat request.json | mesa api protocol --json"
+    "text": "mesa api protocol [--follow] Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin --follow: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects Example: cat request.json | mesa api protocol --json"
   },
   {
     "title": "CLI reference / mesa api check",

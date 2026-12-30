@@ -177,6 +177,7 @@ pub(super) fn operations(
     let mut ports = std::collections::BTreeSet::new();
     let mut code = lines(text, python).peekable();
     let mut count = 0;
+    let mut notes = std::collections::BTreeMap::new();
     while let Some(line) = code.next() {
         if let Some(port) = listener(line) {
             ports.insert(port);
@@ -226,6 +227,7 @@ pub(super) fn operations(
             if count > 1000 {
                 return Err("Over 1000 route declarations. Split the file.".into());
             }
+            let mut note = "The route and its inputs are inferred.".to_owned();
             let status = tail.split([',', ')']).find_map(|field| {
                 let (name, value) = field.split_once('=')?;
                 if !python || name.trim() != "status_code" {
@@ -237,10 +239,14 @@ pub(super) fn operations(
                     .ok()
                     .filter(|n| (200..300).contains(n))
             });
+            if status.is_none() {
+                note.push_str(" Status 200 is assumed.");
+            }
             let status = status.unwrap_or(200).to_string();
             let mut op = json!({"parameters":params,"responses":{(status):{}}});
             if matches!(verb.as_str(), "post" | "put" | "patch") {
                 op["requestBody"] = json!({"content":{"application/json":{"example":{}}}});
+                note.push_str(" The JSON body is an empty placeholder.");
                 import::warn(
                     warnings,
                     "Body schema unknown. Replace the empty JSON example if needed.",
@@ -253,6 +259,8 @@ pub(super) fn operations(
             {
                 op["security"] = json!([{"bearer":[]}]);
             }
+            // The name the generator gives an operation without a summary.
+            notes.insert(format!("{} {path}", verb.to_ascii_uppercase()), note);
             doc["paths"][&path][&verb] = op;
         }
     }
@@ -272,5 +280,11 @@ pub(super) fn operations(
         warnings,
         "Inferred routes and inputs. Check prefixes and authentication. Assumed status 200 unless declared.",
     );
-    Ok(import::openapi::collection(&doc, warnings, Some(key))?.requests)
+    let mut requests = import::openapi::collection(&doc, warnings, Some(key))?.requests;
+    for request in &mut requests {
+        if let Some(note) = notes.remove(&request.name) {
+            request.description = format!("{note} {}", request.description).trim_end().into();
+        }
+    }
+    Ok(requests)
 }

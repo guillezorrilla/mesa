@@ -115,10 +115,10 @@
 <p>Preview a sanitized handoff from workspace ID, revision and author. Repeat with reviewed data and destination to create a new checkout file</p>
 <p>Example: <code>cat export.json | mesa api share --json</code></p>
 <h3 id="mesa-api-schema"><code>mesa api schema</code></h3>
-<p>List query templates from local GraphQL introspection JSON on stdin</p>
+<p>List operation templates from local GraphQL introspection JSON on stdin</p>
 <p>Example: <code>cat schema.json | mesa api schema --json</code></p>
 <h3 id="mesa-api-protocol"><code>mesa api protocol [--follow]</code></h3>
-<p>Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin</p>
+<p>Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin</p>
 <ul>
 <li><code>--follow</code>: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects</li>
 </ul>

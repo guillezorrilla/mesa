@@ -161,6 +161,17 @@ export function useExchanges(
     if (!reply.ok || !reply.data.cancelled)
       setRunning((old) => (old?.id === id ? { ...running, cancelFailed: true } : old));
   }
+  // A pinned example belongs to the operation, whose ID changes when its route does.
+  function follow(from: string, to: string) {
+    setHistory((old) =>
+      old.map((row) => {
+        const [place, space, id, environment] = JSON.parse(row.key);
+        return id === from && space === workspace
+          ? { ...row, key: JSON.stringify([place, space, to, environment]) }
+          : row;
+      }),
+    );
+  }
   function pin(item: Attempt) {
     setHistory((old) =>
       old
@@ -181,6 +192,7 @@ export function useExchanges(
     trackEdit,
     rechecked,
     pin,
+    follow,
     send,
     cancel,
     limit,

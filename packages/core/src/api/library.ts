@@ -28,6 +28,8 @@ export type ApiCollection = {
     session: string;
     file: string;
     head: string | null;
+    /** The generated `{{baseUrl}}`, to tell a new port from an edited one. */
+    baseUrl?: string;
     owners: Record<string, string>;
     accepted?: Record<string, string>;
     baselines?: ApiDraft['baselines'];
@@ -51,10 +53,19 @@ export type ApiBodyDraft = {
 };
 export type ApiProtocol =
   | { kind: 'Socket.IO'; event: string; expected: string }
-  | { kind: 'MQTT'; topic: string; expected: string }
-  | { kind: 'WebSocket'; expected: string }
-  | { kind: 'gRPC'; schema: string; method: string }
-  | { kind: 'GraphQL'; schema: string; operationName: string; variables: string }
+  | {
+      kind: 'Kafka';
+      schema?: string;
+      operation: 'Consume' | 'Produce';
+      topic: string;
+      offset: string;
+      count: number;
+      expected: string;
+    }
+  | { kind: 'MQTT'; qos?: 0 | 1; retain?: boolean; topic: string; expected: string }
+  | { kind: 'WebSocket'; binary?: boolean; expected: string }
+  | { kind: 'gRPC'; expected?: string; schema: string; method: string }
+  | { kind: 'GraphQL'; stream?: boolean; schema: string; operationName: string; variables: string }
   | { kind: 'SOAP'; action: string }
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
@@ -64,13 +75,18 @@ export type ApiEvent =
   | { type: 'grpc'; code: number; headers: string[]; trailers: string[] }
   | {
       type: 'message';
+      binaryBytes?: number;
+      qos?: number;
+      retained?: boolean;
+      offset?: string;
+      receivedAt?: number;
       sequence: number;
       direction: 'Sent' | 'Received';
       data: unknown;
       matches: boolean;
     }
   | { type: 'status'; status: number; contentType: string }
-  | { type: 'graphql'; data: unknown; errors: unknown[] | null }
+  | { type: 'graphql'; sequence?: number; data: unknown; errors: unknown[] | null }
   | { type: 'soap'; xml: string; fault: boolean }
   | {
       type: 'event';
@@ -219,7 +235,7 @@ export type ApiPlanRow = {
   additions?: { requests: string[]; variables: number[] };
 };
 
-/** Detached, unsent checkout requests and their comparison with HEAD. */
+/** Detached, unsent checkout requests and their comparison with the branch they left. */
 export type ApiDraft = {
   collection: ApiCollection;
   revision: string;
@@ -243,8 +259,11 @@ export type ApiDraft = {
     }
   >;
   compared: string[];
+  /** The local server `{{baseUrl}}` stands for, and whether a session of the checkout runs it. */
+  server?: { url: string; running: boolean } | null;
   created: number;
   changed: number;
   retired: string[];
+  moves?: Record<string, string>;
   warnings: string[];
 };

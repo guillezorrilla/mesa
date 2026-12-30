@@ -1,88 +1,24 @@
-import type { ApiCollection, ApiDraft, ApiRequest } from '@mesa/core/browser';
+import type { ApiCollection } from '@mesa/core/browser';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
-import { copyDraft, type SessionDraft } from './sessionDraft';
-import type { Studio } from './useStudio';
+import { copyDraft, type SessionDraft } from '../sessionDraft';
+import type { Studio } from '../useStudio';
+import { type Linked, originOf, type Review, refresh } from './reconcile';
 
-type Linked = SessionDraft & { backend: ApiDraft };
-type Review = { mine: ApiRequest; incoming?: ApiRequest };
+type Moved = { from: string; to: string };
 type Sync = {
   source: Linked;
   review: Review[];
-  undo?: { before: ApiCollection; after: ApiCollection; review: Review[]; retired?: boolean };
+  undo?: {
+    before: ApiCollection;
+    after: ApiCollection;
+    review: Review[];
+    /** An operation left the checkout's inventory. */
+    forgot?: boolean;
+    moved?: Moved;
+  };
 };
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-function originOf({ project, checkout, session, file, backend }: Linked) {
-  return {
-    checkout,
-    project,
-    session,
-    file,
-    head: backend.head,
-    owners: backend.owners,
-    accepted: backend.versions,
-    baselines: backend.baselines ?? {},
-  };
-}
-
-function refresh(current: ApiCollection, source: Linked, last?: Sync) {
-  const draft = source.backend;
-  const baseline = new Map(last?.source.backend.collection.requests.map((r) => [r.id, r]));
-  const next = new Map(draft.collection.requests.map((r) => [r.id, r]));
-  const retired = new Set(draft.retired);
-  const compared = new Set(draft.compared);
-  const review: Review[] = [];
-  const origin = originOf(source);
-  origin.owners = { ...current.origin?.owners, ...draft.owners };
-  origin.accepted = { ...current.origin?.accepted };
-  origin.baselines = { ...current.origin?.baselines };
-  const remember = (id: string) => {
-    const version = draft.versions[id];
-    const print = draft.baselines?.[id];
-    if (version) origin.accepted[id] = version;
-    if (print) origin.baselines[id] = print;
-  };
-  const requests = current.requests.map((mine) => {
-    const { id } = mine;
-    const incoming = next.get(id);
-    next.delete(id);
-    if (!incoming) {
-      const path = current.origin?.owners[id];
-      if (origin.accepted[id] !== 'retired' && (retired.has(id) || (path && compared.has(path)))) {
-        review.push({ mine });
-      }
-      return mine;
-    }
-    const version = draft.versions[id];
-    if (version && origin.accepted[id] === version) {
-      remember(id);
-      return mine;
-    }
-    const previous =
-      last?.source.backend.versions[id] === origin.accepted[id] ? baseline.get(id) : undefined;
-    const identical = same(mine, incoming);
-    if (identical || same(mine, previous)) {
-      remember(id);
-      return identical ? mine : incoming;
-    }
-    review.push({ mine, incoming });
-    return mine;
-  });
-  for (const id of next.keys()) remember(id);
-  const changed =
-    next.size ||
-    requests.some((r, index) => r !== current.requests[index]) ||
-    JSON.stringify(origin) !== JSON.stringify(current.origin);
-  return {
-    review,
-    collection: changed
-      ? { ...current, origin, requests: [...requests, ...next.values()] }
-      : current,
-  };
-}
 
 export function useBackendDraft(s: Studio, draft?: SessionDraft, clear?: () => void) {
   const [sync, setSync] = useState<Record<string, Sync | undefined>>({});
@@ -117,7 +53,7 @@ export function useBackendDraft(s: Studio, draft?: SessionDraft, clear?: () => v
     const state: Sync = { source, review: [] };
     if (current) {
       if (current.origin) {
-        const result = refresh(current, source, sync[current.id]);
+        const result = refresh(current, source, sync[current.id]?.source);
         state.review = result.review;
         if (result.collection !== current) {
           state.undo = { before: current, after: result.collection, review: result.review };
@@ -148,49 +84,64 @@ export function useBackendDraft(s: Studio, draft?: SessionDraft, clear?: () => v
   const resolve = (item: Review, accept: boolean) =>
     act(async () => {
       if (!active) return undefined;
-      const rest = review.filter((r) => r !== item);
-      const id = item.mine.id;
+      const { mine, incoming } = item;
+      const { versions, baselines: prints } = active.source.backend;
       const owners = { ...source.owners };
       const accepted = { ...source.accepted };
       const baselines = { ...source.baselines };
-      const version = active.source.backend.versions[id];
-      const retired = accept && !item.incoming;
+      const moved = incoming && incoming.id !== mine.id;
+      const remember = (id: string) => {
+        const version = versions[id];
+        const print = prints?.[id];
+        if (version) accepted[id] = version;
+        if (print) baselines[id] = print;
+      };
       let requests = collection.requests;
-      if (accept && item.incoming) {
-        const mine = requests.find((r) => r.id === id);
-        if (!mine) return undefined;
+      if (accept && incoming) {
+        const edited = requests.find((r) => r.id === mine.id);
+        if (!edited) return undefined;
         const merged = await run('api.resolveDraft', {
           project: source.project,
           checkout: source.checkout,
-          mine,
-          incoming: item.incoming,
-          baseline: baselines[id],
-          accepted: accepted[id],
+          mine: { ...edited, id: incoming.id },
+          incoming,
+          baseline: baselines[mine.id],
+          accepted: accepted[mine.id],
         });
         if (!merged || latest.current?.workspace !== s.workspace || latest.current.sync !== sync)
           return undefined;
-        requests = requests.map((row) => (row.id === id ? merged : row));
+        requests = requests.map((row) => (row === edited ? merged : row));
       }
-      if (retired) {
-        requests = requests.filter((row) => row.id !== id);
-        delete owners[id];
-        delete accepted[id];
-        delete baselines[id];
+      const forgot = accept && (moved || !incoming);
+      if (forgot) {
+        requests = requests.filter((row) => row.id !== mine.id);
+        delete owners[mine.id];
+        delete accepted[mine.id];
+        delete baselines[mine.id];
         active.source.rememberOwners?.(owners);
-      } else if (version || !item.incoming) {
-        accepted[id] = version ?? 'retired';
-        const print = active.source.backend.baselines?.[id];
-        if (print) baselines[id] = print;
+      } else if (moved || !incoming) {
+        // The old route stays as a request of its own, beside the one that replaced it.
+        accepted[mine.id] = 'retired';
+        if (incoming) requests = [...requests, incoming];
       }
+      if (incoming) remember(incoming.id);
       const after = { ...collection, requests, origin: { ...source, owners, accepted, baselines } };
-      s.edit(after);
-      record({ ...active, review: rest, undo: { before: collection, after, review, retired } });
+      const move = accept && moved ? { from: mine.id, to: incoming.id } : undefined;
+      s.edit(after, move);
+      const rest = review.filter((r) => r !== item);
+      record({
+        ...active,
+        review: rest,
+        undo: { before: collection, after, review, forgot, moved: move },
+      });
       return undefined;
     });
   return {
     source,
     file: (s.request && source.owners[s.request.id]) || source.file,
     warnings: active?.source.backend.warnings ?? [],
+    note: active?.source.backend.collection.requests.find((r) => r.id === s.request?.id)
+      ?.description,
     review,
     resolve,
     detached: !collection.origin,
@@ -209,8 +160,9 @@ export function useBackendDraft(s: Studio, draft?: SessionDraft, clear?: () => v
     undo:
       active && undo?.after === collection
         ? () => {
-            if (undo.retired) active.source.rememberOwners?.(undo.before.origin?.owners ?? {});
-            s.edit(undo.before);
+            if (undo.forgot) active.source.rememberOwners?.(undo.before.origin?.owners ?? {});
+            const { moved } = undo;
+            s.edit(undo.before, moved && { from: moved.to, to: moved.from });
             record({ source: active.source, review: undo.review });
           }
         : undefined,

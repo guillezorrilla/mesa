@@ -13,6 +13,7 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { protocolScheme } from '../protocol/client';
 import { isAuth, schemeLabels } from './AuthorizationPanel';
 import type { Uploads } from './body/useUploads';
 import { CredentialFields, initialCredentials } from './CredentialFields';
@@ -105,8 +106,7 @@ export function SendDialog({
   }));
   const map = effectiveVariables([...variables, ...extra]);
   const urlNames = new Set(namesIn(request.url));
-  const socket = request.client?.kind === 'WebSocket' || request.client?.kind === 'Socket.IO';
-  const protocol = socket ? 'ws:' : request.client?.kind === 'MQTT' ? 'mqtt:' : undefined;
+  const protocol = protocolScheme(request.client);
   function origin(values: Record<string, string>, omit?: string) {
     try {
       const url = new URL(
@@ -121,7 +121,9 @@ export function SendDialog({
         !url.username &&
         !url.password
       )
-        return protocol === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
+        return protocol === 'mqtt:' || protocol === 'kafka:'
+          ? `${protocol}//${url.host}`
+          : url.origin;
     } catch {
       // A base URL can be one of the missing values.
     }
