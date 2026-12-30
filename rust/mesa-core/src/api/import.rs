@@ -1,0 +1,130 @@
+//! Read definitions into a detached preview. No script evaluation or reference resolution.
+use super::{Collection, Environment, Import, Pair, Request, Settings};
+use crate::decisions::guardrail::patterns::secret_in;
+use crate::shared::{formats::yaml, state};
+use serde_json::Value;
+
+mod openapi;
+mod postman;
+#[cfg(test)]
+mod tests;
+
+const UNSUPPORTED: &str = "Expected a Postman 2.1 collection or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
+
+const SOURCE_LIMIT: usize = 8 << 20;
+const EXPANSION_LIMIT: usize = 8 << 20;
+const REQUEST_LIMIT: usize = 10_000;
+
+// Charge repeated fields before constructing them. A small source can reuse a
+// long server URL or folder path in thousands of otherwise tiny requests.
+#[derive(Default)]
+struct Budget {
+    requests: usize,
+    bytes: usize,
+}
+
+impl Budget {
+    fn request(&mut self, bytes: usize) -> Result<(), String> {
+        self.requests += 1;
+        self.bytes += bytes;
+        if self.requests > REQUEST_LIMIT || self.bytes > EXPANSION_LIMIT {
+            return Err("Import expands beyond 10000 requests or 8 MiB of generated paths. Split the definition.".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn parse(input: &str) -> Result<Import, String> {
+    if input.len() > SOURCE_LIMIT {
+        return Err("Import a definition up to 8 MiB.".into());
+    }
+    let input = input.trim_start_matches('\u{feff}');
+    let json = serde_json::from_str::<Value>(input).ok();
+    let is_json = json.is_some();
+    let doc = json.or_else(|| yaml::parse(input)).ok_or(UNSUPPORTED)?;
+    let mut preview = Import {
+        collections: vec![],
+        environments: vec![],
+        warnings: vec![],
+    };
+    let warnings = &mut preview.warnings;
+    if let Some(version) = doc.get("openapi") {
+        if !version.as_str().is_some_and(|v| v.starts_with("3.")) {
+            return Err(UNSUPPORTED.into());
+        }
+        preview
+            .collections
+            .push(openapi::collection(&doc, warnings)?);
+    } else if is_json && doc["info"].is_object() && doc["item"].is_array() {
+        if let Some(schema) = doc["info"].get("schema")
+            && !text(schema).contains("/v2.1.")
+        {
+            return Err(UNSUPPORTED.into());
+        }
+        preview
+            .collections
+            .push(postman::collection(&doc, warnings)?);
+    } else if is_json
+        && doc["values"].is_array()
+        && (doc["_postman_variable_scope"] == "environment"
+            || (doc["name"].is_string() && doc["_postman_variable_scope"].is_null()))
+    {
+        preview.environments.push(Environment {
+            id: id()?,
+            name: doc["name"]
+                .as_str()
+                .unwrap_or("Imported environment")
+                .into(),
+            variables: postman::pairs(&doc["values"], warnings),
+        });
+    } else {
+        return Err(UNSUPPORTED.into());
+    }
+    Ok(preview)
+}
+
+fn id() -> Result<String, String> {
+    state::uuid().ok_or_else(|| "Could not generate an import ID.".into())
+}
+
+fn text(value: &Value) -> &str {
+    value
+        .as_str()
+        .or_else(|| value["content"].as_str())
+        .unwrap_or_default()
+}
+
+fn warn(warnings: &mut Vec<String>, message: &str) {
+    if !warnings.iter().any(|w| w == message) {
+        warnings.push(message.into());
+    }
+}
+
+use super::{sensitive, store::placeholder};
+
+fn address(url: &str, warnings: &mut Vec<String>) -> String {
+    let authority = url
+        .split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .trim_start_matches('/')
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.contains('@') || secret_in(url.as_bytes()).is_some() {
+        warn(warnings, "Skipped a URL containing credentials.");
+        return String::new();
+    }
+    if let Some((base, query)) = url.split_once(['?', '#'])
+        && query.split(['?', '#', ';']).any(|part| {
+            url::form_urlencoded::parse(part.as_bytes())
+                .any(|(key, value)| sensitive(&key) && !placeholder(&value))
+        })
+    {
+        warn(
+            warnings,
+            "Removed a URL query or fragment containing credentials.",
+        );
+        return base.into();
+    }
+    url.into()
+}

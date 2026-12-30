@@ -2,6 +2,8 @@ import type { Config, DoctorReport, ProjectRow, SavedPrompt, TreeRow } from '@me
 import { useState } from 'react';
 import { KeptScreen } from '@/components/layout/KeptScreen';
 import { Muted } from '@/components/text/Muted';
+import { ApiStudioScreen } from '@/features/api/ApiStudioScreen';
+import { OpenSessionDraft, type SessionDraft } from '@/features/api/sessionDraft';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
@@ -56,6 +58,7 @@ export function WorkspaceMain(props: {
   sessions: readonly TreeRow[];
   onRowsChange: (rows: TreeRow[]) => void;
   onSessionsLoaded: () => void;
+  onApiDirtyChange: (dirty: boolean) => void;
   onFilesDirtyChange: (dirty: boolean) => void;
   /** Where Reviews is or was left; none before its first visit. */
   reviews?: ReviewsView;
@@ -74,6 +77,7 @@ export function WorkspaceMain(props: {
   fileRequest?: FileRequest;
 }) {
   const { view, reviews, project, navigate, config, projects, prompts, needsProfileSetup } = props;
+  const [apiDraft, setApiDraft] = useState<SessionDraft>();
   // Each project's tab, so going back to one keeps it.
   const [projectTabs, setProjectTabs] = useState<Record<string, ProjectTab>>({});
   const { machine } = usePlace();
@@ -86,7 +90,7 @@ export function WorkspaceMain(props: {
   return (
     <main
       className={
-        sessionView || isReviews(view) || view.kind === 'tasks'
+        sessionView || view.kind === 'api' || isReviews(view) || view.kind === 'tasks'
           ? 'min-w-0 flex-1 overflow-hidden'
           : logsView
             ? 'flex min-w-0 flex-1 overflow-hidden'
@@ -109,31 +113,38 @@ export function WorkspaceMain(props: {
         hidden={!startView && view.kind !== 'grid' && !sessionView}
         className={sessionView ? 'h-full' : startView ? 'min-h-0 flex-1' : undefined}
       >
-        <SessionsScreen
-          onAddProject={props.onAddProject}
-          gridMode={view.kind === 'grid'}
-          gridGroups={config.data?.grid?.groups}
-          onGridGroupsChanged={() => void config.refresh()}
-          selectedSession={view.kind === 'session' ? view.id : undefined}
-          projects={projects.data ?? (needsProfileSetup ? [] : undefined)}
-          projectsError={needsProfileSetup ? undefined : projects.error}
-          onRetryProjects={() => void projects.refresh()}
-          onProjectsChanged={() => void projects.refresh()}
-          onRowsChange={props.onRowsChange}
-          onLoaded={props.onSessionsLoaded}
-          names={namesSessions(config.data)}
-          onSessions={() => navigate({ kind: 'sessions' })}
-          onProject={(name) => navigate({ kind: 'project', name })}
-          archiveSessionRequest={props.archiveSessionRequest}
-          dependencySessionRequest={props.dependencySessionRequest}
-          shareSessionRequest={props.shareSessionRequest}
-          terminalPreferences={config.data?.terminal}
-          sharing={config.data}
-          savedPrompts={prompts.data}
-          promptInsertRequest={props.promptInsertRequest}
-          onSelectSession={(id) => navigate({ kind: 'session', id })}
-          fileRequest={props.fileRequest}
-        />
+        <OpenSessionDraft
+          value={(draft) => {
+            setApiDraft(draft);
+            navigate({ kind: 'api' });
+          }}
+        >
+          <SessionsScreen
+            onAddProject={props.onAddProject}
+            gridMode={view.kind === 'grid'}
+            gridGroups={config.data?.grid?.groups}
+            onGridGroupsChanged={() => void config.refresh()}
+            selectedSession={view.kind === 'session' ? view.id : undefined}
+            projects={projects.data ?? (needsProfileSetup ? [] : undefined)}
+            projectsError={needsProfileSetup ? undefined : projects.error}
+            onRetryProjects={() => void projects.refresh()}
+            onProjectsChanged={() => void projects.refresh()}
+            onRowsChange={props.onRowsChange}
+            onLoaded={props.onSessionsLoaded}
+            names={namesSessions(config.data)}
+            onSessions={() => navigate({ kind: 'sessions' })}
+            onProject={(name) => navigate({ kind: 'project', name })}
+            archiveSessionRequest={props.archiveSessionRequest}
+            dependencySessionRequest={props.dependencySessionRequest}
+            shareSessionRequest={props.shareSessionRequest}
+            terminalPreferences={config.data?.terminal}
+            sharing={config.data}
+            savedPrompts={prompts.data}
+            promptInsertRequest={props.promptInsertRequest}
+            onSelectSession={(id) => navigate({ kind: 'session', id })}
+            fileRequest={props.fileRequest}
+          />
+        </OpenSessionDraft>
       </div>
       {view.kind === 'project' &&
         (project ? (
@@ -160,6 +171,15 @@ export function WorkspaceMain(props: {
           <Muted>Project unavailable. Choose another project from the sidebar.</Muted>
         ))}
       {view.kind === 'doctor' && <DoctorScreen doctor={props.doctor} />}
+      <KeptScreen shown={view.kind === 'api'}>
+        <ApiStudioScreen
+          onDirtyChange={props.onApiDirtyChange}
+          draft={apiDraft}
+          clearDraft={() => setApiDraft(undefined)}
+          projects={projects.data ?? []}
+          onSession={(id) => navigate({ kind: 'session', id })}
+        />
+      </KeptScreen>
       {/* Logs stays mounted, hidden, once visited, so it is as left when shown again. */}
       <div className={logsView ? 'flex min-w-0 flex-1 flex-col px-6 py-5' : 'hidden'}>
         <CloudLogsKeptScreen

@@ -31,3 +31,30 @@ test('unsaved file edits hold back another place until they are discarded', asyn
   expect([nav?.leaving, gone]).toEqual([false, 1]);
   expect(place.guard.current).toBeUndefined();
 });
+
+test('API Studio drafts guard a machine switch and quit while another view is active', async () => {
+  const place = { ...THIS_MAC, guard: { current: undefined as typeof THIS_MAC.guard.current } };
+  let nav: ReturnType<typeof useWorkspaceNavigation> | undefined;
+  function Workspace() {
+    nav = useWorkspaceNavigation();
+    return null;
+  }
+  await renderWithMesa(
+    <PlaceContext value={place}>
+      <Workspace />
+    </PlaceContext>,
+    fakeBridge({}).bridge,
+  );
+  await act(async () => nav?.setApiDirty(true));
+  await act(async () => nav?.navigate({ kind: 'tasks' }));
+  let gone = 0;
+  await act(async () => place.guard.current?.(() => gone++));
+  expect([nav?.leaving, gone]).toEqual([true, 0]);
+  await act(async () => nav?.cancelPending());
+  await act(async () => nav?.askFirst?.(() => gone++));
+  expect([nav?.leaving, gone]).toEqual([true, 0]);
+  await act(async () => nav?.cancelPending());
+  await act(async () => nav?.setApiDirty(false));
+  expect(place.guard.current).toBeUndefined();
+  expect(nav?.askFirst).toBeUndefined();
+});

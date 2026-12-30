@@ -1,0 +1,135 @@
+import type { ApiPair } from '@mesa/core/browser';
+import { useId, useRef, useState } from 'react';
+import { MenuRow } from '@/components/controls/MenuRow';
+import { Input } from '@/components/ui/input';
+
+export function UrlField({
+  url,
+  variables,
+  onChange,
+}: {
+  url: string;
+  variables: ApiPair[];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [cursor, setCursor] = useState(0);
+  const [index, setIndex] = useState(0);
+  const names = new Set(
+    variables.filter((v) => v.enabled && v.key.trim()).map((v) => v.key.trim()),
+  );
+  const fragment = /\{\{([^{}]*)$/.exec(url.slice(0, cursor));
+  const matches = fragment
+    ? [...names].filter((key) =>
+        key.toLowerCase().startsWith(fragment[0].slice(2).trimStart().toLowerCase()),
+      )
+    : [];
+  const selected = index < matches.length ? index : 0;
+  const open = matches.length > 0;
+
+  function locate(field: HTMLInputElement) {
+    setCursor(field.selectionStart ?? 0);
+    setIndex(0);
+  }
+
+  function insert(key: string) {
+    if (!fragment) return;
+    const prefix = `${url.slice(0, fragment.index)}{{${key}}}`;
+    onChange(prefix + url.slice(cursor).replace(/^[^{}\s/?&#]*\}\}/, ''));
+    setCursor(0);
+    requestAnimationFrame(() => input.current?.setSelectionRange(prefix.length, prefix.length));
+  }
+
+  return (
+    <div className="relative min-w-0 flex-1 border-l">
+      <Input
+        ref={input}
+        role="combobox"
+        aria-label="Request URL"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-activedescendant={open ? id + selected : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="Enter URL or type {{ for variables"
+        className="peer h-9 rounded-none border-0 font-mono shadow-none focus-visible:ring-inset dark:bg-transparent"
+        value={url}
+        onChange={(e) => {
+          onChange(e.target.value);
+          locate(e.target);
+        }}
+        onSelect={(e) => locate(e.currentTarget)}
+        onBlur={() => setCursor(0)}
+        onKeyDown={(e) => {
+          if (!open || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setCursor(0);
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const next =
+              (selected + (e.key === 'ArrowUp' ? -1 : 1) + matches.length) % matches.length;
+            setIndex(next);
+            e.currentTarget.ownerDocument
+              .getElementById(id + next)
+              ?.scrollIntoView?.({ block: 'nearest' });
+          } else if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault();
+            const key = matches[selected];
+            if (key) insert(key);
+          }
+        }}
+      />
+      {url.includes('{{') && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 truncate bg-card px-3 font-mono text-sm leading-9 whitespace-pre peer-focus:hidden"
+        >
+          {url.split(/(\{\{[^{}]+\}\})/).map((part, i) =>
+            i % 2 ? (
+              <span
+                // biome-ignore lint/suspicious/noArrayIndexKey: A variable may occur more than once in the URL.
+                key={i}
+                className={
+                  names.has(part.slice(2, -2).trim())
+                    ? 'rounded-sm bg-state-working/10 text-state-working'
+                    : 'rounded-sm bg-state-failed/10 text-state-failed underline decoration-dotted'
+                }
+              >
+                {part}
+              </span>
+            ) : (
+              part
+            ),
+          )}
+        </div>
+      )}
+      {open && (
+        <div
+          id={id}
+          role="listbox"
+          aria-label="Variables"
+          className="absolute top-full z-20 mt-2 max-h-44 w-full max-w-sm overflow-auto rounded-lg border bg-popover p-1.5 shadow-lg"
+        >
+          {matches.map((key, i) => (
+            <MenuRow
+              id={id + i}
+              key={key}
+              role="option"
+              aria-selected={i === selected}
+              tabIndex={-1}
+              className="font-mono text-state-working aria-selected:bg-picked"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insert(key)}
+            >
+              <span className="truncate">{`{{${key}}}`}</span>
+            </MenuRow>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

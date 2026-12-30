@@ -75,6 +75,38 @@ Show an agent's own first questions, such as its terms, in this terminal until y
 
 Example: `mesa agents welcome antigravity`
 
+## api
+
+### `mesa api list`
+
+List this profile's API Studio workspaces and return the library with --json
+
+Example: `mesa api list --json`
+
+### `mesa api save`
+
+Save API Studio library JSON from stdin if its revision is current
+
+Example: `cat library.json | mesa api save --json`
+
+### `mesa api import`
+
+Preview a definition from stdin without saving it or sending requests
+
+Example: `cat collection.json | mesa api import --json`
+
+### `mesa api send`
+
+Send one HTTP request using request and variables JSON from stdin without saving them
+
+Example: `cat request.json | mesa api send --json`
+
+### `mesa api snippet`
+
+Print a redacted cURL template from request and variables JSON on stdin without sending it
+
+Example: `cat request.json | mesa api snippet --json`
+
 ## archive
 
 ### `mesa archive <session> [more...]`

@@ -26,6 +26,7 @@ export type CommandId =
   | 'sessions'
   | 'reviews'
   | 'logs'
+  | 'api'
   | 'grid'
   | 'automations'
   | 'impact'
@@ -71,6 +72,12 @@ function commands(
       id: 'logs',
       label: 'Cloud logs',
       detail: 'Error Reporting and Logs Explorer for Google Cloud projects',
+    },
+    {
+      kind: 'navigation',
+      id: 'api',
+      label: 'API Studio',
+      detail: 'Browse collections and send HTTP requests',
     },
     {
       kind: 'navigation',

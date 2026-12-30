@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-const CURL: &str = "/usr/bin/curl";
+pub(crate) const CURL: &str = "/usr/bin/curl";
 /// More than the heads of an answer and its redirects take.
 const HEADS: u64 = 1 << 20;
 
@@ -117,7 +117,7 @@ fn target(url: &str) -> String {
 }
 
 /// A curl config string: quoted, with its escapes.
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {
@@ -384,7 +384,7 @@ fn parse(out: &[u8]) -> Option<Option<Response>> {
 }
 
 /// A head's status and headers, names lowercased.
-fn head_of(head: &str) -> Option<(u16, Vec<(String, String)>)> {
+pub(crate) fn head_of(head: &str) -> Option<(u16, Vec<(String, String)>)> {
     let mut lines = head.split("\r\n");
     let status: u16 = lines.next()?.split(' ').nth(1)?.parse().ok()?;
     let headers = lines

@@ -21,6 +21,7 @@ const PALETTE_DESTINATIONS = [
   'impact',
   'office',
   'logs',
+  'api',
 ] as const;
 
 /**

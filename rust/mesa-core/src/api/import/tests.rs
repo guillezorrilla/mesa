@@ -1,0 +1,89 @@
+use super::parse;
+
+#[test]
+fn nested_postman_requests_preserve_templates_but_omit_secrets_and_scripts() {
+    let preview = parse(r#"{
+        "info":{"name":"Shop","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+        "event":[{"script":{"exec":["do-not-copy"]}}],
+        "variable":[{"key":"password","value":"do-not-copy"}],
+        "item":[{"name":"Shop","item":[{"name":"Cart","item":[
+            {"name":"Add","request":{"method":"POST","url":{"raw":"{{host}}/cart?api_key=do-not-copy"},
+            "header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Cookie","value":"do-not-copy"}],
+            "body":{"mode":"raw","raw":"{}"}}},
+            {"name":"Read","request":"{{host}}/cart"},
+            {"name":"Login","request":{"url":"{{host}}/login","body":{"mode":"raw","raw":"{\"password\":\"do-not-copy\"}"}}}
+        ]}]}]
+    }"#).unwrap();
+    let requests = &preview.collections[0].requests;
+    assert_eq!(requests[0].folder, "Shop/Cart");
+    assert_eq!(requests[0].url, "{{host}}/cart");
+    assert_eq!(requests[0].headers[0].value, "Bearer {{token}}");
+    assert_eq!(requests[0].body, "{}");
+    assert_ne!(requests[0].id, requests[1].id);
+    assert!(requests[2].body.is_empty());
+    assert!(!preview.warnings.is_empty());
+    assert!(!format!("{preview:?}").contains("do-not-copy"));
+}
+
+#[test]
+fn environment_honors_disabled_and_secret_rows() {
+    let preview = parse(
+        r#"{"name":"Local","_postman_variable_scope":"environment","values":[
+        {"key":"host","value":"https://example.test","enabled":false},
+        {"key":"custom","value":"private","type":"secret"}]}"#,
+    )
+    .unwrap();
+    let vars = &preview.environments[0].variables;
+    assert!(!vars[0].enabled);
+    assert_eq!(vars[0].value, "https://example.test");
+    assert!(vars[1].value.is_empty());
+    assert!(parse(r#"{"swagger":"2.0","paths":{}}"#).is_err());
+}
+
+#[test]
+fn openapi_uses_templates_and_never_follows_references() {
+    let yaml = r#"
+openapi: 3.0.3
+info:
+  title: Shop
+servers:
+  - url: https://example.test/v1/
+paths:
+  /items/{id}:
+    get:
+      summary: Item
+      tags: [Shop]
+  /other:
+    $ref: https://example.test/do-not-copy
+"#;
+    let preview = parse(yaml).unwrap();
+    let requests = &preview.collections[0].requests;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url, "https://example.test/v1/items/{{id}}");
+    assert_eq!(requests[0].folder, "Shop");
+    assert!(!preview.warnings.is_empty());
+    assert!(!format!("{preview:?}").contains("do-not-copy"));
+    let json = parse(r#"{"openapi":"3.1.0","paths":{"/items":{"post":{}}}}"#).unwrap();
+    assert_eq!(json.collections[0].requests[0].url, "{{baseUrl}}/items");
+}
+
+#[test]
+fn import_guard_limits_shared_paths_before_copying_them() {
+    let long = "a".repeat(1 << 18);
+    let mut paths = serde_json::Map::new();
+    for i in 0..34 {
+        paths.insert(format!("/{i}"), serde_json::json!({"get":{}}));
+    }
+    let openapi = serde_json::json!({"openapi":"3.1.0","servers":[{"url":long}],"paths":paths});
+    let postman = serde_json::json!({"info":{},"item":[{"name":long,
+        "item":vec![serde_json::json!({"request":"{{host}}/item"});34]}]});
+    for doc in [openapi, postman] {
+        let error = parse(&doc.to_string()).unwrap_err();
+        assert!(error.contains("expands beyond"));
+    }
+    let mut budget = super::Budget {
+        requests: super::REQUEST_LIMIT,
+        bytes: 0,
+    };
+    assert!(budget.request(0).is_err());
+}

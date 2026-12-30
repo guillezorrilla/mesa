@@ -1150,6 +1150,36 @@
     "text": "mesa agents welcome <agent> Show an agent's own first questions, such as its terms, in this terminal until you answered them (mesa machines welcome runs it from a Mac) Example: mesa agents welcome antigravity"
   },
   {
+    "title": "CLI reference / api",
+    "href": "/docs/cli#api",
+    "text": "api"
+  },
+  {
+    "title": "CLI reference / mesa api list",
+    "href": "/docs/cli#mesa-api-list",
+    "text": "mesa api list List this profile's API Studio workspaces and return the library with --json Example: mesa api list --json"
+  },
+  {
+    "title": "CLI reference / mesa api save",
+    "href": "/docs/cli#mesa-api-save",
+    "text": "mesa api save Save API Studio library JSON from stdin if its revision is current Example: cat library.json | mesa api save --json"
+  },
+  {
+    "title": "CLI reference / mesa api import",
+    "href": "/docs/cli#mesa-api-import",
+    "text": "mesa api import Preview a definition from stdin without saving it or sending requests Example: cat collection.json | mesa api import --json"
+  },
+  {
+    "title": "CLI reference / mesa api send",
+    "href": "/docs/cli#mesa-api-send",
+    "text": "mesa api send Send one HTTP request using request and variables JSON from stdin without saving them Example: cat request.json | mesa api send --json"
+  },
+  {
+    "title": "CLI reference / mesa api snippet",
+    "href": "/docs/cli#mesa-api-snippet",
+    "text": "mesa api snippet Print a redacted cURL template from request and variables JSON on stdin without sending it Example: cat request.json | mesa api snippet --json"
+  },
+  {
     "title": "CLI reference / archive",
     "href": "/docs/cli#archive",
     "text": "archive"
