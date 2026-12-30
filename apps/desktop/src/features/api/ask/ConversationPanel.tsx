@@ -1,5 +1,11 @@
 import type { TreeRow } from '@mesa/core';
-import { AGENT_LABELS, type ApiRequest, GENERAL_PROJECT, projectLabel } from '@mesa/core/browser';
+import {
+  AGENT_LABELS,
+  type ApiRequest,
+  GENERAL_PROJECT,
+  inTurn,
+  projectLabel,
+} from '@mesa/core/browser';
 import { Square } from 'lucide-react';
 import { TextLink } from '@/components/controls/TextLink';
 import { FoldGroup } from '@/components/lists/FoldGroup';
@@ -33,6 +39,10 @@ export function ConversationPanel(props: Props) {
   const { session, project, runsWith, turns } = conversation;
   const { working, stopping, stop } = useInterrupt(row);
   const state = row?.lastState.state;
+  const asked = turns.at(-1);
+  const interrupt = async () => {
+    if ((await stop()) && asked && !asked.reply) props.onTurn(asked.id, { stopped: true });
+  };
   const waits = state === 'waiting-permission' || state === 'waiting-question';
   return (
     <section aria-label="Conversation" className="grid gap-3">
@@ -42,7 +52,7 @@ export function ConversationPanel(props: Props) {
         </span>
         {state && <StateBadge state={state} />}
         {working && (
-          <Button type="button" size="sm" variant="outline" disabled={stopping} onClick={stop}>
+          <Button type="button" size="sm" variant="outline" disabled={stopping} onClick={interrupt}>
             <Square />
             {stopping ? 'Stopping...' : 'Stop'}
           </Button>
@@ -70,7 +80,7 @@ export function ConversationPanel(props: Props) {
           turn={turn}
           answer={turn.reply}
           last={index === turns.length - 1}
-          busy={!row || state === 'working' || state === 'queued'}
+          busy={!row || inTurn(row) || state === 'queued'}
         />
       ))}
     </section>
@@ -131,11 +141,15 @@ function TurnView({
             />
           )}
         </>
+      ) : turn.stopped ? (
+        <p className="text-muted-foreground text-xs">
+          You stopped this answer. Ask again to send its context again.
+        </p>
       ) : last && busy ? (
         <Working>Waiting for the answer...</Working>
       ) : (
         <p className="text-muted-foreground text-xs">
-          No finished answer. Open the session to see where it stopped.
+          No finished answer confirmed here. Open the session to see what it wrote.
         </p>
       )}
       <FoldGroup name="Context sent" count={turn.attachments.length} folded>

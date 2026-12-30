@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
+  choose,
   click,
   envelope,
   fakeBridge,
@@ -80,10 +81,25 @@ function Harness({ onFile }: { onFile: () => void }) {
 }
 
 test('test coverage keeps a failure, adds picked suggestions and rechecks without sending', async () => {
-  const outcome = (label: string) => ({ label, passed: true, expected: 'x', actual: 'x' });
+  const outcome = (label: string, value: string) => ({
+    label,
+    passed: true,
+    expected: value,
+    actual: value,
+  });
+  const array = outcome('/errors is array', 'array');
   const { bridge, calls } = fakeBridge({
     'files open': (args) => {
       expect(args).toContain('--decide');
+      expect(args.slice(args.indexOf('--checkout'))).toEqual([
+        '--checkout',
+        '/resolved/review',
+        '--line',
+        '3',
+        '--',
+        'lantern-cove',
+        'tests/orders.test.js',
+      ]);
       return envelope({ in: 'mesa' });
     },
     'api investigate': (args, input) => {
@@ -91,6 +107,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
       expect(JSON.parse(input ?? '{}').contract).toBe('openapi.json');
       return envelope({
         coverage: {
+          checkout: '/resolved/review',
           matches: [{ path: 'tests/orders.test.js', line: 3, status: 201 }],
           gaps: ['Invalid input, expect HTTP 422.'],
         },
@@ -104,10 +121,11 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     'api check': (_, input) => {
       const { checks } = JSON.parse(input ?? '{}') as { checks: ApiCheck[] };
       return envelope({
-        outcomes: checks.map((c) => (c.kind === 'status' ? failed : outcome('/errors is array'))),
+        outcomes: checks.map((c) => (c.kind === 'status' ? failed : array)),
         suggestions: [
-          { check: typed, outcome: outcome('/errors is array') },
-          { check: exact, outcome: outcome('/id equals 7') },
+          { check: typed, outcome: array },
+          { check: typed, outcome: array },
+          { check: exact, outcome: outcome('/id equals 7', '7') },
         ],
       });
     },
@@ -130,7 +148,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   expect(onFile).toHaveBeenCalledWith('lantern-cove', {
     path: 'tests/orders.test.js',
     line: 3,
-    checkout: '/work/review',
+    checkout: '/resolved/review',
   });
   await click(button('Suggest tests'));
   expect(document.body.textContent).toContain('/id equals 7');
@@ -140,12 +158,23 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   expect(rows()[0]).toContain('Failed');
   expect(rows()[1]).toContain('Not run');
   await click(button('Suggest tests'));
-  await click(button('Add 1 test'));
+  expect(button('Add 0 tests')?.disabled).toBe(true);
+  await click(button('Cancel'));
   expect(labelled('Test 3')).toBeUndefined();
 
   await click(button('Run on response'));
   expect(rows()[0]).toContain('Failed');
   expect(rows()[1]).toContain('Passed');
+  expect(rows()[1]).toContain('ExpectedarrayActualarray');
+
+  await click(button('Add test'));
+  await choose(labelled('Test 3'), 'status');
+  await fill(labelled('Expected value 3') as HTMLInputElement, '201');
+  expect(rows()[2]).toContain('Not run');
+  expect(document.body.textContent).toContain(
+    '1 of 2 passed on this response, HTTP 422. 1 not run yet.',
+  );
+  await click(labelled('Remove test 3'));
 
   await fill(labelled('JSON path 2') as HTMLInputElement, 'errors');
   expect(rows()[1]).toContain('Use a path such as');
@@ -159,4 +188,45 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     'config',
     'files open',
   ]);
+});
+
+test('test coverage drops late suggestions after a check edit and blocks stale proposals', async () => {
+  let finish!: () => void;
+  const { bridge } = fakeBridge({
+    'api check': () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve(
+            envelope({ outcomes: [failed], suggestions: [{ check: typed, outcome: failed }] }),
+          );
+      }),
+  });
+  const response = { status: 422, elapsedMs: 3, bytes: 2, headers: [], body: '{}' };
+  function Editor() {
+    const [checks, change] = useState([failing]);
+    const [stale, setStale] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setStale(true)}>
+          Edit route
+        </button>
+        <TestsPanel
+          checks={checks}
+          change={change}
+          response={response}
+          stale={stale}
+          onRechecked={() => {}}
+        />
+      </>
+    );
+  }
+  await renderWithMesa(<Editor />, bridge);
+  await click(button('Suggest tests'));
+  await fill(labelled('Expected value 1') as HTMLInputElement, '204');
+  finish();
+  await attached();
+  expect(document.body.textContent).not.toContain('Suggested tests');
+  await click(button('Edit route'));
+  expect(button('Suggest tests')?.disabled).toBe(true);
+  expect(button('Run on response')?.disabled).toBe(false);
 });

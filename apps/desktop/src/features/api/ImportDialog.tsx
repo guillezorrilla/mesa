@@ -4,10 +4,13 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Working } from '@/components/status/Working';
 import { Button } from '@/components/ui/button';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { useLatest } from '@/lib/useLatest';
+import { ImportDestinations } from './import/ImportDestinations';
 import { ImportPreviewPanel } from './import/ImportPreviewPanel';
 import { ImportSourceField } from './import/ImportSourceField';
-import type { Migration } from './import/review';
+import { batchReport, count, type Migration } from './import/review';
 import { useImport } from './import/useImport';
 import type { SessionDraft } from './sessionDraft';
 
@@ -16,7 +19,7 @@ type Props = {
   workspace: ApiWorkspace;
   revision: number;
   workspaces?: ApiWorkspace[];
-  add: (items: Migration) => void;
+  add: (items: Migration[]) => void;
   close: () => void;
 };
 
@@ -28,13 +31,16 @@ export function ImportDialog({
   close,
   draft,
 }: Props) {
+  const latest = useLatest({ add, workspaces, revision });
   const [destination, setDestination] = useState(active.id);
   const choices = workspaces.filter((w) => !w.archived);
   const workspace = choices.find((w) => w.id === destination) ?? active;
   const {
     resetChoices,
     selection,
-    summary,
+    summaries,
+    destinationFor,
+    assign,
     pending,
     progress,
     error,
@@ -45,13 +51,21 @@ export function ImportDialog({
     preview,
     planning,
     retry,
-  } = useImport(workspace, revision, draft);
+  } = useImport(workspace, revision, draft, workspaces);
+  const first = summaries?.[0];
+  const failed = preview?.filter((file) => file.error).length ?? 0;
+  const changes =
+    summaries?.filter(({ draft }) => draft.collections.length || draft.environments.length) ?? [];
+  const replace = changes.some((s) => s.replaced);
+  const split = (summaries?.length ?? 0) > 1;
   const label = planning
     ? 'Planning...'
-    : summary?.replaced
+    : replace
       ? 'Apply replacements'
-      : summary
-        ? 'Add to workspace'
+      : first
+        ? changes.length > 1
+          ? `Add to ${changes.length} workspaces`
+          : 'Add to workspace'
         : 'Preview import';
   return (
     <ActionDialog
@@ -68,12 +82,14 @@ export function ImportDialog({
       testId="api-import"
       description={
         preview
-          ? `Review drafts for ${workspace.name}. Changes stay local until Save all.`
+          ? split
+            ? 'Review each workspace. Save all applies the whole import together.'
+            : `Review drafts for ${first?.workspace.name ?? workspace.name}. Changes stay local until Save all.`
           : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}
-      error={(!preview || summary) && error}
+      error={(!preview || first) && error}
       aside={
         !draft &&
         preview && (
@@ -85,46 +101,62 @@ export function ImportDialog({
       submit={{
         testId: 'api-import-submit',
         label:
-          pending && summary
+          pending && first
             ? 'Checking revision...'
             : pending
               ? `Reading ${progress} of ${selection.files.length || 1}...`
               : label,
         disabled,
-        variant: summary?.replaced ? 'destructive' : 'default',
+        variant: replace ? 'destructive' : 'default',
       }}
       onSubmit={(form) => {
         if (disabled) return;
-        if (!summary) return inspect(form);
+        if (!first) return inspect(form);
         apply(form, () => {
-          add({ workspace, draft: summary.draft, report: summary.report });
+          if (
+            latest.current.revision !== revision ||
+            changes.some(({ workspace }) => !latest.current.workspaces.includes(workspace))
+          )
+            return false;
+          const report = batchReport(summaries ?? []);
+          latest.current.add(changes.map(({ workspace, draft }) => ({ workspace, draft, report })));
           close();
+          return true;
         });
       }}
     >
       <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
-        {choices.length > 1 && (
-          <NativeSelect
-            aria-label="Destination workspace"
-            value={workspace.id}
-            disabled={pending || planning}
-            onChange={(event) => {
-              resetChoices();
-              setDestination(event.target.value);
-            }}
-          >
-            {choices.map((w) => (
-              <NativeSelectOption key={w.id} value={w.id}>
-                {w.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
+        <ImportDestinations
+          choices={choices}
+          workspace={workspace}
+          preview={preview}
+          assign={assign}
+          destinationFor={destinationFor}
+          disabled={pending || planning}
+          select={(id) => {
+            resetChoices();
+            setDestination(id);
+          }}
+        />
         {!preview ? (
           <ImportSourceField {...selection} />
-        ) : summary ? (
+        ) : first ? (
           <div inert={pending} className="grid gap-3">
-            <ImportPreviewPanel {...summary} workspace={workspace} />
+            {failed > 0 && failed < (preview?.length ?? 0) && (
+              <Label>
+                <Checkbox
+                  checked={first.allowPartial}
+                  onCheckedChange={(checked) => first.setAllowPartial(checked === true)}
+                />
+                Skip {count(failed, 'file')} that could not be imported
+              </Label>
+            )}
+            {summaries?.map((summary) => (
+              <section className="grid gap-2" key={summary.workspace.id}>
+                {split && <h2 className="font-semibold">{summary.workspace.name}</h2>}
+                <ImportPreviewPanel {...summary} />
+              </section>
+            ))}
           </div>
         ) : error ? (
           <RetryAlert title="Could not plan import" message={error} onRetry={retry} />

@@ -14,7 +14,7 @@ import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useExchanges } from './editor/response/useExchanges';
 import { applyDefaults, initialSettings } from './editor/settings';
-import { applyImport, restoreImport } from './import/migration';
+import { applyImport, type ImportBatch, restoreImport, validView } from './import/migration';
 import type { Migration } from './import/review';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
@@ -30,29 +30,6 @@ const replace = <T extends { id: string }>(list: T[], item: T) =>
 export type NewKind = 'workspace' | 'collection' | 'environment' | 'request';
 export type Studio = ReturnType<typeof useStudio>;
 
-// A partial undo can keep other edits, including a route removed since the import.
-function validView(
-  { collections, environments }: ApiWorkspace,
-  view: ApiWorkspace['view'],
-  fallback?: string,
-) {
-  if (!view) return;
-  const ids = new Set(collections.flatMap((c) => c.requests.map((r) => r.id)));
-  const tabs = view.tabs?.filter((id) => ids.has(id));
-  const { current, activeEnv } = view;
-  const available =
-    !current ||
-    ids.has(current) ||
-    collections.some((c) => c.id === current) ||
-    environments.some((e) => e.id === current);
-  return {
-    ...view,
-    tabs,
-    current: available ? current : (fallback ?? tabs?.at(-1) ?? ''),
-    activeEnv: activeEnv && !environments.some((e) => e.id === activeEnv) ? '' : activeEnv,
-  };
-}
-
 export function useStudio(initial: ApiLibrary, reviewing = false) {
   const call = useCall();
   const [collectionView, setCollectionView] = useState<{ id: string; tab: string }>();
@@ -61,7 +38,7 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
   const [adoption, setAdoption] = useState(0);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
-  const [imports, setImports] = useState<Migration[]>([]);
+  const [imports, setImports] = useState<ImportBatch[]>([]);
   const workspaces = library.workspaces.length ? library.workspaces : [first];
   const workspace =
     workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
@@ -189,36 +166,37 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
       view: { ...view, current: items.collections[0]?.id ?? items.environments[0]?.id ?? '' },
     });
   }
-  const lastImport = imports.find((entry) => entry.workspace.id === workspace.id);
-  function migrate(
-    { workspace: destination, draft, report }: Migration,
-    sessionDraft?: SessionDraft,
-  ) {
-    if (sessionDraft) {
-      const { project, checkout, file, session } = sessionDraft;
-      const source = { project, checkout, file, session };
-      draft = { ...draft, collections: draft.collections.map((c) => ({ ...c, source })) };
-    }
-    const next = applyImport(destination, draft);
-    next.view = validView(next, {
-      ...destination.view,
-      current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
-    });
-    setImports([{ draft, report, workspace: destination }, ...imports]);
-    setLibrary({
-      ...library,
-      activeWorkspace: destination.id,
-      workspaces: replace(workspaces, next),
-    });
+  const lastImport = imports.find((batch) => batch.has(workspace.id));
+  function migrate(input: Migration | Migration[], sessionDraft?: SessionDraft) {
+    const entries = Array.isArray(input) ? input : [input];
+    const destination = entries[0]?.workspace.id;
+    if (!destination) return;
+    const source = sessionDraft && {
+      project: sessionDraft.project,
+      checkout: sessionDraft.checkout,
+      file: sessionDraft.file,
+      session: sessionDraft.session,
+    };
+    const next = applyImport(workspaces, entries, source);
+    if (!next) return setError('Import destinations changed. Review the workspaces again.');
+    setImports([next.batch, ...imports]);
+    setLibrary({ ...library, activeWorkspace: destination, workspaces: next.workspaces });
     setCollectionView(undefined);
     setError('');
   }
   function undoImport() {
     if (!lastImport) return;
-    const restored = restoreImport(lastImport.workspace, workspace, lastImport.draft);
+    for (const batch of imports) {
+      if (batch === lastImport) break;
+      for (const [id, entry] of batch) {
+        if (lastImport.has(id))
+          return setError(`Undo the newer import in ${entry.workspace.name} first.`);
+      }
+    }
+    const restored = restoreImport(workspaces, lastImport);
     if (!restored) return setError('An imported item changed. Undo would discard your edits.');
-    update({ ...restored, view: validView(restored, lastImport.workspace.view) });
-    setImports(imports.filter((entry) => entry !== lastImport));
+    setLibrary({ ...library, workspaces: restored });
+    setImports(imports.filter((batch) => batch !== lastImport));
     setError('');
   }
   function create(
@@ -327,7 +305,8 @@ export function useStudio(initial: ApiLibrary, reviewing = false) {
     receive,
     add,
     migrate,
-    importReport: lastImport?.report,
+    importReport: lastImport?.get(workspace.id)?.report,
+    importWorkspaceCount: lastImport?.size ?? 0,
     undoImport,
     create,
     edit,

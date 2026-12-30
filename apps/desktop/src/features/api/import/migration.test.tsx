@@ -18,6 +18,17 @@ import {
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
 
+async function previewFiles(files: File[]) {
+  await click(button('Import'));
+  const picker = labelled('Definition file');
+  Object.defineProperty(picker, 'files', { value: files });
+  await act(async () => {
+    picker?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click(button('Preview import'));
+  await attached();
+}
+
 test('migration roundtrip previews, cancels, replaces and restores the prior draft', async () => {
   const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests: [], variables: [] };
   const environment = {
@@ -121,20 +132,11 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   await fill(paste(), '');
   await click(button('Cancel'));
   async function preview() {
-    await click(button('Import'));
-    const picker = labelled('Definition file');
-    Object.defineProperty(picker, 'files', {
-      value: [
-        new File(['fleet'], 'fleet.json'),
-        new File(['bay'], 'bay.json'),
-        new File(['bad'], 'bad.txt'),
-      ],
-    });
-    await act(async () => {
-      picker?.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await click(button('Preview import'));
-    await attached();
+    await previewFiles([
+      new File(['fleet'], 'fleet.json'),
+      new File(['bay'], 'bay.json'),
+      new File(['bad'], 'bad.txt'),
+    ]);
     expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
     expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
     expect(button('Add to workspace')?.disabled).toBe(true);
@@ -214,4 +216,107 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     ],
   });
   expect(calls.some((args) => args.includes('send'))).toBe(false);
+});
+
+test('migration roundtrip plans each destination separately and undoes both in one save', async () => {
+  const env = (name: string) => ({ id: name, name, variables: [] });
+  const workspaces = ['West', 'East'].map((name) => ({
+    id: name,
+    name,
+    collections: [],
+    environments: [env(`${name} local`)],
+  }));
+  const writes: ApiLibrary[] = [];
+  const plans: ApiPlanInput[] = [];
+  const { bridge } = fakeBridge({
+    'api list': () => envelope({ revision: 3, activeWorkspace: 'West', workspaces }),
+    'api import': (_, input) => {
+      const { name } = JSON.parse(input ?? '{}');
+      return envelope({
+        collections: [],
+        environments: [
+          name === 'Bay'
+            ? {
+                ...env(name),
+                variables: [
+                  { key: 'login', value: 'hidden-canary', enabled: true, description: '' },
+                ],
+              }
+            : env(name),
+        ],
+        credentialVariables: name === 'Port' ? ['login'] : [],
+        warnings: [],
+      });
+    },
+    'api plan': (_, input) => {
+      const plan = JSON.parse(input ?? '{}') as ApiPlanInput;
+      plans.push(plan);
+      return envelope(
+        plan.incoming.environments.map(({ id, name }) => ({
+          id,
+          name,
+          action: 'copy',
+          matchKind: 'new',
+          targetId: null,
+          requestIds: {},
+        })),
+      );
+    },
+    'api save': (_, input) => {
+      const library = JSON.parse(input ?? '{}') as ApiLibrary;
+      writes.push(library);
+      return envelope({ ...library, revision: library.revision + 1 });
+    },
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+    bridge,
+    fakePlatform(),
+  );
+  await attached();
+  const file = (name: string) => new File([JSON.stringify({ name, values: [] })], `${name}.json`);
+  await previewFiles([file('Port'), file('Bay')]);
+  expect(plans.at(-1)?.incoming.environments).toEqual([
+    env('Port'),
+    { ...env('Bay'), variables: [{ key: 'login' }] },
+  ]);
+  plans.length = 0;
+  await choose(labelled('Destination for 2. Bay.json'), 'East');
+  await attached();
+  expect(plans).toHaveLength(2);
+  for (const [local, incoming] of [
+    ['West local', 'Port'],
+    ['East local', 'Bay'],
+  ] as const) {
+    expect(plans).toContainEqual(
+      expect.objectContaining({
+        workspace: { collections: [], environments: [env(local)] },
+        incoming: {
+          collections: [],
+          environments: [
+            incoming === 'Bay' ? { ...env('Bay'), variables: [{ key: 'login' }] } : env(incoming),
+          ],
+        },
+      }),
+    );
+  }
+  await click(button('Add to 2 workspaces'));
+  expect(writes).toHaveLength(0);
+  await click(button('Save all'));
+  expect(writes).toHaveLength(1);
+  expect(JSON.stringify({ plans, writes })).not.toContain('hidden-canary');
+  expect(writes[0]?.workspaces).toMatchObject([
+    { id: 'West', environments: [env('West local'), env('Port')] },
+    {
+      id: 'East',
+      environments: [
+        env('East local'),
+        { ...env('Bay'), variables: [{ key: 'login', value: '', enabled: false }] },
+      ],
+    },
+  ]);
+  await click(button('Undo import'));
+  await click(button('Save all'));
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({ revision: 4, workspaces });
 });

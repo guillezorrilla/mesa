@@ -115,10 +115,10 @@ export function SharingDialog({ studio, close, restore }: Props & { close: () =>
               onChange={(event) => s.setAuthor(event.target.value)}
             />
           </Label>
-          <fieldset disabled={s.pending} className="grid gap-2">
+          <fieldset disabled={s.pending} className="grid min-w-0 gap-2">
             <legend className="mb-2 font-medium">Collections to share</legend>
             {workspace.collections.map((c) => (
-              <Label key={c.id}>
+              <Label key={c.id} className="min-w-0 leading-snug">
                 <Checkbox
                   disabled={!s.supported.has(c.id)}
                   checked={s.selected.includes(c.id)}
@@ -130,12 +130,21 @@ export function SharingDialog({ studio, close, restore }: Props & { close: () =>
                     )
                   }
                 />
-                {c.name} ({c.requests.length})
-                {!s.supported.has(c.id) && (
-                  <span className="text-muted-foreground text-xs">
-                    Only HTTP collections without scripts or runner hooks can be shared.
-                  </span>
-                )}
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {c.name} ({c.requests.length})
+                  {!s.supported.has(c.id) ? (
+                    <span className="block text-muted-foreground text-xs font-normal">
+                      Only HTTP templates and built-in lodash.get captures without response checks
+                      can be shared.
+                    </span>
+                  ) : (
+                    c.requests.some((r) => r.runnerHooks?.output) && (
+                      <span className="block text-muted-foreground text-xs font-normal">
+                        Includes lodash.get response paths and variable names
+                      </span>
+                    )
+                  )}
+                </span>
               </Label>
             ))}
           </fieldset>

@@ -10,6 +10,7 @@ use crate::decisions::guardrail::patterns::secret_in;
 
 #[derive(Default)]
 pub(super) struct Operation {
+    pub origin: (String, String),
     pub responses: BTreeSet<String>,
     required: BTreeSet<(String, String)>,
     body: bool,
@@ -63,7 +64,7 @@ fn parameters(
         .filter(|rows| rows.len() <= 256)
         .ok_or_else(invalid)?
     {
-        let (_, param) = snapshot.resolve(file, row)?;
+        let (_, param, _) = snapshot.resolve(file, row)?;
         let key = (name(&param["in"])?, name(&param["name"])?);
         if param["required"] == true || key.0 == "path" {
             op.required.insert(key);
@@ -85,7 +86,7 @@ fn required_fields(
     let mut visited = 0;
     while let Some((file, node)) = pending.pop() {
         visited += 1;
-        let (origin, node) = snapshot.resolve(&file, node)?;
+        let (origin, node, _) = snapshot.resolve(&file, node)?;
         if let Some(names) = node.get("required") {
             for field in names
                 .as_array()
@@ -131,12 +132,14 @@ pub(super) fn operations(
                 "Use route templates without credentials, queries or special characters.",
             ));
         }
-        let (source, item) = snapshot.resolve(spec, entry)?;
+        let (source, item, pointer) = snapshot.resolve(spec, entry)?;
+        let pointer = pointer
+            .unwrap_or_else(|| format!("/paths/{}", path.replace('~', "~0").replace('/', "~1")));
         for (method, raw) in item.as_object().ok_or_else(invalid)? {
             if !openapi_method(method) {
                 continue;
             }
-            let (file, node) = snapshot.resolve(&source, raw)?;
+            let (file, node, _) = snapshot.resolve(&source, raw)?;
             if !node.is_object() {
                 return Err(invalid());
             }
@@ -158,11 +161,14 @@ pub(super) fn operations(
                 }
                 _ => (),
             }
-            let mut op = Operation::default();
+            let mut op = Operation {
+                origin: (source.clone(), pointer.clone()),
+                ..Default::default()
+            };
             parameters(snapshot, &source, item, &mut op)?;
             parameters(snapshot, &file, node, &mut op)?;
             if let Some(body) = node.get("requestBody") {
-                let (origin, body) = snapshot.resolve(&file, body)?;
+                let (origin, body, _) = snapshot.resolve(&file, body)?;
                 op.body = body["required"] == true;
                 required_fields(
                     snapshot,

@@ -123,7 +123,7 @@ Example: `mesa api draft lantern-cove --json`
 
 ### `mesa api contract`
 
-Review OpenAPI from repository, spec, base and optional target or collection JSON on stdin. Repeat with snapshot and action export, draft or append for private docs, all requests or missing requests
+Review OpenAPI using repository, spec, base and optional target, collection or native v3 folder on stdin. Repeat with snapshot and action draft, append, export, exportSdk, exportCli, createRequest or changeMethod
 
 Example: `echo '{"repository":"/work/fleet","spec":"api.yaml","base":"main"}' | mesa api contract --json`
 

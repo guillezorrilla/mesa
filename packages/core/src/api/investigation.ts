@@ -20,12 +20,15 @@ export type ApiAttachment = { kind: 'request' | 'response' | 'project'; text: st
 export type ApiAsked = {
   attachments: ApiAttachment[];
   coverage?: {
+    /** Resolved local root, excluded from the agent prompt. */
+    checkout?: string;
     matches: { path: string; line: number; status: number | null }[];
     gaps: string[];
   } | null;
   /** What the outcome points at; null for a success with no tests, or with no outcome. */
   finding: { kind: string; title: string } | null;
   suggestion: string;
+  /** The commit, `+`, and `clean` or a print of its uncommitted changes. */
   revision: string | null;
   /** The whole message; null without a question. */
   prompt: string | null;

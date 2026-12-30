@@ -13,6 +13,32 @@ export type Choices = Pick<ApiPlanInput, 'all' | 'choices'>;
 export type ImportReport = ReturnType<typeof review>['report'];
 export type Migration = { workspace: ApiWorkspace; draft: ApiImport; report: ImportReport };
 
+// Classify the whole export before a user can separate a credential reference and its value.
+// Only mutate fresh CLI previews, never a workspace, session draft or previously reviewed file.
+export function protectBatch(files: Preview[]) {
+  const keys = new Set(files.flatMap((f) => f.data?.credentialVariables ?? []));
+  if (!keys.size || files.length < 2) return files;
+  for (const { data } of files) {
+    if (!data) continue;
+    let cleared = false;
+    // Collection variables are private to their own collection and checked during parsing.
+    for (const group of data.environments) {
+      for (const row of group.variables) {
+        if (!row.value || !keys.has(row.key.trim())) continue;
+        if (/^(?:(?:Basic|Bearer) +)?\{\{[^{}]+\}\}$/i.test(row.value.trim())) continue;
+        row.value = '';
+        row.enabled = false;
+        cleared = true;
+      }
+    }
+    if (cleared)
+      data.warnings.push(
+        'Cleared variables used for credentials in this export. Relink them locally.',
+      );
+  }
+  return files;
+}
+
 export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function inventory({
@@ -163,4 +189,21 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     })),
   }));
   return { draft, groups, failed, replaced, report: { counts, details, entries } };
+}
+
+// Include failures and skipped files even when a destination has no edits to undo.
+export function batchReport(items: Migration[]): ImportReport {
+  return {
+    counts: items
+      .map(({ report }, index) =>
+        items.length > 1 ? `Destination ${index + 1}: ${report.counts}` : report.counts,
+      )
+      .join(' · '),
+    details: items.flatMap(({ workspace, report }) =>
+      report.details.map((line) => `${workspace.name}: ${line}`),
+    ),
+    entries: items
+      .flatMap(({ report }) => report.entries)
+      .map((row, index) => ({ ...row, entry: index + 1 })),
+  };
 }

@@ -38,7 +38,7 @@ const codeArgs = ({ project, checkout }: Code) => [
 ];
 
 export const apiCommands = {
-  'api.contract': commandWithStdin<ApiContractInput, ApiContractReview>(
+  'api.contract': commandWithStdin<ApiContractInput, ApiContractReview | { written: string }>(
     () => ['api', 'contract'],
     (input) => JSON.stringify(input),
   ),

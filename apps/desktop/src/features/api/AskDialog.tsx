@@ -55,9 +55,11 @@ export function AskDialog(
       cancel="Close"
       error={s.refused}
       note={
-        (s.active || s.holder) && s.working
-          ? 'Wait for the answer or stop the agent to follow up.'
-          : undefined
+        s.waits
+          ? 'The agent is waiting for you. Answer it in its session first.'
+          : (s.active || s.holder) && s.working
+            ? 'Wait for the answer or stop the agent to follow up.'
+            : undefined
       }
       aside={
         s.active && (
@@ -149,7 +151,7 @@ export function AskDialog(
           open={(path, line) =>
             void openFile(
               s.project.value,
-              { path, line, checkout: s.message.code.checkout },
+              { path, line, checkout: s.preview?.coverage?.checkout ?? s.message.code.checkout },
               {},
               (file) => leave(() => props.onFile(s.project.value, file)),
             )
@@ -178,6 +180,12 @@ export function AskDialog(
           attachments={s.preview.attachments}
           reused={s.reused}
           removed={removed}
+          remembered={
+            removed.some(s.remembered) &&
+            (s.held
+              ? 'Start a new conversation in Main checkout to leave it out.'
+              : 'Start a new conversation to leave it out.')
+          }
           onToggle={s.toggle}
           onRemoveProject={s.active ? undefined : () => s.project.onChange(GENERAL_PROJECT)}
           disabled={s.acting}

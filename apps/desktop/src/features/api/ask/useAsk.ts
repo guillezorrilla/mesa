@@ -6,13 +6,14 @@ import {
   type ApiRequest,
   type ApiResponse,
   GENERAL_PROJECT,
+  WAITING_STATES,
 } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import type { Change, Thread, Turn } from './threads';
+import { type Change, carriedParts, type Thread, type Turn, type useThreads } from './threads';
 import { useAnswer } from './useAnswer';
 
 // Upload labels, multipart values and inactive body editors never belong to an investigation.
@@ -32,6 +33,7 @@ function investigationRequest(request?: ApiRequest): ApiRequest | undefined {
 export type AskProps = {
   thread: Thread;
   change: Change;
+  readBy: ReturnType<typeof useThreads>['readBy'];
   /** The project and worktree the collection was drafted from. */
   source?: { project: string; checkout?: string; file?: string };
   projects: ProjectRow[];
@@ -87,16 +89,14 @@ export function useAsk(props: AskProps) {
   const row = active ? sessions.find((each) => each.id === active.session) : holder;
   useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
+  const carried = carriedParts(active, row?.agentSessionId);
   const known =
     previous?.reply &&
     row?.managed &&
-    row.lastReply?.text === previous.reply &&
+    row.lastReply?.text.trim() === previous.reply.trim() &&
     row.alive &&
-    row.agent === active?.runsWith.agent &&
-    (!previous.agentSessionId || previous.agentSessionId === row.agentSessionId)
-      ? [...previous.attachments, ...previous.reused].filter(({ kind }) =>
-          kind === 'project' ? !general : attached(kind),
-        )
+    row.agent === active?.runsWith.agent
+      ? [...carried.values()].filter(({ kind }) => (kind === 'project' ? !general : attached(kind)))
       : [];
   const reused = (attachments: ApiAttachment[]) =>
     known.filter(({ kind }) => !attachments.some((each) => each.kind === kind));
@@ -133,11 +133,13 @@ export function useAsk(props: AskProps) {
 
   const question = thread.drafts[kind] ?? preview?.data?.suggestion ?? '';
   const working = row?.lastState.state === 'working' || row?.lastState.state === 'queued';
+  const waits = !!row && WAITING_STATES.has(row.lastState.state);
   const ready =
     !!question.trim() &&
     !!preview?.data &&
     !acting &&
     !working &&
+    !waits &&
     (active ? !!row?.managed && row.agent === agent : !!agent) &&
     (general || !!selected?.exists);
 
@@ -243,6 +245,11 @@ export function useAsk(props: AskProps) {
     message: { ask: { ...ask, question }, code },
     has,
     attached,
+    /** Removed here, yet the session this question goes to read it earlier. */
+    remembered: (part: 'request' | 'response') =>
+      !attached(part) && props.readBy(active?.session ?? holder?.id).includes(part),
+    /** A new conversation in this checkout goes to the session that holds it. */
+    held: !!checkout,
     toggle: (part: 'request' | 'response') =>
       change(({ detached }) => ({
         detached: detached.includes(part)
@@ -258,6 +265,7 @@ export function useAsk(props: AskProps) {
     active,
     holder,
     working,
+    waits,
     acting,
     ready,
     refused,

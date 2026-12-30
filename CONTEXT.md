@@ -1254,6 +1254,8 @@ Not: rewrite, migration (a migration is the whole move, made of ports).
 
 **API Studio** is the profile's workbench for HTTP requests and [local protocol clients](docs/api-studio-clients.md). A workspace groups collections of request definitions and environments of variable overrides. Responses stay in the open studio. An investigation is a question about one exchange, answered by a Mesa session that gets only the masked context shown; its turns stay with that exchange while the studio is open.
 
+A [contract review](docs/api-handoff.md) compares a local OpenAPI specification with a pinned Git commit. A Native Git v3 collection is a folder of request YAML files and optional definitions. The review snapshot binds the compared sources and collection to the checkout or selected revision.
+
 **Local automation** in API Studio checks a temporary loopback mock on This Mac. The profile has one monitor. Its flow shows the example, attempts, outcome and local failure or recovery notice for each of the last 50 runs. The open dialog and an already installed Mesa scheduler share the same due time. After sleep, only the latest due check runs.
 
 `mesa api automation --json` reads one action on stdin. For example, `{"action":"configure","route":"/health","seconds":60,"retries":1,"example":{"ok":true,"failFirst":1}}` makes the first attempt return 503 and its retry return 200. Only `ok` and `failFirst` survive from the example. Use `/missing` for an unmatched request. `resume` starts with a check, `tick` runs when due, `run` checks now, `pause` stops further checks and `inspect` only reads. Each takes the form `{"action":"inspect"}`.

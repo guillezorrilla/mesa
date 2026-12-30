@@ -142,5 +142,132 @@ x-unknown: private-canary
         fs::write(&root, spec.replace("./routes.json#/fleet", reference)).unwrap();
         assert_eq!(call(&params)["error"]["code"], "usage");
     }
+    fs::write(&root, spec).unwrap();
+    fs::write(&routes, &new).unwrap();
+    let folder = live.cwd.join("Fleet");
+    fs::create_dir_all(folder.join(".resources")).unwrap();
+    fs::create_dir_all(folder.join("nested/.resources")).unwrap();
+    let nested = folder.join("nested/.resources/definition.yaml");
+    let folder_meta = "$kind: folder\nx-owner: private-canary\n";
+    fs::write(&nested, folder_meta).unwrap();
+    let definition = folder.join(".resources/definition.yaml");
+    let metadata = "$kind: collection\nx-owner: private-canary\n";
+    fs::write(&definition, metadata).unwrap();
+    let request = folder.join("nested/list.request.yaml");
+    let existing =
+        "$kind: http-request\nmethod: GET\nurl: '{{baseUrl}}/ships'\nx-extra: private-canary\n";
+    fs::write(&request, existing).unwrap();
+    git(&["add", "Fleet"]);
+    git(&["commit", "-qm", "Version collection"]);
+    let source = json!({"repository":live.cwd,"base":"main","spec":"api.yaml","native":"Fleet"});
+    let reviewed = call(&source);
+    assert_eq!(
+        reviewed["data"]["comparison"]["missing"],
+        json!(["POST /ships"]),
+        "{reviewed}"
+    );
+    let mut write = source.clone();
+    write["action"] = json!("createRequest");
+    write["operation"] = json!("POST /ships");
+    write["snapshot"] = reviewed["data"]["snapshot"].clone();
+    git(&["checkout", "-qb", "fork"]);
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    git(&["checkout", "-q", "change"]);
+    fs::write(&definition, format!("{metadata}# edited\n")).unwrap();
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    fs::write(&definition, metadata).unwrap();
+    fs::write(&nested, format!("{folder_meta}# edited\n")).unwrap();
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    fs::write(&nested, folder_meta).unwrap();
+    fs::remove_file(&request).unwrap();
+    assert_eq!(
+        call(&source)["data"]["comparison"]["missing"],
+        json!(["GET /ships", "POST /ships"])
+    );
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    fs::write(&request, existing).unwrap();
+    let created = call(&write);
+    let generated =
+        fs::read_to_string(live.cwd.join(created["data"]["written"].as_str().unwrap())).unwrap();
+    assert!(generated.contains("$kind: http-request") && generated.contains("{{baseUrl}}/ships"));
+    assert!(!generated.contains("private-canary"));
+    assert_eq!(call(&write)["error"]["code"], "conflict");
+    let next = call(&source);
+    assert_eq!(next["data"]["comparison"]["missing"], json!([]));
+    assert_eq!(fs::read_to_string(request).unwrap(), existing);
+    assert_eq!(fs::read_to_string(definition).unwrap(), metadata);
+    write["action"] = json!("changeMethod");
+    write["snapshot"] = next["data"]["snapshot"].clone();
+    write["method"] = json!("GET");
+    assert_eq!(call(&write)["error"]["code"], "usage");
+    assert_eq!(fs::read_to_string(&routes).unwrap(), new);
+    write["method"] = json!("PATCH");
+    assert_eq!(call(&write)["data"]["written"], "routes.json");
+    assert_eq!(fs::read_to_string(&root).unwrap(), spec);
+    assert_eq!(
+        fs::read_to_string(&routes).unwrap(),
+        new.replace("\"post\":", "\"patch\":")
+    );
+    let refreshed = call(&source);
+    for (action, field) in [
+        ("exportSdk", "sdk"),
+        ("exportCli", "cli"),
+        ("export", "docs"),
+    ] {
+        let mut save = source.clone();
+        save["snapshot"] = refreshed["data"]["snapshot"].clone();
+        save["action"] = json!(action);
+        let result = call(&save);
+        assert_eq!(result, call(&save));
+        let text = fs::read_to_string(result["data"]["exported"].as_str().unwrap()).unwrap();
+        assert_eq!(text, refreshed["data"][field].as_str().unwrap());
+        assert!(
+            text.contains("PATCH /ships")
+                && !text.contains("POST /ships")
+                && !text.contains("private-canary")
+        );
+    }
+    let mut pinned = source.clone();
+    pinned["target"] = json!("fork");
+    let from_fork = call(&pinned);
+    assert_eq!(
+        from_fork["data"]["comparison"]["missing"],
+        json!(["POST /ships"])
+    );
+    pinned["action"] = json!("changeMethod");
+    pinned["snapshot"] = from_fork["data"]["snapshot"].clone();
+    pinned["operation"] = json!("POST /ships");
+    pinned["method"] = json!("PATCH");
+    assert_eq!(call(&pinned)["error"]["code"], "usage");
+    let inline = spec.replace(
+        "$ref: './routes.json#/fleet'",
+        "get: # keep this comment\n      responses: {}",
+    );
+    let linked = inline.replace(
+        "responses: {}",
+        "responses:
+        '200':
+          links:
+            self:
+              operationRef: '#/paths/~1ships/get'",
+    );
+    fs::write(&root, &linked).unwrap();
+    write["operation"] = json!("GET /ships");
+    let link_review = call(&source);
+    assert_eq!(
+        link_review["data"]["operations"],
+        json!(["GET /ships"]),
+        "{link_review}"
+    );
+    write["snapshot"] = link_review["data"]["snapshot"].clone();
+    assert_eq!(call(&write)["error"]["code"], "usage");
+    assert_eq!(fs::read_to_string(&root).unwrap(), linked);
+    fs::write(&root, &inline).unwrap();
+    write["snapshot"] = call(&source)["data"]["snapshot"].clone();
+    assert_eq!(call(&write)["data"]["written"], "api.yaml");
+    assert_eq!(
+        fs::read_to_string(&root).unwrap(),
+        inline.replace("get:", "patch:")
+    );
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }

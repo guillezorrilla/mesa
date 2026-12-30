@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 #[derive(Serialize)]
 pub(super) struct Coverage {
+    checkout: String,
     matches: Vec<Reference>,
     gaps: Vec<String>,
 }
@@ -121,14 +122,44 @@ fn test_file(file: &str) -> bool {
             .any(|end| stem.ends_with(end))
 }
 
-fn reference(raw: &[u8], method: &str, path: &str) -> Option<Reference> {
+fn source_line(raw: &[u8]) -> Option<(&str, usize, &str)> {
     if raw.len() > 4096 {
         return None;
     }
     let mut fields = std::str::from_utf8(raw).ok()?.splitn(3, '\0');
     let file = fields.next()?;
     let line = fields.next()?.parse().ok()?;
-    let text = fields.next()?.trim();
+    Some((file, line, fields.next()?.trim()))
+}
+
+fn unquoted(separator: char) -> impl FnMut(char) -> bool {
+    let mut quote = None;
+    let mut escaped = false;
+    move |ch| {
+        if escaped {
+            escaped = false;
+        } else if let Some(end) = quote {
+            if ch == end {
+                quote = None;
+            } else if ch == '\\' {
+                escaped = true;
+            }
+        } else if matches!(ch, '\'' | '"' | '`') {
+            quote = Some(ch);
+        } else {
+            return ch == separator;
+        }
+        false
+    }
+}
+
+fn reference(
+    file: &str,
+    line: usize,
+    text: &str,
+    method: &str,
+    path: &str,
+) -> Option<(Reference, bool)> {
     if file.len() > 180
         || !file
             .bytes()
@@ -142,26 +173,45 @@ fn reference(raw: &[u8], method: &str, path: &str) -> Option<Reference> {
     {
         return None;
     }
-    let tokens: Vec<_> = text
-        .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
-        .filter(|s| !s.is_empty())
-        .collect();
-    let operation = tokens
-        .windows(2)
-        .position(|pair| pair[0].eq_ignore_ascii_case(method) && same_path(path, pair[1]))?;
-    let status = tokens[operation + 2..].windows(2).find_map(|p| {
-        matches!(
-            p[0],
-            "expect" | "assertStatus" | "status" | "status_code" | "toBe"
-        )
-        .then(|| p[1].parse::<u16>().ok())
-        .flatten()
-        .filter(|code| (100..=599).contains(code))
-    });
-    Some(Reference {
-        path: file.to_owned(),
-        line,
-        status,
+    // A route can match without an HTTP assertion in the same statement.
+    text.split_inclusive(unquoted(';')).find_map(|statement| {
+        let tokens: Vec<_> = statement
+            .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
+            .filter(|s| !s.is_empty())
+            .collect();
+        let operation = tokens.windows(2).position(|pair| {
+            pair[0].eq_ignore_ascii_case(method)
+                && (same_path(path, pair[1]) || same_path(pair[1], path))
+        })?;
+        let tail = &tokens[operation + 2..];
+        let status = tail.windows(2).enumerate().find_map(|(i, pair)| {
+            let status = match pair[0] {
+                "expect" | "assertStatus" | "status" | "status_code" => pair[1],
+                "toBe" if i > 0 && tail[i - 1] == "status" => pair[1],
+                _ => return None,
+            };
+            status
+                .parse()
+                .ok()
+                .filter(|code| (100..=599).contains(code))
+        });
+        let hit = Reference {
+            path: file.to_owned(),
+            line,
+            status,
+        };
+        // A terminated statement still includes its semicolon.
+        Some((hit, status.is_none() && statement.ends_with(')')))
+    })
+}
+
+fn chained_status(statement: &str) -> Option<u16> {
+    statement.split(unquoted('.')).skip(1).find_map(|call| {
+        let (arg, _) = call.strip_prefix("expect(")?.split_once(')')?;
+        arg.trim()
+            .parse()
+            .ok()
+            .filter(|code| (100..=599).contains(code))
     })
 }
 
@@ -212,6 +262,7 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         "--no-recurse-submodules",
         "--no-textconv",
         "--no-color",
+        "-A2",
         "-I",
         "-n",
         "-z",
@@ -226,17 +277,48 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         "*Tests.*",
         "*Spec.*",
     ];
+    let mut record = |hit: Reference| {
+        if hit.status.is_some_and(|status| missing.remove(&status)) {
+            matches.insert(0, hit);
+            matches.truncate(6);
+        } else if matches.len() < 6 {
+            matches.push(hit);
+        }
+    };
+    // Follow only contiguous chained calls. Keep the link on the route line.
+    let mut pending: Option<(Reference, usize)> = None;
     let ended = process::run_lines("git", &args, 4, &|| false, &mut |raw| {
-        if let Some(hit) = reference(raw, &method, path) {
-            if hit.status.is_some_and(|status| missing.remove(&status)) {
-                matches.insert(0, hit);
-                matches.truncate(6);
-            } else if matches.len() < 6 {
-                matches.push(hit);
+        let Some((file, line, text)) = source_line(raw) else {
+            return;
+        };
+        if let Some((mut hit, next)) = pending.take() {
+            let setup = text.starts_with(".send(") || text.starts_with(".set(");
+            if hit.path == file && line == next && (setup || text.starts_with(".expect(")) {
+                let statement = text
+                    .split_inclusive(unquoted(';'))
+                    .next()
+                    .unwrap_or_default();
+                hit.status = chained_status(statement);
+                if hit.status.is_none() && setup && line == hit.line + 1 && statement.ends_with(')')
+                {
+                    pending = Some((hit, line + 1));
+                    return;
+                }
+            }
+            record(hit);
+        }
+        if let Some((hit, continues)) = reference(file, line, text, &method, path) {
+            if continues {
+                pending = Some((hit, line + 1));
+            } else {
+                record(hit);
             }
         }
     })
     .ok()?;
+    if let Some((hit, _)) = pending {
+        record(hit);
+    }
     if !matches!(ended, process::Lines::Ended(Some(0 | 1), _)) {
         return None;
     }
@@ -261,5 +343,9 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
             }
         })
         .collect();
-    Some(Coverage { matches, gaps })
+    Some(Coverage {
+        checkout: code.root.clone(),
+        matches,
+        gaps,
+    })
 }
