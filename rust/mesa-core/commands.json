@@ -119,8 +119,18 @@
       "example": "cat checks.json | mesa api check --json"
     },
     {
+      "name": "api run",
+      "summary": "Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation",
+      "example": "mesa api run --json < run.json"
+    },
+    {
+      "name": "api cancel",
+      "summary": "Stop a collection run by its runId on stdin",
+      "example": "echo '{\"runId\":\"fixture-1\"}' | mesa api cancel --json"
+    },
+    {
       "name": "api snippet",
-      "summary": "Print a redacted cURL template from request and variables JSON on stdin without sending it",
+      "summary": "Print a redacted client template from request, variables and optional language on stdin without sending it",
       "example": "cat request.json | mesa api snippet --json"
     },
     {
@@ -156,6 +166,11 @@
         }
       },
       "example": "cat reply.json | mesa api proposal --project lantern-cove --revision 3f9a1c5 --json"
+    },
+    {
+      "name": "api automation",
+      "summary": "Inspect or control this profile's loopback monitor with an action on stdin (inspect, configure, resume, run, tick, pause)",
+      "example": "echo '{\"action\":\"inspect\"}' | mesa api automation --json"
     },
     {
       "name": "archive",

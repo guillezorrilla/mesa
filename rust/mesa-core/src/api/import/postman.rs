@@ -2,6 +2,7 @@ use super::{
     Budget, Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in,
     sensitive, text, warn,
 };
+use crate::api::model::scripted;
 
 use crate::api::store::{credential_header, credential_names};
 
@@ -15,6 +16,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         &mut requests,
         warnings,
         &mut Budget::default(),
+        false,
         false,
     )?;
     let names = credential_names(&requests);
@@ -95,8 +97,11 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
 }
 
 fn omitted(node: &Value, warnings: &mut Vec<String>) {
-    if node.get("event").is_some() {
-        warn(warnings, "Skipped Postman scripts and tests.");
+    if scripted(node) {
+        warn(
+            warnings,
+            "Scripts and tests are unsupported. Affected requests cannot run.",
+        );
     }
     if node.get("auth").is_some() {
         warn(
@@ -116,6 +121,7 @@ fn items(
     warnings: &mut Vec<String>,
     budget: &mut Budget,
     inherited: bool,
+    inherited_script: bool,
 ) -> Result<(), String> {
     let needs_auth = |node: &Value, inherited| match node["auth"]["type"].as_str() {
         Some("noauth") => false,
@@ -126,6 +132,7 @@ fn items(
     };
     let inherited = needs_auth(node, inherited);
     omitted(node, warnings);
+    let inherited_script = inherited_script || scripted(node);
     for item in node["item"].as_array().into_iter().flatten() {
         let name = item["name"].as_str().unwrap_or("Untitled");
         if item["item"].is_array() {
@@ -137,7 +144,15 @@ fn items(
             if item.get("variable").is_some() {
                 warn(warnings, "Skipped folder variables.");
             }
-            items(item, folder, requests, warnings, budget, inherited)?;
+            items(
+                item,
+                folder,
+                requests,
+                warnings,
+                budget,
+                inherited,
+                inherited_script,
+            )?;
             folder.truncate(start);
             continue;
         }
@@ -198,6 +213,7 @@ fn items(
             checks: vec![],
             params: vec![],
             body_draft: None,
+            requires_script: inherited_script || scripted(item) || scripted(request),
         });
     }
     Ok(())

@@ -10,6 +10,8 @@ mod app_agents;
 mod app_answer;
 mod app_antigravity;
 mod app_api;
+mod app_api_automation;
+mod app_api_runner;
 mod app_archive;
 mod app_audit;
 mod app_audit_events;

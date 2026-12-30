@@ -100,6 +100,8 @@ pub struct Request {
     pub auth: Option<Auth>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<Check>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub requires_script: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -257,6 +259,24 @@ impl Default for Settings {
             http_version: "Auto".into(),
         }
     }
+}
+
+/// Keep the fact that an import requires code, never the source.
+pub(super) fn scripted(node: &serde_json::Value) -> bool {
+    node.get("event")
+        .is_some_and(|events| !events.as_array().is_some_and(Vec::is_empty))
+        || [
+            "script",
+            "scripts",
+            "hooks",
+            "events",
+            "packages",
+            "visualizer",
+            "preRequest",
+            "postResponse",
+        ]
+        .iter()
+        .any(|key| node.get(key).is_some())
 }
 
 pub(super) fn token(text: &str) -> bool {

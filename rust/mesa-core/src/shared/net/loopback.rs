@@ -20,6 +20,10 @@ pub fn listen(port: u16) -> std::io::Result<Loopback> {
 }
 
 impl Loopback {
+    pub(crate) fn into_listener(self) -> TcpListener {
+        self.listener
+    }
+
     /// The query of the first `GET /callback`, answered with `page`; `Ok(None)` once `wait` is over
     /// or `goes_on`, asked a few times a second, says no.
     pub fn callback(

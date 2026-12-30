@@ -1,0 +1,135 @@
+//! Replay in row-major order. Only structural coordinates and check outcomes leave the run.
+mod dataset;
+mod plan;
+mod step;
+
+use crate::agents::ask::{self, Named, Scope};
+use crate::cli::{
+    dispatch::Call,
+    output::{Failure, say_data},
+};
+use plan::Plan;
+use serde::Deserialize;
+use serde_json::json;
+use std::{
+    process::ExitCode,
+    time::{Duration, Instant},
+};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Cancel {
+    run_id: String,
+}
+
+pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
+    if call.name == "api cancel" {
+        let cancel: Cancel =
+            serde_json::from_str(input).map_err(|_| Failure::usage("Pipe a runId on stdin."))?;
+        let cancelled = ask::cancel(call, Scope::ApiRun, &cancel.run_id)
+            .map_err(|_| Failure::usage("Cannot cancel this run. Check its runId."))?;
+        return Ok(say_data(
+            call.json,
+            &json!({"cancelled":cancelled}),
+            if cancelled {
+                "Cancellation requested."
+            } else {
+                "No active run."
+            },
+        ));
+    }
+    let mut plan = Plan::parse(input)?;
+    let rows = dataset::rows(plan.dataset.take()).map_err(Failure::usage)?;
+    let steps = plan.steps()?;
+    let planned = rows.len() * steps.len();
+    let limit = plan.timeout_ms.unwrap_or(300_000);
+    if planned > 1000 || !(1..=300_000).contains(&limit) {
+        return Err(Failure::usage(
+            "Use at most 1000 steps and a run timeout of 1 to 300000 ms.",
+        ));
+    }
+    let mut variables = plan.collection.variables.clone();
+    variables.extend_from_slice(&plan.variables);
+    if !plan.captures.is_empty()
+        && variables
+            .iter()
+            .chain(rows.iter().flatten())
+            .any(|p| p.enabled && p.key.trim() == "previous")
+    {
+        return Err(Failure::usage(
+            "The variable previous is reserved when chaining requests.",
+        ));
+    }
+    let active = plan
+        .run_id
+        .as_deref()
+        .map(|id| {
+            Named::begin(call, Scope::ApiRun, id).map_err(|_| {
+                Failure::usage("Use a free runId of 1 to 64 letters, digits or hyphens.")
+            })
+        })
+        .transpose()?;
+    let started = Instant::now();
+    let stop_reason = || {
+        if active.as_ref().is_some_and(Named::cancelled) {
+            Some("cancelled")
+        } else if started.elapsed() >= Duration::from_millis(limit) {
+            Some("timeout")
+        } else {
+            None
+        }
+    };
+    let base = variables.len();
+    let mut results = Vec::new();
+    let mut failed = 0;
+    let mut state = "passed";
+    'run: for (row, data) in rows.into_iter().enumerate() {
+        variables.truncate(base);
+        variables.extend(data);
+        let mut previous = None;
+        for &(index, request) in &steps {
+            if let Some(reason) = stop_reason() {
+                state = reason;
+                break 'run;
+            }
+            let response = step::send(request, &mut variables, previous.take(), &|| {
+                stop_reason().is_some()
+            });
+            let stopped = stop_reason();
+            let capture = plan.captures.get(&request.id).map(String::as_str);
+            let (mut result, next) = step::report(request, response, stopped, capture);
+            previous = next;
+            result["row"] = json!(row + 1);
+            result["requestIndex"] = json!(index);
+            let passed = result["passed"] == true;
+            results.push(result);
+            if !passed {
+                failed += 1;
+                if let Some(reason) = stopped {
+                    state = reason;
+                    break 'run;
+                }
+                if plan.bail {
+                    state = "bailed";
+                    break 'run;
+                }
+                state = "failed";
+            }
+        }
+    }
+    let summary = format!(
+        "Run {state}. {} of {planned} steps, {failed} failed.",
+        results.len()
+    );
+    say_data(
+        call.json,
+        &json!({"state":state, "planned":planned, "failed":failed, "steps":results}),
+        &summary,
+    );
+    Ok(ExitCode::from(match state {
+        "passed" => 0,
+        "cancelled" => 130,
+        "timeout" => 9,
+        _ => 1,
+    }))
+}

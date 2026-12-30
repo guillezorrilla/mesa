@@ -5,7 +5,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
-import { folderParts } from './requestFolders';
+import { requestFolders } from './requestFolders';
+import { CollectionRunner } from './runner/CollectionRunDialog';
 import type { Studio } from './useStudio';
 
 export function CollectionPanel({
@@ -22,10 +23,7 @@ export function CollectionPanel({
     c.authorization && Object.hasOwn(c.authorization, folder) ? c.authorization[folder] : undefined;
   const folders = new Set(Object.keys(c.authorization ?? {}));
   if (s.collectionTab === 'authorization')
-    for (const request of c.requests) {
-      const parts = folderParts(request.folder);
-      for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
-    }
+    for (const path of requestFolders(c.requests)) folders.add(path);
   return (
     <>
       <div className="space-y-3 border-b px-5 pt-5 pb-1">
@@ -35,6 +33,7 @@ export function CollectionPanel({
           <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
             {c.requests.length} requests
           </span>
+          <CollectionRunner collection={c} environment={s.active} disabled={s.busy} />
         </div>
         <TabLine
           label="Collection"

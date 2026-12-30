@@ -1,0 +1,171 @@
+//! Drive the shipped CLI and transport with an invented curl. No sockets.
+use crate::common::{Live, until};
+use serde_json::{Value, json};
+use std::fs;
+
+#[test]
+fn api_collection_run() {
+    let live = Live::new();
+    live.tool("curl", r#"
+config=$(cat)
+echo called >> calls
+case "$config" in
+  *'/start/one'*) echo start1 >> order ;;
+  *'/start/two'*) echo start2 >> order ;;
+  *'/finish/private-id/one'*) echo finish1 >> order ;;
+  *'/finish/private-id/two'*) echo finish2 >> order; code=422 ;;
+  *'/start/wait'*) touch waiting; exec /bin/sleep 20 ;;
+  *) exit 97 ;;
+esac
+printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"private-id"}' "${code:-200}"
+"#);
+    let collection = |items: Value| json!({"info":{"name":"private-name"},"item":items});
+    let import = |items| {
+        live.said(
+            &["api", "import", "--json"],
+            &collection(items).to_string(),
+            &[],
+        )["data"]["collections"][0]
+            .clone()
+    };
+    let mut source = import(json!([
+        {"name":"Fleet","item":[
+            {"name":"Finish","request":"https://private-host.invalid/finish/{{previous}}/{{ship}}"},
+            {"name":"Start","request":"https://private-host.invalid/start/{{ship}}"}
+        ]},
+        {"name":"Fleet2","item":[{"name":"Skip","request":"https://example.invalid/never"}]}
+    ]));
+    let requests = &mut source["requests"];
+    requests[0]["checks"] =
+        json!([{"kind":"status","value":200},{"kind":"jsonPointer","value":"/private-path"}]);
+    let start = requests[1]["id"].as_str().unwrap().to_owned();
+    let mut plan = json!({
+        "folder":"Fleet", "runId":"fixture-1", "order":[start,requests[0]["id"]],
+        "captures":{(start):"/private-path"}, "collection":source,
+        "dataset":{"format":"csv","text":"ship,note\r\none,\"private-a,b\"\r\ntwo,private-b\r\n"}
+    });
+    let run = |plan: &Value, expected| {
+        let (code, out, err) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+        assert!(!out.contains("private-") && err.is_empty());
+        assert_eq!(code, Some(expected), "{out}");
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let mut blocked = plan.clone();
+    blocked["collection"]["requests"][0]["event"] = json!([{"script":"private-hook"}]);
+    assert_eq!(
+        run(&blocked, 2)["error"]["details"]["path"],
+        "/collection/requests/0"
+    );
+    let scripted = import(
+        json!([{"name":"Allowed","request":"https://example.invalid/never"},
+        {"name":"Folder","event":[{"script":{"exec":["private-hook"]}}],"item":[
+            {"name":"Blocked","request":"https://example.invalid/never"}]}]),
+    );
+    assert!(!scripted.to_string().contains("private-hook"));
+    let refused = live.said(
+        &["api", "send", "--json"],
+        &json!({"request":scripted["requests"][1],"variables":[]}).to_string(),
+        &[],
+    );
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Unsupported scripts")
+    );
+    assert_eq!(
+        run(&json!({"collection":scripted}), 2)["error"]["details"]["path"],
+        "/collection/requests/1"
+    );
+    let mut invalid = plan.clone();
+    invalid["dataset"]["text"] = json!("ship,ship\none,two");
+    run(&invalid, 2);
+    let mut invalid = plan.clone();
+    invalid["order"][0] = invalid["order"][1].clone();
+    run(&invalid, 2);
+    let mut invalid = plan.clone();
+    invalid["dataset"] =
+        json!({"format":"json","text":r#"[{"ship":"one"},{"ship":["private-invalid"]}]"#});
+    run(&invalid, 2);
+    let mut oversized = plan.clone();
+    oversized["dataset"]["text"] = json!(format!("ship\n{}", "one\n".repeat(501)));
+    run(&oversized, 2);
+    let mut private = plan.clone();
+    private["collection"]["requests"][0]["auth"] = json!("inherit");
+    assert!(
+        run(&private, 2)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("/collection/requests/0")
+    );
+    let mut file = plan.clone();
+    file["collection"]["requests"][0]["bodyDraft"] = json!({"mode":"binary","format":"Text"});
+    assert!(
+        run(&file, 2)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("individual send")
+    );
+    let calls = live.cwd.join("calls");
+    assert!(!calls.exists());
+
+    let result = run(&plan, 1);
+    let report = &result["data"];
+    assert_eq!(report["state"], "failed");
+    assert_eq!(report["failed"], 1);
+    assert_eq!(report["steps"][3]["row"], 2);
+    assert_eq!(report["steps"][3]["requestIndex"], 0);
+    assert_eq!(report["steps"][3]["status"], 422);
+    assert_eq!(
+        report["steps"][3]["outcomes"],
+        json!([
+            {"label":"Status equals 200","passed":false},{"label":"JSON contains path","passed":true}
+        ])
+    );
+    assert_eq!(
+        fs::read_to_string(live.cwd.join("order")).unwrap(),
+        "start1\nfinish1\nstart2\nfinish2\n"
+    );
+    plan["bail"] = json!(true);
+    plan["dataset"] = json!({"format":"json","text":r#"[{"ship":"two"},{"ship":"one"}]"#});
+    let bailed = run(&plan, 1);
+    assert_eq!(bailed["data"]["state"], "bailed");
+    assert_eq!(bailed["data"]["steps"].as_array().unwrap().len(), 2);
+    plan["dataset"]["text"] = json!(r#"[{"ship":"one"}]"#);
+    assert_eq!(run(&plan, 0)["data"]["state"], "passed");
+
+    plan["dataset"]["text"] = json!(r#"[{"ship":"wait"}]"#);
+    std::thread::scope(|scope| {
+        let child = scope.spawn(|| run(&plan, 130));
+        until("fake curl waiting", || live.cwd.join("waiting").exists());
+        let cancel = live.said(
+            &["api", "cancel", "--json"],
+            r#"{"runId":"fixture-1"}"#,
+            &[],
+        );
+        assert_eq!(cancel["data"]["cancelled"], true);
+        assert_eq!(child.join().unwrap()["data"]["state"], "cancelled");
+    });
+    assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 9);
+    assert!(
+        !live
+            .home
+            .join(".mesa/default/asks/fixture-1.api-run")
+            .exists()
+    );
+    let mut unsafe_origin = plan.clone();
+    unsafe_origin["collection"]["requests"][0]["url"] = json!("https://{{previous}}.invalid/");
+    unsafe_origin["dataset"]["text"] = json!(r#"[{"ship":"one"}]"#);
+    let result = run(&unsafe_origin, 1);
+    assert_eq!(result["data"]["steps"][1]["error"], "request");
+    assert_eq!(
+        fs::read_to_string(live.cwd.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        10
+    );
+    plan["timeoutMs"] = json!(50);
+    assert_eq!(run(&plan, 9)["data"]["state"], "timeout");
+}

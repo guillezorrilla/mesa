@@ -54,6 +54,7 @@ export type ApiRequest = {
   settings: ApiSettings;
   auth?: 'inherit' | 'blocked' | ApiAuthScheme;
   checks?: ApiCheck[];
+  requiresScript?: boolean;
 };
 export type ApiCheck =
   | { kind: 'status'; value: number }

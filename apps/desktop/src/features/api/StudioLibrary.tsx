@@ -7,6 +7,7 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { LocalAutomation } from './automation/LocalAutomation';
 import { RequestTree } from './RequestTree';
 import type { NewKind, Studio } from './useStudio';
 
@@ -104,6 +105,7 @@ export function StudioLibrary({
             </Button>
           ))}
       </FoldGroup>
+      <LocalAutomation />
     </aside>
   );
 }
