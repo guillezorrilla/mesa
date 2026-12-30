@@ -100,6 +100,27 @@ test('hostile text runs nothing and fetches nothing', async () => {
   expect(view.querySelector('a[href="https://tide.test/pixel.png"]')?.textContent).toBe('pixel');
 });
 
+test('a link to a line of a file at the root keeps its path, and never becomes a scheme', async () => {
+  const asked: string[] = [];
+  await shown(
+    <MarkdownView
+      text="[a](orders.py:22) [b](Makefile:3:1) [c](src/orders.py:22) [d](tel:5550100) [e](javascript:run) [f](https://tide.test/a:1)"
+      link={(href, children) => {
+        asked.push(href);
+        return children;
+      }}
+    />,
+  );
+  expect(asked).toEqual([
+    './orders.py:22',
+    './Makefile:3:1',
+    'src/orders.py:22',
+    './tel:5550100',
+    '',
+    'https://tide.test/a:1',
+  ]);
+});
+
 test('a code block is plain until it is on the screen and coloured, with the same text, then', async () => {
   const colour = vi.fn<ColourCode>(async (code, language) =>
     language === 'ts' ? code.split('\n').map((text) => [{ text, className: 'mtk5' }]) : undefined,
