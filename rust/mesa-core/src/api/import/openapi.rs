@@ -91,6 +91,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 .map_or_else(|| format!("{method} {path}"), str::to_owned);
             requests.push(Request {
                 id: id()?,
+                postman_id: None,
                 name,
                 method,
                 folder: text(&op["tags"][0]).into(),
@@ -110,6 +111,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         id: id()?,
         source: None,
         authorization: Default::default(),
+        postman_id: None,
         name: doc["info"]["title"]
             .as_str()
             .unwrap_or("Imported API")

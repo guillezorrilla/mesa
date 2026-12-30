@@ -1,0 +1,159 @@
+// @vitest-environment happy-dom
+import type { ApiLibrary, ApiPlanInput } from '@mesa/core/browser';
+import { act } from 'react';
+import { expect, test } from 'vitest';
+import {
+  attached,
+  button,
+  choose,
+  click,
+  envelope,
+  fakeBridge,
+  fill,
+  labelled,
+  radio,
+  renderWithMesa,
+} from '@/lib/testing';
+import { ApiStudioScreen } from '../ApiStudioScreen';
+
+test('migration roundtrip previews, cancels, replaces and restores the prior draft', async () => {
+  const collection = { id: 'c', name: 'Fleet', description: 'Saved', requests: [], variables: [] };
+  const environment = {
+    id: 'e',
+    name: 'Bay',
+    variables: [{ key: 'host', value: 'local-canary', enabled: true, description: '' }],
+  };
+  const workspace = {
+    id: 'w',
+    name: 'West',
+    collections: [collection],
+    environments: [environment],
+  };
+  const other = { id: 'east', name: 'East', collections: [], environments: [] };
+  const writes: ApiLibrary[] = [];
+  const plans: string[] = [];
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 3, workspaces: [workspace, other] }),
+    'api import': (_, input) =>
+      envelope(
+        input === 'fleet'
+          ? {
+              collections: [{ ...collection, id: 'new-c', name: 'Ships', description: 'Incoming' }],
+              environments: [],
+              warnings: ['Skipped scripts.'],
+              unsupported: { 'Disabled scripts': 2 },
+            }
+          : {
+              collections: [],
+              environments: [{ id: 'new-e', name: 'Bay', variables: [] }],
+              warnings: [],
+            },
+      ),
+    'api plan': (_, input) => {
+      plans.push(input ?? '');
+      const { all = 'copy', choices } = JSON.parse(input ?? '{}') as ApiPlanInput;
+      const env = choices?.['new-e'] ?? all;
+      return envelope([
+        {
+          id: 'new-c',
+          action: all,
+          targetId: 'c',
+          name: 'Ships',
+          matchKind: 'postmanId',
+          requestIds: {},
+        },
+        {
+          id: 'new-e',
+          action: env,
+          targetId: 'e',
+          name: env === 'copy' ? 'Bay (2)' : 'Bay',
+          matchKind: 'name',
+          requestIds: {},
+        },
+      ]);
+    },
+    'api save': (_, input) => {
+      const library = JSON.parse(input ?? '{}') as ApiLibrary;
+      writes.push(library);
+      return envelope({ ...library, revision: library.revision + 1 });
+    },
+  });
+  const find = await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await attached();
+  const description = () =>
+    document.querySelector<HTMLTextAreaElement>('[aria-label="Collection description"]');
+  await fill(description(), 'Unsaved edits');
+  await choose(labelled('Active environment'), 'e');
+  async function preview() {
+    await click(button('Import'));
+    const picker = labelled('Definition file');
+    Object.defineProperty(picker, 'files', {
+      value: [
+        new File(['fleet'], 'fleet.json'),
+        new File(['bay'], 'bay.json'),
+        new File(['bad'], 'bad.txt'),
+      ],
+    });
+    await act(async () => {
+      picker?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(button('Preview import'));
+    await attached();
+    expect(find('api-import')[0]?.textContent).toContain('2 unsupported, 1 failed');
+    expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
+    expect(button('Add to workspace')?.disabled).toBe(true);
+  }
+  await preview();
+  await click(button('Cancel'));
+  expect(description()?.value).toBe('Unsaved edits');
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(button('Add to workspace'));
+  expect(button('Bay (2)')).toBeDefined();
+  expect(button('Fleet')).toBeDefined();
+  await click(button('Undo import'));
+  expect(button('Bay (2)')).toBeUndefined();
+  expect(description()?.value).toBe('Unsaved edits');
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(radio('Skip'));
+  expect(button('Add to workspace')?.disabled).toBe(true);
+  await click(radio('Replace'));
+  await click(
+    labelled('Import Bay from 2. bay.json')?.querySelector<HTMLElement>('[value="skip"]') ??
+      undefined,
+  );
+  expect(find('api-import')[0]?.textContent).toContain('1 replaced, 1 skipped');
+  await click(radio('Replace'));
+  expect(writes).toEqual([]);
+  await click(button('Apply replacements'));
+  expect(description()?.value).toBe('Incoming');
+  expect(document.body.textContent).toContain('2 replaced, 0 skipped, 2 unsupported, 1 failed');
+  await click(button('Import details'));
+  expect(document.body.textContent).toContain('Disabled scripts (2)');
+  expect(plans.join('')).not.toContain('local-canary');
+  expect(document.body.textContent).not.toContain('local-canary');
+  expect(writes).toEqual([]);
+  await click(button('Save all'));
+  expect(writes[0]?.workspaces[0]).toMatchObject({
+    collections: [{ id: 'c', name: 'Ships' }],
+    environments: [{ id: 'e', variables: [] }],
+  });
+  await fill(description(), 'More recent edits');
+  await click(button('Undo import'));
+  expect(description()?.value).toBe('More recent edits');
+  expect(document.body.textContent).toContain('Undo would discard your edits');
+  await fill(description(), 'Incoming');
+  await click(button('Undo import'));
+  expect(description()?.value).toBe('Unsaved edits');
+  expect(labelled('Active environment')).toMatchObject({ value: 'e' });
+  await click(button('Save all'));
+  expect(writes[1]).toMatchObject({
+    revision: 4,
+    workspaces: [
+      { ...workspace, collections: [{ ...collection, description: 'Unsaved edits' }] },
+      other,
+    ],
+  });
+  expect(calls.some((args) => args.includes('send'))).toBe(false);
+});

@@ -131,6 +131,16 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 ),
             )
         }
+        "api plan" => {
+            let plan: import::plan::Input = serde_json::from_str(&input()?).map_err(|_| {
+                Failure::usage("Pipe workspace and incoming inventories with optional all and choices on stdin.")
+            })?;
+            let rows = plan.plan().map_err(Failure::usage)?;
+            (
+                json!(rows),
+                format!("Planned {} items. Nothing saved.", rows.len()),
+            )
+        }
         "api snippet" => {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")

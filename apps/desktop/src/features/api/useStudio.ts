@@ -13,6 +13,8 @@ import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { useExchanges } from './editor/response/useExchanges';
 import { applyDefaults, initialSettings } from './editor/settings';
+import { applyImport, restoreImport } from './import/migration';
+import type { Migration } from './import/review';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
 
@@ -34,6 +36,7 @@ export function useStudio(initial: ApiLibrary) {
   const [library, setLibrary] = useState(initial);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
+  const [imports, setImports] = useState<(Migration & { workspace: ApiWorkspace })[]>([]);
   const workspaces = library.workspaces.length ? library.workspaces : [first];
   const workspace =
     workspaces.find((w) => !w.archived && w.id === library.activeWorkspace) ??
@@ -129,19 +132,41 @@ export function useStudio(initial: ApiLibrary) {
       },
     });
   }
-  function add(items: Pick<ApiImport, 'collections' | 'environments'>, draft?: SessionDraft) {
-    const source = draft && {
-      project: draft.project,
-      checkout: draft.checkout,
-      file: draft.file,
-      session: draft.session,
-    };
-    const incoming = source ? items.collections.map((c) => ({ ...c, source })) : items.collections;
+  function add(items: Pick<ApiImport, 'collections' | 'environments'>) {
     update({
-      collections: [...collections, ...incoming],
+      collections: [...collections, ...items.collections],
       environments: [...environments, ...items.environments],
-      view: { ...view, current: incoming[0]?.id ?? items.environments[0]?.id ?? '' },
+      view: { ...view, current: items.collections[0]?.id ?? items.environments[0]?.id ?? '' },
     });
+  }
+  const lastImport = imports.find((entry) => entry.workspace.id === workspace.id);
+  function migrate({ draft, report }: Migration, sessionDraft?: SessionDraft) {
+    if (sessionDraft) {
+      const { project, checkout, file, session } = sessionDraft;
+      const source = { project, checkout, file, session };
+      draft = { ...draft, collections: draft.collections.map((c) => ({ ...c, source })) };
+    }
+    const next = applyImport(workspace, draft);
+    const ids = new Set(next.collections.flatMap((c) => c.requests.map((r) => r.id)));
+    setImports([{ draft, report, workspace }, ...imports]);
+    update({
+      ...next,
+      view: {
+        ...view,
+        tabs: tabs.filter((id) => ids.has(id)),
+        current: draft.collections[0]?.id ?? draft.environments[0]?.id ?? '',
+      },
+    });
+    setCollectionView(undefined);
+    setError('');
+  }
+  function undoImport() {
+    if (!lastImport) return;
+    const restored = restoreImport(lastImport.workspace, workspace, lastImport.draft);
+    if (!restored) return setError('An imported item changed. Undo would discard your edits.');
+    update({ ...restored, view: lastImport.workspace.view });
+    setImports(imports.filter((entry) => entry !== lastImport));
+    setError('');
   }
   function create(kind: NewKind, name: string, folder = '', copy: ApiPair[] = []) {
     const id = crypto.randomUUID();
@@ -184,6 +209,7 @@ export function useStudio(initial: ApiLibrary) {
     setLibrary(data);
     exchanges.clear();
     setCollectionView(undefined);
+    setImports([]);
     setError('');
   }
   function save() {
@@ -235,7 +261,9 @@ export function useStudio(initial: ApiLibrary) {
     },
     open: (row: ApiRequest) => update({ view: openView(row.id) }),
     close,
-    add,
+    migrate,
+    importReport: lastImport?.report,
+    undoImport,
     create,
     edit,
     save,

@@ -10,9 +10,10 @@ export type ApiWorkspace = {
   collections: ApiCollection[];
   environments: ApiEnvironment[];
 };
-export type ApiEnvironment = { id: string; name: string; variables: ApiPair[] };
+export type ApiEnvironment = { id: string; postmanId?: string; name: string; variables: ApiPair[] };
 export type ApiCollection = {
   id: string;
+  postmanId?: string;
   name: string;
   source?: { project: string; checkout?: string; session: string; file: string };
   description: string;
@@ -38,6 +39,7 @@ export type ApiBodyDraft = {
 };
 export type ApiRequest = {
   id: string;
+  postmanId?: string;
   name: string;
   folder: string;
   method: string;
@@ -102,4 +104,28 @@ export type ApiResponse = {
   bytes: number;
   outcomes?: { label: string; passed: boolean }[];
 };
-export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & { warnings: string[] };
+export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
+  warnings: string[];
+  unsupported?: Record<string, number>;
+};
+
+export type ApiImportAction = 'copy' | 'skip' | 'replace';
+type Identity = Pick<ApiRequest, 'id' | 'postmanId'>;
+type Inventory = {
+  collections: (Identity & { name: string; requests: Identity[] })[];
+  environments: (Identity & { name: string })[];
+};
+export type ApiPlanInput = {
+  workspace: Inventory;
+  incoming: Inventory;
+  all?: ApiImportAction;
+  choices?: Record<string, ApiImportAction>;
+};
+export type ApiPlanRow = {
+  id: string;
+  action: ApiImportAction;
+  name: string;
+  matchKind: 'postmanId' | 'name' | 'batch' | 'ambiguous' | 'new';
+  targetId: string | null;
+  requestIds: Record<string, string>;
+};

@@ -3,6 +3,8 @@ import type {
   ApiImport,
   ApiLibrary,
   ApiPair,
+  ApiPlanInput,
+  ApiPlanRow,
   ApiRequest,
   ApiResponse,
 } from '@mesa/core/browser';
@@ -17,6 +19,10 @@ export const apiCommands = {
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],
     (source) => source,
+  ),
+  'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
+    () => ['api', 'plan'],
+    (data) => JSON.stringify(data),
   ),
   'api.snippet': commandWithStdin<
     {

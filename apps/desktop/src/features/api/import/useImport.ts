@@ -1,7 +1,8 @@
 import type { ApiWorkspace } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
-import { type Preview, review } from './review';
+import type { Preview } from './review';
+import { usePlan } from './usePlan';
 
 export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
 const mib = 1024 * 1024;
@@ -17,7 +18,7 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
   const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
   const [progress, setProgress] = useState(0);
 
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const plan = usePlan(workspace, preview);
   const [allowPartial, setAllowPartial] = useState(false);
 
   function choose(list: FileList | string) {
@@ -73,16 +74,15 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
 
   function back() {
     setPreview(undefined);
-    setSkipped([]);
+    plan.reset();
+    setError('');
     setAllowPartial(false);
   }
-  function toggle(id: string) {
-    setSkipped((old) => (old.includes(id) ? old.filter((key) => key !== id) : [...old, id]));
-  }
-
-  const result = preview && review(preview, workspace, skipped);
+  const result = plan.summary;
   const disabled =
     pending ||
+    plan.pending ||
+    !!plan.error ||
     (result
       ? (!result.draft.collections.length && !result.draft.environments.length) ||
         (result.failed > 0 && !allowPartial)
@@ -92,11 +92,23 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
     ...result,
     allowPartial,
     setAllowPartial,
-    toggle,
-    all: !skipped.length ? 'copy' : skipped.length === result.conflicts.length ? 'skip' : 'mixed',
-    setAll: (action: string) => setSkipped(action === 'copy' ? [] : result.conflicts),
+    pick: plan.pick,
+    setAll: plan.setAll,
+    planning: plan.pending,
     fileCount: draft ? 1 : files.length,
   };
-  return { selection, summary, pending, error, progress, disabled, inspect, back };
+  return {
+    selection,
+    summary,
+    pending,
+    planning: plan.pending,
+    error: error || plan.error,
+    progress,
+    disabled,
+    inspect,
+    back,
+    preview,
+    retry: plan.retry,
+  };
 }
 export type ImportState = ReturnType<typeof useImport>;

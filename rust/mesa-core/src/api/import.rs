@@ -5,11 +5,12 @@ use crate::shared::{formats::yaml, state};
 use serde_json::Value;
 
 mod openapi;
+pub(super) mod plan;
 mod postman;
 #[cfg(test)]
 mod tests;
 
-const UNSUPPORTED: &str = "Expected a Postman 2.1 collection or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
+const UNSUPPORTED: &str = "Expected a Postman v2 collection, globals or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
@@ -42,11 +43,7 @@ pub fn parse(input: &str) -> Result<Import, String> {
     let json = serde_json::from_str::<Value>(input).ok();
     let is_json = json.is_some();
     let doc = json.or_else(|| yaml::parse(input)).ok_or(UNSUPPORTED)?;
-    let mut preview = Import {
-        collections: vec![],
-        environments: vec![],
-        warnings: vec![],
-    };
+    let mut preview = Import::default();
     let warnings = &mut preview.warnings;
     if let Some(version) = doc.get("openapi") {
         if !version.as_str().is_some_and(|v| v.starts_with("3.")) {
@@ -57,25 +54,42 @@ pub fn parse(input: &str) -> Result<Import, String> {
             .push(openapi::collection(&doc, warnings)?);
     } else if is_json && doc["info"].is_object() && doc["item"].is_array() {
         if let Some(schema) = doc["info"].get("schema")
-            && !text(schema).contains("/v2.1.")
+            && !["/v2.0.", "/v2.1."]
+                .iter()
+                .any(|v| text(schema).contains(v))
         {
             return Err(UNSUPPORTED.into());
         }
-        preview
-            .collections
-            .push(postman::collection(&doc, warnings)?);
+        preview.collections.push(postman::collection(
+            &doc,
+            warnings,
+            &mut preview.unsupported,
+        )?);
     } else if is_json
         && doc["values"].is_array()
         && (doc["_postman_variable_scope"] == "environment"
+            || doc["_postman_variable_scope"] == "globals"
             || (doc["name"].is_string() && doc["_postman_variable_scope"].is_null()))
     {
+        let globals = doc["_postman_variable_scope"] == "globals";
+        if globals {
+            warn(
+                warnings,
+                "Globals become an environment. Review active overrides before sending.",
+            );
+        }
         preview.environments.push(Environment {
+            postman_id: postman::identity(&doc["id"]),
             id: id()?,
             name: doc["name"]
                 .as_str()
-                .unwrap_or("Imported environment")
+                .unwrap_or(if globals {
+                    "Globals"
+                } else {
+                    "Imported environment"
+                })
                 .into(),
-            variables: postman::pairs(&doc["values"], warnings),
+            variables: postman::pairs(&doc["values"], warnings, &mut preview.unsupported),
         });
     } else {
         return Err(UNSUPPORTED.into());

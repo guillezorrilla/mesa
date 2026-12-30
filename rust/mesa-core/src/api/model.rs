@@ -42,6 +42,8 @@ pub struct WorkspaceView {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Environment {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
     pub name: String,
     pub variables: Vec<Pair>,
 }
@@ -50,6 +52,8 @@ pub struct Environment {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Collection {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<CollectionSource>,
@@ -83,6 +87,8 @@ pub struct Pair {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
     pub name: String,
     pub folder: String,
     pub method: String,
@@ -240,4 +246,6 @@ pub struct Import {
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
     pub warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub unsupported: std::collections::BTreeMap<String, usize>,
 }

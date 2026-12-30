@@ -7,7 +7,26 @@ use crate::api::store::{credential_header, credential_names};
 
 const CLEARED: &str = "Cleared and disabled literal credentials. Supply them at runtime.";
 
-pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
+type Unsupported = std::collections::BTreeMap<String, usize>;
+
+fn omit(unsupported: &mut Unsupported, kind: &str) {
+    *unsupported.entry(kind.into()).or_default() += 1;
+}
+
+// Keep source identity separate from local IDs. Never echo an arbitrary export field as an ID.
+pub(super) fn identity(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| crate::shared::hash::sha256(v.as_bytes()))
+}
+
+pub(super) fn collection(
+    doc: &Value,
+    warnings: &mut Vec<String>,
+    unsupported: &mut Unsupported,
+) -> Result<Collection, String> {
     let mut requests = vec![];
     items(
         doc,
@@ -16,9 +35,10 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         warnings,
         &mut Budget::default(),
         false,
+        unsupported,
     )?;
     let names = credential_names(&requests);
-    let mut variables = pairs(&doc["variable"], warnings);
+    let mut variables = pairs(&doc["variable"], warnings, unsupported);
     for row in &mut variables {
         if names.contains(row.key.as_str()) && !row.value.is_empty() && !placeholder(&row.value) {
             warn(warnings, CLEARED);
@@ -30,6 +50,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         id: id()?,
         source: None,
         authorization: Default::default(),
+        postman_id: identity(&doc["info"]["_postman_id"]),
         name: doc["info"]["name"]
             .as_str()
             .unwrap_or("Imported collection")
@@ -40,9 +61,14 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
     })
 }
 
-pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
+pub(super) fn pairs(
+    rows: &Value,
+    warnings: &mut Vec<String>,
+    unsupported: &mut Unsupported,
+) -> Vec<Pair> {
     let Some(rows) = rows.as_array() else {
         if !rows.is_null() {
+            omit(unsupported, "Unsupported header or variable lists");
             warn(
                 warnings,
                 "Skipped unsupported Postman headers or variables.",
@@ -54,6 +80,7 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
     for row in rows {
         let key = text(&row["key"]).trim();
         if key.is_empty() {
+            omit(unsupported, "Unnamed headers or variables");
             warn(warnings, "Skipped unnamed headers or variables.");
             continue;
         }
@@ -62,6 +89,7 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
             Value::Number(_) | Value::Bool(_) => row["value"].to_string(),
             Value::Null => String::new(),
             _ => {
+                omit(unsupported, "Structured values");
                 warn(warnings, "Omitted structured variable values.");
                 String::new()
             }
@@ -94,17 +122,34 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
     pairs
 }
 
-fn omitted(node: &Value, warnings: &mut Vec<String>) {
-    if node.get("event").is_some() {
+fn omitted(node: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported) {
+    for event in node["event"].as_array().into_iter().flatten() {
+        let kind = if event["disabled"] == true || event["script"]["disabled"] == true {
+            "Disabled scripts"
+        } else {
+            "Scripts"
+        };
+        omit(unsupported, kind);
+    }
+    if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
+        *unsupported.entry("Saved examples".into()).or_default() += examples.len();
+        warn(warnings, "Skipped saved responses.");
+    }
+    if node["event"]
+        .as_array()
+        .is_some_and(|events| !events.is_empty())
+    {
         warn(warnings, "Skipped Postman scripts and tests.");
     }
-    if node.get("auth").is_some() {
+    if !node["auth"].is_null() {
+        omit(unsupported, "Authentication settings");
         warn(
             warnings,
-            "Choose authorization for requests with Postman authentication before sending.",
+            "Skipped Postman authentication, including inherited settings. Relink credentials before sending.",
         );
     }
     if node.get("protocolProfileBehavior").is_some() {
+        omit(unsupported, "Custom request settings");
         warn(warnings, "Used default request settings.");
     }
 }
@@ -116,6 +161,7 @@ fn items(
     warnings: &mut Vec<String>,
     budget: &mut Budget,
     inherited: bool,
+    unsupported: &mut Unsupported,
 ) -> Result<(), String> {
     let needs_auth = |node: &Value, inherited| match node["auth"]["type"].as_str() {
         Some("noauth") => false,
@@ -125,9 +171,12 @@ fn items(
         _ => true,
     };
     let inherited = needs_auth(node, inherited);
-    omitted(node, warnings);
+    omitted(node, warnings, unsupported);
     for item in node["item"].as_array().into_iter().flatten() {
-        let name = item["name"].as_str().unwrap_or("Untitled");
+        let name = item["name"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Untitled");
         if item["item"].is_array() {
             let start = folder.len();
             if start != 0 {
@@ -135,38 +184,48 @@ fn items(
             }
             folder.push_str(name);
             if item.get("variable").is_some() {
+                omit(unsupported, "Folder variable lists");
                 warn(warnings, "Skipped folder variables.");
             }
-            items(item, folder, requests, warnings, budget, inherited)?;
+            items(item, folder, requests, warnings, budget, inherited, unsupported)?;
             folder.truncate(start);
             continue;
         }
-        omitted(item, warnings);
+        omitted(item, warnings, unsupported);
         let request = &item["request"];
-        omitted(request, warnings);
+        omitted(request, warnings, unsupported);
         let url = &request["url"];
         let raw = request
             .as_str()
             .or_else(|| url.as_str())
             .or_else(|| url["raw"].as_str());
         let Some(raw) = raw.filter(|s| !s.trim().is_empty()) else {
+            omit(unsupported, "Requests without URLs");
             warn(warnings, "Skipped requests without a raw URL.");
             continue;
         };
         if url.get("variable").is_some() || item.get("variable").is_some() {
+            omit(unsupported, "Request or URL variable lists");
             warn(warnings, "Skipped request and URL variables.");
-        }
-        if item["response"].as_array().is_some_and(|r| !r.is_empty()) {
-            warn(warnings, "Skipped saved responses.");
         }
         let description = request.get("description").unwrap_or(&item["description"]);
         let url = address(raw, warnings);
         if url.is_empty() {
+            omit(unsupported, "Requests with unsafe URLs");
+            continue;
+        }
+        let method = request["method"]
+            .as_str()
+            .unwrap_or("GET")
+            .to_ascii_uppercase();
+        if !crate::api::model::token(&method) {
+            omit(unsupported, "Requests with invalid methods");
+            warn(warnings, "Skipped requests with invalid HTTP methods.");
             continue;
         }
         budget.request(folder.len())?;
-        let body = body(&request["body"], warnings);
-        let mut headers = pairs(&request["header"], warnings);
+        let body = body(&request["body"], warnings, unsupported);
+        let mut headers = pairs(&request["header"], warnings, unsupported);
         if !body.is_empty()
             && request["body"]["options"]["raw"]["language"] == "json"
             && !headers
@@ -182,12 +241,10 @@ fn items(
         }
         requests.push(Request {
             id: id()?,
+            postman_id: identity(&item["id"]),
             name: name.replace(raw, &url),
             folder: folder.clone(),
-            method: request["method"]
-                .as_str()
-                .unwrap_or("GET")
-                .to_ascii_uppercase(),
+            method,
             url,
             headers,
             body,
@@ -203,11 +260,12 @@ fn items(
     Ok(())
 }
 
-fn body(body: &Value, warnings: &mut Vec<String>) -> String {
+fn body(body: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported) -> String {
     if body.is_null() {
         return String::new();
     }
     if body["disabled"] == true || body["mode"] != "raw" || !body["raw"].is_string() {
+        omit(unsupported, "Disabled or non-raw bodies");
         warn(warnings, "Skipped disabled or non-raw request bodies.");
         return String::new();
     }
@@ -215,6 +273,7 @@ fn body(body: &Value, warnings: &mut Vec<String>) -> String {
     let sensitive_body = serde_json::from_str::<Value>(raw)
         .map_or_else(|_| sensitive(raw), |json| contains_credentials(&json));
     if sensitive_body || secret_in(raw.as_bytes()).is_some() {
+        omit(unsupported, "Bodies with possible credentials");
         warn(
             warnings,
             "Skipped request bodies that may contain credentials.",

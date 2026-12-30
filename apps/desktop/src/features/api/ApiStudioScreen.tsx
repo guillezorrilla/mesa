@@ -24,6 +24,7 @@ import { methodColor } from './editor/methodColor';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog } from './ImportDialog';
+import { ImportReceipt } from './import/ImportReceipt';
 import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { type NewKind, useStudio } from './useStudio';
@@ -145,6 +146,7 @@ function Workbench({
           Ask AI
         </Button>
       </header>
+      {s.importReport && <ImportReceipt report={s.importReport} undo={s.undoImport} />}
       <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
       <div className="flex min-h-0 flex-1">
         {panel && <StudioLibrary key={workspace.id} studio={s} create={create} />}
@@ -311,12 +313,12 @@ function Workbench({
         <ImportDialog
           key={draft.data.collections[0]?.id}
           workspace={workspace}
-          add={(items) => s.add(items, draft)}
+          add={(items) => s.migrate(items, draft)}
           close={() => clearDraft?.()}
           draft={draft}
         />
       )}
-      {dialog === 'import' && <ImportDialog workspace={workspace} add={s.add} close={close} />}
+      {dialog === 'import' && <ImportDialog workspace={workspace} add={s.migrate} close={close} />}
       {(dialog === 'ask' || dialog === 'tests') && (
         <AskDialog
           linkedProject={s.source?.project}

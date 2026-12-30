@@ -95,6 +95,12 @@ Preview a definition from stdin without saving it or sending requests
 
 Example: `cat collection.json | mesa api import --json`
 
+### `mesa api plan`
+
+Plan copy, skip or replace from workspace and incoming inventories on stdin without saving
+
+Example: `cat inventory.json | mesa api plan --json`
+
 ### `mesa api send`
 
 Send one HTTP request using request and variables JSON from stdin without saving them

@@ -13,6 +13,7 @@ Commands:
   api list                                        List this profile's API Studio workspaces and return the library with --json
   api save                                        Save API Studio library JSON from stdin if its revision is current
   api import                                      Preview a definition from stdin without saving it or sending requests
+  api plan                                        Plan copy, skip or replace from workspace and incoming inventories on stdin without saving
   api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
   api snippet                                     Print a redacted cURL template from request and variables JSON on stdin without sending it
   archive <session> [more...]                     End sessions and hide them from the active board, keeping their records and logs; an unknown id archives none, and it exits 2 when any item failed

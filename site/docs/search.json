@@ -1170,6 +1170,11 @@
     "text": "mesa api import Preview a definition from stdin without saving it or sending requests Example: cat collection.json | mesa api import --json"
   },
   {
+    "title": "CLI reference / mesa api plan",
+    "href": "/docs/cli#mesa-api-plan",
+    "text": "mesa api plan Plan copy, skip or replace from workspace and incoming inventories on stdin without saving Example: cat inventory.json | mesa api plan --json"
+  },
+  {
     "title": "CLI reference / mesa api send",
     "href": "/docs/cli#mesa-api-send",
     "text": "mesa api send Send one HTTP request using request and variables JSON from stdin without saving them Example: cat request.json | mesa api send --json"

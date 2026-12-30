@@ -375,3 +375,105 @@ esac"#);
     assert_eq!(hits(), 5);
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
+
+#[test]
+fn api_migration_roundtrip() {
+    let live = Live::new();
+    let call = |action: &str, input: &str| {
+        let result = live.said(&["api", action, "--json"], input, &[]);
+        assert!(!result.to_string().contains("canary"));
+        result
+    };
+    let original = call(
+        "import",
+        r#"{
+        "info":{"name":"Harbor","_postman_id":"harbor"},
+        "event":[{"disabled":true,"script":{"exec":["canary"]}}],
+        "auth":{"type":"bearer","value":"canary"},
+        "item":[{"id":"buoy","request":"https://example.invalid","response":[{"body":"canary"}]}]
+    }"#,
+    )["data"]
+        .clone();
+    assert_eq!(
+        original["unsupported"],
+        json!({"Disabled scripts":1,"Authentication settings":1,"Saved examples":1})
+    );
+    let env = call(
+        "import",
+        r#"{"id":"bay","name":"Bay","_postman_variable_scope":"globals","values":[{"key":"token","value":"canary"}]}"#,
+    );
+    let workspace = json!({"id":"west","name":"West","collections":original["collections"],"environments":env["data"]["environments"]});
+    let other = json!({"id":"east","name":"East","collections":[],"environments":[]});
+    let before = call(
+        "save",
+        &json!({"revision":0,"workspaces":[workspace,other]}).to_string(),
+    )["data"]
+        .clone();
+    let renamed = call(
+        "import",
+        r#"{"info":{"name":"Port","_postman_id":"harbor"},"item":[{"id":"buoy","request":"https://example.invalid/new"}]}"#,
+    );
+    let collision = call("import", r#"{"name":"Bay","id":"another","values":[]}"#);
+    assert_eq!(call("import", "{canary")["ok"], false);
+    let mut input = json!({"workspace":workspace,"incoming":{"collections":renamed["data"]["collections"],"environments":collision["data"]["environments"]}});
+    let plan = |input: &serde_json::Value| call("plan", &input.to_string())["data"].clone();
+    let copy = plan(&input);
+    assert_eq!(copy[0]["matchKind"], "postmanId");
+    assert_eq!(copy[0]["action"], "copy");
+    assert_eq!(copy[1]["matchKind"], "name");
+    assert_eq!(copy[1]["name"], "Bay (2)");
+    input["all"] = json!("skip");
+    assert!(
+        plan(&input)
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["action"] == "skip")
+    );
+    input["all"] = json!("replace");
+    let replace = plan(&input);
+    assert_eq!(replace, plan(&input));
+    assert_eq!(replace[0]["targetId"], workspace["collections"][0]["id"]);
+    let request = &input["incoming"]["collections"][0]["requests"][0];
+    assert_eq!(
+        replace[0]["requestIds"][request["id"].as_str().unwrap()],
+        workspace["collections"][0]["requests"][0]["id"]
+    );
+    assert_eq!(replace[1]["targetId"], workspace["environments"][0]["id"]);
+    let mut contested = input.clone();
+    contested["incoming"]["environments"] = json!([
+        {"id":"one","name":"Bay"},{"id":"two","name":"Bay"}
+    ]);
+    let blocked = plan(&contested);
+    for row in &blocked.as_array().unwrap()[1..] {
+        assert_eq!(row["action"], "skip");
+        assert_eq!(row["matchKind"], "ambiguous");
+        assert!(row["targetId"].is_null());
+    }
+    contested["choices"] = json!({"two":"replace"});
+    assert_eq!(call("plan", &contested.to_string())["ok"], false);
+    contested["choices"] = json!({"two":"copy"});
+    assert_eq!(plan(&contested)[2]["name"], "Bay (2)");
+    assert_eq!(call("list", "")["data"], before);
+    let mut updated = before.clone();
+    let w = &mut updated["workspaces"][0];
+    w["collections"] = input["incoming"]["collections"].clone();
+    w["collections"][0]["id"] = replace[0]["targetId"].clone();
+    w["collections"][0]["requests"][0]["id"] =
+        replace[0]["requestIds"][request["id"].as_str().unwrap()].clone();
+    let applied = call("save", &updated.to_string());
+    assert_eq!(
+        applied["data"]["workspaces"][0]["collections"][0]["name"],
+        "Port"
+    );
+    assert_eq!(
+        call("save", &updated.to_string())["error"]["code"],
+        "conflict"
+    );
+    let mut restore = before.clone();
+    restore["revision"] = applied["data"]["revision"].clone();
+    assert_eq!(
+        call("save", &restore.to_string())["data"]["workspaces"],
+        before["workspaces"]
+    );
+}
