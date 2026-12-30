@@ -62,7 +62,7 @@ export function CheckRow({
         <ErrorLine id={note} className="text-xs">
           {problem}
         </ErrorLine>
-      ) : result && !result.passed ? (
+      ) : result ? (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md bg-panel px-3 py-2 text-xs">
           <dt className="text-muted-foreground">Expected</dt>
           <dd className="select-text font-mono [overflow-wrap:anywhere]">{result.expected}</dd>

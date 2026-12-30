@@ -20,6 +20,8 @@ export type ApiAttachment = { kind: 'request' | 'response' | 'project'; text: st
 export type ApiAsked = {
   attachments: ApiAttachment[];
   coverage?: {
+    /** Resolved local root, excluded from the agent prompt. */
+    checkout?: string;
     matches: { path: string; line: number; status: number | null }[];
     gaps: string[];
   } | null;

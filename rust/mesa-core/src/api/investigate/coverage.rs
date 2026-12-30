@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 #[derive(Serialize)]
 pub(super) struct Coverage {
+    checkout: String,
     matches: Vec<Reference>,
     gaps: Vec<String>,
 }
@@ -147,26 +148,33 @@ fn reference(raw: &[u8], method: &str, path: &str) -> Option<Reference> {
     {
         return None;
     }
-    let tokens: Vec<_> = text
-        .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
-        .filter(|s| !s.is_empty())
-        .collect();
-    let operation = tokens
-        .windows(2)
-        .position(|pair| pair[0].eq_ignore_ascii_case(method) && same_path(path, pair[1]))?;
-    let status = tokens[operation + 2..].windows(2).find_map(|p| {
-        matches!(
-            p[0],
-            "expect" | "assertStatus" | "status" | "status_code" | "toBe"
-        )
-        .then(|| p[1].parse::<u16>().ok())
-        .flatten()
-        .filter(|code| (100..=599).contains(code))
-    });
-    Some(Reference {
-        path: file.to_owned(),
-        line,
-        status,
+    // A route can match without an HTTP assertion in the same statement.
+    text.split(';').find_map(|statement| {
+        let tokens: Vec<_> = statement
+            .split(|c: char| !c.is_ascii_alphanumeric() && !"/_{}:-".contains(c))
+            .filter(|s| !s.is_empty())
+            .collect();
+        let operation = tokens.windows(2).position(|pair| {
+            pair[0].eq_ignore_ascii_case(method)
+                && (same_path(path, pair[1]) || same_path(pair[1], path))
+        })?;
+        let tail = &tokens[operation + 2..];
+        let status = tail.windows(2).enumerate().find_map(|(i, pair)| {
+            let status = match pair[0] {
+                "expect" | "assertStatus" | "status" | "status_code" => pair[1],
+                "toBe" if i > 0 && tail[i - 1] == "status" => pair[1],
+                _ => return None,
+            };
+            status
+                .parse()
+                .ok()
+                .filter(|code| (100..=599).contains(code))
+        });
+        Some(Reference {
+            path: file.to_owned(),
+            line,
+            status,
+        })
     })
 }
 
@@ -266,5 +274,9 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
             }
         })
         .collect();
-    Some(Coverage { matches, gaps })
+    Some(Coverage {
+        checkout: code.root.clone(),
+        matches,
+        gaps,
+    })
 }

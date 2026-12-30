@@ -235,6 +235,7 @@ export function RequestPanel({
               key={exchanges?.last?.id}
               checks={request.checks ?? []}
               checked={exchanges?.last?.checked}
+              stale={exchanges?.stale}
               onRechecked={exchanges?.rechecked}
               change={(checks) => onChange({ ...request, checks })}
               ask={exchanges?.sending ? undefined : askTests}

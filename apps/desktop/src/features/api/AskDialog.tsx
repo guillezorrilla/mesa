@@ -149,7 +149,7 @@ export function AskDialog(
           open={(path, line) =>
             void openFile(
               s.project.value,
-              { path, line, checkout: s.message.code.checkout },
+              { path, line, checkout: s.preview?.coverage?.checkout ?? s.message.code.checkout },
               {},
               (file) => leave(() => props.onFile(s.project.value, file)),
             )
