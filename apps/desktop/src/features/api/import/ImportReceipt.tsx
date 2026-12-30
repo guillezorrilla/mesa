@@ -1,4 +1,6 @@
-import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Undo2 } from 'lucide-react';
+import { useState } from 'react';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
 import { useCopyText } from '@/lib/calls/useCopyText';
 import type { ImportReport } from './review';
@@ -49,31 +51,54 @@ export function ImportReceipt({
   undo: () => void;
   workspaceCount: number;
 }) {
+  const [open, setOpen] = useState(false);
+  const scope = workspaceCount > 1 ? `Undo affects all ${workspaceCount} workspaces.` : '';
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <CopyReport report={report} />
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setOpen(false);
+          undo();
+        }}
+      >
+        <Undo2 /> Undo import
+      </Button>
+    </div>
+  );
   return (
     <div className="shrink-0 border-b bg-panel px-4 py-2">
-      <FoldGroup
-        name="Import details"
-        folded
-        action={
-          <>
-            <CopyReport report={report} />
-            <Button size="sm" variant="outline" onClick={undo}>
-              Undo import
-            </Button>
-          </>
-        }
-      >
-        <ul className="max-h-32 overflow-auto text-xs [overflow-wrap:anywhere]">
-          {report.details.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <p className="text-muted-foreground text-xs">{relink}</p>
-      </FoldGroup>
-      <p role="status" className="text-muted-foreground text-xs tabular-nums">
-        {workspaceCount > 1 && `Undo affects all ${workspaceCount} workspaces. Import report: `}
-        {report.counts}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          Import details
+        </Button>
+        {!open && actions}
+      </div>
+      <p role="status" className="line-clamp-2 text-muted-foreground text-xs tabular-nums">
+        {scope} {report.counts}
       </p>
+      {open && (
+        <ActionDialog
+          size="large"
+          title="Import report"
+          description={`Undo before editing imported items, reloading or leaving API Studio. ${scope}`}
+          testId="api-import-report"
+          finished
+          onCancel={() => setOpen(false)}
+          submit={{ label: 'Done', testId: 'api-import-done', disabled: false }}
+          aside={actions}
+        >
+          <p className="text-sm font-medium tabular-nums">{report.counts}</p>
+          <ul className="grid gap-3 whitespace-pre-wrap rounded-md bg-panel p-3 font-mono text-xs [overflow-wrap:anywhere]">
+            {report.details.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-sm">{relink}</p>
+        </ActionDialog>
+      )}
     </div>
   );
 }

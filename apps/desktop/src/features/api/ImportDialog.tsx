@@ -59,6 +59,8 @@ export function ImportDialog({
     summaries?.filter(({ draft }) => draft.collections.length || draft.environments.length) ?? [];
   const replace = changes.some((s) => s.replaced);
   const split = (summaries?.length ?? 0) > 1;
+  const rows = summaries?.flatMap((summary) => summary.groups.flatMap((group) => group.rows));
+  const selected = rows?.filter((row) => row.outcome !== 'skip').length;
   const label = planning
     ? 'Planning...'
     : replace
@@ -86,7 +88,9 @@ export function ImportDialog({
           ? split
             ? 'Review each workspace. Save all applies the whole import together.'
             : `Review drafts for ${first?.workspace.name ?? workspace.name}. Changes stay local until Save all.`
-          : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
+          : selection.mode === 'migration'
+            ? 'Preview your export locally, then assign files to workspaces.'
+            : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}
@@ -146,9 +150,13 @@ export function ImportDialog({
             {summaries && !planning && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground">
-                  {changes.length
-                    ? 'Planned changes only. Nothing saved.'
-                    : 'No drafts selected. Choose Copy or go back to change files.'}
+                  {changes.length ? (
+                    <strong className="text-foreground tabular-nums">
+                      {selected} of {rows?.length} selected
+                    </strong>
+                  ) : (
+                    'No drafts selected. Choose Copy or go back to change files.'
+                  )}
                 </span>
                 <CopyReport report={batchReport(summaries)} preview />
               </div>
