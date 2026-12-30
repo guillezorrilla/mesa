@@ -3139,6 +3139,15 @@
 <h3 id="mesa-share-remove"><code>mesa share remove &lt;share&gt;</code></h3>
 <p>Delete a share at the store, so its link opens nothing</p>
 <p>Example: <code>mesa share remove a1b2c3d4</code></p>
+<h3 id="mesa-share-request"><code>mesa share request [--project &lt;string&gt;] [--paths] [--expect &lt;string&gt;] [--yes]</code></h3>
+<p>Preview one sanitized API Studio request from stdin or publish it by sealed link</p>
+<ul>
+<li><code>--project &lt;string&gt;</code>: Apply the linked project's sharing policy</li>
+<li><code>--paths</code>: Include reviewed path segments, still hiding the origin and query values</li>
+<li><code>--expect &lt;string&gt;</code>: Confirm the exact request and destination from the preview</li>
+<li><code>--yes</code>: Publish the reviewed request template</li>
+</ul>
+<p>Example: <code>cat request.json | mesa share request --json</code></p>
 <h3 id="mesa-share-show"><code>mesa share show &lt;session&gt;</code></h3>
 <p>Print the shared conversation that a session here goes on from</p>
 <p>Example: <code>mesa share show a1b2c3d4</code></p>

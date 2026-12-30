@@ -35,6 +35,13 @@ export function WorkspaceDialogs(props: {
           projects={projects.data}
           onCloned={projects.refresh}
           onCancel={dialogs.closeShare}
+          onReview={
+            dialogs.reviewRequest &&
+            ((json) => {
+              dialogs.reviewRequest?.(json);
+              navigateLatest({ kind: 'api' });
+            })
+          }
           onOpened={(id) => {
             dialogs.closeShare();
             navigateLatest({ kind: 'session', id });

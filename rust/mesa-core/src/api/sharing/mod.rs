@@ -14,6 +14,31 @@ use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
 use definitions::Collection;
 
+// A request link always uses the same base, even if a handoff would retain a named origin.
+pub(super) fn request_route(request: &crate::api::Request) -> Result<String, &'static str> {
+    // A scheme variable can expand to "https:" and turn the first segment into a host.
+    let raw = request
+        .url
+        .trim()
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
+    let base = raw.split('/').next().unwrap_or_default();
+    let literal = raw.split_once("://").is_some_and(|(scheme, rest)| {
+        matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") && !rest.starts_with('/')
+    });
+    if raw.contains('\\') || !(literal || (definitions::reference(base) && !raw.contains("//"))) {
+        return Err("Use an HTTP URL or a single base URL variable, or share without paths.");
+    }
+    let mut route = edit::template(request);
+    let end = route.find(['/', '?']).unwrap_or(route.len());
+    route.replace_range(..end, "{{baseUrl}}");
+    if secret_in(route.as_bytes()).is_some() {
+        return Err("Remove credentials from the path or share without paths.");
+    }
+    Ok(route)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Export {

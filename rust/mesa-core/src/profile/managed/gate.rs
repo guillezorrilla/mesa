@@ -161,7 +161,13 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
     ("phone.pairing", &["phone pair", "phone push-test"]),
     (
         "sharing.enabled",
-        &["share", "share update", "share read", "share store test"],
+        &[
+            "share",
+            "share request",
+            "share update",
+            "share read",
+            "share store test",
+        ],
     ),
     (
         "slack.enabled",

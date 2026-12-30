@@ -26,6 +26,7 @@ export function useImport(
   revision: number,
   draft: SessionDraft | undefined,
   workspaces: ApiWorkspace[],
+  initialText = '',
 ) {
   const call = useCall();
   const [pending, start] = useTransition();
@@ -33,8 +34,8 @@ export function useImport(
   const [git, setGit] = useState<typeof locationFields>();
   const [target, setTarget] = useState('');
   const [base, setBase] = useState('');
-  const [mode, setMode] = useState<Source>('files');
-  const [pasted, setPasted] = useState('');
+  const [mode, setMode] = useState<Source>(initialText ? 'paste' : 'files');
+  const [pasted, setPasted] = useState(initialText);
   const [selected, setSelected] = useState<File[]>([]);
   const files = mode === 'paste' ? [] : selected;
   const text = mode === 'paste' ? pasted : '';
@@ -247,7 +248,7 @@ export function useImport(
     base,
     setBase,
     mode,
-    dirty: !!pasted,
+    dirty: !!pasted && pasted !== initialText,
     clear: () => setSelected([]),
     switchSource: (next: Source) => {
       if (pending) return;

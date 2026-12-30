@@ -4434,6 +4434,17 @@ Delete a share at the store, so its link opens nothing
 
 Example: `mesa share remove a1b2c3d4`
 
+### `mesa share request [--project <string>] [--paths] [--expect <string>] [--yes]`
+
+Preview one sanitized API Studio request from stdin or publish it by sealed link
+
+- `--project <string>`: Apply the linked project's sharing policy
+- `--paths`: Include reviewed path segments, still hiding the origin and query values
+- `--expect <string>`: Confirm the exact request and destination from the preview
+- `--yes`: Publish the reviewed request template
+
+Example: `cat request.json | mesa share request --json`
+
 ### `mesa share show <session>`
 
 Print the shared conversation that a session here goes on from

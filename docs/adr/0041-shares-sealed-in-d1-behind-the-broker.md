@@ -146,3 +146,9 @@ Added on 2026-12-21 (#1529). A bucket, a key with few rights, a delete rule and 
 - The size, expiry and caps are constants in the Broker and can change without a new link format. The algorithm can change only with a new version in the associated data.
 - The size cap came down from 1,000,000 to 500,000 bytes on 2026-12-21, when the Broker went live: the free plan allows 10 ms of CPU a request, and uploads took 11, 18 and 11 ms at 1,000,000 bytes, 11 and 11 at 700,000, 5 at 450,000, 2 and 3 at 200,000 and 1 to 2 at 30,000. Views at 1,000,000 took 2 to 4. All were answered. The largest of 128 real sessions was 447 KB sealed.
 - Since 2026-12-22 a company's own Broker may set other limits than these, up to what D1 holds (#1584, docs/broker.md). Mesa's sets none and keeps the ones here. A Mac takes a larger share only where the Broker's `/about` says so.
+
+### Request links (2026-12-30, #1963)
+
+An API Studio request uses the existing link, store, expiry, owner token and audience rules. It has no session, so creating a placeholder transcript would give the recipient misleading actions such as Continue. The version 3 payload identifies an API request and contains one sanitized Postman template. Version 1 sessions and the version 2 company envelope keep their existing meaning. An older client may need an update to read the new payload.
+
+The sender previews exactly what will leave the Mac. Confirmation covers the draft, route choice, audience and destination. A request link is immutable. Revoke it to stop future access, or create a new link for edits. A recipient treats the payload as untrusted input and rebuilds the permitted template before review. No code, send, session continuation or workspace write follows from opening a link. The CLI share_request fixture exercises preview, publication, read and revocation with a test store.

@@ -167,7 +167,7 @@ export const CATEGORIES: {
     sections: [
       ['sharing', 'Sharing'],
       ['store', 'Store'],
-      ['shares', 'Shared sessions'],
+      ['shares', 'Shared sessions and API requests'],
     ],
   },
   {

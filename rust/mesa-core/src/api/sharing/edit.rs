@@ -22,7 +22,7 @@ pub(super) enum Field {
 }
 
 /// The URL as a handoff with literal paths would carry it: no host, query value or fragment.
-fn template(request: &Request) -> String {
+pub(super) fn template(request: &Request) -> String {
     let filters = request.params.iter().filter(|p| p.enabled).count();
     route(&request.url, true, filters)
 }

@@ -53,6 +53,7 @@ export type SharePreview = Holds & {
 
 /** One of `mesa share list`, without its key. */
 export type ShareRow = Holds & {
+  kind?: 'apiRequest';
   id: string;
   session: string;
   at: string;

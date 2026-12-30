@@ -36,6 +36,7 @@ import { prsCommands } from './projects/prs';
 import { skillsCommands } from './projects/skills';
 import { worktreesCommands } from './projects/worktrees';
 import { gatesCommands } from './sessions/gates';
+import { requestLinkCommands } from './sessions/requestLink';
 import { reviewCommands } from './sessions/review';
 import { sessionsCommands } from './sessions/sessions';
 import { shareCommands } from './sessions/share';
@@ -76,6 +77,7 @@ const COMMANDS = {
   ...botWorkCommands,
   ...companyCommands,
   ...decisionsCommands,
+  ...requestLinkCommands,
   ...sessionsCommands,
   ...shareCommands,
   ...signInCommands,

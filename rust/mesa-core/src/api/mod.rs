@@ -7,6 +7,7 @@ mod contract;
 mod draft;
 mod editor;
 mod export;
+pub(crate) use export::request_template;
 mod hooks;
 pub mod import;
 pub mod investigate;

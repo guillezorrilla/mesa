@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import type { SharedSummary } from '@mesa/core';
+import type { SharedSessionSummary } from '@mesa/core';
 import { expect, test } from 'vitest';
 import {
   click,
   envelope,
   failure,
   fakeBridge,
+  fakePlatform,
   fill,
   PROJECTS,
   pick,
@@ -21,7 +22,7 @@ const FIRST = lantern.name;
 const SECOND = 'tide-pool';
 const projects = [lantern, { ...lantern, name: SECOND, label: SECOND }];
 
-const shared = (over: Partial<SharedSummary> = {}): SharedSummary => ({
+const shared = (over: Partial<SharedSessionSummary> = {}): SharedSessionSummary => ({
   title: 'Light the cove',
   project: FIRST,
   agent: 'claude',
@@ -46,6 +47,7 @@ async function dialog(
     read?: unknown | ((args: string[]) => unknown);
     open?: () => unknown;
     onCloned?: () => void;
+    onReview?: (json: string) => void;
   } = {},
 ) {
   const stdins: (string | undefined)[] = [];
@@ -63,23 +65,52 @@ async function dialog(
       return options.open?.() ?? envelope({ id: 'aaaaaaaa', receipt: null });
     },
   });
+  const platform = fakePlatform();
   const byTestId = await renderWithMesa(
     <SharedSessionDialog
       link={options.link ?? ''}
       projects={projects}
       onCloned={async () => options.onCloned?.()}
+      onReview={options.onReview}
       onOpened={(id) => opened.push(id)}
       onCancel={() => {}}
     />,
     bridge,
+    platform,
   );
   const start = () => byTestId('shared-session-start')[0] as HTMLButtonElement;
   const opens = () => calls.filter((args) => args[1] === 'open');
-  return { byTestId, calls, stdins, opened, start, opens };
+  return { byTestId, calls, stdins, opened, start, opens, pasteboard: platform.pasteboard };
 }
 
 const text = (nodes: HTMLElement[]) => nodes[0]?.textContent ?? '';
 const label = (button: HTMLButtonElement) => button.textContent;
+
+test('a request link reviews and copies only the template without a session or send', async () => {
+  const template = {
+    info: { name: 'API templates' },
+    item: [{ name: 'GET request 1', request: { method: 'GET', url: '{{baseUrl}}/{{route1}}' } }],
+  };
+  const reviewed: string[] = [];
+  const { byTestId, calls, opened, pasteboard } = await dialog({
+    link: LINK,
+    onReview: (json) => reviewed.push(json),
+    read: envelope({ version: 3, kind: 'apiRequest', template }),
+  });
+  const review = text(byTestId('shared-request-dialog'));
+  expect(review).toContain('Paste text');
+  expect(review).toContain('{{baseUrl}}/{{route1}}');
+  expect(review).not.toContain(KEY);
+  expect(byTestId('shared-session-start')).toHaveLength(0);
+  expect(pasteboard).toEqual([]);
+  await click(byTestId('shared-request-copy')[0]);
+  expect(JSON.parse(pasteboard[0] ?? '')).toEqual(template);
+  expect(reviewed).toEqual([]);
+  await click(byTestId('shared-request-review')[0]);
+  expect(JSON.parse(reviewed[0] ?? '')).toEqual(template);
+  expect(opened).toEqual([]);
+  expect(calls.map((args) => args.slice(1, 3))).toEqual([['share', 'read']]);
+});
 
 test('a pasted link shows what the share is, then opens with it as context and nothing sent', async () => {
   const { byTestId, calls, stdins, opened, start, opens } = await dialog();

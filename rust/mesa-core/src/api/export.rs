@@ -1,5 +1,5 @@
 //! A portable request skeleton. Names, paths, descriptions and arbitrary keys can all contain secrets.
-use super::Collection;
+use super::{Collection, Request};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -7,12 +7,16 @@ const SCHEMA: &str = "https://schema.getpostman.com/json/collection/v2.1.0/colle
 
 // Both formats restore ordinary HTTP templates. Never silently drop a send guard.
 pub(super) fn portable(collection: &Collection, allow_capture: bool) -> Result<(), &'static str> {
-    if collection.requests.iter().any(|r| r.client.is_some()) {
+    check_requests(&collection.requests, allow_capture)
+}
+
+fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'static str> {
+    if requests.iter().any(|r| r.client.is_some()) {
         return Err(
             "Templates support HTTP requests only. Select collections without protocol clients.",
         );
     }
-    if collection.requests.iter().any(|r| {
+    if requests.iter().any(|r| {
         let hooks = &r.runner_hooks;
         // Handoffs omit checks. A failed response must never become eligible for capture.
         let capture_only = r.checks.is_empty()
@@ -36,10 +40,23 @@ pub(super) fn portable(collection: &Collection, allow_capture: bool) -> Result<(
 }
 
 pub(super) fn postman(collection: &Collection) -> Result<Value, &'static str> {
-    portable(collection, false)?;
+    templates(&collection.requests)
+}
+
+pub(crate) fn request_template(mut request: Request, paths: bool) -> Result<Value, &'static str> {
+    request.folder.clear();
+    let mut template = templates(std::slice::from_ref(&request))?;
+    if paths {
+        template["item"][0]["request"]["url"] = json!(super::sharing::request_route(&request)?);
+    }
+    Ok(template)
+}
+
+fn templates(requests: &[Request]) -> Result<Value, &'static str> {
+    check_requests(requests, false)?;
     let mut roots = Vec::new();
     let mut folders = HashMap::new();
-    for (index, request) in collection.requests.iter().enumerate() {
+    for (index, request) in requests.iter().enumerate() {
         let n = index + 1;
         let method = request.method.as_str();
         if !matches!(

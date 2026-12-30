@@ -34,7 +34,7 @@ export function SharesTable() {
   const call = useCall();
   const { clipboard } = usePlatform();
   const { acting, act } = useAct();
-  const matches = useMatches('Shared sessions links stop sharing remove expires');
+  const matches = useMatches('Shared sessions API requests links stop sharing remove expires');
   const [stopping, setStopping] = useState<ShareRow>();
   const copy = (share: ShareRow) =>
     act(async () => {
@@ -62,12 +62,12 @@ export function SharesTable() {
           <Working>Reading your shares</Working>
         )
       ) : shares.data.length === 0 ? (
-        <Muted>Nothing is shared. Share a session from its actions menu.</Muted>
+        <Muted>No sessions or API requests are shared.</Muted>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Session</TableHead>
+              <TableHead>Shared item</TableHead>
               <TableHead>Shared</TableHead>
               <TableHead>Expires</TableHead>
               <TableHead>Store</TableHead>
@@ -78,7 +78,10 @@ export function SharesTable() {
           </TableHeader>
           <TableBody>
             {shares.data.map((share) => {
-              const title = share.title ?? `Session ${share.session}, removed`;
+              const title =
+                share.kind === 'apiRequest'
+                  ? `API request · ${share.id.slice(0, 8)}`
+                  : (share.title ?? `Session ${share.session}, removed`);
               return (
                 <TableRow
                   key={share.id}

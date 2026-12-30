@@ -10,6 +10,13 @@ use crate::sessions::share::seal::bundle;
 /// Opened from a sealed file or by its link.
 pub(in crate::sessions::share) fn read(call: &Call) -> Result<ExitCode, ExitCode> {
     let bundle = super::open::opened(call).map_err(|failure| failure.answer(call.json))?;
+    if bundle["kind"] == "apiRequest" {
+        return Ok(say_data(
+            call.json,
+            &bundle,
+            &bundle["template"].to_string(),
+        ));
+    }
     if call.values.given("summary") {
         let mut said = received::summary(&bundle);
         let here = super::continues::summary(call, &bundle);

@@ -180,6 +180,9 @@ pub(in crate::sessions::share) fn sealed(
 
 /// Session `id`'s project, none for a General one.
 pub(in crate::sessions::share) fn project(call: &Call, id: &str) -> Option<String> {
+    if id.is_empty() {
+        return None;
+    }
     let sessions = crate::profile::context::path_of(call, "sessions");
     let record = crate::sessions::record::store::get(Path::new(&sessions), id)?;
     let project = record.get("project")?.as_str()?;
@@ -205,7 +208,7 @@ pub(in crate::sessions::share) fn tell(
     let project = project(call, session);
     let event = crate::audit::event::Event {
         action,
-        target: Some(session),
+        target: (!session.is_empty()).then_some(session),
         project: project.as_deref(),
         data,
         ..Default::default()

@@ -15,7 +15,10 @@ import { batchReport, count, type Migration } from './import/review';
 import { useImport } from './import/useImport';
 import type { SessionDraft } from './sessionDraft';
 
+export type SharedRequest = { json: string; close: () => void };
+
 type Props = {
+  initialText?: string;
   draft?: SessionDraft;
   workspace: ApiWorkspace;
   revision: number;
@@ -31,6 +34,7 @@ export function ImportDialog({
   add,
   close,
   draft,
+  initialText,
 }: Props) {
   const latest = useLatest({ add, workspaces, revision });
   const [destination, setDestination] = useState(active.id);
@@ -52,7 +56,7 @@ export function ImportDialog({
     preview,
     planning,
     retry,
-  } = useImport(workspace, revision, draft, workspaces);
+  } = useImport(workspace, revision, draft, workspaces, initialText);
   const first = summaries?.[0];
   const failed = preview?.filter((file) => file.error).length ?? 0;
   const changes =

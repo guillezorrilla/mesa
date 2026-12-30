@@ -23,18 +23,18 @@ export function SharingSettingsPanel() {
       <SettingSection
         id="sharing"
         title="Sharing"
-        description="Send a read-only copy of a session by link"
+        description="Share a session or API request template by link"
       >
         <SettingRow
           icon={Share2}
           title="Allow sharing"
           description={
             off
-              ? 'Nobody can share a session from this Mac. Links you already sent work until you stop them below.'
+              ? 'Nobody can share from this Mac. Links you already sent work until you stop them below.'
               : 'Turn it off to block new shares from this profile. Links you already sent work until you stop them below.'
           }
           htmlFor="sharing-enabled"
-          keywords="share link session"
+          keywords="share link session API request"
           control={
             <ToggleField
               id="sharing-enabled"
@@ -56,7 +56,7 @@ export function SharingSettingsPanel() {
       )}
       <SettingSection
         id="shares"
-        title="Shared sessions"
+        title="Shared sessions and API requests"
         description="Everything this profile has shared. Stop sharing deletes the copy, and the link stops working."
       >
         <SharesTable />

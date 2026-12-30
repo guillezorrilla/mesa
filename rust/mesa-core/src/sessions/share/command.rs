@@ -9,6 +9,7 @@ use crate::cli::output::Failure;
 
 pub fn answer(call: &Call) -> ExitCode {
     let done = match call.name.as_str() {
+        "share request" => super::request::share(call).map_err(|failure| failure.answer(call.json)),
         "share read" => opening::read::read(call),
         "share show" => opening::files::show(call),
         "share list" => manage::list(call),

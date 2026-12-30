@@ -509,6 +509,7 @@ Commands:
   share list                                      List the shares this Mac made, with when each link ends
   share read <share>                              Open a share, by its link or from a sealed file
   share remove <share>                            Delete a share at the store, so its link opens nothing
+  share request                                   Preview one sanitized API Studio request from stdin or publish it by sealed link
   share show <session>                            Print the shared conversation that a session here goes on from
   share store connect <provider>                  Finish setting up your own bucket: what the provider showed is asked for, or piped in, the bucket is tried, and one that is safe is saved and used
   share store guide <provider>                    The steps to make your own bucket at aws, gcs, r2 or b2: what is made, one command to paste there or what to press, what it costs and how to undo it

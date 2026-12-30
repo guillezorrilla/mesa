@@ -282,6 +282,32 @@ test('a bucket that is set up says what it is, is checked, and has its days chan
   ]);
 });
 
+test('a request link can be copied and revoked without a session', async () => {
+  const request = share({
+    kind: 'apiRequest',
+    session: '',
+    title: null,
+    project: null,
+    diff: null,
+  });
+  const { byTestId, shareCalls } = await render({ shares: [request] });
+  const [row] = byTestId('share-row');
+  expect(row?.textContent).toContain('API request · aaaaaaaa');
+  expect(row?.textContent).not.toContain('removed');
+  await click(
+    row?.querySelector<HTMLElement>('[aria-label="Copy the link of API request · aaaaaaaa"]') ??
+      undefined,
+  );
+  expect(shareCalls()).toContainEqual(['link', '--', request.id]);
+  await click(
+    row?.querySelector<HTMLElement>('[aria-label="Stop sharing API request · aaaaaaaa"]') ??
+      undefined,
+  );
+  await click(byTestId('stop-sharing-sure')[0]);
+  expect(shareCalls()).toContainEqual(['remove', '--', request.id]);
+  expect(byTestId('share-row')).toHaveLength(0);
+});
+
 test('every share is listed with Copy and Stop sharing, an expired one with Delete alone', async () => {
   const old = share({ id: 'b'.repeat(22), title: 'Old tides', own: true, ended: true });
   const { byTestId, shareCalls } = await render({ shares: [share({}), old] });
