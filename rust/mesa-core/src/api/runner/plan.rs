@@ -24,23 +24,24 @@ pub(super) struct Plan {
     pub timeout_ms: Option<u64>,
 }
 
-fn unsupported(path: &str) -> Failure {
-    Failure::usage(format!(
-        "Unsupported scripts, hooks, packages or visualizers at {path}. No requests sent."
-    ))
-    .with(json!({"reason":"unsupported_script", "path":path}))
+fn unsupported(path: &str, reason: crate::api::Unsupported) -> Failure {
+    Failure::usage(format!("{} at {path}. No requests sent.", reason.message()))
+        .with(json!({"reason":"unsupported_script", "path":path,"operation":reason}))
 }
 
 fn invalid_plan(input: &str) -> Failure {
     if let Ok(value) = serde_json::from_str::<Value>(input) {
         if scripted(&value) || scripted(&value["collection"]) {
-            return unsupported("/collection");
+            return unsupported("/collection", crate::api::Unsupported::Script);
         }
         if let Some(index) = value["collection"]["requests"]
             .as_array()
             .and_then(|items| items.iter().position(scripted))
         {
-            return unsupported(&format!("/collection/requests/{index}"));
+            return unsupported(
+                &format!("/collection/requests/{index}"),
+                crate::api::Unsupported::Script,
+            );
         }
     }
     Failure::usage(
@@ -73,8 +74,11 @@ impl Plan {
                 continue;
             }
             let path = format!("/collection/requests/{index}");
+            if let Some(reason) = request.runner_hooks.blocked {
+                return Err(unsupported(&path, reason));
+            }
             if request.requires_script {
-                return Err(unsupported(&path));
+                return Err(unsupported(&path, crate::api::Unsupported::Script));
             }
             let settings = &request.settings;
             let private_header = request
@@ -108,6 +112,11 @@ impl Plan {
                 .validate()
                 .map_err(|e| Failure::usage(format!("{path} - {e}")))?;
             if let Some(pointer) = self.captures.get(&request.id) {
+                if request.runner_hooks.output.is_some() {
+                    return Err(Failure::usage(format!(
+                        "{path} - This request already captures a response value."
+                    )));
+                }
                 Check::JsonPointer(pointer.clone())
                     .validate()
                     .map_err(Failure::usage)?;

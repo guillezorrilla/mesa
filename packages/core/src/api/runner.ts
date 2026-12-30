@@ -20,6 +20,8 @@ export type ApiRunReport = {
     row: number;
     requestIndex: number;
     status?: number;
+    statusView?: boolean;
+    waitMs?: number;
     elapsedMs?: number;
     bytes?: number;
     outcomes: NonNullable<ApiResponse['outcomes']>;

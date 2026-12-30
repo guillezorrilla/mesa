@@ -8,7 +8,7 @@ pub(super) fn report(
     response: Result<Response, String>,
     stopped: Option<&str>,
     capture: Option<&str>,
-) -> (Value, Option<String>) {
+) -> (Value, Option<Pair>) {
     let (Ok(mut response), None) = (response, stopped) else {
         return (
             json!({"passed": false, "error": stopped.unwrap_or("request"), "outcomes":[]}),
@@ -25,12 +25,22 @@ pub(super) fn report(
         "status": response.status, "elapsedMs": response.elapsed_ms, "bytes": response.bytes,
         "outcomes": response.outcomes, "passed": passed,
     });
+    if request.runner_hooks.show_status {
+        result["statusView"] = json!(true);
+    }
+    if request.runner_hooks.wait_ms > 0 {
+        result["waitMs"] = json!(request.runner_hooks.wait_ms);
+    }
+    let output = request.runner_hooks.output.as_ref();
+    let path = output.map(|b| format!("/{}", b.source.replace('.', "/")));
+    let capture = path.as_deref().or(capture);
     let mut previous = None;
     if passed && let Some(pointer) = capture {
         previous = serde_json::from_str::<Value>(&response.body)
             .ok()
             .and_then(|body| dataset::scalar(body.pointer(pointer)?))
-            .filter(|value| value.len() <= 65536 && value != "[redacted]");
+            .filter(|value| value.len() <= 65536 && value != "[redacted]")
+            .map(|value| dataset::variable(output.map_or("previous", |b| &b.name), value));
         if previous.is_none() {
             result["passed"] = json!(false);
             result["error"] = json!("capture");
@@ -42,21 +52,50 @@ pub(super) fn report(
 pub(super) fn send(
     request: &Request,
     variables: &mut Vec<Pair>,
-    previous: Option<String>,
+    data_start: usize,
+    previous: Option<Pair>,
     stopped: &dyn Fn() -> bool,
 ) -> Result<Response, String> {
-    let Some(value) = previous else {
-        return transport::send_until(request, variables, stopped);
+    let initial = variables.len();
+    if let Some(input) = &request.runner_hooks.input {
+        let value = variables[data_start..]
+            .iter()
+            .find(|v| v.key == input.source)
+            .ok_or("Missing dataset column.")?;
+        variables.push(dataset::variable(&input.name, value.value.clone()));
+    }
+    if let Some(pair) = previous {
+        variables.push(pair);
+    }
+    // A mapped value can fill a field but must not select the destination.
+    let allowed = if variables.len() == initial {
+        true
+    } else {
+        let actual = transport::origin(request, variables);
+        let count = variables.len();
+        for i in initial..count {
+            let placeholder = dataset::variable(&variables[i].key, "placeholder".into());
+            variables.push(placeholder);
+        }
+        let expected = transport::origin(request, variables);
+        variables.truncate(count);
+        matches!((actual, expected), (Ok(a), Ok(b)) if a == b)
     };
-    // A response can fill a path or a header, but cannot choose where credentials go.
-    variables.push(dataset::variable("previous", "placeholder".into()));
-    let expected = transport::origin(request, variables);
-    variables.pop();
-    variables.push(dataset::variable("previous", value));
-    let response = match (expected, transport::origin(request, variables)) {
-        (Ok(a), Ok(b)) if a == b => transport::send_until(request, variables, stopped),
-        _ => Err("Invalid chained request.".into()),
+    let response = if allowed {
+        transport::send_until(request, variables, stopped)
+    } else {
+        Err("Invalid chained request.".into())
     };
-    variables.pop();
+    variables.truncate(initial);
+    if response.is_ok() && request.runner_hooks.wait_ms > 0 {
+        use std::time::{Duration, Instant};
+        let end = Instant::now() + Duration::from_millis(request.runner_hooks.wait_ms.into());
+        while Instant::now() < end && !stopped() {
+            std::thread::sleep(
+                end.saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(10)),
+            );
+        }
+    }
     response
 }

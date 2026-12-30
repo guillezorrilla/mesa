@@ -1,5 +1,6 @@
 import type { ApiCollection, ApiRunReport } from '@mesa/core/browser';
 import { CopyField } from '@/components/controls/CopyField';
+import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -60,8 +61,17 @@ export function RunReportPanel({
               <TableCell className="max-w-44 whitespace-normal break-words">
                 {collection.requests[step.requestIndex]?.name}
               </TableCell>
-              <TableCell>{step.status ?? '-'}</TableCell>
-              <TableCell>{step.elapsedMs == null ? '-' : `${step.elapsedMs} ms`}</TableCell>
+              <TableCell>
+                {step.statusView && step.status ? (
+                  <Badge variant="secondary">HTTP {step.status}</Badge>
+                ) : (
+                  (step.status ?? '-')
+                )}
+              </TableCell>
+              <TableCell>
+                {step.elapsedMs == null ? '-' : `${step.elapsedMs} ms`}
+                {step.waitMs && <p className="text-muted-foreground">Waited {step.waitMs} ms</p>}
+              </TableCell>
               <TableCell>
                 {step.error && <p className="text-state-failed">{errors[step.error]}</p>}
                 {!step.error && !step.outcomes.length && 'No checks'}

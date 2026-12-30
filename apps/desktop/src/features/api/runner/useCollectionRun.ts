@@ -28,7 +28,7 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
   const selected = order.filter(
     (r) => !folder || r.folder === folder || r.folder.startsWith(`${folder}/`),
   );
-  const blocked = selected.find((r) => r.requiresScript);
+  const blocked = selected.find((r) => r.requiresScript || r.runnerHooks?.blocked);
 
   function move(index: number, by: number) {
     const source = selected[index];

@@ -13,6 +13,13 @@ import { methodColor } from '../editor/methodColor';
 import { RunReportPanel } from './RunReportPanel';
 import { useCollectionRun } from './useCollectionRun';
 
+const unsupported = {
+  script: 'Scripts are unsupported',
+  package: 'A required package is unavailable',
+  completion: 'Unsupported callback or delay over 1 second',
+  visualizer: 'Unsupported response template',
+};
+
 type Props = { collection: ApiCollection; environment?: ApiEnvironment };
 
 export function CollectionRunner({ disabled, ...props }: Props & { disabled: boolean }) {
@@ -70,7 +77,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
       kept={s.running}
       error={
         blocked
-          ? `Scripts are unsupported at ${[collection.name, blocked.folder, blocked.name].filter(Boolean).join('/')}. No requests sent.`
+          ? `${unsupported[blocked.runnerHooks?.blocked ?? 'script']} at ${[collection.name, blocked.folder, blocked.name].filter(Boolean).join('/')}. No requests sent.`
           : s.error
       }
       cancel={s.running ? 'Cancel run' : 'Cancel'}
@@ -145,13 +152,19 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
                 <span className="text-muted-foreground text-xs">
                   {request.checks?.length ?? 0} checks
                 </span>
-                <Input
-                  className="h-8 w-28 font-mono text-xs"
-                  placeholder="/id"
-                  aria-label={`Capture JSON path from ${request.name}`}
-                  value={Object.hasOwn(s.captures, request.id) ? s.captures[request.id] : ''}
-                  onChange={(e) => s.setCaptures({ ...s.captures, [request.id]: e.target.value })}
-                />
+                {request.runnerHooks?.output ? (
+                  <span className="text-xs">
+                    Capture {request.runnerHooks.output.source} as {request.runnerHooks.output.name}
+                  </span>
+                ) : (
+                  <Input
+                    className="h-8 w-28 font-mono text-xs"
+                    placeholder="/id"
+                    aria-label={`Capture JSON path from ${request.name}`}
+                    value={Object.hasOwn(s.captures, request.id) ? s.captures[request.id] : ''}
+                    onChange={(e) => s.setCaptures({ ...s.captures, [request.id]: e.target.value })}
+                  />
+                )}
                 <IconButton
                   icon={ChevronUp}
                   label={`Move ${request.name} up`}
@@ -164,6 +177,19 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
                   disabled={i === s.selected.length - 1}
                   onClick={() => s.move(i, 1)}
                 />
+                {request.runnerHooks && !request.runnerHooks.blocked && (
+                  <span className="basis-full pl-7 text-muted-foreground text-xs">
+                    {[
+                      request.runnerHooks.input &&
+                        `Map column ${request.runnerHooks.input.source} to ${request.runnerHooks.input.name}`,
+                      request.runnerHooks.output && 'Use capture in the next request only',
+                      request.runnerHooks.waitMs && `Wait ${request.runnerHooks.waitMs} ms`,
+                      request.runnerHooks.showStatus && 'Show HTTP status',
+                    ]
+                      .filter(Boolean)
+                      .join(' / ')}
+                  </span>
+                )}
               </li>
             ))}
           </ol>

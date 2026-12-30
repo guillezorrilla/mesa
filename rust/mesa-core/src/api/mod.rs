@@ -3,6 +3,7 @@
 pub(crate) mod automation;
 mod checks;
 mod editor;
+mod hooks;
 pub mod import;
 pub mod investigate;
 mod model;
@@ -12,6 +13,7 @@ mod store;
 pub mod transport;
 
 pub use editor::*;
+pub use hooks::*;
 pub use model::*;
 use store::sensitive;
 
@@ -210,6 +212,16 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut send: SendInput = serde_json::from_str(&raw).map_err(|_| {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
+            if send.request.requires_script || send.request.runner_hooks.blocked.is_some() {
+                return Err(Failure::usage(
+                    "Unsupported scripts at /request. Nothing sent.",
+                ));
+            }
+            if !send.request.runner_hooks.empty() {
+                return Err(Failure::usage(
+                    "Use Run collection for imported request hooks. Nothing sent.",
+                ));
+            }
             send.request.authorize(&send.authorization)?;
             let running = send
                 .attempt

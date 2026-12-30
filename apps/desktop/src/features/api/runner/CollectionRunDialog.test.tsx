@@ -40,9 +40,16 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     description: '',
     variables: [],
     requests: [
-      request('Finish', 'Fleet'),
+      {
+        ...request('Finish', 'Fleet'),
+        runnerHooks: { input: { name: 'label', source: 'ship' }, waitMs: 5, showStatus: true },
+      },
       request('Start', 'Fleet/Ships'),
-      { ...request('Blocked', 'Fleet2'), requiresScript: true },
+      {
+        ...request('Blocked', 'Fleet2'),
+        requiresScript: true,
+        runnerHooks: { blocked: 'package' },
+      },
     ],
   };
   const workspace = { id: 'w', name: 'Local', collections: [collection], environments: [] };
@@ -50,6 +57,8 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     row,
     requestIndex,
     status,
+    statusView: requestIndex === 0,
+    waitMs: requestIndex === 0 ? 5 : undefined,
     elapsedMs: 15,
     bytes: 10,
     passed: status === 200,
@@ -79,10 +88,13 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
   await attached();
   await click(button('Run collection'));
-  expect(document.body.textContent).toContain('Scripts are unsupported at Harbor/Fleet2/Blocked');
+  expect(document.body.textContent).toContain(
+    'A required package is unavailable at Harbor/Fleet2/Blocked',
+  );
   expect(button('Send requests')?.disabled).toBe(true);
   expect(runs).toHaveLength(0);
   await choose(labelled('Run scope'), 'Fleet');
+  expect(document.body.textContent).toContain('Map column ship to label');
   await click(labelled('Move Start up'));
   await fill(
     document.querySelector<HTMLInputElement>('[aria-label="Capture JSON path from Start"]'),
@@ -101,7 +113,8 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   const row = labelled('Run results')?.querySelector('tbody tr:last-child');
   expect(row?.firstElementChild?.textContent).toBe('2');
   expect(row?.textContent).toContain('Finish');
-  expect(row?.textContent).toContain('422');
+  expect(row?.textContent).toContain('HTTP 422');
+  expect(row?.textContent).toContain('Waited 5 ms');
   expect(row?.textContent).toContain('Failed - Status equals 200');
   const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
   expect(JSON.parse(json)).toEqual(report);

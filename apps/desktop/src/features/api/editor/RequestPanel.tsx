@@ -65,7 +65,13 @@ export function RequestPanel({
   const [dialog, setDialog] = useState<'send' | 'snippet'>();
   const [expanded, expand] = useState(false);
   const uploads = useUploads(request, scope, onChange);
-  const problem = uploads.problem || bodyProblem(request.bodyDraft);
+  const hookProblem =
+    request.requiresScript || request.runnerHooks?.blocked
+      ? 'This request requires an unsupported script.'
+      : request.runnerHooks
+        ? 'Use Run collection to apply the imported hooks.'
+        : undefined;
+  const problem = hookProblem || uploads.problem || bodyProblem(request.bodyDraft);
   const inherited = Object.entries(authorization ?? {})
     .filter(
       ([folder]) => !folder || request.folder === folder || request.folder.startsWith(`${folder}/`),
@@ -155,6 +161,7 @@ export function RequestPanel({
             onClick={() => setDialog(dialog === 'snippet' ? undefined : 'snippet')}
           />
         </form>
+        {hookProblem && <p className="px-5 text-muted-foreground">{hookProblem}</p>}
         {exchanges?.available === false && (
           <p className="px-5 text-muted-foreground">Send is available on This Mac only.</p>
         )}

@@ -102,6 +102,8 @@ pub struct Request {
     pub checks: Vec<Check>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_script: bool,
+    #[serde(default, skip_serializing_if = "super::RunnerHooks::empty")]
+    pub runner_hooks: super::RunnerHooks,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -265,18 +267,22 @@ impl Default for Settings {
 pub(super) fn scripted(node: &serde_json::Value) -> bool {
     node.get("event")
         .is_some_and(|events| !events.as_array().is_some_and(Vec::is_empty))
-        || [
-            "script",
-            "scripts",
-            "hooks",
-            "events",
-            "packages",
-            "visualizer",
-            "preRequest",
-            "postResponse",
-        ]
-        .iter()
-        .any(|key| node.get(key).is_some())
+        || other_script(node)
+}
+
+pub(super) fn other_script(node: &serde_json::Value) -> bool {
+    [
+        "script",
+        "scripts",
+        "hooks",
+        "events",
+        "packages",
+        "visualizer",
+        "preRequest",
+        "postResponse",
+    ]
+    .iter()
+    .any(|key| node.get(key).is_some())
 }
 
 pub(super) fn token(text: &str) -> bool {
@@ -300,6 +306,9 @@ pub(super) fn valid_checks(checks: &[Check]) -> Result<(), String> {
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
         valid_checks(&self.checks)?;
+        if !self.runner_hooks.valid() {
+            return Err("Invalid runner mapping or completion delay.".into());
+        }
         if !token(&self.method) {
             return Err("Enter a valid HTTP method.".into());
         }

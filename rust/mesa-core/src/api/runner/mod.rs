@@ -50,14 +50,36 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
     }
     let mut variables = plan.collection.variables.clone();
     variables.extend_from_slice(&plan.variables);
-    if !plan.captures.is_empty()
-        && variables
+    let mut reserved = std::collections::HashSet::new();
+    if !plan.captures.is_empty() {
+        reserved.insert("previous");
+    }
+    for (index, request) in &steps {
+        if let Some(binding) = &request.runner_hooks.output {
+            reserved.insert(&binding.name);
+        }
+        if let Some(input) = &request.runner_hooks.input
+            && let Some(row) = rows
+                .iter()
+                .position(|data| !data.iter().any(|p| p.key == input.source))
+        {
+            return Err(Failure::usage(format!(
+                "/collection/requests/{index} - Missing mapped column in row {}. Nothing sent.",
+                row + 1
+            )));
+        }
+    }
+    if variables
+        .iter()
+        .chain(rows.iter().flatten())
+        .any(|p| p.enabled && reserved.contains(p.key.trim()))
+        || steps
             .iter()
-            .chain(rows.iter().flatten())
-            .any(|p| p.enabled && p.key.trim() == "previous")
+            .filter_map(|(_, r)| r.runner_hooks.input.as_ref())
+            .any(|b| reserved.contains(b.name.as_str()))
     {
         return Err(Failure::usage(
-            "The variable previous is reserved when chaining requests.",
+            "A capture name conflicts with a variable, column or input mapping.",
         ));
     }
     let active = plan
@@ -92,7 +114,7 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
                 state = reason;
                 break 'run;
             }
-            let response = step::send(request, &mut variables, previous.take(), &|| {
+            let response = step::send(request, &mut variables, base, previous.take(), &|| {
                 stop_reason().is_some()
             });
             let stopped = stop_reason();

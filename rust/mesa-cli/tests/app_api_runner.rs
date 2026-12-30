@@ -169,3 +169,107 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
     plan["timeoutMs"] = json!(50);
     assert_eq!(run(&plan, 9)["data"]["state"], "timeout");
 }
+
+#[test]
+fn api_collection_run_hooks() {
+    let live = Live::new();
+    live.tool(
+        "curl",
+        r#"
+input=$(cat)
+echo called >> calls
+case "$input" in
+  *'/start/one'*) code=200 ;;
+  *'/finish/private-id/one'*) code=200 ;;
+  *'/start/two'*) code=422 ;;
+  *'/start/wait'*) touch ready; code=200 ;;
+  *) exit 97 ;;
+esac
+printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
+"#,
+    );
+    let import = |source: &str| {
+        let doc = json!({"info":{"name":"Demo"},
+            "event":[{"listen":"prerequest","script":{"exec":[
+                "pm.variables.set('ship', pm.iterationData.get('item'));"
+            ]}}],
+            "item":[{"name":"Fleet","event":[{"listen":"test","script":{"exec":[
+                "pm.test('private-label', function(done) { pm.response.to.have.status(200); setTimeout(done, 5); });",
+                "pm.visualizer.set('{{status}}', {status: pm.response.code});"
+            ]}}],"item":[
+                {"name":"Start","request":"https://example.invalid/start/{{ship}}",
+                    "event":[{"listen":"test","script":{"exec":[source]}}]},
+                {"name":"Finish","request":"https://example.invalid/finish/{{orderId}}/{{ship}}"}
+            ]}]
+        });
+        let preview = live.said(&["api", "import", "--json"], &doc.to_string(), &[]);
+        let text = preview.to_string();
+        assert!(!text.contains("private-") && !text.contains("pm.") && !text.contains(source));
+        json!({"collection":preview["data"]["collections"][0], "runId":"mapped", "bail":true,
+            "dataset":{"format":"csv","text":"item\none\ntwo\n"}})
+    };
+    let run = |plan: &Value, expected| {
+        let (code, out, err) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+        assert_eq!(code, Some(expected), "{out}");
+        assert!(!out.contains("private-") && err.is_empty());
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    for (source, reason) in [
+        ("const _ = require('private-package');", "package"),
+        (
+            "pm.visualizer.set('<b>private-template</b>');",
+            "visualizer",
+        ),
+        (
+            "pm.test('private-label', function(done) { pm.response.to.have.status(200); setTimeout(done, 9999); });",
+            "completion",
+        ),
+        (
+            "pm.test('private-label', () => { pm.response.to.have.status(200); }); unknown();",
+            "script",
+        ),
+    ] {
+        let refused = run(&import(source), 2);
+        assert_eq!(
+            refused["error"]["details"]["operation"], reason,
+            "{refused}"
+        );
+        assert_eq!(
+            refused["error"]["details"]["path"],
+            "/collection/requests/0"
+        );
+    }
+    let mut plan = import(
+        "const _ = require('lodash'); pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));",
+    );
+    let mut missing = plan.clone();
+    missing["dataset"]["text"] = json!("other\none");
+    run(&missing, 2);
+    let calls = live.cwd.join("calls");
+    assert!(!calls.exists());
+
+    let result = run(&plan, 1);
+    let steps = result["data"]["steps"].as_array().unwrap();
+    assert_eq!(result["data"]["state"], "bailed");
+    assert_eq!(steps.len(), 3);
+    assert_eq!(steps[0]["waitMs"], 5);
+    assert_eq!(steps[1]["passed"], true);
+    assert_eq!(steps[2]["statusView"], true);
+    assert_eq!(steps[2]["row"], 2);
+    assert_eq!(steps[2]["status"], 422);
+
+    plan["collection"]["requests"][0]["runnerHooks"]["waitMs"] = json!(1000);
+    plan["dataset"]["text"] = json!("item\nwait");
+    std::thread::scope(|scope| {
+        let child = scope.spawn(|| run(&plan, 130));
+        until("waiting for hook completion", || {
+            live.cwd.join("ready").exists()
+        });
+        let cancelled = live.said(&["api", "cancel", "--json"], r#"{"runId":"mapped"}"#, &[]);
+        assert_eq!(cancelled["data"]["cancelled"], true);
+        assert_eq!(child.join().unwrap()["data"]["state"], "cancelled");
+    });
+    plan["timeoutMs"] = json!(250);
+    assert_eq!(run(&plan, 9)["data"]["state"], "timeout");
+    assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 5);
+}

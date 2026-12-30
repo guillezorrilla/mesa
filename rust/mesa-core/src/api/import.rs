@@ -4,6 +4,7 @@ use crate::decisions::guardrail::patterns::secret_in;
 use crate::shared::{formats::yaml, state};
 use serde_json::Value;
 
+mod events;
 pub(super) mod openapi;
 mod postman;
 #[cfg(test)]

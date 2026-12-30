@@ -1,8 +1,8 @@
+use super::events::Events;
 use super::{
     Budget, Collection, Pair, Request, Settings, Value, address, id, placeholder, secret_in,
     sensitive, text, warn,
 };
-use crate::api::model::scripted;
 
 use crate::api::store::{credential_header, credential_names};
 
@@ -17,7 +17,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
         warnings,
         &mut Budget::default(),
         false,
-        false,
+        &Events::default(),
     )?;
     let names = credential_names(&requests);
     let mut variables = pairs(&doc["variable"], warnings);
@@ -97,12 +97,6 @@ pub(super) fn pairs(rows: &Value, warnings: &mut Vec<String>) -> Vec<Pair> {
 }
 
 fn omitted(node: &Value, warnings: &mut Vec<String>) {
-    if scripted(node) {
-        warn(
-            warnings,
-            "Scripts and tests are unsupported. Affected requests cannot run.",
-        );
-    }
     if node.get("auth").is_some() {
         warn(
             warnings,
@@ -121,7 +115,7 @@ fn items(
     warnings: &mut Vec<String>,
     budget: &mut Budget,
     inherited: bool,
-    inherited_script: bool,
+    inherited_events: &Events,
 ) -> Result<(), String> {
     let needs_auth = |node: &Value, inherited| match node["auth"]["type"].as_str() {
         Some("noauth") => false,
@@ -132,7 +126,7 @@ fn items(
     };
     let inherited = needs_auth(node, inherited);
     omitted(node, warnings);
-    let inherited_script = inherited_script || scripted(node);
+    let events = inherited_events.inherit(node);
     for item in node["item"].as_array().into_iter().flatten() {
         let name = item["name"].as_str().unwrap_or("Untitled");
         if item["item"].is_array() {
@@ -144,15 +138,7 @@ fn items(
             if item.get("variable").is_some() {
                 warn(warnings, "Skipped folder variables.");
             }
-            items(
-                item,
-                folder,
-                requests,
-                warnings,
-                budget,
-                inherited,
-                inherited_script,
-            )?;
+            items(item, folder, requests, warnings, budget, inherited, &events)?;
             folder.truncate(start);
             continue;
         }
@@ -179,7 +165,19 @@ fn items(
         if url.is_empty() {
             continue;
         }
-        budget.request(folder.len())?;
+        let events = events.inherit(item).inherit(request);
+        let requires_script = events.hooks.blocked.is_some();
+        if let Some(reason) = events.hooks.blocked {
+            warn(warnings, reason.message());
+        } else if !events.hooks.empty() || !events.checks.is_empty() {
+            warn(
+                warnings,
+                "Converted Postman events to bounded checks and runner operations. Script source was discarded.",
+            );
+        }
+        budget.request(
+            folder.len() + events.checks.len() * 32 + if events.hooks.empty() { 0 } else { 512 },
+        )?;
         let body = body(&request["body"], warnings);
         let mut headers = pairs(&request["header"], warnings);
         if !body.is_empty()
@@ -210,10 +208,11 @@ fn items(
             settings: Settings::default(),
             auth: needs_auth(request, needs_auth(item, inherited))
                 .then_some(crate::api::Auth::Blocked),
-            checks: vec![],
+            checks: events.checks,
             params: vec![],
             body_draft: None,
-            requires_script: inherited_script || scripted(item) || scripted(request),
+            requires_script,
+            runner_hooks: events.hooks,
         });
     }
     Ok(())

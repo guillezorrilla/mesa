@@ -96,6 +96,7 @@ pub(super) fn collection(doc: &Value, warnings: &mut Vec<String>) -> Result<Coll
                 params: vec![],
                 body_draft: None,
                 requires_script: false,
+                runner_hooks: Default::default(),
             });
         }
     }

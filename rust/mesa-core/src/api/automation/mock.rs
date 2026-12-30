@@ -92,6 +92,7 @@ fn probe(route: Route, ok: bool) -> Option<Attempt> {
         url: format!("http://127.0.0.1:{port}{path}"),
         auth: None,
         requires_script: false,
+        runner_hooks: Default::default(),
         params: vec![],
         body_draft: None,
         headers: vec![],

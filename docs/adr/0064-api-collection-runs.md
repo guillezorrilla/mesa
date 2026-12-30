@@ -1,4 +1,4 @@
-# ADR-0064: API Studio runs declarative checks and refuses scripts
+# ADR-0064: API Studio translates a bounded subset of Postman events
 
 Status: accepted
 Date: 2026-12-29
@@ -9,17 +9,41 @@ Issue #1891 needs the same ordered HTTP exchanges and assertions on the desktop 
 
 ## Decision
 
-Rust preflights the selected requests before starting curl. Postman imports propagate a `requiresScript` marker from the collection, folder, item or request and discard code. A marked request blocks the entire selection, including earlier steps. The CLI identifies the item by JSON pointer into the submitted collection. The desktop can name it locally. A single send also refuses the marker. Old imports that already discarded events have no evidence to recover. Reimport those collections before relying on this check.
+Imports translate a closed set of Postman 2.1 events to typed Rust operations. Mesa never evaluates JavaScript. It never retains source, test titles, package arguments or markup. A request inherits events from the collection, nested folders, item and request, in that order. The importer must recognize each complete enabled event. If any part is unsupported, it discards all partial conversions for that request and records a reason.
+
+Rust checks every selected request before starting curl. A blocked request stops the entire selection, including earlier steps. The CLI identifies the item by JSON pointer into the submitted collection. Desktop shows the local folder and request name. A single send refuses runner-only operations. A status assertion on its own becomes an ordinary editable check. Reimport earlier collections to pick up events discarded by older versions.
 
 | Capability | Desktop and local or user-run CI |
 | --- | --- |
 | Status, elapsed time and JSON pointer presence | Shared API Studio checks in saved order |
-| Data-driven HTTP application tests | CSV or JSON rows, one-step JSON capture, bail, cancellation, time limit |
-| Inherited pre-request and post-response code | Blocked before execution |
-| Package loading, async callbacks, hook deadlines | No runtime. Unavailable packages and slow hooks are refused without evaluation |
-| Visualizers and browser application tests | No markup execution, browser automation or application scripting |
+| HTTP application tests | CSV or JSON rows, one-step scalar capture, bail, cancellation, time limit |
+| Pre-request hooks | One dataset column mapped to a variable for this request |
+| Post-response hooks | Up to 32 status assertions, one named scalar capture, one status view and bounded completion waits |
+| Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
+| Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |
+| Visualizers | One fixed status template rendered as a native Mesa badge. No HTML, custom templates or browser scripts |
 
-Any future script runtime needs a separate decision covering process isolation, explicit capabilities, package provenance, CPU and memory limits, async completion, cancellation and safe rendering. This checkpoint launches no interpreter.
+### Accepted examples
+
+The following invented Postman event lines illustrate the grammar. The first line belongs to a prerequest event. The other lines belong to a test event.
+
+```js
+pm.variables.set('ship', pm.iterationData.get('item'));
+pm.test('created', function(done) { pm.response.to.have.status(201); setTimeout(done, 5); });
+const _ = require('lodash');
+pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));
+pm.visualizer.set('{{status}}', {status: pm.response.code});
+```
+
+The importer also accepts a direct dotted response lookup, `pm.variables.set('orderId', pm.response.json().data.id)`, and a status assertion using `pm.expect(pm.response.code).to.equal(201)`. Tests may use an arrow function. The importer accepts arrays of source lines, with semicolons between statements. Unsupported syntax, missing completion, unrecognized packages and incompatible visualizers block the request. Disabled events are ignored.
+
+### Isolation and limits
+
+Only the configured HTTP request can reach the network. Hooks have no process, file, environment, clock, profile, UI or transport interface. The run reads mapped inputs only from the current data row. Mapped values cannot choose a different origin. Output comes from the redacted JSON response after checks pass. All captures last only until the next selected request in the same row. Nothing writes back to the collection or environment. Select trusted destinations and datasets, since a request can transmit a mapped value to its configured server.
+
+The import budget includes inherited operations. Each scope accepts up to 16 events, each with up to 128 lines and 8 KiB. Identifiers are bounded and reject sensitive names. Rust validates the typed mappings again on save and run, including hand-written plans. An inherited request may wait a total of 1000 ms after a response. Each wait checks cancellation and the run deadline at most 10 ms apart. Cancellation cannot undo a completed write. The report exposes status and wait time, never template text or mapped values.
+
+Any future general script runtime needs a separate decision covering process isolation, explicit capabilities, package provenance, CPU and memory limits, asynchronous completion, cancellation and safe rendering.
 
 ## Run contract
 
@@ -41,4 +65,4 @@ jq '{collection: ., folder: "Fleet", runId: "fixture-1", bail: true,
 
 ## Evidence
 
-The CLI case `api_collection_run` uses a fixture home and a fake curl. The desktop case `collection run` uses the shared test bridge. Both check the second row's HTTP 422 against an expected 200. These are isolated fixtures. Live execution, CI infrastructure and a script runtime are outside this evidence.
+The CLI cases `api_collection_run` and `api_collection_run_hooks` use a fixture home and a fake curl. The hooks case checks inherited mappings, unavailable packages, unsupported templates, completion deadlines and cancellation. The desktop case `collection run` uses the shared test bridge. Both check the second row's HTTP 422 against an expected 200. These are isolated fixtures. Live execution, CI infrastructure and a script runtime are outside this evidence.
