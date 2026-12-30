@@ -3,6 +3,7 @@ import type { TreeRow } from '@mesa/core';
 import type { ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { act, useState } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { projectSessions } from '@/features/bots/useBots';
 import {
   attached,
   button,
@@ -130,6 +131,7 @@ test('Ask waits for the edited request and keeps a pending submission across Imp
 test('investigate retest keeps the removed project out, the conversation with its exchange, and the correction reversible', async () => {
   const opened: string[][] = [];
   const prompts: string[] = [];
+  const move = vi.fn(() => envelope({ id: 'reef' }));
   let checks = 0;
   const { bridge, calls } = fakeBridge({
     'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
@@ -174,6 +176,7 @@ test('investigate retest keeps the removed project out, the conversation with it
         request: { ...request, body: '{"quantity":1}' },
       });
     },
+    'api extract': move,
     open: (args) => {
       opened.push(args);
       return envelope({ id: 'reef' });
@@ -255,7 +258,9 @@ test('investigate retest keeps the removed project out, the conversation with it
   expect(dialog()).toContain('Response values may be masked');
   expect(button('Send follow-up')?.disabled).toBe(true);
   expect(opened).toHaveLength(1);
-  expect(opened[0]).toEqual(expect.arrayContaining(['--general', '--agent', 'claude']));
+  expect(opened[0]).toEqual(
+    expect.arrayContaining(['--api-ask', '--no-parent', '--general', '--agent', 'claude']),
+  );
   const sent = opened[0]?.find((arg) => arg.startsWith('--goal='));
   expect(sent).toBe('--goal=Which field is wrong?\nPOST [host]/orders\nHTTP 422');
   expect(sent).not.toContain('private-value');
@@ -275,6 +280,7 @@ test('investigate retest keeps the removed project out, the conversation with it
 
   const at = '2026-09-25T12:01:00.000Z';
   const answered = managedRow('reef', {
+    apiAsk: true,
     lastState: { state: 'idle', confidence: 1, at, source: 'hook' },
     lastReply: { text: ANSWER, at },
   });
@@ -320,7 +326,14 @@ test('investigate retest keeps the removed project out, the conversation with it
   await click(button('Context sent0'));
   expect(dialog()).toContain('Already in this conversation: request, response.');
   expect(dialog()).toContain('orders.rs:42');
-  await click(button('Open session'));
+  const regular = managedRow('reef');
+  expect(projectSessions([answered], [])).toEqual([]);
+  expect(projectSessions([regular], [])).toEqual([regular]);
+  expect(button('Open session')).toBeUndefined();
+  await click(button('Move to Sessions'));
+  expect(move).toHaveBeenCalledTimes(1);
+  expect(calls.find((args) => args[2] === 'extract')).toContain('reef');
+  expect(opened).toHaveLength(1);
   expect(onSession).toHaveBeenCalledWith('reef');
   expect(calls.filter((args) => args[1] === 'api' && args[2] === 'send')).toHaveLength(1);
   expect(calls.some((args) => args[1] === 'api' && args[2] === 'save')).toBe(false);

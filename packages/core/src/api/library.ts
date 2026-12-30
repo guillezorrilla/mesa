@@ -228,6 +228,9 @@ export type ApiExchange = {
   }[];
 };
 export type ApiResponse = {
+  reasonPhrase?: string;
+  writeUnconfirmed?: boolean;
+  guidance?: string;
   exchange?: ApiExchange;
   status: number;
   elapsedMs: number;

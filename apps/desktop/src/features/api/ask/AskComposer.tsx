@@ -51,7 +51,7 @@ export function AskComposer({
         </p>
       )}
       {s.waits && <p>Finish the pending prompt in the linked session to continue.</p>}
-      {s.kind !== 'ask' && s.preview?.finding && (
+      {!s.active && s.kind !== 'ask' && s.preview?.finding && (
         <p className="text-muted-foreground text-xs">{s.preview.finding.title}</p>
       )}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-xl border border-input bg-background p-2 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
@@ -93,9 +93,9 @@ export function AskComposer({
           placeholder={
             s.active
               ? 'Ask a follow-up...'
-              : s.has.request
-                ? 'Ask about this request...'
-                : 'Ask a question...'
+              : s.kind === 'ask' && s.has.request && s.attached('response')
+                ? 'Type a question or choose Investigate response above'
+                : 'Type a question to send'
           }
           value={s.question}
           onChange={(event) => s.write(event.target.value)}
@@ -135,7 +135,7 @@ export function AskComposer({
             type="submit"
             size="icon-sm"
             className="ml-auto"
-            title={submit}
+            title={s.question.trim() ? submit : 'Type a question to send'}
             data-testid="api-ask-start"
             disabled={!s.ready}
           >

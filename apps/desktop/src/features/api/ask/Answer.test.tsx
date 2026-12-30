@@ -199,7 +199,10 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   );
   await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
   await attached();
+  expect(button('Start session')?.disabled).toBe(true);
+  expect(goal()?.placeholder).toBe('Type a question to send');
   await fill(goal(), 'Why?');
+  expect(button('Start session')?.disabled).toBe(false);
   await click(button('Start session'));
   await attached();
 

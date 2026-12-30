@@ -130,12 +130,14 @@ export const BotsContext = createContext<Bots | undefined>(undefined);
 export const useBotsContext = () => use(BotsContext);
 
 /**
- * The sessions the Projects group lists: every one but a bot's, unless that bot shows its own
+ * The sessions the Projects group lists: Ask AI stays in its drawer. A bot's stay out unless that bot shows its own
  * there. Until the bots are read, a bot's sessions wait.
  */
 export const projectSessions = (sessions: readonly TreeRow[], bots: readonly Bot[] | undefined) =>
   sessions.filter((row) => {
-    if (!row.managed || !row.bot) return true;
+    if (!row.managed) return true;
+    if (row.apiAsk) return false;
+    if (!row.bot) return true;
     if (!bots) return false;
     const bot = bots.find(({ name }) => name === row.bot);
     return !bot || bot.showInSessions;

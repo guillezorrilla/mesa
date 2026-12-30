@@ -1,4 +1,4 @@
-import type { ApiAskKind, ApiRequest } from '@mesa/core/browser';
+import { type ApiAskKind, type ApiRequest, sessionTitle } from '@mesa/core/browser';
 import {
   FlaskConical,
   type LucideIcon,
@@ -67,7 +67,12 @@ export function AskDialog(
     if (!apart) close();
     go();
   };
+  const openSession = (id: string) => leave(() => props.onSession(id));
   const earlier = thread.conversations.filter((each) => each !== s.active);
+  // In-memory exchanges disappear on restart. Keep their sessions reachable here.
+  const others = props.sessions.filter(
+    (row) => row.managed && row.apiAsk && !thread.conversations.some((c) => c.session === row.id),
+  );
   const goal = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const previous = document.activeElement;
@@ -201,22 +206,59 @@ export function AskDialog(
             </ul>
           </FoldGroup>
         )}
+        {!active && others.length > 0 && (
+          <FoldGroup name="Other Ask AI conversations" count={others.length} folded>
+            <ul className="grid gap-2">
+              {others.map((row) => (
+                <li key={row.id} className="grid min-w-0 gap-1 border-b py-2">
+                  <span className="truncate text-sm" title={sessionTitle(row)}>
+                    {sessionTitle(row)}
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={s.acting}
+                      onClick={() => openSession(row.id)}
+                    >
+                      Open session
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={s.acting}
+                      onClick={() => s.move(row.id, openSession)}
+                    >
+                      Move to Sessions
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </FoldGroup>
+        )}
         {props.sent && (
           <p className="text-muted-foreground text-xs">
             The draft changed. This question uses the original exchange and excludes your edits.
           </p>
         )}
-        {s.active && (
+        {active && (
           <ConversationPanel
-            key={s.active.session}
-            conversation={s.active}
+            key={active.session}
+            conversation={active}
             row={s.row}
-            request={props.sent && !s.active.turns.at(-1)?.applied ? undefined : request}
+            request={props.sent && !active.turns.at(-1)?.applied ? undefined : request}
             onRequest={props.onRequest}
             onTurn={(turn, patch) =>
               change((now) => changeTurn(now, s.active?.session ?? '', turn, patch))
             }
-            onSession={(id) => leave(() => props.onSession(id))}
+            onSession={openSession}
+            onMove={
+              s.row?.managed && s.row.apiAsk ? () => s.move(active.session, openSession) : undefined
+            }
+            moving={s.acting}
             onFile={(project, file) => leave(() => props.onFile(project, file))}
           />
         )}

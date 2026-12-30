@@ -293,6 +293,10 @@ export function RequestPanel({
           expand={expand}
           exchanges={exchanges}
           ask={askResponse}
+          openTab={(next) => {
+            expand(false);
+            setTab(next);
+          }}
           showTests={() => {
             expand(false);
             setTab('Tests');

@@ -138,6 +138,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         ))
     } else if let Some(mode) = value("mode").filter(|m| *m != "plan") {
         Some(format!("unknown session mode {mode}; use plan"))
+    } else if given("api-ask") && (terminal || !given("no-parent") || !set("goal") || set("after"))
+    {
+        Some("--api-ask needs an agent, --no-parent and --goal, without --after".into())
     } else if terminal
         && (set("agent")
             || set("goal")

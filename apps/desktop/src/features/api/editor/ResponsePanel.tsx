@@ -14,9 +14,9 @@ import { prettyJson } from './prettyJson';
 import { Frames, Preview } from './response/BodyPreview';
 import { ExchangePanel } from './response/ExchangePanel';
 import { HeaderList } from './response/HeaderList';
-import { PartialStream } from './response/PartialStream';
 import { ResponseHeader } from './response/ResponseHeader';
 import { ResponseSearch } from './response/ResponseSearch';
+import { TransportNotice } from './response/TransportNotice';
 
 export function ResponsePanel({
   busy,
@@ -25,21 +25,33 @@ export function ResponsePanel({
   exchanges,
   ...actions
 }: Omit<ComponentProps<typeof ResponseHeader>, 'result'> & { response?: ApiResponse }) {
-  const [tab, setTab] = useState('Body');
+  const [selected, setTab] = useState('Body');
   const [preferred, setMode] = useState('Pretty');
   const copy = useCopyText();
   const save = useSaveText();
-  const result = busy || error ? undefined : response;
-  const pretty = result && prettyJson(result.body);
+  const partial = !busy && error ? exchanges?.last?.partial : undefined;
+  const result = busy || error ? partial : response;
+  const tabs = (
+    [
+      ['Body', 'Body'],
+      ['Headers', `Headers ${result?.headers.length ?? 0}`],
+      ['Cookies', 'Cookies'],
+      ['Timing', 'Timing'],
+      ['Compare', 'Compare'],
+      ['Tests', 'Tests'],
+      ['Console', 'Console'],
+    ] as const
+  ).filter(([name]) => !partial || !['Cookies', 'Compare', 'Tests'].includes(name));
+  const tab = tabs.some(([name]) => name === selected) ? selected : 'Body';
+  const pretty = !partial && result && prettyJson(result.body);
   const [find, search] = useState(false);
-  const partial = exchanges?.last?.partial;
-  const stream = (result ?? partial)?.headers.find(
+  const stream = result?.headers.find(
     (h) => h.key === 'content-type' && /event-stream|ndjson|json-seq/i.test(h.value),
   )?.value;
   const headers = tab === 'Headers';
   const formats = ['Pretty', 'Raw'];
   if (pretty) formats.push('Preview');
-  if (stream) formats.push('Stream');
+  if (stream && !partial) formats.push('Stream');
   const mode = formats.includes(preferred) ? preferred : 'Pretty';
   const body = result?.exchange?.binary
     ? undefined
@@ -48,7 +60,8 @@ export function ResponsePanel({
       : result?.body;
   function openSearch() {
     setTab('Body');
-    if (mode !== 'Raw') setMode('Pretty');
+    if (partial) setMode('Raw');
+    else if (mode !== 'Raw') setMode('Pretty');
     search(true);
   }
   return (
@@ -66,12 +79,19 @@ export function ResponsePanel({
       )}
     >
       <ResponseHeader
-        result={result}
+        result={partial ? undefined : result}
         busy={busy}
         error={error}
         exchanges={exchanges}
         {...actions}
       />
+      {!busy && error && (
+        <TransportNotice
+          error={error}
+          partial={partial}
+          onSettings={() => actions.openTab('Settings')}
+        />
+      )}
       {result && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-5 text-xs text-muted-foreground">
           <TabLine
@@ -80,15 +100,7 @@ export function ResponsePanel({
             className="-mx-5 min-w-0 basis-[calc(100%+2.5rem)] gap-4 overflow-x-auto border-b px-5 py-1 [&_button]:h-7 [&_button]:px-2 [&_button]:text-[13px] [&_button]:focus-visible:ring-inset"
             value={tab}
             onChange={setTab}
-            tabs={[
-              ['Body', 'Body'],
-              ['Headers', `Headers ${result.headers.length}`],
-              ['Cookies', 'Cookies'],
-              ['Timing', 'Timing'],
-              ['Compare', 'Compare'],
-              ['Tests', 'Tests'],
-              ['Console', 'Console'],
-            ]}
+            tabs={tabs}
           />
           {tab === 'Body' && body && (pretty || stream) && (
             <>
@@ -108,7 +120,7 @@ export function ResponsePanel({
                   ))}
                 </NativeSelect>
               </div>
-              {pretty && 'JSON'}
+              {pretty ? 'JSON' : 'Stream'}
             </>
           )}
           {(headers || tab === 'Body') && <span className="grow" />}
@@ -150,13 +162,10 @@ export function ResponsePanel({
               {exchanges?.stopping ? 'Cancelling request...' : 'Sending request...'}
             </WorkingState>
           )
-        ) : error ? (
-          <>
-            <ErrorLine>{error}</ErrorLine>
-            {partial && stream && <PartialStream response={partial} media={stream} />}
-          </>
         ) : !result ? (
-          <CenteredState icon={SendHorizontal} message="Send a request to see the response." />
+          error ? null : (
+            <CenteredState icon={SendHorizontal} message="Send a request to see the response." />
+          )
         ) : headers ? (
           result.headers.length ? (
             <HeaderList headers={result.headers} />
@@ -170,7 +179,7 @@ export function ResponsePanel({
         ) : body ? (
           mode === 'Preview' && pretty ? (
             <Preview text={pretty} />
-          ) : mode === 'Stream' && stream ? (
+          ) : (mode === 'Stream' || (partial && mode === 'Pretty' && !find)) && stream ? (
             <Frames body={result.body} media={stream} />
           ) : (
             <ResponseSearch

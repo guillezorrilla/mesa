@@ -195,10 +195,14 @@ fn check(label: &str) -> &str {
     }
 }
 
-pub fn response(response: &Response) -> String {
+pub fn response(response: &Response, error: Option<&str>) -> String {
+    let partial = response.exchange.as_ref().filter(|e| e.incomplete);
     let mut lines = vec![format!(
-        "HTTP {} in {} ms, {} bytes",
-        response.status, response.elapsed_ms, response.bytes
+        "{}HTTP {} in {} ms, {} bytes",
+        if partial.is_some() { "Partial " } else { "" },
+        response.status,
+        response.elapsed_ms,
+        response.bytes
     )];
     if let Some(row) = response
         .headers
@@ -209,6 +213,17 @@ pub fn response(response: &Response) -> String {
         let mut plain = row.clone();
         plain.value = row.value.split(';').next().unwrap_or_default().to_owned();
         lines.push(format!("Content-Type: {}", header_value(&plain)));
+    }
+    if let Some(exchange) = partial {
+        // An interrupted payload is not a complete document. Keep only transfer metadata.
+        let reason = error
+            .and_then(known_reason)
+            .unwrap_or("Response interrupted.");
+        lines.push(format!(
+            "{reason} Timeout limit {} ms. Checks did not run.",
+            exchange.settings.timeout_ms,
+        ));
+        return lines.join("\n");
     }
     let mut failed_fields = Vec::new();
     let passed = response.outcomes.iter().filter(|o| o.passed).count();
@@ -245,15 +260,18 @@ pub fn response(response: &Response) -> String {
             lines.push(format!("Test passed: {}", check(&outcome.label)));
         }
     }
+    if let Some(hint) = crate::api::guidance::hint(response.status, &response.body) {
+        lines.push(format!("Local diagnostic: {hint}"));
+    }
     lines.push(body(&response.body, response.status >= 400, &failed_fields));
     lines.join("\n")
 }
 
 /// Only what Mesa itself says of a failed send; anything else may quote the address.
-pub fn error(text: &str) -> String {
+fn known_reason(text: &str) -> Option<&'static str> {
     use crate::api::transport::{CANCELLED, DROPPED, OFFLINE, TIMEOUT, TLS};
     // A write adds a warning after the reason.
-    let known = [
+    [
         TIMEOUT,
         CANCELLED,
         DROPPED,
@@ -264,7 +282,10 @@ pub fn error(text: &str) -> String {
     ]
     .into_iter()
     .find(|known| text.starts_with(known))
-    .unwrap_or("The request failed before a response arrived.");
+}
+
+pub fn error(text: &str) -> String {
+    let known = known_reason(text).unwrap_or("The request failed before a response arrived.");
     format!("No response. {known}")
 }
 

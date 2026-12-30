@@ -36,8 +36,9 @@ export function useImport(
   const [base, setBase] = useState('');
   const [mode, setMode] = useState<Source>(initialText ? 'paste' : 'files');
   const [pasted, setPasted] = useState(initialText);
-  const [selected, setSelected] = useState<File[]>([]);
-  const files = mode === 'paste' ? [] : selected;
+  const [selected, setSelected] = useState<{ id: number; file: File }[]>([]);
+  const visible = mode === 'paste' ? [] : selected;
+  const files = visible.map(({ file }) => file);
   const text = mode === 'paste' ? pasted : '';
   const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
   const [progress, setProgress] = useState(0);
@@ -49,10 +50,9 @@ export function useImport(
     setError('');
     if (typeof list === 'string') return setPasted(list);
     if (!list.length) return;
-    setSelected([]);
-    if (list.length > limits.files)
+    if (files.length + list.length > limits.files)
       return setError(`Choose up to ${limits.files} files at a time.`);
-    const batch = Array.from(list);
+    const batch = [...files, ...Array.from(list)];
     if (batch.length > 1 && batch.some((file) => /\.zip$/i.test(file.name)))
       return setError('Choose one ZIP at a time, separately from other files.');
     const large = batch.find((file) => file.size > limits.perFileMiB * mib);
@@ -60,7 +60,8 @@ export function useImport(
       return setError(`${path(large)} exceeds ${limits.perFileMiB} MiB. Choose smaller files.`);
     if (batch.reduce((sum, file) => sum + file.size, 0) > limits.totalMiB * mib)
       return setError(`Choose up to ${limits.totalMiB} MiB in total.`);
-    setSelected(batch);
+    const startId = (selected.at(-1)?.id ?? 0) + 1;
+    setSelected([...selected, ...Array.from(list, (file, i) => ({ id: startId + i, file }))]);
   }
 
   function inspect(form: HTMLFormElement) {
@@ -238,7 +239,7 @@ export function useImport(
         : !files.length && !text.trim());
   const selection = {
     pending,
-    files: files.map(path),
+    files: visible.map(({ id, file }) => ({ id, name: path(file), bytes: file.size })),
     text,
     choose,
     git,
@@ -249,7 +250,10 @@ export function useImport(
     setBase,
     mode,
     dirty: !!pasted && pasted !== initialText,
-    clear: () => setSelected([]),
+    remove: (id: number) => {
+      setError('');
+      setSelected(selected.filter((entry) => entry.id !== id));
+    },
     switchSource: (next: Source) => {
       if (pending) return;
       setError('');

@@ -319,3 +319,37 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","ses
         "{runs}"
     );
 }
+
+#[test]
+fn api_ask_moves_the_same_session_to_projects() {
+    let live = Live::new();
+    live.tool("claude", "exit 0\n");
+    let opened = live.json(
+        &[
+            "open",
+            "--general",
+            "--no-parent",
+            "--agent",
+            "claude",
+            "--goal",
+            "Explain this request.",
+            "--api-ask",
+            "--json",
+        ],
+        &[],
+    );
+    let row = &opened["data"];
+    assert_eq!(row["apiAsk"], true, "{opened}");
+    let id = row["id"].as_str().unwrap();
+    live.json(&["stop", id, "--json"], &[]);
+    let resumed = live.json(&["resume", id, "--json"], &[]);
+    let resumed_id = common::bots::opened(&resumed["data"]);
+    let id = resumed_id.as_str();
+    let current = live.json(&["show", id, "--json"], &[]);
+    assert_eq!(current["data"]["apiAsk"], true, "{current}");
+    let moved = live.json(&["api", "extract", "--json", "--", id], &[]);
+    assert_eq!(moved["data"]["id"], id, "{moved}");
+    assert_eq!(moved["data"]["goal"], row["goal"]);
+    assert_eq!(moved["data"]["agentSessionId"], row["agentSessionId"]);
+    assert!(moved["data"].get("apiAsk").is_none());
+}

@@ -95,9 +95,13 @@ export function ImportDialog({
           ? split
             ? 'Review each workspace. Save all applies the whole import together.'
             : `Review drafts for ${first?.workspace.name ?? workspace.name}. Changes stay local until Save all.`
-          : selection.mode === 'migration'
-            ? 'Preview your export locally, then assign files to workspaces.'
-            : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
+          : selection.files.length > 0
+            ? selection.mode === 'migration' || choices.length > 1
+              ? 'Review the contents before adding anything to a workspace.'
+              : `Preview what will be added to ${workspace.name}.`
+            : selection.mode === 'migration'
+              ? 'Preview your export locally, then assign files to workspaces.'
+              : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}

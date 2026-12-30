@@ -114,7 +114,9 @@ export function useAsk(props: AskProps) {
         ? { sent: props.sent }
         : { request: investigationRequest(request) }
       : {}),
-    ...(attached('response') ? { response, error: response ? undefined : error } : {}),
+    ...(attached('response')
+      ? { response, error: response?.exchange?.incomplete || !response ? error : undefined }
+      : {}),
   };
   const code = general ? {} : { project, checkout };
   const key = JSON.stringify({ ...code, ask });
@@ -223,6 +225,7 @@ export function useAsk(props: AskProps) {
         return warningOf(sent.data);
       }
       const opened = await call('sessions.open', {
+        apiAsk: true,
         ...(general ? { general: true } : { project, checkout }),
         agent,
         model: runsWith.model || undefined,
@@ -286,6 +289,13 @@ export function useAsk(props: AskProps) {
         ? 'The selected agent or model is unavailable here. Start a new conversation or choose another checkout.'
         : refused,
     send,
+    move: (id: string, open: (id: string) => void) =>
+      act(async () => {
+        const moved = await call('sessions.extractAsk', { id });
+        if (!moved.ok) return { text: moved.error.message, tone: 'alert' };
+        open(id);
+        return undefined;
+      }),
     checkout: sourceCheckout && {
       value: location,
       onChange: (next: typeof location) => {

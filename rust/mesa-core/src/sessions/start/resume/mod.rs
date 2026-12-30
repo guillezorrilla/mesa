@@ -160,6 +160,7 @@ pub fn resume(
         "forkPoint",
         "forkCut",
         "goal",
+        "apiAsk",
         "bot",
         "slack",
         "reads",

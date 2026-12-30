@@ -164,7 +164,10 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
         attached.push(("request", sanitize::request(request, ask.response.as_ref())));
     }
     if let Some(response) = &ask.response {
-        attached.push(("response", sanitize::response(response)));
+        attached.push((
+            "response",
+            sanitize::response(response, ask.error.as_deref()),
+        ));
     } else if let Some(error) = &ask.error {
         attached.push(("response", sanitize::error(error)));
     }
@@ -201,7 +204,7 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
         }
         true
     });
-    let finding = finding::of(ask.response.as_ref(), ask.error.is_some());
+    let finding = finding::of(ask.response.as_ref(), ask.error.as_deref());
     let prompt = match ask.question.as_deref().map(str::trim) {
         Some("") => return Err(Failure::usage("Write a question first.")),
         Some(question) => Some(prompt::text(

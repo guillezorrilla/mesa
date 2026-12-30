@@ -146,6 +146,9 @@
 <li><code>--checkout &lt;string&gt;</code>: Use this linked worktree of the project</li>
 </ul>
 <p>Example: <code>cat exchange.json | mesa api investigate --project lantern-cove --json</code></p>
+<h3 id="mesa-api-extract"><code>mesa api extract &lt;session&gt;</code></h3>
+<p>Move an Ask AI conversation to Sessions without starting another agent</p>
+<p>Example: <code>mesa api extract a1b2c3d4</code></p>
 <h3 id="mesa-api-proposal"><code>mesa api proposal [--project &lt;string&gt;] [--checkout &lt;string&gt;] [--revision &lt;string&gt;]</code></h3>
 <p>Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing</p>
 <ul>
@@ -1859,7 +1862,7 @@
 <p>Record inbox item IDs accepted by macOS notification delivery</p>
 <p>Example: <code>mesa notifications delivered 2026-09-24T12:00:00.000Z:abc123</code></p>
 <h2 id="open">open</h2>
-<h3 id="mesa-open"><code>mesa open [project] [--general] [--agent &lt;string&gt;] [--attach] [--terminal] [--run &lt;string&gt;] [--background] [--mode &lt;string&gt;] [--view &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--goal &lt;string&gt;] [--goal-file &lt;string&gt;] [--from &lt;string&gt;] [--no-notes] [--as &lt;string&gt;] [--exact-goal] [--from-share &lt;string&gt;] [--apply-diff] [--yes] [--from-host &lt;string&gt;] [--advisor &lt;string&gt;] [--advisor-checks &lt;string&gt;] [--parent &lt;string&gt;] [--no-parent] [--after &lt;string&gt;] [--branch &lt;string&gt;] [--checkout &lt;string&gt;] [--worktree] [--with &lt;string&gt;] [--base &lt;string&gt;]</code></h3>
+<h3 id="mesa-open"><code>mesa open [project] [--general] [--agent &lt;string&gt;] [--attach] [--terminal] [--run &lt;string&gt;] [--background] [--api-ask] [--mode &lt;string&gt;] [--view &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--goal &lt;string&gt;] [--goal-file &lt;string&gt;] [--from &lt;string&gt;] [--no-notes] [--as &lt;string&gt;] [--exact-goal] [--from-share &lt;string&gt;] [--apply-diff] [--yes] [--from-host &lt;string&gt;] [--advisor &lt;string&gt;] [--advisor-checks &lt;string&gt;] [--parent &lt;string&gt;] [--no-parent] [--after &lt;string&gt;] [--branch &lt;string&gt;] [--checkout &lt;string&gt;] [--worktree] [--with &lt;string&gt;] [--base &lt;string&gt;]</code></h3>
 <p>Start an agent session for a project in a new tmux window</p>
 <ul>
 <li><code>--general</code>: Start without a project in the profile home folder</li>
@@ -1868,6 +1871,7 @@
 <li><code>--terminal</code>: Start a plain shell session with no coding agent</li>
 <li><code>--run &lt;string&gt;</code>: With --terminal: a command line the shell runs first, then the shell stays open</li>
 <li><code>--background</code>: Run Claude in its native background mode</li>
+<li><code>--api-ask</code>: Keep this session in API Studio's Ask AI drawer until moved to Sessions</li>
 <li><code>--mode &lt;string&gt;</code>: Native startup mode: plan (Claude Code, Antigravity CLI)</li>
 <li><code>--view &lt;string&gt;</code>: terminal (its TUI) or structured (mesa host); default: the profile</li>
 <li><code>--model &lt;string&gt;</code>: The agent's model for this session, such as sonnet; default: the agent's own</li>

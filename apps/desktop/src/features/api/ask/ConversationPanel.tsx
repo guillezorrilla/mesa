@@ -29,6 +29,8 @@ type Props = {
   onRequest: (request: ApiRequest) => void;
   onTurn: (turn: string, patch: Partial<Turn>) => void;
   onSession: (id: string) => void;
+  onMove?: () => void;
+  moving?: boolean;
   onFile: OpenEvidence;
 };
 
@@ -53,8 +55,14 @@ export function ConversationPanel(props: Props) {
             {stopping ? 'Stopping...' : 'Stop'}
           </Button>
         )}
-        <Button type="button" size="sm" variant="outline" onClick={() => onSession(session)}>
-          Open session
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={props.moving}
+          onClick={props.onMove ?? (() => onSession(session))}
+        >
+          {props.onMove ? 'Move to Sessions' : 'Open session'}
         </Button>
       </div>
       {!row && (

@@ -219,6 +219,14 @@
       "example": "cat exchange.json | mesa api investigate --project lantern-cove --json"
     },
     {
+      "name": "api extract",
+      "summary": "Move an Ask AI conversation to Sessions without starting another agent",
+      "args": [
+        "session"
+      ],
+      "example": "mesa api extract a1b2c3d4"
+    },
+    {
       "name": "api proposal",
       "summary": "Read the request correction or fix task an investigation reply proposes from JSON on stdin, applying nothing",
       "flags": {
@@ -4720,6 +4728,10 @@
         "background": {
           "type": "boolean",
           "description": "Run Claude in its native background mode"
+        },
+        "api-ask": {
+          "type": "boolean",
+          "description": "Keep this session in API Studio's Ask AI drawer until moved to Sessions"
         },
         "mode": {
           "type": "string",

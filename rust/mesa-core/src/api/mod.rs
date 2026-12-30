@@ -8,6 +8,7 @@ mod draft;
 mod editor;
 mod export;
 pub(crate) use export::request_template;
+mod guidance;
 mod hooks;
 pub mod import;
 pub mod investigate;
@@ -373,11 +374,20 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                         .with(json!({"reason":"api_transport","partial":response})),
                 );
             }
+            let mut data = json!(response);
+            let reason = guidance::reason(response.status);
+            data["reasonPhrase"] = json!(reason);
+            if response.status >= 500 && transport::may_write(&send.request) {
+                data["writeUnconfirmed"] = json!(true);
+            }
+            if let Some(hint) = guidance::hint(response.status, &response.body) {
+                data["guidance"] = json!(hint);
+            }
             (
-                json!(response),
+                data,
                 format!(
-                    "HTTP {} in {} ms, {} bytes",
-                    response.status, response.elapsed_ms, response.bytes
+                    "HTTP {} {} in {} ms, {} bytes",
+                    response.status, reason, response.elapsed_ms, response.bytes
                 ),
             )
         }

@@ -78,6 +78,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ("effort", o(text())),
         ("backgroundId", o(Matches(|s| hex(s, 8..=8)))),
         ("background", only(true.into())),
+        ("apiAsk", only(true.into())),
         ("agentSessionId", o(text())),
         ("forkOf", o(text())),
         ("forkPoint", o(text())),

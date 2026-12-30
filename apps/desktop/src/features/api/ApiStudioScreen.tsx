@@ -94,6 +94,7 @@ function Workbench({
   }, [s.dirty, onDirtyChange]);
   const backend = useBackendDraft(s, draft, clearDraft);
   const { workspace, collection, request, environment } = s;
+  const investigationResponse = s.last?.response ?? s.last?.partial;
   const screen = useRef<HTMLDivElement>(null);
   const width = useElementWidth(screen, 1200);
   const [libraryOverride, setLibraryOverride] = useState<boolean>();
@@ -395,12 +396,12 @@ function Workbench({
             s.exchanges.stale && s.last
               ? {
                   method: s.last.method,
-                  route: s.last.response?.exchange?.route,
-                  inputBytes: s.last.response?.exchange?.inputBytes,
+                  route: investigationResponse?.exchange?.route,
+                  inputBytes: investigationResponse?.exchange?.inputBytes,
                 }
               : undefined
           }
-          response={s.last?.response}
+          response={investigationResponse}
           error={s.last?.error}
           onRequest={editRequest}
           onSession={onSession}

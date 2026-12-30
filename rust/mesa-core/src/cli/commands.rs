@@ -121,6 +121,7 @@ fn answer(call: &Call) -> Option<ExitCode> {
         return Some(failure.answer(json));
     }
     match call.name.as_str() {
+        "api extract" => crate::sessions::ops::extract_ask(call),
         name if name.starts_with("api ") => Some(crate::api::answer(call)),
         "config" => match crate::profile::config::loaded(call) {
             Err(code) => Some(code),
