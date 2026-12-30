@@ -5,7 +5,7 @@ import type {
   ApiPair,
   ApiRequest,
 } from '@mesa/core/browser';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 
 type Line = ApiEvent | { type: 'ready' } | { type: 'end'; ok: boolean; reason?: string };
@@ -27,20 +27,6 @@ export function useProtocol(confirmOrigin: () => void) {
   >('Ready');
   const [pendingAck, setPendingAck] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(
-    () => () => {
-      const run = current.current;
-      if (!run) return;
-      current.current = undefined;
-      // KeptScreen stops effects while hidden but retains the visible run status.
-      setState('Cancelled');
-      if (run.closing) return;
-      run.unsubscribe?.();
-      void run.opening.then((id) => follow.close(id)).catch(() => {});
-    },
-    [follow],
-  );
 
   function finish(run: Run, next: 'Ready' | 'Cancelled' | 'Finished' | 'Failed', reason = '') {
     if (current.current !== run || run.closing) return;
@@ -65,6 +51,14 @@ export function useProtocol(confirmOrigin: () => void) {
         () => closed(false),
       );
   }
+
+  function cancel() {
+    if (current.current) finish(current.current, 'Cancelled');
+  }
+
+  // KeptScreen stops effects on hide. Keep the same close barrier as an explicit cancel.
+  const cancelOnHide = useEffectEvent(cancel);
+  useEffect(() => () => cancelOnHide(), []);
 
   async function message(message: string) {
     const run = current.current;
@@ -100,6 +94,7 @@ export function useProtocol(confirmOrigin: () => void) {
       if (current.current !== run || run.closing) return;
       run.id = id;
       let submitted = false;
+      let sawConnection = false;
       const unsubscribe = await follow.onLine(id, (text) => {
         if (current.current !== run || run.closing) return;
         let line: Line;
@@ -112,15 +107,22 @@ export function useProtocol(confirmOrigin: () => void) {
         if (line.type === 'ready') {
           if (submitted) return;
           submitted = true;
+          if (run.qos1 && request.body) setPendingAck(true);
           void follow
             .write(id, JSON.stringify({ request, variables, once, authorization, connection }))
             .catch(fail);
         } else if (line.type === 'end') {
+          // The CLI emits connected before publishing. A lost stream can miss that event.
+          if (!sawConnection && !line.ok && line.reason && line.reason !== 'lost')
+            setPendingAck(false);
           if (line.ok) finish(run, 'Finished');
           else if (line.reason === 'confirm_origin') finish(run, 'Ready');
           else finish(run, 'Failed', line.reason && line.reason !== 'lost' ? line.reason : lost);
         } else {
-          if (line.type === 'connected' && line.pendingAck) setPendingAck(true);
+          if (line.type === 'connected') {
+            sawConnection = true;
+            if (line.pendingAck !== undefined) setPendingAck(line.pendingAck);
+          }
           if (line.type === 'puback') setPendingAck(false);
           setEvents((previous) => [...previous, line]);
         }
@@ -145,8 +147,6 @@ export function useProtocol(confirmOrigin: () => void) {
     error,
     send,
     message,
-    cancel: () => {
-      if (current.current) finish(current.current, 'Cancelled');
-    },
+    cancel,
   };
 }
