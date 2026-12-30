@@ -129,13 +129,26 @@ fn same_route(path: &str, route: &str) -> bool {
 }
 
 /// The requests of one test file. A file that cannot be read whole proves nothing.
-fn requests(root: &str, file: &str, method: &str, path: &str) -> Vec<Reference> {
+fn requests(
+    root: &str,
+    file: &str,
+    method: &str,
+    path: &str,
+    deadline: Instant,
+) -> Option<Vec<Reference>> {
     let text = checked_file(root, file)
         .and_then(Result::ok)
         .filter(|at| std::fs::metadata(at).is_ok_and(|meta| meta.len() <= LARGEST))
         .and_then(|at| std::fs::read_to_string(at).ok())
         .unwrap_or_default();
-    source::scan(file, &text, method, &|route| same_route(path, route))
+    Some(
+        source::scan(
+            file,
+            &text,
+            method,
+            &|route| same_route(path, route),
+            deadline,
+        )?
         .into_iter()
         .map(|found| Reference {
             path: file.to_owned(),
@@ -143,7 +156,8 @@ fn requests(root: &str, file: &str, method: &str, path: &str) -> Vec<Reference> 
             status: found.status,
             skipped: found.skipped,
         })
-        .collect()
+        .collect(),
+    )
 }
 
 fn sensitive_path(path: &str) -> bool {
@@ -223,7 +237,7 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
         }
     }
     args.extend(["--", "*test*", "*spec*", "*Test.*", "*Tests.*", "*Spec.*"]);
-    let start = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs(SECONDS);
     let mut files = vec![];
     let ended = process::run_lines("git", &args, SECONDS, &|| false, &mut |raw| {
         files.extend(
@@ -239,10 +253,10 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
     }
     for file in &files {
         // Half a search would name gaps that a later file covers.
-        if start.elapsed() > Duration::from_secs(SECONDS) {
+        if Instant::now() >= deadline {
             return None;
         }
-        for hit in requests(&code.root, file, &method, path) {
+        for hit in requests(&code.root, file, &method, path, deadline)? {
             let status = hit.status.filter(|status| missing.contains(status));
             if let Some(status) = status.filter(|_| !hit.skipped) {
                 missing.remove(&status);
@@ -258,6 +272,9 @@ pub(super) fn find(ask: &Ask, code: &Code) -> Option<Coverage> {
                 matches.push(hit);
             }
         }
+    }
+    if Instant::now() >= deadline {
+        return None;
     }
     let ran = |status: u16| {
         let label = format!("Status equals {status}");

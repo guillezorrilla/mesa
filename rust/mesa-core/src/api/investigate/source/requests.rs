@@ -19,6 +19,7 @@ pub(super) fn find(source: &Source, method: &str, same: &dyn Fn(&str) -> bool) -
             .is_some_and(|route| same(&route))
     };
     (0..source.tokens.len())
+        .take_while(|_| !source.expired())
         .filter_map(|at| {
             named(source, at, method, &routed)
                 .or_else(|| listed(source, at, method, &routed))
@@ -82,7 +83,11 @@ fn optioned(source: &Source, open: usize, method: &str, routed: &Routed) -> Opti
         Some(at) => (at + 2..at + 5).any(|at| names(source, at, method)),
         // Options held in a variable can name any method.
         None => {
-            method.eq_ignore_ascii_case("get")
+            // A constructed Request carries its own method and is matched at the inner call.
+            !arguments
+                .first()
+                .is_some_and(|a| source.word(a.start) == Some("new"))
+                && method.eq_ignore_ascii_case("get")
                 && matches!(
                     plain(client).as_str(),
                     "fetch" | "request" | "inject" | "axios"
@@ -142,6 +147,9 @@ fn names(source: &Source, at: usize, method: &str) -> bool {
 
 /// The path an argument names, with `{x}` for each part the source computes.
 fn route(source: &Source, argument: Range<usize>) -> Option<String> {
+    if argument.is_empty() || argument.end > source.tokens.len() {
+        return None;
+    }
     let level = source.parent(argument.start);
     let joined = argument
         .clone()

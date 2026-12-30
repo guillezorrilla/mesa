@@ -1,8 +1,10 @@
 //! The statements, blocks and brackets of a source file, from its tokens alone.
 use super::lex::{Kind, Language, Token, lex};
 use std::ops::Range;
+use std::time::Instant;
 
 pub(super) struct Source<'a> {
+    deadline: Instant,
     pub language: Language,
     pub tokens: Vec<Token<'a>>,
     /// The statement each token is part of. A block in a statement holds statements of its own.
@@ -37,11 +39,16 @@ struct Frame {
 }
 
 impl<'a> Source<'a> {
-    pub fn read(file: &str, text: &'a str) -> Self {
+    pub fn expired(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
+
+    pub fn read(file: &str, text: &'a str, deadline: Instant) -> Option<Self> {
         let language = Language::of(file);
         let tokens = lex(text, language);
         let end = tokens.len();
         let mut source = Self {
+            deadline,
             language,
             statement: Vec::with_capacity(end),
             statements: Vec::new(),
@@ -60,9 +67,12 @@ impl<'a> Source<'a> {
             column: 0,
         }];
         for at in 0..end {
+            if source.expired() {
+                return None;
+            }
             source.place(at, &mut stack);
         }
-        source
+        Some(source)
     }
 
     fn place(&mut self, at: usize, stack: &mut Vec<Frame>) {
@@ -257,7 +267,7 @@ impl<'a> Source<'a> {
     }
 
     pub fn parent(&self, at: usize) -> Option<usize> {
-        self.parent[at]
+        self.parent.get(at).copied().flatten()
     }
 
     /// The arguments between the bracket at `open` and its end.

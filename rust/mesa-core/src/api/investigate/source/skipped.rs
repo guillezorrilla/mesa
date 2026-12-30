@@ -5,9 +5,13 @@ use std::ops::Range;
 
 pub(super) fn regions(source: &Source) -> Vec<Range<usize>> {
     let mut out: Vec<_> = (0..source.statements.len())
+        .take_while(|_| !source.expired())
         .filter_map(|statement| stopped(source, statement).or_else(|| marked(source, statement)))
         .collect();
     for at in 0..source.tokens.len() {
+        if source.expired() {
+            break;
+        }
         out.extend(match source.language {
             Language::Script => titled(source, at),
             Language::Python | Language::Ruby => None,

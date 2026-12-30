@@ -1,7 +1,15 @@
 use super::{Found, scan};
+use std::time::{Duration, Instant};
 
 fn read(file: &str, text: &str) -> Vec<Found> {
-    scan(file, text, "post", &|route| route == "/v1/orders")
+    scan(
+        file,
+        text,
+        "post",
+        &|route| route == "/v1/orders",
+        Instant::now() + Duration::from_secs(4),
+    )
+    .unwrap()
 }
 
 /// The one request of `text`: its status, and whether its test is skipped.
@@ -181,4 +189,53 @@ fn leaves_out_comments_and_marks_skipped_tests() {
         one("OrdersTest.java", &java.replace("@Disabled", "")),
         ACTIVE
     );
+}
+
+#[test]
+fn repository_match_does_not_borrow_evidence() {
+    for text in [
+        "api.post('/v1/orders').then(res => { log(res); }); api.post('/other').then(res => { expect(res.status).toBe(422); });",
+        "api.post('/v1/orders').then(res => { const alias = res; }); expect(alias.status).toBe(422);",
+        "const [a, b] = await Promise.all([api.post('/v1/orders'), api.post('/other')]); expect(b.status).toBe(422);",
+        "const r = await api.post('/v1/orders'); expect(r.status).toBe(expected || 422);",
+        "const r = await api.post('/v1/orders'); assert.equal(r.status, expected, 422);",
+    ] {
+        assert_eq!(one("orders.test.ts", text), UNKNOWN, "{text}");
+    }
+    assert_eq!(
+        one(
+            "orders_test.go",
+            "resp, err := http.Post(\"/v1/orders\", body)\nassert.Equal(t, http.StatusUnprocessableEntity, resp.StatusCode)"
+        ),
+        ACTIVE
+    );
+    assert_eq!(
+        one(
+            "orders_test.go",
+            "resp, err := http.Post(\"/v1/orders\", body)\nif status := resp.StatusCode; status != 422 { t.Fatal(status) }"
+        ),
+        ACTIVE
+    );
+    let pytest =
+        "r = client.post('/v1/orders')\nassert r.status_code == expected and len(r.content) == 422";
+    assert_eq!(one("test_orders.py", pytest), UNKNOWN);
+    assert_eq!(
+        one("test_orders.py", &pytest.replace("expected", "201")),
+        (Some(201), false)
+    );
+    let fetch = "const r = await fetch(new Request('/v1/orders', { method: 'POST' })); expect(r.status).toBe(422);";
+    assert_eq!(one("orders.test.ts", fetch), ACTIVE);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    assert_eq!(
+        scan("orders.test.ts", fetch, "get", &|_| true, deadline),
+        Some(vec![])
+    );
+    assert!(read("orders.test.ts", "app.inject({ method: 'POST', url:").is_empty());
+    assert!(scan("orders.test.ts", fetch, "post", &|_| true, Instant::now()).is_none());
+    for text in [
+        "api.post('/v1/orders').then(res => { expect(res.status).toBe(422); });",
+        "const r = await api.post('/v1/orders'); expect(r.status).toBe(422);",
+    ] {
+        assert_eq!(one("orders.test.ts", text), ACTIVE);
+    }
 }

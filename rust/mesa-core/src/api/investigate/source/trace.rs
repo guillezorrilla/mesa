@@ -15,14 +15,14 @@ enum Role {
 /// What the members and calls after a response read.
 enum Reading {
     Asserts(u16),
-    Status,
+    Status(usize),
     Body,
     Response,
 }
 
 struct Trace<'s, 'a> {
     source: &'s Source<'a>,
-    names: Vec<(&'a str, Role)>,
+    names: Vec<(&'a str, Role, usize)>,
 }
 
 pub(super) fn status(source: &Source, request: &Request) -> Option<u16> {
@@ -34,8 +34,8 @@ pub(super) fn status(source: &Source, request: &Request) -> Option<u16> {
     let sent = !request.built || trace.passed_on(request.at);
     match trace.follow(request.end) {
         Reading::Asserts(status) => return Some(status),
-        Reading::Status => {
-            if let Some(status) = required(source, home) {
+        Reading::Status(at) => {
+            if let Some(status) = required(source, home, at) {
                 return Some(status);
             }
             trace.assign(home, Role::Status);
@@ -46,7 +46,9 @@ pub(super) fn status(source: &Source, request: &Request) -> Option<u16> {
     }
     let end = source.blocks[trace.scope(home)].tokens.end;
     for next in home + 1..source.statements.len() {
-        if source.statements[next].head >= end || trace.names.is_empty() {
+        let head = source.statements[next].head;
+        trace.names.retain(|&(_, _, until)| head < until);
+        if source.expired() || head >= end || trace.names.is_empty() {
             break;
         }
         if source.statements[next].head > request.at {
@@ -81,7 +83,11 @@ impl<'a> Trace<'_, 'a> {
 
     fn role(&self, at: usize) -> Option<Role> {
         let word = self.source.word(at)?;
-        let (_, role) = self.names.iter().rev().find(|(name, _)| *name == word)?;
+        let (_, role, _) = self
+            .names
+            .iter()
+            .rev()
+            .find(|(name, _, until)| *name == word && at < *until)?;
         let own = !self.source.follows(at, &["."])
             || (at > 1 && matches!(self.source.before(at - 1), Some("this" | "self")));
         // A key is not the variable of the same name.
@@ -143,7 +149,7 @@ impl<'a> Trace<'_, 'a> {
                     return Reading::Asserts(status);
                 }
             } else if member(name) && !body {
-                return Reading::Status;
+                return Reading::Status(at);
             } else {
                 body |= matches!(
                     plain(name).as_str(),
@@ -183,16 +189,27 @@ impl<'a> Trace<'_, 'a> {
                 continue;
             };
             for at in names {
-                self.name(at, Role::Response);
+                self.bind(at, Role::Response, argument.end);
             }
         }
     }
 
     fn name(&mut self, at: usize, role: Role) {
+        let Some(&statement) = self.source.statement.get(at) else {
+            return;
+        };
+        self.bind(
+            at,
+            role,
+            self.source.blocks[self.scope(statement)].tokens.end,
+        );
+    }
+
+    fn bind(&mut self, at: usize, role: Role, until: usize) {
         if let Some(word) = self.source.word(at)
             && !matches!(word, "err" | "error" | "_" | "done")
         {
-            self.names.push((word, role));
+            self.names.push((word, role, until));
         }
     }
 
@@ -258,7 +275,15 @@ impl<'a> Trace<'_, 'a> {
                 .collect();
         }
         if left.iter().any(|&at| source.is(at, ",")) {
-            return left.into_iter().map(|at| (at, Some(role))).collect();
+            // Only Go's first return in `resp, err := call()` is unambiguous.
+            let first_return = source.language == Language::Go
+                && !source.own(statement).any(|at| {
+                    at > equals && source.is(at, ",") && source.parent(at) == source.parent(equals)
+                });
+            return left
+                .into_iter()
+                .map(|at| (at, (first_return && at == first).then_some(role)))
+                .collect();
         }
         // `res: Response` puts its type after the name, `Response res` before it.
         let typed = left.iter().position(|&at| source.is(at, ":"));
@@ -298,10 +323,10 @@ impl<'a> Trace<'_, 'a> {
         let own: Vec<_> = self.source.own(statement).collect();
         own.into_iter().find_map(|at| match self.role(at)? {
             Role::Request => None,
-            Role::Status => required(self.source, statement),
+            Role::Status => required(self.source, statement, at),
             Role::Response => match self.follow(at) {
                 Reading::Asserts(status) => Some(status),
-                Reading::Status => required(self.source, statement),
+                Reading::Status(end) => required(self.source, statement, end),
                 Reading::Body | Reading::Response => None,
             },
         })
@@ -319,7 +344,7 @@ impl<'a> Trace<'_, 'a> {
                     .get(1)
                     .is_some_and(|sent| self.role(sent.start) == Some(Role::Request));
                 if let Some(recorder) = arguments.first().and_then(|a| source.word(a.start)) {
-                    self.names.retain(|(name, _)| *name != recorder);
+                    self.names.retain(|(name, _, _)| *name != recorder);
                 }
                 if ours {
                     self.record(at + 1);
@@ -337,7 +362,7 @@ impl<'a> Trace<'_, 'a> {
                 Role::Request => Some(Role::Response),
                 Role::Status => None,
                 Role::Response => match self.follow(at) {
-                    Reading::Status => Some(Role::Status),
+                    Reading::Status(_) => Some(Role::Status),
                     Reading::Response => Some(Role::Response),
                     Reading::Asserts(_) | Reading::Body => None,
                 },
@@ -347,7 +372,7 @@ impl<'a> Trace<'_, 'a> {
             .into_iter()
             .filter_map(|(at, _)| source.word(at))
             .collect();
-        self.names.retain(|(name, _)| !given.contains(name));
+        self.names.retain(|(name, _, _)| !given.contains(name));
         if let Some(role) = role {
             self.assign(statement, role);
         }

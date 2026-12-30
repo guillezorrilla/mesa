@@ -106,10 +106,95 @@ pub(super) fn negative(word: &str) -> bool {
         .any(|part| word.contains(part))
 }
 
-/// The one status that `statement`, which reads a response's status, requires it to be.
-pub(super) fn required(source: &Source, statement: usize) -> Option<u16> {
+/// A literal or qualified constant, never a number somewhere inside an expression.
+fn literal(source: &Source, mut at: usize, end: usize) -> Option<u16> {
+    while at + 2 < end
+        && source.word(at).is_some()
+        && (source.is(at + 1, ".") || source.is(at + 1, "::"))
+    {
+        at += 2;
+    }
+    (at + 1 == end).then(|| code(source, at))?
+}
+
+fn operand(source: &Source, at: usize, end: usize) -> Option<u16> {
+    if source.is(at + 1, "==")
+        || source.is(at + 1, "===")
+        || source.is(at + 1, "!=")
+        || source.is(at + 1, "!==")
+    {
+        let start = at + 2;
+        let stop = (start..end)
+            .find(|&i| {
+                source.is(i, ",")
+                    || source.is(i, ";")
+                    || source.is(i, ")")
+                    || source.is(i, "{")
+                    || matches!(source.word(i), Some("and" | "or"))
+            })
+            .unwrap_or(end);
+        return literal(source, start, stop);
+    }
+    let open = source.parent(at).filter(|&i| source.is(i, "("))?;
+    let call = source.before(open).or_else(|| {
+        (open > 0 && source.is(open - 1, "!"))
+            .then(|| source.before(open - 1))
+            .flatten()
+    })?;
+    let args = source.arguments(open);
+    let index = args.iter().position(|arg| arg.end == at + 1)?;
+    let name = plain(call);
+    if matches!(name.as_str(), "expect" | "assertthat") && args.len() == 1 {
+        let close = source.close(open);
+        if !source.is(close + 1, ".")
+            || !source.is(close + 3, "(")
+            || !matches!(
+                plain(source.word(close + 2)?).as_str(),
+                "tobe" | "toequal" | "tostrictequal" | "isequalto" | "equal" | "eql"
+            )
+        {
+            return None;
+        }
+        let expected = source.arguments(close + 3).into_iter().next()?;
+        return literal(source, expected.start, expected.end);
+    }
+    if !matches!(
+        name.as_str(),
+        "is" | "equal"
+            | "equals"
+            | "strictequal"
+            | "assertsame"
+            | "asserteq"
+            | "assertequal"
+            | "assertequals"
+            | "equalvalues"
+            | "equalf"
+    ) {
+        return None;
+    }
+    let first = usize::from(source.language == Language::Go && args.len() >= 3);
+    let other = match index.checked_sub(first)? {
+        0 => first + 1,
+        1 => first,
+        _ => return None,
+    };
+    let expected = args.get(other)?;
+    literal(source, expected.start, expected.end)
+}
+
+/// The status required of the tracked read ending at `at`.
+pub(super) fn required(source: &Source, statement: usize, mut at: usize) -> Option<u16> {
     let own: Vec<_> = source.own(statement).collect();
-    let status = only(source, own.iter().copied())?;
+    // Go permits an initial assignment in the failing guard.
+    if source.language == Language::Go
+        && source.word(own[0]) == Some("if")
+        && source.is(at + 1, ";")
+        && source.is(own[0] + 2, ":=")
+        && source.word(own[0] + 1)? == source.word(at + 2)?
+    {
+        at += 2;
+    }
+    let status = operand(source, at, own.last()? + 1)?;
     let has = |marks: &[&str]| {
         own.iter()
             .any(|&at| marks.iter().any(|mark| source.is(at, mark)))

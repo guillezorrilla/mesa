@@ -122,7 +122,11 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
       return envelope({
         coverage: {
           checkout: '/resolved/review',
-          matches: [{ path: 'tests/orders.test.js', line: 3, status: 201 }],
+          matches: [
+            { path: 'tests/orders.test.js', line: 3, status: 201 },
+            { path: 'tests/orders.test.js', line: 3, status: 409 },
+            { path: 'tests/orders.test.js', line: 3, status: 201, skipped: true },
+          ],
           cases: [
             {
               status: 422,
@@ -171,7 +175,9 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   await click(button('Find repository tests'));
   await attached();
   expect(document.querySelector('#api-ask-goal')).toBeNull();
-  expect(tab('Repository (1)')).toBeDefined();
+  expect(tab('Repository (3)')).toBeDefined();
+  expect(document.body.textContent).toContain('tests/orders.test.js:3 (HTTP 409)');
+  expect(document.body.textContent).toContain('tests/orders.test.js:3 (HTTP 201), skipped');
   expect(lookups[0]).not.toContain('private-content');
   expect(calls.map((args) => args.slice(1, 3))).toEqual([['api', 'investigate']]);
   expect(document.body.textContent).toContain('No repository tests ran');

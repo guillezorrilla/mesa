@@ -10,6 +10,7 @@ mod tests;
 mod trace;
 
 use outline::Source;
+use std::time::Instant;
 
 /// One request a test file makes.
 #[derive(Debug, PartialEq)]
@@ -27,15 +28,18 @@ pub(super) fn scan(
     text: &str,
     method: &str,
     same: &dyn Fn(&str) -> bool,
-) -> Vec<Found> {
-    let source = Source::read(file, text);
+    deadline: Instant,
+) -> Option<Vec<Found>> {
+    let source = Source::read(file, text, deadline)?;
     let skipped = skipped::regions(&source);
-    requests::find(&source, method, same)
+    let found = requests::find(&source, method, same)
         .into_iter()
+        .take_while(|_| !source.expired())
         .map(|request| Found {
             line: source.tokens[request.at].line,
             status: trace::status(&source, &request),
             skipped: skipped.iter().any(|region| region.contains(&request.at)),
         })
-        .collect()
+        .collect();
+    (!source.expired()).then_some(found)
 }
