@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
+import type { ApiLibrary } from '@mesa/core/browser';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
   click,
   envelope,
+  failure,
   fakeBridge,
   fill,
   labelled,
@@ -13,6 +15,10 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
+import { initialSettings } from './editor/settings';
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 test('the last HTTP result follows the request back to its folder without saving the response', async () => {
   const request = {
@@ -203,4 +209,71 @@ test('file selections belong to one send and cannot follow a changed form row', 
   await click(button('Investigate'));
   expect(JSON.parse(preview)).toMatchObject({ kind: 'investigate', response: { status: 422 } });
   expect(preview).not.toMatch(/AP8B|sample.bin|invented-|blue|base64|credentials/);
+});
+
+test('the library duplicates the chosen environment and the overview keeps chained paths and failures', async () => {
+  const pair = { key: 'apiHost', value: 'http://127.0.0.1:9', enabled: true, description: '' };
+  const request = {
+    id: 'a',
+    name: 'Start checkout',
+    folder: 'Orders',
+    method: 'GET',
+    url: '{{apiHost}}{{api-path}}/checkout',
+    headers: [],
+    body: '',
+    description: '',
+    settings: initialSettings,
+  };
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    requests: [request],
+    variables: [{ ...pair, key: 'api-path', value: '/v1' }],
+  };
+  const workspace = {
+    id: 'w',
+    name: 'Local',
+    collections: [collection],
+    environments: [
+      { id: 'local', name: 'Local', variables: [pair] },
+      { id: 'stage', name: 'Staging', variables: [{ ...pair, value: 'http://stage.invalid' }] },
+    ],
+    view: { current: 'a', tabs: ['a'], activeEnv: 'local' },
+  };
+  let saved: ApiLibrary | undefined;
+  const { bridge } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api send': () => failure('Could not connect.', 'internal'),
+    'api save': (_, input) => {
+      saved = JSON.parse(input ?? '');
+      return envelope({ ...saved, revision: 2 });
+    },
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
+  await click(
+    [...document.querySelectorAll<HTMLElement>('aside button')].find(
+      (el) => el.textContent === 'Harbor',
+    ),
+  );
+  const row = document.querySelector('[data-group="Orders"] li button')?.textContent;
+  expect(row).toContain('{{api-path}}/checkout');
+  expect(row).toContain('Failed');
+
+  await click(labelled('Duplicate Staging'));
+  expect(document.body.innerHTML).not.toContain('stage.invalid');
+  await click(button('Duplicate'));
+  await click(button('Save all'));
+  const environments = saved?.workspaces[0]?.environments ?? [];
+  expect(environments.map((e) => e.name)).toEqual(['Local', 'Staging', 'Staging copy']);
+  expect(environments[2]?.variables).toEqual(environments[1]?.variables);
+  expect(environments[2]?.id).not.toBe('stage');
+  expect(saved?.workspaces[0]?.view?.activeEnv).toBe('local');
+  await click(button('API specs'));
+  expect(document.querySelector('[data-testid="api-contract"]')).not.toBeNull();
 });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ApiLibrary, ApiPlanInput } from '@mesa/core/browser';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
@@ -19,6 +19,9 @@ import {
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
 import { initialSettings } from '../editor/settings';
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 async function previewFiles(files: File[]) {
   await click(button('Import'));

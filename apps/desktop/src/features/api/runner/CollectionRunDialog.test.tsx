@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ApiRequest, ApiRun } from '@mesa/core/browser';
 import { act, useState } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
@@ -22,6 +22,9 @@ import { initialSettings } from '../editor/settings';
 import { CollectionRunner } from './CollectionRunDialog';
 import hookTimeout from './hookTimeout.json' with { type: 'json' };
 import selectedRun from './selectedRun.json' with { type: 'json' };
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 const request = (id: string, folder: string): ApiRequest => ({
   id,

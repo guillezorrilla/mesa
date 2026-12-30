@@ -15,13 +15,16 @@ import { methodColor } from './editor/methodColor';
 import { groupRequests } from './requestFolders';
 
 /** The path alone, as every row of a collection tends to repeat the same host. */
-const route = (url: string) => url.replace(/^(?:[a-z]+:\/\/|\{\{)[^/]*(?=\/)/i, '');
+const route = (url: string) =>
+  url.replace(/^(?:[a-z]+:\/\/[^/]*(?=\/)|\{\{[^{}]*\}\}[^/{]*(?=[/{]))/i, '');
 
 /** A collection at a glance: what it is for, and its requests by folder with their last response. */
 export function CollectionOverview(props: {
   collection: ApiCollection;
   /** The last response of each request sent, by request id. */
   results: Record<string, ApiResponse>;
+  /** Whether the last send of a request ended without a response. */
+  failed: (id: string) => boolean;
   onOpen: (request: ApiRequest) => void;
   onNew: (folder: string) => void;
   onDescription: (value: string) => void;
@@ -99,6 +102,7 @@ export function CollectionOverview(props: {
                       <RequestRow
                         request={request}
                         result={props.results[request.id]}
+                        failed={props.failed(request.id)}
                         onOpen={() => props.onOpen(request)}
                       />
                     </li>
@@ -113,7 +117,12 @@ export function CollectionOverview(props: {
   );
 }
 
-function RequestRow(props: { request: ApiRequest; result?: ApiResponse; onOpen: () => void }) {
+function RequestRow(props: {
+  request: ApiRequest;
+  result?: ApiResponse;
+  failed: boolean;
+  onOpen: () => void;
+}) {
   const { request, result } = props;
   return (
     <button
@@ -149,6 +158,7 @@ function RequestRow(props: { request: ApiRequest; result?: ApiResponse; onOpen: 
           <span>{Math.round(result.elapsedMs)} ms</span>
         </span>
       )}
+      {props.failed && <span className="text-right text-state-failed text-xs">Failed</span>}
     </button>
   );
 }

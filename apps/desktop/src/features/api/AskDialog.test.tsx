@@ -2,7 +2,7 @@
 import type { TreeRow } from '@mesa/core';
 import type { ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { act, useState } from 'react';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import {
   attached,
   button,
@@ -23,6 +23,9 @@ import {
 import { ApiStudioScreen } from './ApiStudioScreen';
 import { AskDialog } from './AskDialog';
 import { useThreads } from './ask/threads';
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 const settings = {
   httpVersion: 'Auto',

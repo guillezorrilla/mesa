@@ -1,4 +1,15 @@
-import { Boxes, ChevronDown, ChevronRight, GitBranch, History, Layers, Plus } from 'lucide-react';
+import type { ApiEnvironment } from '@mesa/core/browser';
+import {
+  BookOpen,
+  Boxes,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  GitBranch,
+  History,
+  Layers,
+  Plus,
+} from 'lucide-react';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
@@ -18,11 +29,16 @@ import type { NewKind, Studio } from './useStudio';
 export function StudioLibrary({
   studio: s,
   create,
+  duplicate,
+  openSpecs,
   visible,
 }: {
   visible: boolean;
   studio: Studio;
   create: (kind: NewKind) => void;
+  duplicate: (environment: ApiEnvironment) => void;
+  /** None on another machine, whose checkouts are not here to review. */
+  openSpecs?: () => void;
 }) {
   const [view, setView] = useState('library');
   const [filter, change] = useState('');
@@ -161,18 +177,25 @@ export function StudioLibrary({
             {s.workspace.environments
               .filter((e) => match(e.name))
               .map((e) => (
-                <MenuRow
-                  key={e.id}
-                  className={row}
-                  aria-current={s.environment === e}
-                  onClick={() => s.select(e.id)}
-                >
-                  <Layers />
-                  <span className="truncate">{e.name}</span>
-                  {s.activeEnv === e.id && (
-                    <span className="ml-auto text-state-idle text-xs">Active</span>
-                  )}
-                </MenuRow>
+                <div key={e.id} className="flex items-center">
+                  <MenuRow
+                    className={`${row} flex-1`}
+                    aria-current={s.environment === e}
+                    onClick={() => s.select(e.id)}
+                  >
+                    <Layers />
+                    <span className="truncate">{e.name}</span>
+                    {s.activeEnv === e.id && (
+                      <span className="ml-auto text-state-idle text-xs">Active</span>
+                    )}
+                  </MenuRow>
+                  <IconButton
+                    label={`Duplicate ${e.name}`}
+                    icon={Copy}
+                    size="icon-xs"
+                    onClick={() => duplicate(e)}
+                  />
+                </div>
               ))}
           </FoldGroup>
         </div>
@@ -187,6 +210,12 @@ export function StudioLibrary({
             </span>
           </MenuRow>
         ))}
+        {openSpecs && (
+          <MenuRow className={row} onClick={openSpecs}>
+            <BookOpen />
+            API specs
+          </MenuRow>
+        )}
         {s.request && s.collection && (
           <CollectionRunner
             library
@@ -205,19 +234,19 @@ export function NewDialog({
   studio: s,
   kind,
   folder,
-  duplicate,
+  copy,
   close,
 }: {
   studio: Studio;
   kind: NewKind;
   folder?: string;
-  duplicate?: boolean;
+  copy?: ApiEnvironment;
   close: () => void;
 }) {
-  const [name, setName] = useState(duplicate ? `${s.environment?.name} copy` : '');
+  const [name, setName] = useState(copy ? `${copy.name} copy` : '');
   const [protocol, setProtocol] = useState('HTTP');
   const [path, setPath] = useState(folder ?? '');
-  const title = (duplicate ? 'Duplicate ' : 'New ') + kind;
+  const title = (copy ? 'Duplicate ' : 'New ') + kind;
   const list =
     kind === 'workspace'
       ? s.workspaces
@@ -239,18 +268,12 @@ export function NewDialog({
       onCancel={close}
       submit={{
         testId: 'api-create',
-        label: duplicate ? 'Duplicate' : 'Create',
+        label: copy ? 'Duplicate' : 'Create',
         disabled: !name.trim() || exists,
       }}
       error={exists ? 'Choose a different name.' : undefined}
       onSubmit={() => {
-        s.create(
-          kind,
-          name.trim(),
-          path.trim(),
-          duplicate ? s.environment?.variables : [],
-          clients[protocol],
-        );
+        s.create(kind, name.trim(), path.trim(), copy?.variables, clients[protocol]);
         close();
       }}
     >
