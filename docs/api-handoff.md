@@ -35,3 +35,22 @@ mesa api import --json < fleet.mesa-api.json
 ```
 
 To create a file, repeat the share request with the preview's `data` object as `reviewed` and a `destination` object containing `repository` and `file`. To recheck a Git handoff, repeat the handoff request with the returned `data.snapshot` as `snapshot`. Save accepted drafts with the existing revision-checked `mesa api save` flow.
+
+## Review changes and package references
+
+A handoff can contain a subset of a workspace. An absent collection or request might have been removed upstream or left out deliberately. Review the local-only names before choosing Copy or Skip per collection. Mesa compares names, methods, URLs, response captures, bodies and headers. The comparison marks disabled headers, even when their names and references match. Masking can explain a difference. A matching name alone does not establish common ancestry. Keep both drafts when the same request changed on each side.
+
+Collections with a built-in `lodash.get` response capture start unchecked. Select one explicitly in Handoff or list its ID in `collections` on `mesa api share`. Check the response path and variable name in the preview, for example `"lodashGet":{"source":"data.id","name":"shipId"}`. The recipient sees the mapping before copying. Only Run collection applies it. No response value, package code or package installation travels with the file. Mesa refuses captures on requests with response checks because the handoff omits the checks that decide whether to capture a value. Other runner hooks, scripts and protocol clients prevent sharing the selected collection. See [ADR-0064](adr/0064-api-collection-runs.md).
+
+## Verification for #1895
+
+The focused desktop case `workspace sharing` passed locally with the shared fake bridge. It exercised a stale export, selection defaults, a changed Git snapshot, cancellation, reopening, same-name edits, a capture preview, local-only items, Skip and Copy. It checked that the private fixture value stayed out of the comparison and that no save or send occurred.
+
+The CLI fixture `api_workspace_sharing` awaits CI. It uses disposable Git repositories and invented values to check file creation, canary exclusion, stale inputs, restoration from a pinned revision, preservation of environment values and rejection of unsafe package fields. Require a nonzero count for each command.
+
+```sh
+(cd rust && cargo test -p mesa-cli --test app api_workspace_sharing)
+pnpm exec vitest run apps/desktop/src/features/api -t "workspace sharing"
+```
+
+Live verification remains open. With two isolated profiles and checkouts offline, export a saved collection, inspect the file for canaries, commit it locally and edit the same request on both sides. Cancel and reopen, change the source after preview and check that Add refuses it. Repeat with a changed destination. Copy only the accepted collection, then recover a removed collection from the earlier commit and verify that unrelated drafts survive.
