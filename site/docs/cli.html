@@ -3142,9 +3142,9 @@
 <h3 id="mesa-share-request"><code>mesa share request [--project &lt;string&gt;] [--paths] [--expect &lt;string&gt;] [--yes]</code></h3>
 <p>Preview one sanitized API Studio request from stdin or publish it by sealed link</p>
 <ul>
-<li><code>--project</code>: Apply the linked project's sharing policy</li>
+<li><code>--project &lt;string&gt;</code>: Apply the linked project's sharing policy</li>
 <li><code>--paths</code>: Include reviewed path segments, still hiding the origin and query values</li>
-<li><code>--expect</code>: Confirm the exact request and destination from the preview</li>
+<li><code>--expect &lt;string&gt;</code>: Confirm the exact request and destination from the preview</li>
 <li><code>--yes</code>: Publish the reviewed request template</li>
 </ul>
 <p>Example: <code>cat request.json | mesa share request --json</code></p>

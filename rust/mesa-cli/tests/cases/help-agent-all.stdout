@@ -4438,9 +4438,9 @@ Example: `mesa share remove a1b2c3d4`
 
 Preview one sanitized API Studio request from stdin or publish it by sealed link
 
-- `--project`: Apply the linked project's sharing policy
+- `--project <string>`: Apply the linked project's sharing policy
 - `--paths`: Include reviewed path segments, still hiding the origin and query values
-- `--expect`: Confirm the exact request and destination from the preview
+- `--expect <string>`: Confirm the exact request and destination from the preview
 - `--yes`: Publish the reviewed request template
 
 Example: `cat request.json | mesa share request --json`
