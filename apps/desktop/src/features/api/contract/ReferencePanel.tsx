@@ -7,16 +7,20 @@ import { Operation } from './Operation';
 
 /** The exported reference as it reads, searchable. `find` starts it at one operation. */
 export function ReferencePanel({ docs, find }: { docs: string; find: string }) {
-  const [search, setSearch] = useState(find);
+  const [search, setSearch] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
   const copy = useCopyText();
   // The row that asked for this operation is gone, so the keyboard moves here.
   useEffect(() => {
     if (find) field.current?.focus();
   }, [find]);
-  const query = search.trim().toLowerCase();
+  const query = (search ?? find).trim().toLowerCase();
   const [intro = '', ...operations] = docs.split('\n## ');
-  const matches = operations.filter((section) => section.toLowerCase().includes(query));
+  const matches = operations.filter((section) =>
+    find && search === undefined
+      ? section.split('\n', 1)[0] === `\`${find}\``
+      : section.toLowerCase().includes(query),
+  );
   return (
     <>
       <Input
@@ -27,7 +31,7 @@ export function ReferencePanel({ docs, find }: { docs: string; find: string }) {
         }}
         aria-label="Search documentation"
         placeholder="Search routes, methods or response codes"
-        value={search}
+        value={search ?? find}
         onChange={(event) => setSearch(event.target.value)}
       />
       {query && (
