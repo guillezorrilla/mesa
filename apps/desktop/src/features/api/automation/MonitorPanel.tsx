@@ -67,7 +67,9 @@ export function MonitorPanel({
           ) : (
             <>
               <Play />
-              {monitor.history[0] ? 'Resume' : 'Start monitor'}
+              {monitor.history[0] || monitor.lastCompletedPassed != null
+                ? 'Resume'
+                : 'Start monitor'}
             </>
           )}
         </Button>

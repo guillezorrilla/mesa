@@ -134,6 +134,7 @@ test('automation run uses only the sanitized loopback example, shows retries and
   });
   await click(tab('Monitor'));
   await click(button('Start monitor'));
+  expect(document.body.textContent).not.toContain('Inbox notification unconfirmed');
   await click(button('Inspect flow'));
   expect(document.body.textContent).toContain('Retry 1 / HTTP 503');
   expect(document.body.textContent).toContain('Local notification recorded / failed');
@@ -345,8 +346,8 @@ test('automation run reports missed checks, pauses a running check and mends unm
       example,
       nextAt: Date.now() + 60000,
       missed: 3,
-      requests: 2,
-      unmatched: 1,
+      requests: 5,
+      unmatched: 4,
       lastCompletedPassed: false,
       transitionAt: 0,
       history: [
@@ -397,10 +398,54 @@ test('automation run reports missed checks, pauses a running check and mends unm
       ],
     },
   };
+  for (const route of ['/ready', '/missing'] as const) {
+    data.monitor.history.push({
+      id: route,
+      at: 0,
+      route,
+      retries: 0,
+      example,
+      flow,
+      attempts: [{ status: 404, ok: null, passed: false }],
+      mapped: null,
+      branch: null,
+      verification: null,
+      cancelled: false,
+      passed: false,
+      transition: route === '/missing' ? 'failed' : null,
+      notification: null,
+    });
+  }
+  data.monitor.route = '/missing';
   const { bridge } = fakeBridge({
     'api automation': (_, stdin) => {
       const action: ApiAutomationAction = JSON.parse(stdin ?? '');
       actions.push(action);
+      if (action.action === 'configure') data.monitor.route = action.route;
+      if (action.action === 'forget') data.monitor.history = [];
+      if (action.action === 'resume') {
+        data.monitor.nextAt = Date.now() + 60000;
+        data.monitor.lastCompletedPassed = true;
+        data.monitor.transitionAt = 2;
+        data.monitor.history = [
+          {
+            id: 'recovery',
+            at: 2,
+            route: '/health',
+            retries: 0,
+            example,
+            flow: { ...flow, onTrue: 'pass' },
+            attempts: [{ status: 200, ok: true, passed: true }],
+            mapped: true,
+            branch: 'pass',
+            verification: null,
+            cancelled: false,
+            passed: true,
+            transition: 'recovered',
+            notification: null,
+          },
+        ];
+      }
       if (action.action === 'run') return running.promise;
       if (action.action === 'pause') data.monitor.nextAt = null;
       return envelope(structuredClone(data));
@@ -426,12 +471,24 @@ test('automation run reports missed checks, pauses a running check and mends unm
   expect(document.body.textContent).toContain('Missed checks');
   await click(button('Open Mock'));
   expect(document.body.textContent).toContain('This path cannot be saved as an example.');
+  expect(labelled('Request /health instead of /ready')).toBeFalsy();
+  await click(labelled('Request /health instead of /missing'));
   await click(labelled('Add example for GET /orders'));
   expect((labelled('Example 1 path') as HTMLInputElement).value).toBe('/orders');
   expect(labelled('Add example for GET /orders')).toBeFalsy();
   await click(button('Save settings'));
   expect(actions.at(-1)).toMatchObject({
     action: 'configure',
+    route: '/health',
     examples: [{ method: 'GET', path: '/orders', status: 200, body: {} }],
   });
+  await click(tab('History'));
+  await click(button('Clear history'));
+  await click(tab('Monitor'));
+  expect(document.body.textContent).toContain('Failing since');
+  expect(button('Resume')).toBeTruthy();
+  expect(button('Inspect flow')).toBeFalsy();
+  await click(button('Resume'));
+  expect(document.body.textContent).toContain('Recovered');
+  expect(document.body.textContent).toContain('Inbox notification unconfirmed');
 });
