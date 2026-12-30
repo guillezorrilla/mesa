@@ -7,6 +7,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { UnreadDot } from '@/features/bots/unread/UnreadDot';
 import { substringFilter } from '@/lib/text/substringFilter';
 import { RailButton } from './RailButton';
 
@@ -16,6 +17,7 @@ export type RailItem = {
   mark: ReactNode;
   label: string;
   line?: string;
+  unread?: boolean;
   current: boolean;
   open: () => void;
 };
@@ -36,6 +38,7 @@ export function RailCapped(props: {
   const { kind, items } = props;
   const [open, setOpen] = useState(false);
   const rest = items.slice(SHOWN);
+  const unread = rest.some((item) => item.unread);
   return (
     <>
       {items.slice(0, SHOWN).map((item) => (
@@ -54,11 +57,12 @@ export function RailCapped(props: {
           <PopoverTrigger asChild>
             <RailButton
               data-testid={`rail-more-${kind}`}
-              label={`${rest.length} more ${kind}`}
+              label={`${rest.length} more ${kind}${unread ? ', unread' : ''}`}
               current={rest.some((item) => item.current)}
               className="text-[11px]"
             >
               +{rest.length}
+              {unread && <UnreadDot label="Unread" className="absolute top-0.5 right-0.5" />}
             </RailButton>
           </PopoverTrigger>
           <PopoverContent side="right" align="end" aria-label={`More ${kind}`} className="w-64 p-0">

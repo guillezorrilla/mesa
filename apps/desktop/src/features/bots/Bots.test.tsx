@@ -223,6 +223,15 @@ test('folded, the group shows four avatars and the rest as a number, and stays f
   expect(byTestId('sidebar-bot')).toHaveLength(5);
 });
 
+test('folded, the group has a dot by the number when a bot it hides is unread', async () => {
+  const five = ['ebb', 'flow', 'gull', 'kelp', 'reef'].map((name) => testBot(name));
+  const unread = managedRow('aaaaaaaa', { bot: 'reef', home: true, unread: true });
+  const { byTestId } = await show(five, [unread], {}, 'elsewhere');
+  await click(button('Bots'));
+  expect(byTestId('bot-unread')).toHaveLength(1);
+  expect(byTestId('bot-unread')[0]?.parentElement?.textContent).toBe('+1');
+});
+
 test('bots that cannot be read leave their sessions under Projects', async () => {
   const listed = async (answers = {}) =>
     (await show([scout], [home, worker], answers)).byTestId('in-projects')[0]?.textContent;

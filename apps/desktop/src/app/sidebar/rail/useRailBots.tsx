@@ -22,6 +22,7 @@ export function useRailBots(view: WorkspaceView): RailItem[] {
     ),
     label: unread(activity) ? `${botLabel(bot.name)}, unread` : botLabel(bot.name),
     line: activity.line,
+    unread: unread(activity),
     current: open?.id === bot.id,
     open: () => void bots.openChat(bot.name),
   }));

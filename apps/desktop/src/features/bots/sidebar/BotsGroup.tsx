@@ -24,6 +24,7 @@ import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
 import { type BotState, neediestFirst, withActivity } from '../botActivity';
 import { botLabel } from '../botName';
+import { UnreadDot } from '../unread/UnreadDot';
 import { useBotUnread } from '../unread/useBotUnread';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
@@ -84,7 +85,12 @@ export function BotsGroup(props: {
               </span>
             ))}
             {all.length > FOLDED && (
-              <span className="text-muted-foreground text-xs">+{all.length - FOLDED}</span>
+              <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                +{all.length - FOLDED}
+                {first.slice(FOLDED).some(({ activity }) => unread(activity)) && (
+                  <UnreadDot label="Unread" />
+                )}
+              </span>
             )}
           </span>
         )
