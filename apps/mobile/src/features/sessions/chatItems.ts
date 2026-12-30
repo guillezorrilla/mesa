@@ -92,7 +92,9 @@ export function chatItems(
   echoes: Outgoing[],
   steps: PhoneStep[] = [],
 ): ChatItem[] {
-  const said = new Set(replies.filter((r) => r.from === 'you').map((r) => r.segments[0]?.text));
+  // A queue hands over several messages as one, a blank line between them.
+  const said = replies.filter((r) => r.from === 'you').map((r) => `\n\n${r.segments[0]?.text}\n\n`);
+  const holds = (text: string) => said.some((each) => each.includes(`\n\n${text}\n\n`));
   const confirmed = new Set(replies.map((r) => r.sendId));
   const items: Omit<ChatItem, 'first'>[] = [
     ...withSteps(replies, steps)
@@ -121,8 +123,7 @@ export function chatItems(
       ),
     ...echoes
       .filter(
-        (echo) =>
-          echo.sending || (echo.sendId ? !confirmed.has(echo.sendId) : !said.has(echo.text)),
+        (echo) => echo.sending || (echo.sendId ? !confirmed.has(echo.sendId) : !holds(echo.text)),
       )
       .map((echo) => ({
         key: `echo:${echo.key}`,

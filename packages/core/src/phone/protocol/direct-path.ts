@@ -2,15 +2,17 @@ import { directUrls, type MacPath, pathOfUrl, storedDirectUrl } from './direct.j
 import type { PhoneMessage } from './envelope.js';
 import type { Mailbox } from './mailbox.js';
 
-/** Only the first dial can hold ordinary sends off the relay (#1129). */
-export const HEAD_START_MS = 1000;
+/** How long a dial may take. */
+export const DIAL_MS = 1000;
+/** Only the first dial can hold ordinary sends off the relay (#1129), this long (orca's grace). */
+export const HEAD_START_MS = 450;
 const FAST_RETRY_MS = 15_000;
 export const RETRY_MS = 60_000;
 
 /** One Mac's direct path. Only a sealed ready earns a place in the Pairing's Keychain item. */
 export function directPath(
   deps: { wait: (ms: number) => Promise<void>; now: () => number },
-  box: Pick<Mailbox, 'dial' | 'undial' | 'askDirect'>,
+  box: Pick<Mailbox, 'dial' | 'undial' | 'askDirect' | 'release'>,
   on: { path: (path: MacPath) => void; remember?: (url: string | undefined) => void },
   stored?: string,
 ) {
@@ -47,8 +49,9 @@ export function directPath(
       advertised = undefined;
     } else return;
     dialing = true;
+    if (hold) later(HEAD_START_MS, box.release);
     hold = false;
-    later(HEAD_START_MS, () => {
+    later(DIAL_MS, () => {
       dialing = false;
       box.undial();
       if (!kept && !afterProbe) return;

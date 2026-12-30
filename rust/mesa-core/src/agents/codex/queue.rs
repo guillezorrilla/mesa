@@ -7,13 +7,8 @@ use serde_json::{Map, Value};
 
 pub(crate) struct Thread<'a>(&'a str);
 
-pub(crate) enum Purpose {
-    Send,
-    Reports,
-}
-
-// A nested Codex startup can leave an ambiguity marker forever. For child news
-// only, require the recorded parent to have since completed a whole turn.
+// A nested Codex startup can leave an ambiguity marker forever. After one, require the
+// recorded session to have since completed a whole turn.
 fn confirmed_turn(log: &[Map<String, Value>], session: &str, thread: &str) -> bool {
     let mut parent = log.iter().rev().filter(|e| events::parent(e));
     let Some(stop) = parent.next() else {
@@ -48,6 +43,8 @@ fn confirmed_turn(log: &[Map<String, Value>], session: &str, thread: &str) -> bo
                     return false;
                 }
             }
+            // Compaction restarts the same thread in the middle of its turn.
+            Some("SessionStart") if hook["payload"]["source"] == "compact" => {}
             Some("SessionStart" | "SessionEnd" | "Stop" | "StopContinued" | "Interrupt") => {
                 return false;
             }
@@ -58,7 +55,7 @@ fn confirmed_turn(log: &[Map<String, Value>], session: &str, thread: &str) -> bo
 }
 
 /// Only use an exact thread UUID. An older CLI can interpret an unknown subcommand as a prompt.
-pub(crate) fn idle<'a>(call: &Call, record: &'a Value, purpose: Purpose) -> Option<Thread<'a>> {
+pub(crate) fn idle<'a>(call: &Call, record: &'a Value) -> Option<Thread<'a>> {
     if record["agent"] != "codex"
         || record["kind"] != "interactive"
         || record["view"] == "structured"
@@ -81,7 +78,7 @@ pub(crate) fn idle<'a>(call: &Call, record: &'a Value, purpose: Purpose) -> Opti
     if let Some(index) = log
         .iter()
         .rposition(|e| e["event"] == "SessionIdentityAmbiguous")
-        && (matches!(purpose, Purpose::Send) || !confirmed_turn(&log[index + 1..], session, id))
+        && !confirmed_turn(&log[index + 1..], session, id)
     {
         return None;
     }

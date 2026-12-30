@@ -53,6 +53,11 @@ test("this screen's sends follow the conversation until the transcript holds the
     echoes,
   );
   expect(landed.map((i) => i.key)).toEqual(['you:p:2026-11-12T10:05:00Z', 'echo:e2']);
+  const together = chatItems(
+    [{ ...reply('p', null, 'you'), segments: text('Fix the lint\n\nRun the tests') }],
+    echoes,
+  );
+  expect(together.map((i) => i.key)).toEqual(['you:p:null', 'echo:e2']);
 });
 
 test('the new count is how many messages came after the last one seen', () => {

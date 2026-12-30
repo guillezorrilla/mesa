@@ -478,15 +478,42 @@ fn claude_message(entry: &Map<String, Value>, line: &str) -> Option<Message> {
     {
         return None;
     }
-    message_of(entry.get("message"), entry.get("timestamp"), line)
+    message_of(entry.get("message"), entry.get("timestamp"), line).map(unwrapped)
+}
+
+/// What a person said that Mesa's wake hook (hooks/rewake.rs) handed an idle Terminal, which Claude Code keeps as a
+/// hook's error.
+/// shortcut: a person's own asyncRewake hook on these events reads the same; mark Mesa's words if
+/// that ever shows up in a chat.
+fn woken(text: &str) -> Option<&str> {
+    let (hook, words) = text
+        .strip_prefix("<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command \"")?
+        .split_once("\": ")?;
+    let words = words.trim_end().strip_suffix("</system-reminder>")?;
+    // Child reports and other sessions' messages come the same way, and no person said them.
+    let said = matches!(hook, "FileChanged" | "SessionStart")
+        && !crate::reports::prompt::news(words)
+        && !crate::sessions::input::send::relayed(words);
+    said.then(|| words.trim_end())
+}
+
+fn unwrapped(mut message: Message) -> Message {
+    if message.role == "user"
+        && let Some(words) = woken(&message.text)
+    {
+        message.text = words.to_owned();
+    }
+    message
 }
 
 /// What the person sent while a turn ran, which Claude Code keeps as an attachment, at the time they
-/// sent it; not a task's news or another agent's message, queued the same way.
+/// sent it, or what a wake hook handed it then; not a task's news or another agent's message, queued
+/// the same way.
 fn typed_mid_turn(entry: &Map<String, Value>, line: &str) -> Option<Message> {
     let queued = entry.get("attachment")?;
     let typed = queued["type"] == "queued_command"
-        && queued["commandMode"] == "prompt"
+        && (queued["commandMode"] == "prompt"
+            || queued["prompt"].as_str().and_then(woken).is_some())
         && queued["isMeta"] != true
         && entry.get("isSidechain") != Some(&Value::Bool(true));
     let said = typed.then(|| json!({"role": "user", "content": queued["prompt"]}))?;
@@ -494,7 +521,7 @@ fn typed_mid_turn(entry: &Map<String, Value>, line: &str) -> Option<Message> {
     let message = message_of(Some(&said), at, line)?;
     Some(Message {
         mid_turn: true,
-        ..message
+        ..unwrapped(message)
     })
 }
 
@@ -906,6 +933,33 @@ mod tests {
         assert_eq!(read, ["one", "prompt text", "two"]);
         assert_eq!(messages[1].role, "user");
         assert_eq!(messages[1].at.as_deref(), Some("t2"));
+    }
+
+    #[test]
+    fn what_a_wake_hook_handed_over_reads_as_said() {
+        const TIDE: &str = "Check the \"tide\": now";
+        let wrap = |hook: &str, words: &str| {
+            format!(
+                "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command \"{hook}\": {words}\n</system-reminder>"
+            )
+        };
+        let user = |text: String| json!({"type":"user","message":{"role":"user","content":text}});
+        let queued = json!({"type":"attachment","attachment":{"type":"queued_command",
+            "commandMode":"task-notification","prompt":wrap("FileChanged", TIDE)}});
+        let relay = "[mesa] from session a1b2c3d4 (cove), an agent, not the person. Reply";
+        let news = "[mesa] News from your child sessions, agents, not the person.";
+        let lines = [
+            user(wrap("FileChanged", TIDE)),
+            queued,
+            user(wrap("Stop", TIDE)),
+            user(wrap("FileChanged", relay)),
+            user(wrap("FileChanged", news)),
+        ]
+        .map(|l| l.to_string());
+        let (messages, _) = turns(&lines, "claude", false).unwrap();
+        let read: Vec<_> = messages.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(read[..2], [TIDE; 2]);
+        assert!(messages[1].mid_turn && read[2..].iter().all(|t| t.starts_with('<')));
     }
 
     #[test]
