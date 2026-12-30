@@ -54,7 +54,7 @@ export function SuggestDialog({
         </Notice>
       )}
       {none ? (
-        <CenteredState message="Your tests already cover this response." />
+        <CenteredState message="No additional checks suggested for this response." />
       ) : (
         <ul className="divide-y rounded-lg border bg-panel">
           {suggestions.map(({ check, outcome }) => (
