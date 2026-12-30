@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+import { expect, test } from 'vitest';
+import {
+  attached,
+  button,
+  click,
+  envelope,
+  failure,
+  fakeBridge,
+  fill,
+  radio,
+  renderWithMesa,
+  tab,
+} from '@/lib/testing';
+import { ApiStudioScreen } from '../ApiStudioScreen';
+
+test('workspace sharing merges only accepted changes and undo restores the saved collection', async () => {
+  const secret = 'fixture-only-value';
+  const settings = {
+    httpVersion: 'Auto',
+    verifyTls: true,
+    followRedirects: false,
+    maxRedirects: 10,
+    timeoutMs: 30000,
+  };
+  const row = (id: string, name: string, method: string) => ({
+    id,
+    name,
+    method,
+    url: '{{baseUrl}}/ships',
+    folder: '',
+    description: '',
+    headers: [],
+    body: '',
+    settings,
+  });
+  const collection = { id: 'fleet', name: 'Fleet', description: '', variables: [] };
+  const local = {
+    ...collection,
+    requests: [
+      { ...row('one', 'List', 'GET'), body: secret },
+      row('two', 'Find', 'PATCH'),
+      row('own', 'Dock', 'GET'),
+    ],
+  };
+  const incoming = {
+    ...collection,
+    id: 'incoming',
+    requests: [row('new-one', 'List', 'POST'), row('new-two', 'Find', 'PUT')],
+  };
+  const merged = {
+    ...local,
+    requests: local.requests.map((r, i) => (i ? r : { ...r, method: 'POST' })),
+  };
+  const shown = {
+    subject: 'request',
+    kind: 'edited',
+    fields: ['method'],
+    acceptable: true,
+    accepted: false,
+  };
+  const reviewed: { accept: string[]; base?: unknown }[] = [];
+  const saved: { revision: number; workspaces: { collections: unknown[] }[] }[] = [];
+  const { bridge } = fakeBridge({
+    'api list': () =>
+      envelope({
+        revision: 4 + saved.length,
+        workspaces: [{ id: 'west', name: 'Harbor', collections: [local], environments: [] }],
+      }),
+    'api draft': () => envelope({ sources: [] }),
+    'api plan': (_, input) => {
+      const action = JSON.parse(input ?? '{}').choices?.incoming ?? 'copy';
+      const name = action === 'copy' ? 'Fleet (2)' : 'Fleet';
+      return envelope([
+        { id: 'incoming', action, targetId: 'fleet', requestIds: {}, matchKind: 'name', name },
+      ]);
+    },
+    'api handoff': (_, input) => {
+      const { reconcile, ...source } = JSON.parse(input ?? '{}');
+      if (!reconcile) {
+        expect(source.base).toBe('v1');
+        return envelope({
+          draft: {
+            handoff: { workspace: 'Harbor', revision: 5, author: 'Bea' },
+            collections: [incoming],
+            environments: [],
+            warnings: [],
+          },
+          target: null,
+          base: { target: 'abc123', collections: [incoming] },
+          snapshot: 'seen',
+        });
+      }
+      reviewed.push(reconcile);
+      expect(reconcile.local).toEqual(local);
+      const accepted = reconcile.accept.includes('new-one');
+      return envelope({
+        changes: [
+          { ...shown, id: 'new-one', name: 'List', side: 'incoming', accepted },
+          { ...shown, id: 'new-two', name: 'Find', side: 'both' },
+          { ...shown, id: 'own', name: 'Dock', kind: 'removed', side: 'local', acceptable: false },
+        ],
+        collection: accepted ? merged : local,
+      });
+    },
+    'api save': (_, input) => {
+      if (!input) return failure('Nothing to save');
+      saved.push(JSON.parse(input));
+      return envelope({ revision: 4 + saved.length });
+    },
+  });
+  const byId = await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onFile={() => {}} onSession={() => {}} />,
+    bridge,
+  );
+  const type = (placeholder: string, text: string) =>
+    fill(document.querySelector<HTMLInputElement>(`[placeholder="${placeholder}"]`), text);
+  await attached();
+  await click(button('Import'));
+  await click(tab('Files'));
+  await click(button('From Git revision'));
+  await type('/Users/me/Projects/fleet', '/repo');
+  await type('Commit both copies started from', 'v1');
+  await click(button('Preview import'));
+  await attached();
+  await click(radio('Merge'));
+  await attached();
+  const panel = byId('api-import')[0];
+  expect(panel?.textContent).toContain('0 of 2 accepted');
+  expect(panel?.textContent).toContain('Conflict');
+  expect(panel?.textContent).toContain('Added here, kept');
+  expect(panel?.textContent).not.toContain(secret);
+  expect(button('Apply accepted changes')?.disabled).toBe(true);
+
+  const boxes = panel?.querySelectorAll<HTMLButtonElement>('fieldset [role="checkbox"]');
+  expect(boxes).toHaveLength(2);
+  await click(boxes?.[0]);
+  await attached();
+  expect(panel?.textContent).toContain('1 of 2 accepted');
+  expect(reviewed.at(-1)).toMatchObject({ accept: ['new-one'], base: [incoming] });
+  await click(button('Apply accepted changes'));
+  await attached();
+  await click(button('Save all'));
+  await attached();
+  expect(saved.at(-1)?.workspaces[0]?.collections).toEqual([merged]);
+  await click(button('Undo import'));
+  await click(button('Save all'));
+  await attached();
+  expect(saved.at(-1)?.workspaces[0]?.collections).toEqual([local]);
+});

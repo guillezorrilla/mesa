@@ -319,3 +319,148 @@ fn api_workspace_sharing() {
             .contains("checks")
     );
 }
+
+/// Two profiles edit the same handoff. The west copy accepts one side at a time, then rolls back.
+#[test]
+fn api_workspace_sharing_reconciles_two_checkouts() {
+    let (west, east) = (Live::new(), Live::new());
+    let private = "fixture-only-value";
+    let request = |id: &str, name: &str, method: &str, url: String| {
+        json!({"id":id,"name":name,"folder":"","description":"","method":method,"url":url,
+            "headers":[],"body":"","settings":{"timeoutMs":30000,"followRedirects":false,
+                "maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}})
+    };
+    let save = |live: &Live, data: &Value| {
+        let saved = live.said(&["api", "save", "--json"], &data.to_string(), &[]);
+        assert_eq!(saved["ok"], true, "{saved}");
+        saved["data"].clone()
+    };
+    let host = format!("https://{private}.invalid");
+    let mut list = request("list", "List", "GET", format!("{host}/ships/42?page=7"));
+    list["headers"] = json!([
+        {"key":"Authorization","value":format!("Bearer {private}"),"enabled":true,"description":""},
+        {"key":"X-Region","value":"{{region}}","enabled":true,"description":""}
+    ]);
+    let collection = |id: &str, requests: Value| {
+        json!({"id":id,"name":"Fleet","description":"","requests":requests,
+            "variables":[{"key":"region","value":private,"enabled":true,"description":""}]})
+    };
+    let library = |id: &str, collection: Value| {
+        json!({"revision":0,"workspaces":[{"id":id,"name":"Harbor","environments":[],
+            "collections":[collection]}]})
+    };
+    let start = json!([
+        list,
+        request("find", "Find", "GET", format!("{host}/ships")),
+        request("drop", "Drop", "DELETE", format!("{host}/ships")),
+    ]);
+    let mut ours = save(&west, &library("west", collection("fleet", start)));
+
+    // Commit the starting point, then let the east checkout edit its own copy.
+    let checkout = east.cwd.join("east");
+    fs::create_dir(&checkout).unwrap();
+    east.git(&checkout, &["init", "-q", "-b", "main"]);
+    let file = "fleet.mesa-api.json";
+    let share = json!({"workspace":"west","revision":1,"author":"Bea","includePaths":true,
+        "collections":["fleet"]});
+    let base = west.said(&["api", "share", "--json"], &share.to_string(), &[])["data"].clone();
+    fs::write(checkout.join(file), base.to_string()).unwrap();
+    east.git(&checkout, &["add", file]);
+    east.git(&checkout, &["commit", "-qm", "Start"]);
+    let draft = east.said(&["api", "import", "--json"], &base.to_string(), &[]);
+    let mut copy = draft["data"]["collections"][0].clone();
+    copy["requests"][0]["method"] = json!("POST");
+    // A disabled header is never shared. Turn the restored ones on before sending the copy back.
+    for header in copy["requests"][0]["headers"].as_array_mut().unwrap() {
+        header["enabled"] = json!(true);
+    }
+    copy["requests"][1]["method"] = json!("PUT");
+    copy["requests"].as_array_mut().unwrap().remove(2);
+    let added = request("new", "Dock", "POST", "{{baseUrl}}/docks".into());
+    copy["requests"].as_array_mut().unwrap().push(added);
+    let id = copy["id"].clone();
+    save(&east, &library("east", copy));
+    let share = json!({"workspace":"east","revision":1,"author":"Ola","includePaths":true,
+        "collections":[id]});
+    let next = east.said(&["api", "share", "--json"], &share.to_string(), &[])["data"].clone();
+    fs::write(checkout.join(file), next.to_string()).unwrap();
+
+    // Meanwhile the west copy changes one of the same requests and adds its own.
+    let requests = &mut ours["workspaces"][0]["collections"][0]["requests"];
+    requests[1]["method"] = json!("PATCH");
+    let own = request("own", "Local only", "GET", format!("{host}/own"));
+    requests.as_array_mut().unwrap().push(own);
+    let ours = save(&west, &ours);
+    let local = &ours["workspaces"][0]["collections"][0];
+
+    let handoff = |input: Value| west.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+    let source = json!({"repository":checkout,"file":file,"base":"HEAD"});
+    let review = handoff(source.clone());
+    assert!(!review.to_string().contains(private));
+    let review = &review["data"];
+    assert_eq!(review["base"]["target"].as_str().unwrap().len(), 40);
+    let incoming = &review["draft"]["collections"][0];
+    let reconcile = |local: &Value, accept: Value| {
+        handoff(json!({"reconcile":{"local":local,"incoming":incoming,
+            "base":review["base"]["collections"],"accept":accept}}))
+    };
+    let result = reconcile(local, json!([]));
+    assert_eq!(result["data"]["collection"], *local, "{result}");
+    let changes = result["data"]["changes"].as_array().unwrap();
+    assert!(!json!(changes).to_string().contains(private));
+    let found: Vec<_> = changes
+        .iter()
+        .map(|c| json!([c["name"], c["kind"], c["side"], c["acceptable"]]))
+        .collect();
+    assert_eq!(
+        json!(found),
+        json!([
+            ["List", "edited", "incoming", true],
+            ["Find", "edited", "both", true],
+            ["Dock", "added", "incoming", true],
+            ["Drop", "removed", "incoming", true],
+            ["Local only", "removed", "local", false]
+        ])
+    );
+    assert_eq!(changes[0]["fields"], json!(["method"]));
+    let ids: Vec<_> = changes.iter().map(|c| c["id"].clone()).collect();
+    let refused = reconcile(local, json!([ids[4]]));
+    assert_eq!(refused["error"]["code"], "conflict");
+
+    // Accept everything except the conflict. Private values and local work stay in place.
+    let accepted = reconcile(local, json!([ids[0], ids[2], ids[3]]));
+    let merged = &accepted["data"]["collection"];
+    let mut expected = local.clone();
+    let requests = expected["requests"].as_array_mut().unwrap();
+    requests[0]["method"] = json!("POST");
+    requests.remove(2);
+    requests.push(incoming["requests"][2].clone());
+    assert_eq!(merged, &expected);
+
+    // A path edit keeps the private host, and each segment the handoff leaves in place.
+    let mut moved = incoming.clone();
+    moved["requests"][0]["url"] =
+        json!("{{baseUrl}}/fleet/{{path2}}?{{queryName1}}={{queryValue1}}");
+    let input = json!({"local":local,"incoming":moved,"accept":[ids[0]]});
+    let result = handoff(json!({"reconcile":input}));
+    let changed = &result["data"]["collection"]["requests"][0];
+    assert_eq!(changed["url"], format!("{host}/fleet/42?page=7"));
+    assert_eq!(changed["headers"], local["requests"][0]["headers"]);
+
+    // Save the merge, refuse a stale library, then restore the previous revision.
+    let mut latest = ours.clone();
+    latest["workspaces"][0]["collections"][0] = merged.clone();
+    let mut latest = save(&west, &latest);
+    let stale = west.said(&["api", "save", "--json"], &ours.to_string(), &[]);
+    assert_eq!(stale["error"]["code"], "conflict");
+    latest["workspaces"][0]["collections"][0] = local.clone();
+    let restored = save(&west, &latest);
+    assert_eq!(restored["workspaces"], ours["workspaces"]);
+
+    // A new edit in the source checkout invalidates the review.
+    let mut source = source;
+    source["snapshot"] = review["snapshot"].clone();
+    assert_eq!(handoff(source.clone())["ok"], true);
+    fs::write(checkout.join(file), base.to_string()).unwrap();
+    assert_eq!(handoff(source)["error"]["code"], "conflict");
+}

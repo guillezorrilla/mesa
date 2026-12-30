@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::checkout;
+use crate::api::{Import, checkout};
 use crate::cli::output::Failure;
 use crate::projects::files::{Want, checked};
 use crate::shared::{hash::sha256, state::create_atomic};
@@ -53,13 +53,34 @@ struct Source {
     repository: String,
     file: String,
     target: Option<String>,
+    /// An earlier revision of the same file, to tell local edits from incoming ones.
+    base: Option<String>,
     snapshot: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Input {
+    Reconcile {
+        reconcile: Box<super::reconcile::Input>,
+    },
+    File(Source),
+}
+
+fn parse(raw: &str) -> Result<Import, Failure> {
+    let data = serde_json::from_str(raw).map_err(|_| Failure::usage("Check the handoff JSON."))?;
+    super::preview(&data)
+        .ok_or_else(|| Failure::usage("Choose a Mesa workspace handoff."))?
+        .map_err(Failure::usage)
+}
+
 pub(in crate::api) fn read(input: &str) -> Result<(Value, String), Failure> {
-    let source: Source = serde_json::from_str(input).map_err(|_| {
-        Failure::usage("Pipe a repository, handoff file and optional Git revision.")
-    })?;
+    let source = match serde_json::from_str::<Input>(input)
+        .map_err(|_| Failure::usage("Pipe a repository, handoff file and optional Git revision."))?
+    {
+        Input::Reconcile { reconcile } => return super::reconcile::run(*reconcile),
+        Input::File(source) => source,
+    };
     let root = checkout::repository(&source.repository)?;
     let file = path(source.file)?;
     let target = source
@@ -67,9 +88,14 @@ pub(in crate::api) fn read(input: &str) -> Result<(Value, String), Failure> {
         .as_deref()
         .map(|rev| checkout::pin(&root, rev))
         .transpose()?;
+    let base = source
+        .base
+        .as_deref()
+        .map(|rev| checkout::pin(&root, rev))
+        .transpose()?;
     let raw = checkout::read(&root, &file, target.as_deref())?;
     let snapshot = sha256(
-        json!([root, file, target, sha256(raw.as_bytes())])
+        json!([root, file, target, base, sha256(raw.as_bytes())])
             .to_string()
             .as_bytes(),
     );
@@ -79,16 +105,19 @@ pub(in crate::api) fn read(input: &str) -> Result<(Value, String), Failure> {
             "The handoff changed. Review the file again.",
         ));
     }
-    let data = serde_json::from_str(&raw).map_err(|_| Failure::usage("Check the handoff JSON."))?;
-    let draft = super::preview(&data)
-        .ok_or_else(|| Failure::usage("Choose a Mesa workspace handoff."))?
-        .map_err(Failure::usage)?;
+    let draft = parse(&raw)?;
+    let base = base
+        .map(|commit| {
+            let prior = parse(&checkout::read(&root, &file, Some(&commit))?)?;
+            Ok::<_, Failure>(json!({"target": commit, "collections": prior.collections}))
+        })
+        .transpose()?;
     let text = format!(
         "Preview of {} collections. Nothing saved.",
         draft.collections.len()
     );
     Ok((
-        json!({"draft": draft, "target":target, "snapshot": snapshot}),
+        json!({"draft": draft, "target": target, "base": base, "snapshot": snapshot}),
         text,
     ))
 }

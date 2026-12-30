@@ -1,8 +1,10 @@
-import type { ApiImport, ApiImportMember } from '@mesa/core/browser';
+import type { ApiCollection, ApiImport, ApiImportMember } from '@mesa/core/browser';
 
 export type Preview = ApiImportMember & {
   definition?: string;
   snapshot?: string;
+  /** A handoff's collections at the revision both copies started from. */
+  base?: ApiCollection[];
   folder?: string;
   sourceNumber?: number;
   references?: { position: number; kind: string; status: string; file?: number }[];

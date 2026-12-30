@@ -93,10 +93,13 @@ function Definitions({
 export function HandoffReviewPanel({
   handoff,
   collections,
+  merging,
   workspace,
 }: {
   handoff: NonNullable<ApiImport['handoff']>;
   collections: ApiCollection[];
+  /** Collections whose differences are listed one by one instead. */
+  merging: ReadonlySet<string>;
   workspace: ApiWorkspace;
 }) {
   const names = new Set(collections.map((c) => c.name.trim()));
@@ -107,8 +110,9 @@ export function HandoffReviewPanel({
         {handoff.workspace} from {handoff.author}, revision {handoff.revision}
       </p>
       <p className="text-muted-foreground">
-        The author label is unverified. Restored copies use new IDs, disabled headers and empty
-        variables. Requests are compared by name. Local drafts stay intact.
+        The author label is unverified. Requests are compared by name. Copy leaves local drafts
+        intact and adds new IDs, disabled headers and empty variables. Merge changes only what you
+        accept.
       </p>
       {kept.length > 0 && (
         <p>
@@ -116,6 +120,7 @@ export function HandoffReviewPanel({
         </p>
       )}
       {collections.map((item) => {
+        if (merging.has(item.id)) return null;
         const local = workspace.collections.filter((c) => c.name.trim() === item.name.trim());
         return (
           <FoldGroup key={item.id} name={`Compare ${item.name}`} folded={collections.length > 1}>

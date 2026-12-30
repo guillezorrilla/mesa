@@ -61,15 +61,18 @@ export function ImportDialog({
   const split = (summaries?.length ?? 0) > 1;
   const rows = summaries?.flatMap((summary) => summary.groups.flatMap((group) => group.rows));
   const selected = rows?.filter((row) => row.outcome !== 'skip').length;
+  const merging = rows?.some((row) => row.changes);
   const label = planning
     ? 'Planning...'
     : replace
       ? 'Apply replacements'
-      : first
-        ? changes.length > 1
-          ? `Add to ${changes.length} workspaces`
-          : 'Add to workspace'
-        : 'Preview import';
+      : merging
+        ? 'Apply accepted changes'
+        : first
+          ? changes.length > 1
+            ? `Add to ${changes.length} workspaces`
+            : 'Add to workspace'
+          : 'Preview import';
   return (
     <ActionDialog
       title={
@@ -155,7 +158,7 @@ export function ImportDialog({
                       {selected} of {rows?.length} selected
                     </strong>
                   ) : (
-                    'No drafts selected. Choose Copy or go back to change files.'
+                    `Nothing selected. ${merging ? 'Accept a change, choose' : 'Choose'} Copy or go back to change files.`
                   )}
                 </span>
                 <CopyReport report={batchReport(summaries)} preview />

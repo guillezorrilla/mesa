@@ -4,6 +4,7 @@ import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
 import { Button } from '@/components/ui/button';
+import { HandoffChanges } from '../sharing/HandoffChanges';
 import { HandoffReviewPanel } from '../sharing/HandoffReviewPanel';
 import { ImportDiff } from './ImportDiff';
 import { count } from './review';
@@ -20,6 +21,7 @@ const actions = [
   ['merge', 'Merge'],
   ['replace', 'Replace'],
 ] as const;
+const handoffActions = actions.slice(0, 3);
 
 function PreviewRow({
   row,
@@ -30,7 +32,9 @@ function PreviewRow({
   handoff,
   pick,
   planning,
-}: Pick<Summary, 'pick' | 'planning'> & {
+  accepted,
+  accept,
+}: Pick<Summary, 'pick' | 'planning' | 'accepted' | 'accept'> & {
   row: Row;
   globals: boolean;
   file: string;
@@ -53,7 +57,7 @@ function PreviewRow({
         <SegmentedControl<ApiImportAction>
           className="max-w-full flex-wrap"
           label={`Import ${item.name} from ${file}`}
-          options={target && !handoff ? actions : actions.slice(0, 2)}
+          options={target ? (handoff ? handoffActions : actions) : actions.slice(0, 2)}
           value={action}
           disabled={planning}
           onChange={(choice) => pick([item.id], choice)}
@@ -70,6 +74,14 @@ function PreviewRow({
         <FoldGroup name={`Compare with ${target.name}`} folded>
           <ImportDiff item={item} target={target} requestIds={row.requestIds} />
         </FoldGroup>
+      )}
+      {row.changes && (
+        <HandoffChanges
+          name={name}
+          changes={row.changes}
+          accepted={accepted[item.id] ?? []}
+          accept={(ids) => accept(item.id, ids)}
+        />
       )}
       {similar.length > 0 && (
         <Button
@@ -92,7 +104,7 @@ function PreviewRow({
       {matchKind === 'ambiguous' && (
         <p className="text-xs">Multiple matches. Replacement unavailable.</p>
       )}
-      {row.additions && (
+      {row.additions && !handoff && (
         <p className="text-xs">
           Add {count(row.additions.requests.length, 'request')} and{' '}
           {count(row.additions.variables.length, 'variable')} to {name}. Existing names, IDs and
@@ -135,6 +147,8 @@ export function ImportPreviewPanel({
   setAll,
   fileCount,
   workspace,
+  accepted,
+  accept,
 }: Summary) {
   const rows = groups.flatMap((g) => g.rows);
   const first = rows[0]?.action;
@@ -182,6 +196,7 @@ export function ImportPreviewPanel({
               <HandoffReviewPanel
                 handoff={data.handoff}
                 collections={data.collections}
+                merging={new Set(rows.filter((r) => r.changes).map((r) => r.id))}
                 workspace={workspace}
               />
             )}
@@ -207,6 +222,8 @@ export function ImportPreviewPanel({
                 handoff={!!data?.handoff}
                 pick={pick}
                 planning={planning}
+                accepted={accepted}
+                accept={accept}
               />
             ))}
             {!!references?.length && (

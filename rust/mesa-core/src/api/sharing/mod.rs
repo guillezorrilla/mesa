@@ -1,6 +1,8 @@
 //! Versioned local handoffs. A review label identifies the file's author, never grants access.
 mod definitions;
+mod edit;
 mod file;
+mod reconcile;
 pub(super) use file::read;
 
 use serde::{Deserialize, Serialize};
