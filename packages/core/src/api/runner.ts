@@ -1,4 +1,4 @@
-import type { ApiCollection, ApiPair, ApiResponse } from './library.js';
+import type { ApiCollection, ApiPair } from './library.js';
 
 export type ApiRun = {
   collection: ApiCollection;
@@ -24,7 +24,7 @@ export type ApiRunReport = {
     waitMs?: number;
     elapsedMs?: number;
     bytes?: number;
-    outcomes: NonNullable<ApiResponse['outcomes']>;
+    outcomes: { label: string; passed: boolean }[];
     passed: boolean;
     error?: 'request' | 'capture' | 'cancelled' | 'timeout';
   }[];

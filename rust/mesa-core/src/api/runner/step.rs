@@ -9,21 +9,32 @@ pub(super) fn report(
     stopped: Option<&str>,
     capture: Option<&str>,
 ) -> (Value, Option<Pair>) {
-    let (Ok(mut response), None) = (response, stopped) else {
+    let (Ok(response), None) = (response, stopped) else {
         return (
             json!({"passed": false, "error": stopped.unwrap_or("request"), "outcomes":[]}),
             None,
         );
     };
-    for (outcome, check) in response.outcomes.iter_mut().zip(&request.checks) {
-        if matches!(check, Check::JsonPointer(_)) {
-            outcome.label = "JSON contains path".into();
-        }
-    }
+    // Only numeric status and time labels are safe. Never copy expected/actual or paths to CI.
+    let outcomes: Vec<_> = response
+        .outcomes
+        .iter()
+        .zip(&request.checks)
+        .map(|(outcome, check)| {
+            let label = if matches!(check, Check::Status(_) | Check::WithinMs(_)) {
+                outcome.label.as_str()
+            } else if matches!(check, Check::JsonPointer(_)) {
+                "JSON contains path"
+            } else {
+                "Response check"
+            };
+            json!({"label": label, "passed": outcome.passed})
+        })
+        .collect();
     let passed = response.outcomes.iter().all(|outcome| outcome.passed);
     let mut result = json!({
         "status": response.status, "elapsedMs": response.elapsed_ms, "bytes": response.bytes,
-        "outcomes": response.outcomes, "passed": passed,
+        "outcomes": outcomes, "passed": passed,
     });
     if request.runner_hooks.show_status {
         result["statusView"] = json!(true);
