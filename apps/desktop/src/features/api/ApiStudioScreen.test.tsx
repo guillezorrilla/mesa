@@ -1,6 +1,17 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { expect, test } from 'vitest';
-import { attached, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
+import {
+  attached,
+  button,
+  click,
+  envelope,
+  fakeBridge,
+  fill,
+  labelled,
+  renderWithMesa,
+  tab,
+} from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
 
 test('the last HTTP result follows the request back to its folder without saving the response', async () => {
@@ -71,4 +82,95 @@ test('the last HTTP result follows the request back to its folder without saving
   expect(row()?.textContent).toContain('422');
   expect(row()?.textContent).toContain('32 ms');
   expect(calls.some((a) => a.includes('save'))).toBe(false);
+});
+
+test('file selections belong to one send and cannot follow a changed form row', async () => {
+  const part = { key: 'tag', value: 'sample.bin', enabled: true, description: '', file: true };
+  const request = {
+    id: 'r',
+    name: 'Upload',
+    method: 'POST',
+    headers: [],
+    body: '',
+    folder: '',
+    description: '',
+    url: 'https://example.invalid/upload',
+    bodyDraft: {
+      mode: 'form-data',
+      format: 'Text',
+      multipart: [{ ...part, file: false, value: '{{label}}' }, part],
+    },
+    settings: {
+      httpVersion: 'Auto',
+      verifyTls: true,
+      followRedirects: false,
+      maxRedirects: 5,
+      timeoutMs: 30000,
+    },
+  };
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    requests: [request],
+    variables: [],
+    description: '',
+  };
+  const workspace = {
+    id: 'w',
+    name: 'Local',
+    collections: [collection],
+    environments: [],
+    view: { current: 'r', tabs: ['r'] },
+  };
+  const attempts: string[] = [];
+  let saved = '';
+  const { bridge } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api save': (_, input) => {
+      saved = input ?? '';
+      return envelope({ ...JSON.parse(saved), revision: 2 });
+    },
+    'api send': (_, input) => {
+      attempts.push(input ?? '');
+      return envelope({ status: 200, elapsedMs: 2, bytes: 2, headers: [], body: '{}' });
+    },
+  });
+  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await attached();
+  await click(tab('Body'));
+  expect(button('Send')?.disabled).toBe(true);
+  async function pick(label: string) {
+    const input = labelled(label) as HTMLInputElement;
+    const file = new File([new Uint8Array([0, 255, 1])], 'sample.bin');
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(button('Send')?.disabled).toBe(false);
+  }
+  await pick('File 2');
+  await fill(document.querySelector<HTMLInputElement>('[aria-label="Key 2"]'), 'other');
+  expect(button('Send')?.disabled).toBe(true);
+  await fill(document.querySelector<HTMLInputElement>('[aria-label="Key 2"]'), 'tag');
+  expect(button('Send')?.disabled).toBe(true);
+  await pick('File 2');
+  await click(button('Save all'));
+  expect(saved).toContain('sample.bin');
+  expect(saved).not.toMatch(/AP8B|base64/);
+  await click(button('Send'));
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('sample.bin (3 bytes)');
+  await fill('api-once-0', 'blue');
+  await click(button('Send request'));
+  expect(button('Send')?.disabled).toBe(true);
+  await click(labelled('binary'));
+  await pick('Binary body');
+  await click(button('Send'));
+  await click(button('Send request'));
+  expect(attempts).toHaveLength(2);
+  const form = JSON.parse(attempts[0] ?? '');
+  const binary = JSON.parse(attempts[1] ?? '');
+  expect(form.files).toEqual([{ index: 1, key: 'tag', name: 'sample.bin', base64: 'AP8B' }]);
+  expect(binary.files).toEqual([{ name: 'sample.bin', base64: 'AP8B' }]);
+  expect(JSON.stringify([form.request, binary.request])).not.toContain('AP8B');
 });

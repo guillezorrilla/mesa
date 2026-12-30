@@ -1,4 +1,10 @@
-import type { ApiConnection, ApiCookie, ApiPair, ApiRequest } from '@mesa/core/browser';
+import type {
+  ApiAuthScheme,
+  ApiConnection,
+  ApiCookie,
+  ApiPair,
+  ApiRequest,
+} from '@mesa/core/browser';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -6,6 +12,9 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isAuth, schemeLabels } from './AuthorizationPanel';
+import type { Uploads } from './body/useUploads';
+import { CredentialFields, initialCredentials } from './CredentialFields';
 import { effectiveVariables, needsValue } from './variables/scope';
 
 const placeholder = /\{\{([^{}]+)\}\}/g;
@@ -19,6 +28,11 @@ export function missingNames(request: ApiRequest, variables: ApiPair[]) {
   const fields = [
     request.url,
     request.body,
+    ...(request.bodyDraft?.mode === 'form-data'
+      ? (request.bodyDraft.multipart?.flatMap((row) =>
+          !row.enabled ? [] : row.file ? [row.key] : [row.key, row.value],
+        ) ?? [])
+      : []),
     ...request.headers.filter((h) => h.enabled).flatMap((h) => [h.key, h.value]),
   ];
   const names = new Set<string>();
@@ -27,6 +41,10 @@ export function missingNames(request: ApiRequest, variables: ApiPair[]) {
       if (key && needsValue(known.get(key)?.row.value)) names.add(key);
     }
   }
+  // An unrelated environment default must never silently become a credential.
+  for (const header of request.headers.filter(isAuth)) {
+    for (const key of namesIn(header.value)) if (key) names.add(key);
+  }
   return [...names];
 }
 
@@ -34,15 +52,20 @@ export function SendDialog({
   request,
   variables,
   names,
+  scheme,
+  picks,
   close,
   send,
 }: {
   request: ApiRequest;
   variables: ApiPair[];
   names: string[];
+  scheme?: ApiAuthScheme;
+  picks: Uploads['picks'];
   close: () => void;
   send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
+  const [credentials, setCredentials] = useState(() => initialCredentials(scheme));
   const [cookies, edit] = useState<ApiCookie[]>([]);
   const [material, update] = useState<Partial<ApiConnection>>({});
   const fields = (
@@ -73,7 +96,7 @@ export function SendDialog({
   }
   return (
     <ActionDialog
-      title="Values for this send"
+      title={scheme ? `${schemeLabels[scheme]} for this send` : 'Values for this send'}
       testId="api-send-once"
       kept
       description="These values are used once. They are never added to the saved request."
@@ -82,13 +105,17 @@ export function SendDialog({
         label: 'Send request',
         disabled:
           !destination ||
+          (credentials &&
+            Object.entries(credentials).some(
+              ([key, value]) => key !== 'sessionToken' && needsValue(value),
+            )) ||
           extra.some((v) => needsValue(v.value)) ||
           fields.some(([key]) => !material[key]) ||
           cookies.some((c) => !c.key || !c.path.startsWith('/')),
       }}
       onSubmit={() => {
         close();
-        send(extra, { ...material, origin: destination, cookies });
+        send(extra, { ...material, origin: destination, cookies, credentials });
       }}
       onCancel={close}
     >
@@ -96,6 +123,13 @@ export function SendDialog({
         <div className="break-all font-mono text-sm">
           {request.method} {destination || 'Enter a valid HTTP or HTTPS destination'}
         </div>
+        {credentials && <CredentialFields credentials={credentials} change={setCredentials} />}
+        {picks.map(({ index, file }) => (
+          <p className="break-all text-sm" key={index ?? 'binary'}>
+            {index === undefined ? 'Binary body' : `Field ${index + 1}`} - {file.name} ({file.size}{' '}
+            bytes)
+          </p>
+        ))}
         {names.map((name, i) => (
           <label htmlFor={`api-once-${i}`} className="grid gap-1 break-all text-sm" key={name}>
             {name}

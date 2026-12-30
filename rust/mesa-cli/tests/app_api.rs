@@ -160,6 +160,7 @@ printf 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n\r\n{"ok":true
     assert!(!snippet.contains("example.invalid") && !snippet.contains("A&B"));
     assert!(!input.exists());
 
+    draft["connection"] = json!({"origin":"https://example.invalid"});
     let response = call("send", &draft);
     assert_eq!(response["status"], 201);
     assert_eq!(response["body"], r#"{"ok":true}"#);
@@ -373,5 +374,251 @@ esac"#);
     draft["request"]["auth"] = json!("blocked");
     assert_eq!(call(&draft)["ok"], false);
     assert_eq!(hits(), 5);
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_exchange_replay_authentication() {
+    let live = Live::new();
+    let origin = crate::common::http::serve(&live, |request| {
+        let auth = request.header("authorization").unwrap_or_default();
+        let ok = match request.line.split_whitespace().nth(1)? {
+            "/basic" => auth == "Basic YWxpY2U6ZXhhbXBsZQ==",
+            "/digest" if auth.is_empty() => {
+                return Some((
+                    401,
+                    "WWW-Authenticate: Digest realm=\"local\", nonce=\"made-up\", qop=\"auth\"\r\n"
+                        .into(),
+                    vec![],
+                ));
+            }
+            "/digest" => auth.starts_with("Digest ") && auth.contains("response="),
+            "/aws" => {
+                auth.starts_with("AWS4-HMAC-SHA256 Credential=invented-id/")
+                    && auth.contains("/us-east-1/execute-api/aws4_request")
+                    && auth.contains("Signature=")
+                    && request.header("x-amz-security-token") == Some("invented-session")
+            }
+            "/ntlm" => auth.starts_with("NTLM TlRMTVNTUA"),
+            "/key" => request.header("x-shop") == Some("invented-key"),
+            "/bearer" => auth == "Bearer invented-jwt",
+            "/redirect" => {
+                return Some((
+                    307,
+                    "Location: http://127.0.0.1:1/blocked\r\n".into(),
+                    vec![],
+                ));
+            }
+            _ => false,
+        };
+        let echo = request.header("x-shop").unwrap_or(auth);
+        Some((
+            if ok { 200 } else { 403 },
+            format!("X-Echo: {echo}\r\n"),
+            echo.as_bytes().to_vec(),
+        ))
+    });
+    live.tool(
+        "curl",
+        r#"[ "$*" = "-q -K -" ] || exit 97
+input=$(cat)
+case "$input" in
+  *'url = "http://127.0.0.1:'*) printf '%s\n' "$input" | /usr/bin/curl -q --noproxy '*' -K - ;;
+  *) exit 98 ;;
+esac"#,
+    );
+    let mut input = json!({
+        "request":{"id":"r","name":"Check","folder":"A/B","description":"","method":"GET",
+            "url":format!("{origin}/basic"),"headers":[],"body":"","auth":"inherit",
+            "settings":{"timeoutMs":5000,"followRedirects":true,"maxRedirects":2,
+                "verifyTls":true,"httpVersion":"Auto"}},
+        "variables":[], "authorization":{"":"digest","A":"basic"},
+        "connection":{"origin":origin,"credentials":{"username":"alice","password":"example"}}
+    });
+    let send = |data: &serde_json::Value| {
+        let (_, out, err) = live.run(&["api", "send", "--json"], &data.to_string(), &[]);
+        for secret in [
+            "invented-",
+            "alice",
+            "example",
+            "YWxpY2U6",
+            "TlRMTVNTUA",
+            "Signature=",
+            "response=",
+        ] {
+            assert!(!out.contains(secret) && !err.contains(secret));
+        }
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let check = |data: &serde_json::Value| {
+        let reply = send(data);
+        assert_eq!(reply["data"]["status"], 200, "{reply}");
+        assert_eq!(reply["data"]["body"], "[redacted]");
+        assert_eq!(reply["data"]["headers"][0]["value"], "[redacted]");
+    };
+    check(&input);
+    input["connection"]["origin"] = json!("https://other.invalid");
+    assert_eq!(send(&input)["ok"], false);
+    input["connection"]["origin"] = json!(origin);
+    input["request"]["url"] = json!(format!("{origin}/redirect"));
+    assert!(
+        send(&input)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("different origin")
+    );
+    input["request"]["headers"] = json!([{"key":"Authorization","value":"Bearer invented-override","enabled":true,"description":""}]);
+    assert!(
+        send(&input)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting")
+    );
+    input["request"]["headers"] = json!([]);
+    for method in ["digest", "ntlm"] {
+        input["request"]["auth"] = json!(method);
+        input["request"]["url"] = json!(format!("{origin}/{method}"));
+        check(&input);
+    }
+    input["request"]["auth"] = json!("awsSigV4");
+    input["request"]["url"] = json!(format!("{origin}/aws"));
+    input["connection"]["credentials"] = json!({"accessKey":"invented-id","secretKey":"invented-secret",
+        "region":"us-east-1","service":"execute-api","sessionToken":"invented-session"});
+    check(&input);
+    input["connection"]["credentials"]["service"] = json!("bad\nurl");
+    assert_eq!(send(&input)["ok"], false);
+    input["connection"] = json!({"origin":origin});
+    assert_eq!(send(&input)["ok"], false);
+    input["request"]["auth"] = json!("inherit");
+    for (path, key, value) in [
+        ("key", "X-Shop", "{{login}}"),
+        ("bearer", "Authorization", "Bearer {{login}}"),
+    ] {
+        input["authorization"]["A"] = json!({"key":key,"value":value,"enabled":true,"description": if path == "key" {"API key authorization"} else {""}});
+        input["once"] = json!([{"key":"login","value": if path == "key" {"invented-key"} else {"invented-jwt"},"enabled":true,"description":""}]);
+        input["request"]["url"] = json!(format!("{origin}/{path}"));
+        check(&input);
+    }
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}
+
+#[test]
+fn api_uploads() {
+    use crate::common::{http, touch::base64};
+    let live = Live::new();
+    let path = live.cwd.join("buoy.bin");
+    std::fs::write(&path, b"invented\0\xff").unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let second = live.cwd.join("tag.txt");
+    std::fs::write(&second, b"@literal").unwrap();
+    let (sent, received) = std::sync::mpsc::channel();
+    let origin = http::serve(&live, move |request| {
+        let echo = request.body.clone();
+        sent.send(request).unwrap();
+        Some((200, String::new(), echo))
+    });
+    live.tool(
+        "curl",
+        &format!(
+            r#"[ "$*" = "-q -K -" ] || exit 97
+config=$(cat)
+case "$config" in
+  *'url = "{origin}/upload"'*) printf '%s\n' "$config" | /usr/bin/curl -q --noproxy '*' -K - ;;
+  *) exit 97 ;;
+esac"#
+        ),
+    );
+    let send = |draft: &serde_json::Value| {
+        let reply = live.said(&["api", "send", "--json"], &draft.to_string(), &[]);
+        assert!(
+            !reply.to_string().contains("invented") && !reply.to_string().contains(&base64(&bytes))
+        );
+        reply
+    };
+    let mut draft = json!({
+        "request":{"id":"r","name":"Upload","folder":"","description":"","method":"POST",
+            "url":format!("{origin}/upload"),"headers":[],"body":"",
+            "bodyDraft":{"mode":"binary","format":"Text","file":path},
+            "settings":{"timeoutMs":5000,"followRedirects":false,"maxRedirects":10,
+                "verifyTls":true,"httpVersion":"Auto"}},
+        "variables":[{"key":"tag","value":"@literal","enabled":true,"description":""}]
+    });
+    assert_eq!(send(&draft)["ok"], false);
+    draft["files"] = json!([{"name":"buoy.bin","base64":base64(&bytes)}]);
+    assert_eq!(send(&draft)["ok"], false);
+    draft["request"]["bodyDraft"]["file"] = json!("buoy.bin");
+    assert_eq!(send(&draft)["error"]["details"]["reason"], "confirm_origin");
+    draft["connection"] = json!({"origin":"https://example.invalid"});
+    assert_eq!(send(&draft)["ok"], false);
+    assert!(received.try_recv().is_err());
+    draft["request"]["auth"] = json!("basic");
+    draft["connection"] =
+        json!({"origin":origin,"credentials":{"username":"alice","password":"example"}});
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]", "{reply}");
+    let binary = received.try_recv().unwrap();
+    assert_eq!(binary.body, bytes);
+    assert_eq!(
+        binary.header("authorization"),
+        Some("Basic YWxpY2U6ZXhhbXBsZQ==")
+    );
+    draft["request"].as_object_mut().unwrap().remove("auth");
+    draft["connection"] = json!({"origin":origin});
+    assert_eq!(
+        binary.header("content-type"),
+        Some("application/octet-stream")
+    );
+    assert_eq!(reply["data"]["exchange"]["inputBytes"], bytes.len());
+
+    draft["request"]["bodyDraft"] = json!({"mode":"form-data","format":"Text","multipart":[
+        {"key":"tag","value":"{{tag}}","enabled":true,"description":""},
+        {"key":"off","value":path,"file":true,"enabled":false,"description":""},
+        {"key":"tag","value":"","enabled":true,"description":""},
+        {"key":"tag","value":"buoy.bin","file":true,"enabled":true,"description":""},
+        {"key":"tag","value":"tag.txt","file":true,"enabled":true,"description":""}
+    ]});
+    let preview = live.said(
+        &["api", "snippet", "--json"],
+        &json!({"request": draft["request"]}).to_string(),
+        &[],
+    );
+    let snippet = preview["data"]["snippet"].as_str().unwrap();
+    assert_eq!(snippet.matches("tag=@<FILE>").count(), 2);
+    assert!(!snippet.contains("buoy.bin") && !snippet.contains("tag.txt"));
+    draft["files"].as_array_mut().unwrap().push(json!({
+        "index":4, "key":"tag", "name":"tag.txt", "base64":base64(&std::fs::read(&second).unwrap())
+    }));
+    draft["files"][0]["key"] = json!("tag");
+    draft["files"][0]["index"] = json!(2);
+    assert_eq!(send(&draft)["ok"], false);
+    draft["files"][0]["index"] = json!(3);
+    let reply = send(&draft);
+    assert_eq!(reply["data"]["body"], "[redacted]", "{reply}");
+    let form = received.try_recv().unwrap();
+    let boundary = form
+        .header("content-type")
+        .unwrap()
+        .strip_prefix("multipart/form-data; boundary=")
+        .unwrap();
+    let field = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"tag\"");
+    let mut expected = format!("{field}\r\n\r\n@literal\r\n{field}\r\n\r\n\r\n{field}; filename=\"buoy.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
+    expected.extend(&bytes);
+    expected.extend(format!("\r\n{field}; filename=\"tag.txt\"\r\nContent-Type: application/octet-stream\r\n\r\n@literal\r\n--{boundary}--\r\n").as_bytes());
+    assert_eq!(form.body, expected);
+    assert_eq!(reply["data"]["exchange"]["inputBytes"], expected.len());
+    draft["files"][0]["base64"] = json!(base64(&vec![0; 1 << 20]));
+    assert!(
+        send(&draft)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("1 MiB")
+    );
+    draft["request"]["bodyDraft"]["multipart"][3]["enabled"] = json!(false);
+    draft["request"]["bodyDraft"]["multipart"][4]["enabled"] = json!(false);
+    assert_eq!(send(&draft)["ok"], false);
+    draft["files"] = json!([]);
+    assert_eq!(send(&draft)["data"]["status"], 200);
+    assert!(received.try_recv().unwrap().body.starts_with(b"--"));
+    assert!(received.try_recv().is_err());
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }

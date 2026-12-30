@@ -1,4 +1,4 @@
-import type { ApiPair, ApiRequest } from '@mesa/core/browser';
+import type { ApiAuthorization, ApiRequest } from '@mesa/core/browser';
 import { CodeXml, Copy, Download, LockKeyhole, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -24,7 +24,7 @@ export function SnippetPanel({
   close,
 }: {
   request: ApiRequest;
-  authorization?: Record<string, ApiPair>;
+  authorization?: ApiAuthorization;
   close: () => void;
 }) {
   const [language, pick] = useState<keyof typeof formats>('curl');

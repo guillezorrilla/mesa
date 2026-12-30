@@ -73,7 +73,10 @@ impl Exchange {
             route,
             secure: hop.url.scheme() == "https",
             settings: settings.clone(),
-            input_bytes: hop.body.len(),
+            input_bytes: hop
+                .upload
+                .as_ref()
+                .map_or(hop.body.len(), |upload| upload.bytes.len()),
             hops: Vec::new(),
         }
     }

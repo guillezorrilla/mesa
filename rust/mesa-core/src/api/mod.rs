@@ -32,9 +32,11 @@ struct SendInput {
     #[serde(default)]
     once: Vec<Pair>,
     #[serde(default)]
-    authorization: std::collections::BTreeMap<String, Pair>,
+    authorization: Authorization,
     #[serde(default)]
     connection: transport::Connection,
+    #[serde(default)]
+    files: Vec<transport::Selection>,
     attempt: Option<String>,
 }
 
@@ -45,12 +47,9 @@ struct Cancel {
 }
 
 impl Request {
-    fn authorize(
-        &mut self,
-        authorization: &std::collections::BTreeMap<String, Pair>,
-    ) -> Result<(), Failure> {
+    fn authorize(&mut self, authorization: &Authorization) -> Result<(), Failure> {
         match self.auth {
-            None => return Ok(()),
+            None | Some(Auth::Curl(_)) => return Ok(()),
             Some(Auth::Blocked) => {
                 return Err(Failure::usage(
                     "Choose authorization before sending this imported request.",
@@ -70,13 +69,18 @@ impl Request {
             }
             folder = folder.rsplit_once('/').map_or("", |(parent, _)| parent);
         };
+        let header = match header {
+            AuthorizationRule::Curl(scheme) => {
+                self.auth = Some(Auth::Curl(*scheme));
+                return Ok(());
+            }
+            AuthorizationRule::Header(row) => row,
+        };
         store::authorization_name(header).map_err(Failure::usage)?;
         if self.headers.iter().any(|row| {
             row.enabled
                 && (row.key.eq_ignore_ascii_case(&header.key)
-                    || row.key.eq_ignore_ascii_case("authorization")
-                    || row.description == "API key authorization"
-                    || row.key.eq_ignore_ascii_case("x-api-key"))
+                    || store::authorization_header(&row.key, &row.description))
         }) {
             return Err(Failure::usage(
                 "Remove conflicting authorization headers before inheriting.",
@@ -157,16 +161,6 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
             send.request.authorize(&send.authorization)?;
-            if send
-                .request
-                .body_draft
-                .as_ref()
-                .is_some_and(BodyDraft::requires_files)
-            {
-                return Err(Failure::usage(
-                    "File and multipart drafts are for export only.",
-                ));
-            }
             let running = send
                 .attempt
                 .as_deref()

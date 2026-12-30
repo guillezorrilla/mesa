@@ -15,12 +15,14 @@ export function generatedHeaders(request: ApiRequest, inherited?: { key: string;
     { key: 'User-Agent', value: 'curl', source: 'Generated' },
     { key: 'Accept', value: '*/*', source: 'Generated' },
   ];
-  if (request.body)
+  const upload = request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data';
+  if (request.body || upload)
     generated.push({
       key: 'Content-Length',
-      value: request.body.includes('{{')
-        ? 'Calculated on send'
-        : String(new TextEncoder().encode(request.body).length),
+      value:
+        upload || request.body.includes('{{')
+          ? 'Calculated on send'
+          : String(new TextEncoder().encode(request.body).length),
       source: 'Body',
     });
   const type = request.bodyDraft && mediaType(request.bodyDraft);

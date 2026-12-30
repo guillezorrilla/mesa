@@ -5,6 +5,7 @@ import type {
   ApiPair,
   ApiRequest,
   ApiResponse,
+  ApiUpload,
 } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
@@ -53,7 +54,17 @@ export function useExchanges(
     if (response) results[row.id] = response;
   }
 
-  async function send(once?: ApiPair[], connection?: ApiConnection, confirmOrigin?: () => void) {
+  async function send({
+    once,
+    connection,
+    files,
+    confirmOrigin,
+  }: {
+    once?: ApiPair[];
+    connection?: ApiConnection;
+    files?: ApiUpload[];
+    confirmOrigin?: () => void;
+  } = {}) {
     if (!request || lock.current || !live || machine !== undefined) return;
     const id = crypto.randomUUID();
     lock.current = true;
@@ -61,6 +72,7 @@ export function useExchanges(
     const result = await call('api.send', {
       request,
       attempt: id,
+      files,
       variables: [...(collection?.variables ?? []), ...(active?.variables ?? [])],
       authorization: request.auth === 'inherit' ? collection?.authorization : undefined,
       once,

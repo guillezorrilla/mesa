@@ -1,10 +1,12 @@
 import type {
+  ApiAuthorization,
   ApiConnection,
   ApiImport,
   ApiLibrary,
   ApiPair,
   ApiRequest,
   ApiResponse,
+  ApiUpload,
 } from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
 
@@ -23,7 +25,7 @@ export const apiCommands = {
       request: ApiRequest;
       variables: ApiPair[];
       language?: string;
-      authorization?: Record<string, ApiPair>;
+      authorization?: ApiAuthorization;
     },
     { snippet: string; notes: string[] }
   >(
@@ -38,8 +40,9 @@ export const apiCommands = {
     {
       request: ApiRequest;
       variables: ApiPair[];
-      authorization?: Record<string, ApiPair>;
+      authorization?: ApiAuthorization;
       attempt: string;
+      files?: ApiUpload[];
       once?: ApiPair[];
       connection?: ApiConnection;
     },

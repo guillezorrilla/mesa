@@ -57,7 +57,7 @@ pub struct Collection {
     pub variables: Vec<Pair>,
     pub requests: Vec<Request>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub authorization: std::collections::BTreeMap<String, Pair>,
+    pub authorization: Authorization,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -119,6 +119,26 @@ pub enum Check {
 pub enum Auth {
     Inherit,
     Blocked,
+    #[serde(untagged)]
+    Curl(Scheme),
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scheme {
+    Basic,
+    Digest,
+    Ntlm,
+    AwsSigV4,
+}
+
+pub type Authorization = std::collections::BTreeMap<String, AuthorizationRule>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AuthorizationRule {
+    Header(Pair),
+    Curl(Scheme),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
