@@ -326,6 +326,19 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
             "/collection/requests/0"
         );
     }
+    for newline in ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"] {
+        let test = "pm.test('limit', () => { pm.response.to.have.status(200); });";
+        let allowed = import(&format!("{}{test}", newline.repeat(127)));
+        assert_eq!(
+            allowed["collection"]["requests"][0]["checks"][1]["value"], 200,
+            "{newline:?}"
+        );
+        let blocked = import(&format!("{}{test}", newline.repeat(128)));
+        assert_eq!(
+            blocked["collection"]["requests"][0]["runnerHooks"]["blocked"], "script",
+            "{newline:?}"
+        );
+    }
     let overflow = format!(
         "pm.test('many', () => {{ {} }});",
         "pm.response.to.have.status(200);".repeat(32)

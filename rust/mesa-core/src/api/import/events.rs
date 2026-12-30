@@ -63,7 +63,13 @@ impl Events {
                 }
                 _ => return Err(Script),
             };
-            if source.lines().count() > 128 {
+            // Count CRLF once alongside JavaScript's single-character line terminators.
+            let normalized = source.replace("\r\n", "\n");
+            if normalized
+                .split_terminator(['\n', '\r', '\u{2028}', '\u{2029}'])
+                .count()
+                > 128
+            {
                 return Err(Script);
             }
             let mut cursor = Cursor(source);
