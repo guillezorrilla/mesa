@@ -366,12 +366,11 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                             Failure::internal(reason).with(json!({"reason":"api_transport"}))
                         }
                     })?;
-            if response.exchange.as_ref().is_some_and(|x| x.incomplete) {
-                return Err(Failure::internal(transport::failure(
-                    &send.request,
-                    transport::TIMEOUT.into(),
-                ))
-                .with(json!({"reason":"api_transport","partial":response})));
+            if let Some(reason) = response.exchange.as_ref().and_then(|x| x.interrupted) {
+                return Err(
+                    Failure::internal(transport::failure(&send.request, reason.into()))
+                        .with(json!({"reason":"api_transport","partial":response})),
+                );
             }
             (
                 json!(response),

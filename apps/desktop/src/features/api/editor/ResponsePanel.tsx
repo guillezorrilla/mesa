@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { prettyJson } from './prettyJson';
 import { Frames, Preview } from './response/BodyPreview';
 import { ExchangePanel } from './response/ExchangePanel';
+import { HeaderList } from './response/HeaderList';
+import { PartialStream } from './response/PartialStream';
 import { ResponseHeader } from './response/ResponseHeader';
 import { ResponseSearch } from './response/ResponseSearch';
 
@@ -151,26 +153,13 @@ export function ResponsePanel({
         ) : error ? (
           <>
             <ErrorLine>{error}</ErrorLine>
-            {partial && stream && (
-              <>
-                <p className="py-2 text-muted-foreground">Partial stream. Checks did not run.</p>
-                <Frames body={partial.body} media={stream} />
-              </>
-            )}
+            {partial && stream && <PartialStream response={partial} media={stream} />}
           </>
         ) : !result ? (
           <CenteredState icon={SendHorizontal} message="Send a request to see the response." />
         ) : headers ? (
           result.headers.length ? (
-            <dl className="divide-y text-[13px] [overflow-wrap:anywhere]">
-              {result.headers.map(({ key, value }, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: HTTP permits repeated response headers.
-                <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-2">
-                  <dt className="text-muted-foreground">{key}</dt>
-                  <dd className="font-mono">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <HeaderList headers={result.headers} />
           ) : (
             <CenteredState message="No response headers." />
           )

@@ -321,7 +321,18 @@ test('exchange replay keeps timed out records separate and cancels only the curr
       return failure('Request timed out. Write outcome unknown.', 'internal', {
         reason: 'api_transport',
         partial: {
-          exchange: { incomplete: true },
+          status: 200,
+          elapsedMs: 1024,
+          bytes: 48,
+          exchange: {
+            incomplete: true,
+            settings: data.request.settings,
+            secure: true,
+            method: 'POST',
+            route: '/:segment',
+            inputBytes: 0,
+            hops: [{ method: 'POST', status: 200, protocol: 'HTTP/2', cookies: [], timing: null }],
+          },
           headers: [{ key: 'content-type', value: 'text/event-stream' }],
           body: 'event: next\r\ndata: one\r\n\r\ndata: two\r\n\r\n',
         },
@@ -341,6 +352,10 @@ test('exchange replay keeps timed out records separate and cancels only the curr
   const response = () => document.querySelector('section[aria-label="Response"]');
   expect(response()?.textContent).toContain('Partial stream');
   expect(response()?.querySelectorAll('pre')).toHaveLength(2);
+  expect(response()?.textContent).toContain('HTTP 200 / 48 B received in 1024 ms');
+  expect(response()?.textContent).toContain('content-type');
+  expect(response()?.textContent).toContain('1000 ms');
+  expect(labelled('Save as example')).toBeUndefined();
   await send();
   await click(button('Cancel'));
   expect(response()?.textContent).toContain('Cancellation was not confirmed');

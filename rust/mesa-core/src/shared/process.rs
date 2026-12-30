@@ -61,8 +61,8 @@ const SIGKILL: i32 = 9;
 /// How a launched program ended: never started, killed at its timeout, or exited.
 pub(crate) enum Launched {
     NoStart(std::io::Error),
-    /// Its stderr so far, or the combined check output for a private process group.
-    TimedOut(Vec<u8>),
+    /// Captured stdout and stderr, if their pipes closed after cancellation.
+    TimedOut(Vec<u8>, Vec<u8>),
     Done(std::process::ExitStatus, Vec<u8>, Vec<u8>),
 }
 
@@ -153,17 +153,19 @@ fn launch_reading(
                     let _ = child.kill();
                 }
                 let _ = child.wait();
-                if group {
-                    // A check redirects both streams to stdout. An escaped child may still hold it open.
-                    let until = Instant::now() + Duration::from_millis(100);
-                    while !stdout.is_finished() && Instant::now() < until {
-                        thread::sleep(Duration::from_millis(2));
-                    }
-                    if stdout.is_finished() {
-                        return Some(Launched::TimedOut(stdout.join().ok()?.ok()?));
-                    }
+                // A check redirects both streams to stdout. An escaped child may still hold it open.
+                let until = Instant::now() + Duration::from_millis(100);
+                while !(stdout.is_finished() && stderr.is_finished()) && Instant::now() < until {
+                    thread::sleep(Duration::from_millis(2));
                 }
-                return Some(Launched::TimedOut(Vec::new()));
+                let captured = |pipe: thread::JoinHandle<std::io::Result<Vec<u8>>>| {
+                    if pipe.is_finished() {
+                        pipe.join().ok().and_then(Result::ok).unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    }
+                };
+                return Some(Launched::TimedOut(captured(stdout), captured(stderr)));
             }
             // SAFETY: the pid is this process's own child, not yet waited on.
             unsafe { kill(child.id() as i32, signal) };
@@ -174,7 +176,7 @@ fn launch_reading(
     let bytes = |handle: thread::JoinHandle<std::io::Result<Vec<u8>>>| handle.join().ok()?.ok();
     let (out, err) = (bytes(stdout)?, bytes(stderr)?);
     Some(if killed {
-        Launched::TimedOut(err)
+        Launched::TimedOut(out, err)
     } else {
         Launched::Done(status, out, err)
     })
@@ -262,7 +264,7 @@ pub(crate) fn run_group(
     let mut cmd = Command::new(program(name));
     cmd.args(args).current_dir(cwd);
     let launched = launch_reading(&mut cmd, seconds, None, SIGKILL, LIMIT + 1, stopped, true)?;
-    if let Launched::TimedOut(out) = launched {
+    if let Launched::TimedOut(out, _) = launched {
         return Some(Ran {
             ok: false,
             code: None,
@@ -360,7 +362,7 @@ pub(crate) fn bytes_of(
 ) -> Option<Option<(bool, Vec<u8>)>> {
     match capture_until(command, seconds, input, most, &|| false)? {
         Launched::Done(status, out, _) => Some(Some((status.success(), out))),
-        Launched::TimedOut(_) => Some(None),
+        Launched::TimedOut(..) => Some(None),
         Launched::NoStart(_) => None,
     }
 }
@@ -573,7 +575,7 @@ pub fn exec_with(
                     Outcome::Failed(detail)
                 }
             }
-            Launched::TimedOut(err) => Outcome::TimedOut(command() + &text(err)),
+            Launched::TimedOut(_, err) => Outcome::TimedOut(command() + &text(err)),
             Launched::Done(status, out, err) => {
                 let (out, err) = (text(out), text(err));
                 if status.success() {
