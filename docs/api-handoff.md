@@ -2,7 +2,7 @@
 
 ## Review a local contract
 
-Choose Contract on this Mac. Enter the absolute Git checkout root, a relative OpenAPI 3 file and the starting branch, tag or commit. Leave the target empty to check uncommitted changes or enter another revision. Mesa reads local JSON and YAML references without fetching or changing the sources. Resolve working tree conflicts first.
+Choose Contract on this Mac to open API specs. Import a specification adds its requests without a comparison. Enter the absolute Git checkout root, a relative OpenAPI 3 file and the starting branch, tag or commit. Leave the target empty to check uncommitted changes or enter another revision. Mesa reads local JSON and YAML references without fetching or changing the sources. Resolve working tree conflicts first.
 
 Changes lists removed operations, removed response codes, new required parameters, request bodies and top-level JSON fields. The route comparison uses methods and paths. Choose missing requests to append to the selected collection, or use Requests to create an independent draft. Existing requests and their local settings stay intact. Set the base URL and variables before sending.
 
@@ -10,7 +10,7 @@ To compare a Native Git v3 collection instead, enter its existing relative folde
 
 With the target blank, choose an operation under Edit the working tree. Create v3 request adds one missing request with a placeholder host in the chosen folder. Existing files, including extensions and inherited settings, stay untouched. Save method changes just the method key in the displayed JSON or YAML file, following local path references. Cancel edit discards the selection. Shared path items, collisions, edits that break local `$ref` or `operationRef` links and files over 2 MiB require editing outside this dialog. Mesa stages nothing. Review again after each write, branch switch or external change. Resolve unmerged files in Git before retrying.
 
-Inspect the JavaScript templates and curl examples before exporting either file to the local profile. Search Documentation for methods, routes or response codes. Export Markdown writes the full Mesa API Studio reference with curl examples even when the preview is filtered. Check route names before sharing. Source descriptions, examples, server hosts, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
+Inspect the JavaScript templates and curl examples before exporting either file to the local profile. Choose an operation under Requests to open its documentation, or search Documentation for methods, routes or response codes. Export Markdown writes the full Mesa API Studio reference with curl examples even when the preview is filtered. Check route names before sharing. Source descriptions, examples, server hosts, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
 
 For the CLI, start with a read-only review.
 

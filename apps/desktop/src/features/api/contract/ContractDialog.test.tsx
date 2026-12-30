@@ -111,6 +111,11 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   await attached();
   await click(button('Contract'));
   expect(button('Review changes')?.disabled).toBe(true);
+  await click(button('Import a specification'));
+  expect(document.querySelector('[data-testid="api-import"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="api-contract"]')).toBeNull();
+  await click(button('Cancel'));
+  await click(button('Contract'));
   await fill('contract-repository', '/repo');
   await fill('contract-base', 'main');
   await click(button('Review changes'));
@@ -141,7 +146,7 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   await click(button('Export Markdown'));
   expect(document.body.textContent).toContain('Last file saved in this profile');
   await click(button('curl'));
-  expect(document.querySelector<HTMLTextAreaElement>('#contract-sdk')?.value).toContain(
+  expect(document.querySelector('[aria-label="curl examples"]')?.textContent).toContain(
     'example.invalid',
   );
   await click(button('Change source'));
@@ -177,7 +182,13 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   });
   expect(document.body.textContent).toContain('Saved routes.json');
   await click(button('Review changes'));
-  await click(button('Requests (1)'));
+  await click(button('Requests 1'));
+  await click(document.querySelector<HTMLElement>('[title="Show documentation"]') ?? undefined);
+  expect(document.activeElement).toBe(
+    document.querySelector('[aria-label="Search documentation"]'),
+  );
+  expect(document.querySelector('article')?.textContent).toContain('POST /ships');
+  await click(button('Requests 1'));
   await click(button('Add as new collection'));
   expect(inputs.at(-1)).toMatchObject({ action: 'draft', snapshot: 'revision-two' });
   expect(document.body.textContent).toContain('Contract requests');

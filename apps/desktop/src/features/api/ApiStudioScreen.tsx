@@ -283,6 +283,7 @@ function Workbench({
           collection={collection}
           add={s.add}
           edit={s.edit}
+          importSpec={() => setDialog('import')}
           close={close}
         />
       )}
