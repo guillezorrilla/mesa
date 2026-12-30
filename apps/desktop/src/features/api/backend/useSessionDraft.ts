@@ -15,7 +15,7 @@ export type DraftTarget = {
 
 // Each successful branch look supplies fresh changes, even for a second edit of the same file.
 export function useSessionDraft(
-  { project, checkout, branch, changes, draftOwners }: DraftTarget,
+  { project, checkout, session, branch, changes, draftOwners }: DraftTarget,
   machine?: string,
 ) {
   const call = useCall();
@@ -23,7 +23,11 @@ export function useSessionDraft(
   const known = useRef<string | undefined>(undefined);
   const [result, setResult] = useState<ApiDraft | { error: string }>();
   // Leaving the session, or Mesa, keeps the choice.
-  const [paused, pause, ready] = useProfileKept<boolean>('api', `paused.${target}`, false);
+  const [paused, pause, ready] = useProfileKept<boolean>(
+    'api',
+    `paused.${JSON.stringify([machine, project, checkout, session])}`,
+    false,
+  );
   useEffect(() => {
     if (paused || !ready) return;
     let current = true;

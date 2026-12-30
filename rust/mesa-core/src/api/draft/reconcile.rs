@@ -1,5 +1,5 @@
 //! Three-way acceptance of an upstream request, including unsaved edits in API Studio.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -25,6 +25,32 @@ fn split(url: &str) -> (&str, &str, &str) {
     let (path, fragment) = url.split_at(url.find('#').unwrap_or(url.len()));
     let (base, query) = path.split_once('?').unwrap_or((path, ""));
     (base, query, fragment)
+}
+
+/// Suggest a move only for a unique pair in the same file with the same method and depth.
+pub(super) fn moves<'a>(
+    missing: impl Iterator<Item = (&'a str, &'a Request)>,
+    added: impl Iterator<Item = (&'a str, &'a Request)>,
+) -> BTreeMap<String, String> {
+    let mut groups = BTreeMap::new();
+    for ((file, row), side) in missing.map(|r| (r, 0)).chain(added.map(|r| (r, 1))) {
+        let base = split(&row.url).0;
+        let path = base.split_once("://").map_or(base, |(_, host)| {
+            host.find('/').map_or("", |start| &host[start..])
+        });
+        let key = (file, &row.method, path.matches('/').count());
+        groups
+            .entry(key)
+            .or_insert_with(|| [Vec::new(), Vec::new()])[side]
+            .push(&row.id);
+    }
+    groups
+        .into_values()
+        .filter_map(|[old, new]| match (old.as_slice(), new.as_slice()) {
+            ([from], [to]) => Some(((*from).clone(), (*to).clone())),
+            _ => None,
+        })
+        .collect()
 }
 
 // The query editor retains original escaping, so compare decoded keys without rewriting the rows.

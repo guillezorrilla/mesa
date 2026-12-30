@@ -245,5 +245,6 @@ export type ApiDraft = {
   created: number;
   changed: number;
   retired: string[];
+  moves?: Record<string, string>;
   warnings: string[];
 };

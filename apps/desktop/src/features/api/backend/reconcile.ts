@@ -24,29 +24,16 @@ export function originOf({ project, checkout, session, file, backend }: Linked) 
 
 /** Follows the checkout's port unless the address was edited or removed here. */
 function withServer(current: ApiCollection, server?: ApiPair) {
-  if (!server) return current.variables;
   const mine = current.variables.find(isBase);
+  if (!server) {
+    return mine && mine.value === current.origin?.baseUrl
+      ? current.variables.filter((row) => row !== mine)
+      : current.variables;
+  }
   if (!mine) return current.origin?.baseUrl ? current.variables : [...current.variables, server];
   if (mine.value !== current.origin?.baseUrl || mine.value === server.value)
     return current.variables;
   return current.variables.map((row) => (row === mine ? { ...mine, value: server.value } : row));
-}
-
-/** A route's method and depth, without the server or query. */
-function shape(row: ApiRequest, file?: string) {
-  const path = row.url.replace(/^(\{\{baseUrl\}\}|https?:\/\/[^/?#]*)/, '').split(/[?#]/)[0] ?? '';
-  return JSON.stringify([file, row.method, path.split('/').length]);
-}
-
-/** Pairs a missing route with a new one when they are the only two of their shape in a file. */
-function moves(missing: [string, ApiRequest][], added: [string, ApiRequest][]) {
-  const found = new Map<ApiRequest, ApiRequest>();
-  for (const [key, mine] of missing) {
-    const next = added.filter(([other]) => other === key);
-    if (next[0] && next.length === 1 && missing.filter(([other]) => other === key).length === 1)
-      found.set(mine, next[0][1]);
-  }
-  return found;
 }
 
 export function refresh(current: ApiCollection, source: Linked, last?: Linked) {
@@ -59,7 +46,6 @@ export function refresh(current: ApiCollection, source: Linked, last?: Linked) {
   const review: Review[] = [];
   const missing: ApiRequest[] = [];
   const origin = originOf(source);
-  origin.baseUrl ??= current.origin?.baseUrl;
   origin.owners = { ...owners, ...draft.owners };
   origin.accepted = { ...current.origin?.accepted };
   origin.baselines = { ...current.origin?.baselines };
@@ -75,7 +61,10 @@ export function refresh(current: ApiCollection, source: Linked, last?: Linked) {
     next.delete(id);
     if (!incoming) {
       const path = owners[id];
-      if (origin.accepted[id] !== 'retired' && (retired.has(id) || (path && compared.has(path))))
+      if (
+        origin.accepted[id] !== 'retired' &&
+        (draft.moves?.[id] || retired.has(id) || (path && compared.has(path)))
+      )
         missing.push(mine);
       return mine;
     }
@@ -94,12 +83,8 @@ export function refresh(current: ApiCollection, source: Linked, last?: Linked) {
     review.push({ mine, incoming });
     return mine;
   });
-  const moved = moves(
-    missing.map((row) => [shape(row, owners[row.id]), row]),
-    [...next.values()].map((row) => [shape(row, draft.owners[row.id]), row]),
-  );
   for (const mine of missing) {
-    const incoming = moved.get(mine);
+    const incoming = next.get(draft.moves?.[mine.id] ?? '');
     if (incoming) next.delete(incoming.id);
     review.push({ mine, incoming });
   }

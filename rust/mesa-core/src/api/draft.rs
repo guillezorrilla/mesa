@@ -72,12 +72,12 @@ pub(super) fn prepare(
     let root = checkout["path"].as_str().unwrap_or_default();
     let identity = json!([checkout["project"], root]);
     let key = format!("{PREFIX}{}", sha256(identity.to_string().as_bytes()));
-    let linked = library
+    let saved = library
         .workspaces
         .iter()
         .flat_map(|w| &w.collections)
-        .find(|c| c.id == key)
-        .and_then(|c| c.origin.as_ref());
+        .find(|c| c.id == key && c.origin.is_some());
+    let linked = saved.and_then(|c| c.origin.as_ref());
     let mut tracked = linked.map(|o| o.owners.clone()).unwrap_or_default();
     let prefix = format!("{key}:");
     if let Some(owners) = status["owners"].as_object() {
@@ -127,6 +127,7 @@ pub(super) fn prepare(
         return Ok(json!({"unchanged":true}));
     }
     let mut previous = Vec::new();
+    let mut prior_paths = BTreeMap::new();
     let mut requests = Vec::new();
     let mut owners = BTreeMap::new();
     let mut compared = BTreeSet::new();
@@ -187,6 +188,9 @@ pub(super) fn prepare(
                 if !rows.is_empty() {
                     relevant.insert(path);
                 }
+                for row in &rows {
+                    prior_paths.insert(row.id.clone(), path);
+                }
                 previous.extend(rows);
             }
             None => warnings.push(format!(
@@ -211,7 +215,7 @@ pub(super) fn prepare(
         .collect();
     let mut versions = BTreeMap::new();
     let mut baselines = BTreeMap::new();
-    let mut created = 0;
+    let mut created = BTreeSet::new();
     let mut changed = 0;
     for request in &requests {
         let version = version(request);
@@ -224,7 +228,9 @@ pub(super) fn prepare(
                     changed += 1;
                 }
             }
-            None => created += 1,
+            None => {
+                created.insert(request.id.as_str());
+            }
             Some(old) if old != version => changed += 1,
             _ => (),
         }
@@ -237,6 +243,29 @@ pub(super) fn prepare(
             retired.insert(id.clone());
         }
     }
+    let mut missing = BTreeMap::new();
+    for row in saved.into_iter().flat_map(|c| &c.requests).chain(&previous) {
+        if retired.contains(&row.id)
+            && let Some(file) = prior_paths
+                .get(&row.id)
+                .copied()
+                .or_else(|| tracked.get(&row.id).map(String::as_str))
+        {
+            missing.insert(&row.id, (file, row));
+        }
+    }
+    let moves = reconcile::moves(
+        missing.into_values(),
+        requests
+            .iter()
+            .filter(|row| created.contains(row.id.as_str()))
+            .map(|row| (owners[&row.id], row)),
+    );
+    for id in moves.keys() {
+        retired.remove(id);
+    }
+    changed += moves.len();
+    let created = created.len() - moves.len();
     let collection = Collection {
         origin: None,
         authorization: Default::default(),
@@ -258,6 +287,6 @@ pub(super) fn prepare(
     Ok(json!({
         "collection":collection, "sources":sources, "owners":owners, "head":head,
         "revision":revision, "versions":versions, "compared":compared, "warnings":warnings, "created":created, "changed":changed,
-        "retired": retired, "baselines": baselines, "server": server,
+        "moves":moves, "retired": retired, "baselines": baselines, "server": server,
     }))
 }

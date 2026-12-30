@@ -32,7 +32,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(failure) => return Some(failure.answer(json)),
         },
     };
-    let found = advertised(call, &records);
+    let found = advertised(call, &records, None);
     let text = found
         .iter()
         .map(|u| {
@@ -80,7 +80,10 @@ pub(crate) fn serving(call: &Call, checkout: &Value) -> Vec<String> {
         .into_iter()
         .filter(here)
         .collect();
-    let origins: BTreeSet<String> = advertised(call, &records)
+    let Some(root) = checkout["path"].as_str() else {
+        return vec![];
+    };
+    let origins: BTreeSet<String> = advertised(call, &records, Some(Path::new(root)))
         .iter()
         .filter(|u| u["listening"] == true)
         .filter(|u| u["host"].as_str().is_some_and(|h| LOOPBACK.contains(&h)))
@@ -95,7 +98,7 @@ pub(crate) fn serving(call: &Call, checkout: &Value) -> Vec<String> {
 }
 
 /// The local URLs these sessions printed, the ones that listen now first.
-fn advertised(call: &Call, records: &[Map<String, Value>]) -> Vec<Value> {
+fn advertised(call: &Call, records: &[Map<String, Value>], root: Option<&Path>) -> Vec<Value> {
     let logs = crate::profile::context::path_of(call, "logs");
     let mut found: Vec<Value> = Vec::new();
     for record in records {
@@ -110,7 +113,7 @@ fn advertised(call: &Call, records: &[Map<String, Value>]) -> Vec<Value> {
         }
     }
     if !found.is_empty() {
-        let listening = listening_ports();
+        let listening = listening_ports(root);
         for url in &mut found {
             let port = url["port"].as_u64().unwrap_or_default() as u16;
             url["listening"] = listening
@@ -252,18 +255,52 @@ fn urls(line: &str) -> Vec<Url<'_>> {
 
 /// listening-ports.ts `listeningPorts`: the TCP ports this machine listens on, from one lsof;
 /// `None` when lsof is missing, times out or fails with output (an exit 1 with none is no port).
-fn listening_ports() -> Option<HashSet<u16>> {
+fn listening_ports(root: Option<&Path>) -> Option<HashSet<u16>> {
     let ran = crate::shared::process::run("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], 5)?;
     if !ran.ok {
         return (ran.stdout.is_empty() && ran.stderr.is_empty()).then(HashSet::new);
     }
-    Some(
-        ran.stdout
-            .lines()
-            .filter_map(|l| l.strip_prefix('n'))
-            .filter_map(|n| n.rsplit(':').next()?.parse::<u16>().ok())
-            .collect(),
-    )
+    let mut ports = BTreeMap::<u16, BTreeSet<u32>>::new();
+    for (pid, name) in names(&ran.stdout) {
+        if let Some(port) = name.rsplit(':').next().and_then(|n| n.parse().ok()) {
+            ports.entry(port).or_default().insert(pid);
+        }
+    }
+    if let Some(root) = root {
+        // A log may outlive a server. Require every listener on the port to belong here.
+        let pids: BTreeSet<_> = ports.values().flatten().filter(|&&pid| pid != 0).collect();
+        if pids.is_empty() {
+            return Some(HashSet::new());
+        }
+        let list = pids
+            .into_iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let dirs =
+            crate::shared::process::run("lsof", &["-a", "-p", &list, "-d", "cwd", "-Fpn"], 5)?;
+        if !dirs.ok {
+            return None;
+        }
+        let here: BTreeSet<_> = names(&dirs.stdout)
+            .filter(|(pid, path)| {
+                *pid != 0 && std::fs::canonicalize(path).is_ok_and(|cwd| cwd.starts_with(root))
+            })
+            .map(|(pid, _)| pid)
+            .collect();
+        ports.retain(|_, owners| owners.is_subset(&here));
+    }
+    Some(ports.into_keys().collect())
+}
+
+fn names(output: &str) -> impl Iterator<Item = (u32, &str)> {
+    let mut pid = 0;
+    output.lines().filter_map(move |line| {
+        if let Some(id) = line.strip_prefix('p') {
+            pid = id.parse().unwrap_or_default();
+        }
+        Some((pid, line.strip_prefix('n')?))
+    })
 }
 
 #[cfg(test)]

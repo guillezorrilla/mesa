@@ -47,7 +47,7 @@ pub(super) fn choose(
     }
     let live = declared
         .as_ref()
-        .and_then(|url| running.iter().find(|live| port(live) == port(url)))
+        .filter(|url| running.iter().any(|live| port(live) == port(url)))
         .or(match running {
             [only] => Some(only),
             _ => None,

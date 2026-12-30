@@ -925,6 +925,14 @@ paths:
         saved["data"]["workspaces"][0]["collections"][0], linked,
         "{saved}"
     );
+    let renamed = spec.to_string().replace("/ships", "/vessels");
+    std::fs::write(root.join("openapi.json"), renamed).unwrap();
+    let moved = draft("");
+    assert_eq!(moved["moves"].as_object().unwrap().len(), 2, "{moved}");
+    assert_eq!(moved["created"], 0);
+    assert_eq!(moved["changed"], 2);
+    assert_eq!(moved["retired"], json!([]));
+    std::fs::remove_file(root.join("openapi.json")).unwrap();
     // A clean branch after restart still reconciles a linked file.
     live.git(&root, &["add", "-u"]);
     live.git(&root, &["commit", "-m", "Retire ships"]);
@@ -946,14 +954,14 @@ fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
         json!({"worktree":{"path":other.to_str().unwrap(),"branch":"reef","base":"main"}}),
     );
     live.write(
-        ".mesa/default/logs/aaaaaaaa.log",
+        ".mesa/default/sessions/logs/aaaaaaaa.log",
         "API on http://localhost:4242/\n",
     );
     live.write(
-        ".mesa/default/logs/bbbbbbbb.log",
-        "API on http://localhost:4343/\n",
+        ".mesa/default/sessions/logs/bbbbbbbb.log",
+        "Old http://localhost:4242/ and API on http://localhost:4343/\n",
     );
-    let spec = json!({"openapi":"3.0.0","servers":[{"url":"http://localhost:4242"}],
+    let spec = json!({"openapi":"3.0.0","servers":[{"url":"https://localhost:4242"}],
         "paths":{"/ships":{"get":{}, "post":{}}}});
     for checkout in [&root, &other] {
         std::fs::write(checkout.join("openapi.json"), spec.to_string()).unwrap();
@@ -974,16 +982,33 @@ fn api_backend_sync_follows_each_checkout_port_and_its_commits() {
         assert_eq!(answer["ok"], true, "{answer}");
         answer["data"].clone()
     };
+    live.tool("lsof", "exit 1");
     let stopped = draft(&other, "");
     assert_eq!(
         stopped["server"],
-        json!({"url":"http://localhost:4242","running":false})
+        json!({"url":"https://localhost:4242","running":false})
     );
-    live.tool("lsof", "echo 'n*:4242'\necho 'n127.0.0.1:4343'\n");
+    live.tool(
+        "lsof",
+        &format!(
+            r#"case "$*" in
+  *"-d cwd"*) echo 'p10
+n{}
+p20
+n{}' ;;
+  *) echo 'p10
+n*:4242
+p20
+n127.0.0.1:4343' ;;
+esac"#,
+            root.display(),
+            other.display()
+        ),
+    );
     let first = draft(&root, "");
     let second = draft(&other, "");
     for (draft, url) in [
-        (&first, "http://localhost:4242"),
+        (&first, "https://localhost:4242"),
         (&second, "http://localhost:4343"),
     ] {
         assert_eq!(draft["server"], json!({"url":url,"running":true}));

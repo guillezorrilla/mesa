@@ -222,24 +222,29 @@ test('backend sync stays paused after leaving the session and can resume', async
         warnings: [],
       }),
   });
-  const panel = (
+  const panel = (id = session) => (
     <OpenSessionDraft value={() => {}}>
       <SessionDraftPanel
         draftOwners={{ current: new Map() }}
         project="harbor"
-        session={session}
+        session={id}
         checkout={checkout}
         changes={[]}
       />
     </OpenSessionDraft>
   );
-  await renderWithMesa(panel, bridge);
+  await renderWithMesa(panel(), bridge);
   await attached();
   await click(button('Pause refresh'));
   const reads = () => calls.filter((args) => args.includes('draft')).length;
-  await renderWithMesa(panel, bridge);
+  await renderWithMesa(panel(), bridge);
   await attached();
   expect(document.body.textContent).toContain('refresh is paused');
+  await renderWithMesa(panel('bbbbbbbb'), bridge);
+  await attached();
+  expect(document.body.textContent).toContain('1 retired');
+  await renderWithMesa(panel(), bridge);
+  await attached();
   const before = reads();
   await click(button('Resume refresh'));
   await attached();

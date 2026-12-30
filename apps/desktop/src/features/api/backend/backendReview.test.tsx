@@ -6,6 +6,7 @@ import { envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
 import { initialSettings } from '../editor/settings';
 import type { SessionDraft } from '../sessionDraft';
 import { type Studio, useStudio } from '../useStudio';
+import { type Linked, originOf, refresh } from './reconcile';
 import { useBackendDraft } from './useBackendDraft';
 
 test('backend sync persists the accepted baseline, discards reviews on reload and restores owners on undo', async () => {
@@ -132,7 +133,7 @@ test('backend sync moves an edited route with its example, follows a new port an
   });
   const old = route('old', '/ships');
   const renamed = route('new', '/vessels');
-  function source(row: ApiRequest, port: number): SessionDraft {
+  function source(row: ApiRequest, port: number): Linked {
     const collection = {
       id: 'c',
       name: 'Harbor',
@@ -156,13 +157,25 @@ test('backend sync moves an edited route with its example, follows a new port an
         sources: [],
         compared: ['ships.ts'],
         warnings: [],
-        retired: row === old ? [] : [old.id],
+        retired: [],
+        moves: row === old ? {} : { [old.id]: row.id },
         owners: { [row.id]: 'ships.ts' },
         versions: { [row.id]: row.id },
         baselines: {},
       },
     };
   }
+  const firstServer = source(old, 4242);
+  const current = { ...firstServer.backend.collection, origin: originOf(firstServer) };
+  const stopped = source(old, 4242);
+  stopped.backend.collection.variables = [];
+  const cleared = refresh(current, stopped).collection;
+  expect(cleared.variables).toEqual([]);
+  expect(cleared.origin?.baseUrl).toBeUndefined();
+  const override = current.variables.map((row) => ({ ...row, value: 'https://example.invalid' }));
+  expect(refresh({ ...current, variables: override }, stopped).collection.variables).toEqual(
+    override,
+  );
   const { bridge, calls } = fakeBridge({
     'api send': () => envelope({ status: 422 }),
     'api draft': (_, input) => {
