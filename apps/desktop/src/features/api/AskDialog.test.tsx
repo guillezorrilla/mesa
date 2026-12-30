@@ -150,8 +150,9 @@ test('investigate retest keeps the removed project out, the conversation with it
   await row('Add order');
   await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
   await click(tab('Tests'));
-  await click(button('Add test'));
-  await click(button('Find project tests'));
+  await click(button('Add check'));
+  await click(tab('Repository'));
+  await click(button('Find repository tests'));
   await attached();
   expect(checks).toBe(1);
   await click(button('Close'));

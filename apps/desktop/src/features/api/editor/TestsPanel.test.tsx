@@ -13,7 +13,9 @@ import {
   fill,
   labelled,
   PROJECTS,
+  press,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
 import { AskDialog } from '../AskDialog';
 import { ProposalPanel } from '../ask/ProposalPanel';
@@ -150,9 +152,12 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   const onFile = vi.fn();
   await renderWithMesa(<Harness onFile={onFile} />, bridge);
   const rows = () => [...document.querySelectorAll('li')].map((row) => row.textContent ?? '');
-  expect(rows()[0]).toContain('Expected201Actual422');
+  expect(rows()[0]).toContain('Status code equals 201 Received 422');
+  expect(labelled('Expected value 1')).toBeUndefined();
 
-  await click(button('Find project tests'));
+  await click(tab('Repository'));
+  expect(calls).toEqual([]);
+  await click(button('Find repository tests'));
   await attached();
   expect(document.body.textContent).toContain('No repository tests ran');
   for (const state of [
@@ -173,32 +178,38 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     line: 3,
     checkout: '/resolved/review',
   });
-  await click(button('Suggest tests'));
+  await click(tab('Request checks'));
+  await click(button('Generate tests'));
   expect(document.body.textContent).toContain('/id equals 7');
   await click(button('Add 1 test'));
-  expect(labelled('Test 2')).toHaveProperty('value', 'jsonType');
-  expect(labelled('Test 3')).toBeUndefined();
+  expect(rows()[1]).toContain('/errors is type array');
+  expect(labelled('Edit check 3')).toBeUndefined();
   expect(rows()[0]).toContain('Failed');
   expect(rows()[1]).toContain('Not run');
-  await click(button('Suggest tests'));
+  await click(button('Generate tests'));
   expect(button('Add 0 tests')?.disabled).toBe(true);
   await click(button('Cancel'));
-  expect(labelled('Test 3')).toBeUndefined();
+  expect(labelled('Edit check 3')).toBeUndefined();
 
   await click(button('Run on response'));
   expect(rows()[0]).toContain('Failed');
   expect(rows()[1]).toContain('Passed');
-  expect(rows()[1]).toContain('ExpectedarrayActualarray');
+  expect(rows()[1]).toContain('Received array');
 
-  await click(button('Add test'));
-  await choose(labelled('Test 3'), 'status');
+  await click(button('Add check'));
+  await choose(labelled('Check type 3'), 'status');
   await fill(labelled('Expected value 3') as HTMLInputElement, '201');
+  // Enter closes the fields and gives the focus back to the row.
+  await press(labelled('Expected value 3'), 'Enter');
+  expect(labelled('Expected value 3')).toBeUndefined();
+  expect(document.activeElement).toBe(labelled('Edit check 3'));
   expect(rows()[2]).toContain('Not run');
   expect(document.body.textContent).toContain(
     '1 of 2 passed on this response, HTTP 422. 1 not run yet.',
   );
-  await click(labelled('Remove test 3'));
+  await click(labelled('Remove check 3'));
 
+  await click(labelled('Edit check 2'));
   await fill(labelled('JSON path 2') as HTMLInputElement, 'errors');
   expect(rows()[1]).toContain('Use a path such as');
   expect(button('Run on response')?.disabled).toBe(true);
@@ -244,13 +255,14 @@ test('test coverage drops late suggestions after a check edit and blocks stale p
     );
   }
   await renderWithMesa(<Editor />, bridge);
-  await click(button('Suggest tests'));
+  await click(button('Generate tests'));
+  await click(labelled('Edit check 1'));
   await fill(labelled('Expected value 1') as HTMLInputElement, '204');
   finish();
   await attached();
   expect(document.body.textContent).not.toContain('Suggested tests');
   await click(button('Edit route'));
-  expect(button('Suggest tests')?.disabled).toBe(true);
+  expect(button('Generate tests')?.disabled).toBe(true);
   expect(button('Run on response')?.disabled).toBe(false);
 });
 
@@ -293,7 +305,7 @@ test('test coverage edits a contract proposal, adds it once and works without th
     );
   }
   await renderWithMesa(<Editor />, bridge);
-  await click(button('Suggest tests'));
+  await click(button('Generate tests'));
   expect(document.body.textContent).toContain('Fails now. Last response: Missing');
   await click(labelled('Edit /rule is string'));
   const path = () => labelled('JSON path for /rule is string') as HTMLInputElement;
@@ -302,19 +314,19 @@ test('test coverage edits a contract proposal, adds it once and works without th
   await fill(path(), '/rules');
   expect(document.body.textContent).toContain('Not run yet.');
   await click(button('Add 1 test'));
-  expect(labelled('JSON path 2')).toHaveProperty('value', '/rules');
+  expect(document.querySelectorAll('li')[1]?.textContent).toContain('/rules is type string');
 
   // The same edit again repeats a test the request has.
-  await click(button('Suggest tests'));
+  await click(button('Generate tests'));
   await click(labelled('Edit /rule is string'));
   await fill(path(), '/rules');
   expect(button('Add 0 tests')?.disabled).toBe(true);
   expect(document.body.textContent).toContain('Repeated tests are added once.');
   await click(button('Cancel'));
-  expect(labelled('Test 3')).toBeUndefined();
+  expect(labelled('Edit check 3')).toBeUndefined();
 
   moved = true;
-  await click(button('Suggest tests'));
+  await click(button('Generate tests'));
   expect(document.body.textContent).toContain('Contract not used. The worktree is gone.');
   expect(calls.some((args) => args[1] === 'api' && args[2] !== 'check')).toBe(false);
 });

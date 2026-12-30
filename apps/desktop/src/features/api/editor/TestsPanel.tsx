@@ -1,10 +1,13 @@
 import type { ApiCheck, ApiOutcome, ApiResponse } from '@mesa/core/browser';
-import { ListChecks, Play, Plus, Sparkles } from 'lucide-react';
+import { Play, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { TabLine } from '@/components/controls/TabLine';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
-import { CheckRow } from './checks/CheckRow';
-import { checkOf, keyOf, maxChecks, problemOf } from './checks/check';
+import { CheckList } from './checks/CheckList';
+import { keyOf, maxChecks, problemOf } from './checks/check';
+import { RepositoryTests } from './checks/RepositoryTests';
 import { SuggestDialog } from './checks/SuggestDialog';
 import { type Contract, useChecks } from './checks/useChecks';
 
@@ -23,6 +26,7 @@ type Props = {
 export function TestsPanel(props: Props) {
   const { checks, change, response, checked = [] } = props;
   const { error, running, suggesting, run, suggest, suggestions, note, close } = useChecks(props);
+  const [tab, setTab] = useState<'checks' | 'repository'>('checks');
   const pending = running || suggesting;
   const invalid = checks.some(problemOf);
   // Consume each result once, even when a new row duplicates an executed check.
@@ -38,74 +42,69 @@ export function TestsPanel(props: Props) {
   const ran = outcomes.filter((outcome) => outcome !== undefined);
   const room = maxChecks - checks.length;
   return (
-    <div className="space-y-3">
+    <div className="@container space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto font-medium">Run on send</h3>
-        <Button type="button" size="sm" variant="ghost" onClick={props.ask} disabled={!props.ask}>
-          <Sparkles aria-hidden />
-          Find project tests
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!response || props.stale || pending || invalid || room <= 0}
-          onClick={suggest}
-        >
-          {suggesting ? <Spinner /> : <ListChecks aria-hidden />}
-          Suggest tests
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!props.onRechecked || !response || pending || invalid || !checks.length}
-          onClick={run}
-        >
-          {running ? <Spinner /> : <Play aria-hidden />}
-          Run on response
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={room <= 0}
-          onClick={() => change([...checks, checkOf(checks.length ? 'jsonType' : 'status')])}
-        >
-          <Plus aria-hidden />
-          Add test
-        </Button>
+        <TabLine
+          label="Tests"
+          look="pill"
+          className="mr-auto [&_button]:text-[13px]"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            ['checks', checks.length ? `Request checks (${checks.length})` : 'Request checks'],
+            ['repository', 'Repository'],
+          ]}
+        />
+        {tab === 'checks' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-state-working hover:text-state-working"
+              disabled={!response || props.stale || pending || invalid || room <= 0}
+              onClick={suggest}
+            >
+              {suggesting ? <Spinner /> : <Sparkles aria-hidden />}
+              Generate tests
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!props.onRechecked || !response || pending || invalid || !checks.length}
+              onClick={run}
+            >
+              {running ? <Spinner /> : <Play aria-hidden />}
+              Run on response
+            </Button>
+          </div>
+        )}
       </div>
-      <ErrorLine>{error}</ErrorLine>
-      {props.stale && response && (
-        <p className="text-muted-foreground text-xs">
-          This response predates your edits. You can recheck it or send the current draft for new
-          suggestions.
-        </p>
-      )}
-      <p aria-live="polite" className="text-muted-foreground text-xs">
-        {!checks.length
-          ? 'Check the status, a header, the response time or a JSON field. Send the request once to get suggestions from its response.'
-          : !response
-            ? 'Send the request to run these tests.'
-            : ran.length
-              ? `${ran.filter((o) => o.passed).length} of ${ran.length} passed on this response, HTTP ${response.status}.${ran.length < checks.length ? ` ${checks.length - ran.length} not run yet.` : ''}`
-              : 'Run these tests on this response without sending the request again.'}
-      </p>
-      {checks.length > 0 && (
-        <ul className="divide-y rounded-lg border bg-background">
-          {checks.map((check, i) => (
-            <CheckRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: Editable tests may be identical.
-              key={i}
-              check={check}
-              n={i + 1}
-              outcome={outcomes[i]}
-              change={(next) => change(checks.map((c, j) => (i === j ? next : c)))}
-              remove={() => change(checks.filter((_, j) => i !== j))}
-            />
-          ))}
-        </ul>
+      {tab === 'repository' ? (
+        <div role="tabpanel" aria-label="Repository">
+          <RepositoryTests find={props.ask} />
+        </div>
+      ) : (
+        <div role="tabpanel" aria-label="Request checks" className="space-y-3">
+          <ErrorLine>{error}</ErrorLine>
+          <CheckList checks={checks} outcomes={outcomes} change={change} />
+          <p aria-live="polite" className="text-muted-foreground text-xs">
+            {!checks.length
+              ? 'Checks run each time you send. Send the request once to generate tests from its response.'
+              : !response
+                ? 'Send the request to run these checks.'
+                : ran.length
+                  ? `${ran.filter((o) => o.passed).length} of ${ran.length} passed on this response, HTTP ${response.status}.${ran.length < checks.length ? ` ${checks.length - ran.length} not run yet.` : ''}`
+                  : 'Run these checks on this response without sending the request again.'}
+          </p>
+          {props.stale && response && (
+            <p className="text-muted-foreground text-xs">
+              This response predates your edits. You can recheck it or send the current draft for
+              new suggestions.
+            </p>
+          )}
+        </div>
       )}
       {suggestions && response && !props.stale && (
         <SuggestDialog
