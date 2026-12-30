@@ -75,9 +75,14 @@ pub(super) fn decode(
     start: i64,
     mut accept: impl FnMut(i64, &str) -> Result<bool, String>,
 ) -> Result<(), String> {
-    while !data.is_empty() {
+    // A broker cuts the last batch at the byte limit. The caller fetches it again from its offset
+    // and refuses a reply that made no progress.
+    while data.len() >= 12 {
         let base = i64::from_be_bytes(number(&mut data)?);
         let size = i32::from_be_bytes(number(&mut data)?);
+        if i64::from(size) > data.len() as i64 {
+            return Ok(());
+        }
         let mut batch = take(&mut data, size as usize)?;
         take(&mut batch, 4)?;
         if base < 0
@@ -138,4 +143,19 @@ fn kafka_checksum_and_corrupted_record() {
     let mut batch = encode("42");
     batch[61] ^= 1;
     assert!(decode(&batch, 0, |_, _| panic!("corrupt record escaped")).is_err());
+}
+
+#[test]
+fn kafka_batch_cut_at_the_byte_limit_keeps_the_whole_ones() {
+    let whole = encode("42");
+    for cut in 0..whole.len() {
+        let mut seen = vec![];
+        let data = [&whole[..], &whole[..cut]].concat();
+        decode(&data, 0, |at, text| {
+            seen.push((at, text.to_owned()));
+            Ok(true)
+        })
+        .unwrap();
+        assert_eq!(seen, [(0, "42".to_owned())]);
+    }
 }

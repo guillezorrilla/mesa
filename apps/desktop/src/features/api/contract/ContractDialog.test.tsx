@@ -15,18 +15,20 @@ import {
 import { ApiStudioScreen } from '../ApiStudioScreen';
 
 test('contract drift reviews local edits, rejects stale exports and keeps workspace changes as drafts', async () => {
+  const operations = ['POST /ships', 'POST /Ships', 'POST /ships/{id}', 'POST /ships/search'];
   const review: ApiContractReview = {
     base: 'abc123',
     target: null,
     snapshot: 'revision-one',
     files: 2,
     changed: true,
-    operations: ['POST /ships'],
+    operations,
     added: ['POST /ships'],
     breaking: ['Removed DELETE /ships'],
     lint: ['POST /ships has no operation ID.'],
     comparison: { missing: ['POST /ships'], unmatched: 0 },
-    docs: '# API reference\n\n## POST /ships',
+    html: '<h1>Fleet API reference</h1>',
+    docs: `# Fleet API reference${operations.map((route) => `\n\n## \`${route}\`\n`).join('')}`,
     cli: 'curl https://example.invalid/ships',
     templates: { 'POST /ships': '{{baseUrl}}/ships' },
     sources: { 'POST /ships': 'routes.json' },
@@ -75,6 +77,8 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
       inputs.push(input);
       if (input.action === 'changeMethod') return envelope({ written: 'routes.json' });
       if (input.action === 'createRequest') return envelope({ written: 'Fleet/ship.request.yaml' });
+      if (input.action === 'exportHtml')
+        return envelope({ ...review, exported: '/profile/reference.html' });
       if (input.action === 'export') {
         if (input.snapshot === 'revision-one')
           return failure('Contract changed. Review again.', 'conflict');
@@ -109,8 +113,13 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
     bridge,
   );
   await attached();
-  await click(button('Contract'));
+  await click(button('API specs'));
   expect(button('Review changes')?.disabled).toBe(true);
+  await click(button('Import a specification'));
+  expect(document.querySelector('[data-testid="api-import"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="api-contract"]')).toBeNull();
+  await click(button('Cancel'));
+  await click(button('API specs'));
   await fill('contract-repository', '/repo');
   await fill('contract-base', 'main');
   await click(button('Review changes'));
@@ -140,8 +149,12 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   await click(button('Documentation'));
   await click(button('Export Markdown'));
   expect(document.body.textContent).toContain('Last file saved in this profile');
+  expect(document.querySelector('article')?.textContent).toContain('Fleet API reference');
+  await click(button('Export HTML'));
+  expect(inputs.at(-1)).toMatchObject({ action: 'exportHtml', snapshot: 'revision-two' });
+  expect(document.body.textContent).toContain('/profile/reference.html');
   await click(button('curl'));
-  expect(document.querySelector<HTMLTextAreaElement>('#contract-sdk')?.value).toContain(
+  expect(document.querySelector('[aria-label="curl examples"]')?.textContent).toContain(
     'example.invalid',
   );
   await click(button('Change source'));
@@ -177,12 +190,24 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   });
   expect(document.body.textContent).toContain('Saved routes.json');
   await click(button('Review changes'));
-  await click(button('Requests (1)'));
+  await click(button('Requests 4'));
+  await click(document.querySelector<HTMLElement>('[title="Show documentation"]') ?? undefined);
+  expect(document.activeElement).toBe(
+    document.querySelector('[aria-label="Search documentation"]'),
+  );
+  const headings = () => [...document.querySelectorAll('article h2')].map((el) => el.textContent);
+  expect(headings()).toEqual(['POST /ships']);
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Search documentation"]'),
+    'POST /SHIPS',
+  );
+  expect(headings()).toEqual(operations);
+  await click(button('Requests 4'));
   await click(button('Add as new collection'));
   expect(inputs.at(-1)).toMatchObject({ action: 'draft', snapshot: 'revision-two' });
   expect(document.body.textContent).toContain('Contract requests');
   expect(document.body.textContent).toContain('Fleet');
-  await click(button('Contract'));
+  await click(button('API specs'));
   await fill('contract-repository', '/repo');
   await click(button('Review changes'));
   await click(button('Add missing requests as drafts'));

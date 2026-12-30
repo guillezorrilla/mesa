@@ -34,6 +34,21 @@ pub(super) struct Source<'a> {
     pub text: Option<String>,
 }
 
+/// Follow Git renames before watching files. An unreadable destination is not a removal.
+pub(super) fn follow_renames(changes: &[Value], tracked: &mut BTreeMap<String, String>) {
+    let renames: BTreeMap<_, _> = changes
+        .iter()
+        .filter(|c| c["index"] != "C" && c["workingTree"] != "C")
+        .filter_map(|c| Some((c["oldPath"].as_str()?, c["path"].as_str()?)))
+        .filter(|(_, path)| spec(path) || routes::supported(path))
+        .collect();
+    for path in tracked.values_mut() {
+        if let Some(new) = renames.get(path.as_str()) {
+            *path = (*new).to_owned();
+        }
+    }
+}
+
 pub(super) fn read<'a>(
     checkout: &Value,
     changes: &'a [Value],
@@ -55,6 +70,7 @@ pub(super) fn read<'a>(
         .filter(|(p, _)| spec(p) || routes::supported(p))
         .collect();
     candidates.sort_by_key(|(p, _)| (!spec(p), !watched.contains(p)));
+    let root = std::path::Path::new(checkout["path"].as_str().unwrap_or_default());
     let mut sources = vec![];
     let mut specs = 0;
     let mut code = 0;
@@ -74,15 +90,14 @@ pub(super) fn read<'a>(
             }
             CODE_LIMIT
         };
-        let mut deleted = change["index"] == "D" || change["workingTree"] == "D";
+        // A deletion from the session's last Git scan may already have been restored.
+        let mut deleted = false;
         let mut revision = None;
         let text = if change["conflicted"] == true {
             warnings.push(format!(
                 "{path} has merge conflicts. Resolve them before refreshing."
             ));
             None
-        } else if deleted {
-            Some(String::new())
         } else {
             match files::read_at_most(checkout.clone(), path, None, limit) {
                 Some(Ok(mut file)) => {
@@ -92,7 +107,12 @@ pub(super) fn read<'a>(
                         _ => None,
                     }
                 }
-                Some(Err(("not_found", _))) if change.is_null() => {
+                Some(Err(("not_found", _)))
+                    if (change.is_null()
+                        || change["index"] == "D"
+                        || change["workingTree"] == "D")
+                        && matches!(root.join(path).try_exists(), Ok(false)) =>
+                {
                     deleted = true;
                     Some(String::new())
                 }

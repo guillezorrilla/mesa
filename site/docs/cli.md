@@ -159,9 +159,12 @@ Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE req
 
 Example: `cat request.json | mesa api protocol --json`
 
-### `mesa api check`
+### `mesa api check [--project <string>] [--checkout <string>]`
 
 Test a captured response against checks JSON from stdin and suggest more checks, without sending a request
+
+- `--project <string>`: Read the contract named on stdin from this registered project
+- `--checkout <string>`: Use this linked worktree of the project
 
 Example: `cat checks.json | mesa api check --json`
 
@@ -2498,7 +2501,7 @@ Add the views a YAML file holds to the saved views; one of a kept name replaces 
 
 Example: `mesa logs views import views.yaml`
 
-### `mesa logs ask <question> [--agent <string>] [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--code <string>] [--stream <string>] [--allow-prod]`
+### `mesa logs ask <question> [--agent <string>] [--env <string>] [--service <string>] [--trace <string>] [--field <string>] [--filter <string>] [--project <string>] [--all] [--severity <string>] [--text <string>] [--since <string>] [--limit <string>] [--conversation <string>] [--entry <string>] [--group <string>] [--code <string>] [--stream <string>] [--allow-prod]`
 
 Answer a question about the Cloud Logs entries with an agent that reads the range's summary, the entries and the code of the project the services map to (read-only), may run read-only queries and cites entries by id; --conversation follows up; an env named prod asks once per GCP project first
 
@@ -2515,6 +2518,8 @@ Answer a question about the Cloud Logs entries with an agent that reads the rang
 - `--since <string>`: Since an ISO time or an age (30m, 1h, 1d); default 1h
 - `--limit <string>`: The newest N entries, 1 to 1000 (default 200)
 - `--conversation <string>`: The conversation to follow up (mesa logs asks)
+- `--entry <string>`: Ask about this entry, as <project>/<id> or <project>/<id>@<time>, with what surrounds it instead of the newest entries (repeat for more)
+- `--group <string>`: Ask about this error group of mesa logs errors, as <project>/<id>, with its variants, values and related groups
 - `--code <string>`: The registered project whose code it reads, or general for none; else the one the services map to (logs.fixProjects); a person only
 - `--stream <string>`: A token of your own (8 to 64 letters, digits, _ or -) that mesa logs asking reads its answer by while it runs
 - `--allow-prod`: Confirm, once for these GCP projects, that Ask sends prod entries to the model
@@ -3008,7 +3013,7 @@ Delete one of your pending draft comments on a pull request, or an agent's findi
 
 Example: `mesa prs discard lantern-cove 482 PRRC_kwDOA1`
 
-### `mesa prs ask <project> <number> [--text <string>] [--path <string>] [--line <string>] [--from <string>] [--side <string>] [--summary] [--id <string>] [--cancel <string>]`
+### `mesa prs ask <project> <number> [--text <string>] [--path <string>] [--line <string>] [--from <string>] [--side <string>] [--summary] [--agent <string>] [--follow-up] [--id <string>] [--cancel <string>]`
 
 Ask the project's agent about lines of a pull request, or for your review's summary from your own drafts; it can only answer: it writes no file or comment and leaves no session, and only you see it
 
@@ -3018,6 +3023,8 @@ Ask the project's agent about lines of a pull request, or for your review's summ
 - `--from <string>`: The first line of a range that ends at --line
 - `--side <string>`: The version the lines are of, new (default) or old, for a removed line
 - `--summary`: Write the review's summary from your drafts instead
+- `--agent <string>`: Ask claude, codex or antigravity (agy) (default: the project's agent)
+- `--follow-up`: Carry on from earlier turns, read on stdin as [{"question", "answer"}]
 - `--id <string>`: A name of yours for the question, for --cancel
 - `--cancel <string>`: End the question asked with this --id, and its agent with it
 

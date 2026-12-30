@@ -3,6 +3,7 @@ import { Notice } from '@/components/status/Notice';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { Operation } from './Operation';
 
 export function ChangesPanel({
   native,
@@ -24,7 +25,7 @@ export function ChangesPanel({
     <div className="grid min-w-0 gap-4">
       {breaking.length ? (
         <Notice title={`Breaking changes (${breaking.length})`} tone="warning">
-          <ul>
+          <ul className="grid gap-1">
             {breaking.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -40,25 +41,27 @@ export function ChangesPanel({
       {added.length > 0 && (
         <section>
           <h3 className="font-medium">New operations</h3>
-          <ul className="mt-1 font-mono text-xs">
+          <ul className="mt-2 divide-y border-y">
             {added.map((route) => (
-              <li key={route}>{route}</li>
+              <li key={route} className="py-2">
+                <Operation route={route} />
+              </li>
             ))}
           </ul>
         </section>
       )}
       {comparison && (
-        <section className="rounded-md border bg-panel p-3">
+        <section>
           <h3 className="font-medium">Route comparison with {collection}</h3>
-          <p>
+          <p className="mt-1 text-muted-foreground">
             {comparison.missing.length} missing from this collection, {comparison.unmatched}{' '}
             unmatched or duplicate requests.
           </p>
-          <ul className="mt-1 font-mono text-xs">
+          <ul className="mt-2 divide-y border-y empty:hidden">
             {comparison.missing.map((route) => (
-              <li key={route} className="py-1">
+              <li key={route} className="py-2">
                 {native ? (
-                  route
+                  <Operation route={route} />
                 ) : (
                   <Label className="leading-snug">
                     <Checkbox
@@ -71,7 +74,7 @@ export function ChangesPanel({
                         )
                       }
                     />
-                    {route}
+                    <Operation route={route} />
                   </Label>
                 )}
               </li>
@@ -94,16 +97,19 @@ export function ChangesPanel({
       {lint.length > 0 && (
         <section>
           <h3 className="font-medium">Lint findings</h3>
-          <ul>
+          <ul className="mt-2 divide-y border-y">
             {lint.map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line} className="py-2">
+                {line}
+              </li>
             ))}
           </ul>
         </section>
       )}
       <p className="text-xs text-muted-foreground">
         Reviewed {files} {files === 1 ? 'file' : 'files'} for removed operations and response codes,
-        new required parameters, request bodies and top-level JSON fields.
+        changed JSON response types, new required parameters, request bodies and top-level JSON
+        fields.
       </p>
     </div>
   );

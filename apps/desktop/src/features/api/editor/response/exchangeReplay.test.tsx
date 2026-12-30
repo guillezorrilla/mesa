@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
@@ -12,11 +12,15 @@ import {
   fill,
   labelled,
   menuItems,
+  press,
   radio,
   renderWithMesa,
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../../ApiStudioScreen';
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 test('exchange replay keeps the pinned failure and its timing through draft edits, then clears both', async () => {
   const settings = {
@@ -98,11 +102,18 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   );
   await attached();
   const response = () => document.querySelector('section[aria-label="Response"]')?.textContent;
+  await click(labelled('Expand response'));
+  expect(labelled('Restore editor')?.getAttribute('aria-expanded')).toBe('true');
+  await click(labelled('Restore editor'));
   await click(button('Send'));
   expect((document.getElementById('api-once-0') as HTMLInputElement).value).toBe('');
   await fill('api-once-0', 'invented-secret');
   await click(button('Send request'));
   expect(response()).toContain('HTTP 422');
+  await press(labelled('Expand response'), 'f', { metaKey: true });
+  expect(document.activeElement).toBe(labelled('Find in response'));
+  await press(document.activeElement, 'Escape');
+  expect(labelled('Find in response')?.tagName).toBe('BUTTON');
   await click(labelled('Save as example'));
   await fill(
     document.querySelector<HTMLInputElement>('[aria-label="Request URL"]'),
@@ -140,6 +151,8 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   expect(response()).toContain('Destination origin changed');
   await click(labelled('Response history'));
   await click(menuItems().find((item) => item.textContent?.includes('422')));
+  expect(response()).toContain('Earlier response / Pinned example');
+  expect(response()).toContain('Draft or settings changed');
   await click(tab('Timing'));
   expect(response()).toContain('30000 ms');
   await click(labelled('Response history'));
@@ -311,7 +324,18 @@ test('exchange replay keeps timed out records separate and cancels only the curr
       return failure('Request timed out. Write outcome unknown.', 'internal', {
         reason: 'api_transport',
         partial: {
-          exchange: { incomplete: true },
+          status: 200,
+          elapsedMs: 1024,
+          bytes: 48,
+          exchange: {
+            incomplete: true,
+            settings: data.request.settings,
+            secure: true,
+            method: 'POST',
+            route: '/:segment',
+            inputBytes: 0,
+            hops: [{ method: 'POST', status: 200, protocol: 'HTTP/2', cookies: [], timing: null }],
+          },
           headers: [{ key: 'content-type', value: 'text/event-stream' }],
           body: 'event: next\r\ndata: one\r\n\r\ndata: two\r\n\r\n',
         },
@@ -331,6 +355,10 @@ test('exchange replay keeps timed out records separate and cancels only the curr
   const response = () => document.querySelector('section[aria-label="Response"]');
   expect(response()?.textContent).toContain('Partial stream');
   expect(response()?.querySelectorAll('pre')).toHaveLength(2);
+  expect(response()?.textContent).toContain('HTTP 200 / 48 B received in 1024 ms');
+  expect(response()?.textContent).toContain('content-type');
+  expect(response()?.textContent).toContain('1000 ms');
+  expect(labelled('Save as example')).toBeUndefined();
   await send();
   await click(button('Cancel'));
   expect(response()?.textContent).toContain('Cancellation was not confirmed');

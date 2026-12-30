@@ -15,7 +15,8 @@ import { usePlace } from '@/lib/place/usePlace';
 
 type Attempt = {
   id: string;
-  key: string;
+  scope: string;
+  requestId: string;
   environment: string;
   method: string;
   response?: ApiResponse;
@@ -25,6 +26,8 @@ type Attempt = {
   pinned?: boolean;
   draft: WeakSet<object>;
 };
+export type LastResult = Pick<ApiResponse, 'status' | 'elapsedMs'> | null;
+type Outcome = Pick<Attempt, 'scope' | 'requestId'> & { result: LastResult };
 export type Exchanges = ReturnType<typeof useExchanges>;
 const limit = 10;
 
@@ -37,10 +40,12 @@ export function useExchanges(
   const call = useCall();
   const { machine, live } = usePlace();
   const [history, setHistory] = useState<Attempt[]>([]);
+  const [latest, setLatest] = useState<Outcome[]>([]);
   const [selected, select] = useState('');
   const [running, setRunning] = useState<{
     id: string;
-    key: string;
+    scope: string;
+    requestId: string;
     stopping?: boolean;
     cancelFailed?: boolean;
   }>();
@@ -51,9 +56,11 @@ export function useExchanges(
     },
     [call],
   );
-  const key = (id: string) => JSON.stringify([machine, workspace, id, active?.id]);
-  const current = key(request?.id ?? '');
-  const entries = history.filter((row) => row.key === current);
+  const scope = JSON.stringify([machine, workspace, active?.id]);
+  const current = request?.id;
+  const sending = running?.scope === scope && running.requestId === current;
+  const recent = history.filter((row) => row.scope === scope);
+  const entries = recent.filter((row) => row.requestId === current);
   const last = entries.find((row) => row.id === selected) ?? entries[0];
   const other = entries.filter((row) => row !== last && row.response);
   const baseline = other.find((row) => row.pinned) ?? other[0];
@@ -63,10 +70,9 @@ export function useExchanges(
   if (collection?.authorization) sources.push(collection.authorization);
   if (active) sources.push(active);
   const stale = last && sources.some((item) => !last.draft.has(item));
-  const results: Record<string, ApiResponse> = {};
-  for (const row of collection?.requests ?? []) {
-    const response = history.find((item) => item.key === key(row.id))?.response;
-    if (response) results[row.id] = response;
+  const results = new Map<string, LastResult>();
+  for (const row of latest) {
+    if (row.scope === scope) results.set(row.requestId, row.result);
   }
 
   async function send({
@@ -83,7 +89,7 @@ export function useExchanges(
     if (!request || lock.current || !live || machine !== undefined) return;
     const id = crypto.randomUUID();
     lock.current = id;
-    setRunning({ id, key: current });
+    setRunning({ id, scope, requestId: request.id });
     const result = await call('api.send', {
       request,
       attempt: id,
@@ -96,7 +102,8 @@ export function useExchanges(
     // A weak reference detects later edits without retaining the request or any variable values.
     const row: Attempt = {
       id,
-      key: current,
+      scope,
+      requestId: request.id,
       environment: active?.name ?? 'No environment',
       method: request.method,
       draft: new WeakSet(sources),
@@ -124,8 +131,17 @@ export function useExchanges(
         row.error += ' Write outcome unknown. Check the server before sending again.';
       }
     }
+    // Only the status and timing outlive history. A pinned example may predate the last send.
+    const summary = row.response
+      ? { status: row.response.status, elapsedMs: row.response.elapsedMs }
+      : null;
+    setLatest((old) => [
+      ...old.filter((item) => item.scope !== scope || item.requestId !== request.id),
+      { scope, requestId: request.id, result: summary },
+    ]);
     setHistory((old) => [row, ...old].filter((item, i) => i < limit || item.pinned));
-    select(id);
+    // Only return this request to its newest attempt. Another selection may have changed mid-send.
+    select((chosen) => (entries.some((entry) => entry.id === chosen) ? '' : chosen));
     lock.current = undefined;
     setRunning(undefined);
   }
@@ -163,25 +179,26 @@ export function useExchanges(
   }
   // A pinned example belongs to the operation, whose ID changes when its route does.
   function follow(from: string, to: string) {
-    setHistory((old) =>
-      old.map((row) => {
-        const [place, space, id, environment] = JSON.parse(row.key);
-        return id === from && space === workspace
-          ? { ...row, key: JSON.stringify([place, space, to, environment]) }
-          : row;
-      }),
-    );
+    const move = <T extends Pick<Attempt, 'requestId' | 'scope'>>(row: T) =>
+      row.requestId === from && JSON.parse(row.scope)[1] === workspace
+        ? { ...row, requestId: to }
+        : row;
+    setHistory((old) => old.map(move));
+    setLatest((old) => old.map(move));
   }
   function pin(item: Attempt) {
     setHistory((old) =>
       old
         .map((row) =>
-          row.key === item.key ? { ...row, pinned: row.id === item.id && !item.pinned } : row,
+          row.scope === item.scope && row.requestId === item.requestId
+            ? { ...row, pinned: row.id === item.id && !item.pinned }
+            : row,
         )
         .filter((row, i) => i < limit || row.pinned),
     );
   }
   return {
+    recent,
     entries,
     canPin: entries.some((row) => row.pinned) || history.filter((row) => row.pinned).length < limit,
     last,
@@ -197,12 +214,13 @@ export function useExchanges(
     cancel,
     limit,
     busy: !!running,
-    sending: running?.key === current,
+    sending,
     stopping: running?.stopping,
-    cancelFailed: running?.key === current && running?.cancelFailed,
+    cancelFailed: sending && running.cancelFailed,
     available: machine === undefined && live,
     clear: () => {
       setHistory([]);
+      setLatest([]);
       select('');
     },
   };

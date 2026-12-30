@@ -9,9 +9,39 @@ export const kinds: Record<ApiCheck['kind'], string> = {
   jsonPointer: 'JSON contains path',
   withinMs: 'Response within (ms)',
 };
+/** A check as a row reads it: what it looks at, how it compares, and what it expects. */
+export function wordsOf({
+  kind,
+  value,
+}: ApiCheck): [subject: string, relation: string, expected?: string] {
+  switch (kind) {
+    case 'status':
+      return ['Status code', 'equals', String(value)];
+    case 'withinMs':
+      return ['Response time', 'within', `${value} ms`];
+    case 'header':
+      return value.equals ? [value.name, 'equals', value.equals] : [value.name, 'is present'];
+    case 'jsonPointer':
+      return [value, 'is present'];
+    case 'jsonType':
+      return [value.pointer || 'Body', 'is type', value.type];
+    case 'jsonEquals':
+      return [value.pointer || 'Body', 'equals', value.equals];
+  }
+}
+
 export const jsonTypes: ApiJsonType[] = ['object', 'array', 'string', 'number', 'boolean', 'null'];
 
 export const keyOf = (check: ApiCheck) => JSON.stringify(check);
+
+/** The rows whose check is neither one of `checks` nor in an earlier row. */
+export function unseen<T extends { check: ApiCheck }>(rows: T[], checks: ApiCheck[]) {
+  const seen = new Set(checks.map(keyOf));
+  return rows.filter(({ check }) => {
+    const key = keyOf(check);
+    return !seen.has(key) && seen.add(key);
+  });
+}
 
 /** A new check of `kind`, keeping the path when the old one had it. */
 export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {

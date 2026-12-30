@@ -7,7 +7,7 @@ function rows(values: Record<string, string>) {
   return (
     <dl className="divide-y">
       {Object.entries(values).map(([title, value]) => (
-        <div key={title} className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 py-2">
+        <div key={title} className="grid grid-cols-[min(38%,140px)_minmax(0,1fr)] gap-3 py-2">
           <dt className="text-muted-foreground">{title}</dt>
           <dd className="break-words">{value}</dd>
         </div>
@@ -39,7 +39,7 @@ function Timing({ exchange: x, total }: { exchange: ApiExchange; total: number }
             Object.entries(hop.timing).map(([phase, ms]) => (
               <div
                 key={phase}
-                className="my-2 grid grid-cols-[100px_minmax(0,1fr)_72px] items-center gap-4"
+                className="my-2 grid grid-cols-[min(35%,100px)_minmax(0,1fr)_auto] items-center gap-2"
               >
                 <span>{phases[phase]}</span>
                 <meter

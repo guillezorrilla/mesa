@@ -289,9 +289,37 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
       await fill(labelled('Live message') as HTMLInputElement, 'publish');
       await click(button('Send message'));
       expect(JSON.parse(sent.at(-1) ?? '')).toEqual({ message: 'publish' });
+      await push(
+        { type: 'message', sequence: 2, direction: 'Sent', data: 'publish', matches: true, qos: 1 },
+        { type: 'message', sequence: 3, direction: 'Received', data: 'publish', matches: true },
+      );
+      expect(button('Send message')?.disabled).toBe(true);
+      expect(output()).toContain('Waiting for broker acknowledgement');
+      await push({ type: 'puback', messageSequence: 2 });
+      expect(output()).toContain('Broker acknowledged #2');
+      expect(button('Send message')?.disabled).toBe(false);
+      await fill(labelled('Live message') as HTMLInputElement, 'another');
+      await click(button('Send message'));
     }
     await click(button('Disconnect'));
     expect(output()).toContain('Cancelled');
+    if (kind === 'MQTT') {
+      expect(output()).toContain('Publish unconfirmed');
+      await fill(field('Request body'), 'on connect');
+      await click(button('Connect'));
+      await push({ type: 'ready' });
+      await click(button('Disconnect'));
+      expect(output()).toContain('Publish unconfirmed');
+
+      await click(button('Connect'));
+      await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'Subscription refused' });
+      expect(output()).toContain('Subscription refused');
+      expect(output()).not.toContain('Publish unconfirmed');
+
+      await click(button('Connect'));
+      await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'lost' });
+      expect(output()).toContain('Publish unconfirmed');
+    }
   }
   await create('Kafka');
   await fill(labelled('Request URL') as HTMLInputElement, 'kafka://127.0.0.1:9092');
@@ -399,4 +427,97 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   expect(sent).toHaveLength(3);
   expect(JSON.parse(sent[2] ?? '').connection).toBeUndefined();
   await click(button('Cancel'));
+
+  let opened!: (id: string) => void;
+  platform.follow.protocol = () =>
+    new Promise<string>((resolve) => {
+      opened = resolve;
+    });
+  await click(button('Send'));
+  await click(button('Cancel'));
+  expect(button('Stopping...')?.disabled).toBe(true);
+  await act(async () => show(false));
+  await act(async () => show(true));
+  expect(button('Stopping...')?.disabled).toBe(true);
+  await act(async () => opened('late'));
+  expect(labelled('Protocol events')?.textContent).toContain('Cancelled');
+  expect(follows.calls.at(-1)).toEqual(['close', 'late']);
+  expect(follows.calls).not.toContainEqual(['ready', 'late']);
+  expect(sent).toHaveLength(3);
+
+  platform.follow.close = async () => {
+    throw new Error('close failed');
+  };
+  await click(button('Send'));
+  await act(async () => show(false));
+  await act(async () => show(true));
+  expect(button('Stopping...')?.disabled).toBe(true);
+  await act(async () => opened('hidden'));
+  expect(labelled('Protocol events')?.textContent).toContain('Could not confirm disconnection.');
+});
+
+test('protocol clients connect from the keyboard with an edited timeout and sum up failed checks', async () => {
+  let request: ApiRequest = {
+    id: 'socket',
+    name: 'Ships',
+    folder: '',
+    method: 'GET',
+    client: { kind: 'WebSocket', expected: 'dock' },
+    description: '',
+    settings: initialSettings,
+    body: '',
+    url: 'ws://127.0.0.1:8081/ships',
+    headers: [],
+  };
+  const collection = { id: 'c', name: 'Fleet', description: '', requests: [], variables: [] };
+  function Screen() {
+    const [draft, change] = useState(request);
+    request = draft;
+    return (
+      draft.client && (
+        <ProtocolPanel
+          request={draft}
+          client={draft.client}
+          collection={collection}
+          variables={[]}
+          onChange={change}
+        />
+      )
+    );
+  }
+  const { follows, sent, platform, push } = protocolHost();
+  await renderWithMesa(<Screen />, fakeBridge().bridge, platform);
+  await click(tab('Docs'));
+  await fill(document.querySelector<HTMLTextAreaElement>('textarea'), 'Harbor feed');
+  await click(tab('Settings'));
+  const timeout = document.querySelector<HTMLInputElement>('input[id$="timeout"]');
+  await act(async () => timeout?.focus());
+  await fill(timeout, '90000');
+  await act(async () => timeout?.blur());
+  expect(request.description).toBe('Harbor feed');
+  expect(document.body.textContent).toContain('Timeout 90 s.');
+
+  const submit = () =>
+    act(async () => (labelled('Request URL') as HTMLInputElement).form?.requestSubmit());
+  await submit();
+  await push({ type: 'ready' }, { type: 'connected' });
+  expect(JSON.parse(sent[0] ?? '').request.settings.timeoutMs).toBe(90000);
+  await submit();
+  expect(sent).toHaveLength(1);
+  const message = (sequence: number, direction: string, data: string) => ({
+    type: 'message',
+    sequence,
+    direction,
+    data,
+    matches: direction === 'Sent' || data === 'dock',
+  });
+  await push(message(1, 'Sent', 'where?'), message(2, 'Received', 'dock'));
+  await push(message(3, 'Received', 'away'));
+  await click(button('Disconnect'));
+  expect(labelled('Protocol events')?.textContent).toContain('1 of 2 replies did not match');
+  expect(follows.calls.filter(([key]) => key === 'close')).toHaveLength(1);
+
+  await fill(labelled('Request URL') as HTMLInputElement, ' ');
+  await submit();
+  expect(sent).toHaveLength(1);
 });

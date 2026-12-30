@@ -247,25 +247,31 @@ pub(super) fn mqtt(live: &Live, mut input: Value) {
     request["settings"]["timeoutMs"] = json!(5000);
     input["connection"]["origin"] = input["request"]["url"].clone();
     let peer = std::thread::spawn(move || {
-        for qos in [0, 1] {
+        for (grant, cancel) in [(0, false), (1, false), (1, true), (0x80, false)] {
             let (mut tcp, _) = listener.accept().unwrap();
             tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             packet(&mut tcp, 0x10);
             tcp.write_all(&[0x20, 2, 0, 0]).unwrap();
             let sub = packet(&mut tcp, 0x82);
             assert_eq!(&sub[2..8], b"\x00\x04port");
-            assert_eq!(sub[8], qos);
+            let qos = sub[8];
+            assert_eq!(qos, if grant == 0x80 { 1 } else { grant });
             // MQTT permits a matching publish before the subscription acknowledgement.
             tcp.write_all(b"\x31\x09\x00\x04portold").unwrap();
-            tcp.write_all(&[0x90, 3, sub[0], sub[1], qos]).unwrap();
-            if qos == 0 {
-                assert_eq!(packet(&mut tcp, 0x30), b"\x00\x04portdock");
-            } else {
-                let publish = packet(&mut tcp, 0x33);
-                assert_eq!(&publish[8..], b"dock");
+            tcp.write_all(&[0x90, 3, sub[0], sub[1], grant]).unwrap();
+            if grant == 0x80 {
+                assert_eq!(tcp.read(&mut [0]).unwrap(), 0);
+                continue;
+            }
+            let publish = packet(&mut tcp, if qos == 0 { 0x30 } else { 0x33 });
+            let body = if qos == 0 { 6 } else { 8 };
+            assert_eq!(&publish[..6], b"\x00\x04port");
+            assert_eq!(&publish[body..], b"dock");
+            // A matching reply is not the broker's acknowledgement.
+            tcp.write_all(b"\x30\x09\x00\x04portnew").unwrap();
+            if qos == 1 && !cancel {
                 tcp.write_all(&[0x40, 2, publish[6], publish[7]]).unwrap();
             }
-            tcp.write_all(b"\x30\x09\x00\x04portnew").unwrap();
             // Let the client drain the final publish before the broker closes.
             assert_eq!(tcp.read(&mut [0]).unwrap(), 0);
         }
@@ -284,6 +290,23 @@ pub(super) fn mqtt(live: &Live, mut input: Value) {
         assert_eq!(events[2]["direction"], "Sent");
         assert_eq!(events[3]["data"], "new");
         assert_eq!(events[0]["retained"], true);
+        assert_eq!(events[2]["qos"], qos);
+        if qos == 1 {
+            assert_eq!(events[4], json!({"type":"puback","messageSequence":2}));
+        }
     }
+    follow(live, input.clone(), |next, stdin| {
+        assert_eq!(next()["data"], "old");
+        assert_eq!(next()["pendingAck"], true);
+        assert_eq!(next()["sequence"], 2);
+        assert_eq!(next()["data"], "new");
+        writeln!(stdin, "{}", json!({"message":"queued"})).unwrap();
+    });
+    input["request"]["body"] = json!("");
+    let refused = live.said(&["api", "protocol", "--json"], &input.to_string(), &[]);
+    assert_eq!(
+        refused["error"]["message"],
+        "The broker refused the MQTT subscription."
+    );
     peer.join().unwrap();
 }

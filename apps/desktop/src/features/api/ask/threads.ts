@@ -1,6 +1,7 @@
 import type { ApiAskKind, ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { useState } from 'react';
 import type { RunsWith } from '@/features/models/modelItems';
+import { useAct } from '@/lib/calls/useAct';
 
 /** One question as it was sent, with the context it carried then. */
 export type Turn = {
@@ -98,18 +99,9 @@ export function useThreads(request: (string | undefined)[], exchange: (string | 
           .map(({ kind }) => kind)
           .filter((kind) => name === key || kind === 'request'),
       );
-  return { thread: read(all), change, readBy };
-}
-
-/** The newest version of each part agent session `agentSessionId` still has, however many turns ago. */
-export function carriedParts(conversation?: Conversation, agentSessionId?: string) {
-  const turns = conversation?.turns.slice(conversation.compacted ?? 0) ?? [];
-  return new Map(
-    turns
-      .filter((turn) => !turn.agentSessionId || turn.agentSessionId === agentSessionId)
-      .flatMap((turn) => turn.attachments)
-      .map((part) => [part.kind, part]),
-  );
+  // A modal can replace the drawer while its session is still opening.
+  const submission = useAct();
+  return { thread: read(all), change, readBy, submission };
 }
 
 /** A context use that fell, or went away, was compacted: only later turns are relied on again. */

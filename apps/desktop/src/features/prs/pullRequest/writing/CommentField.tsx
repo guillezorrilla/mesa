@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { lineLabel } from '@/features/git/diff/notes/lineLabel';
 import { endsOf } from '@/features/git/diff/notes/useLinePick';
 import type { LinesPlace } from '@/lib/client/projects/prs';
+import { ReviewAgentItems } from '../asking/ReviewAgentItems';
 import type { PrAsks } from '../asking/usePrAsks';
 import { hasMoved } from '../threads/threadPlace';
 import type { PrActs } from '../usePrActs';
@@ -18,7 +19,7 @@ export function CommentField(props: {
   pr: PrDetail;
   acts: Pick<PrActs, 'draft'>;
   writing: PrWriting;
-  asks: Pick<PrAsks, 'who' | 'ask'>;
+  asks: Pick<PrAsks, 'who' | 'ask' | 'agents'>;
   comment: LineComment;
   /** It is on no line shown, so it says its own place. */
   placed?: boolean;
@@ -74,7 +75,8 @@ export function CommentField(props: {
       ? {
           name: `Ask about ${lines.toLowerCase()}`,
           placeholder: 'What do you want to know about this code?',
-          save: busy ? 'Asking' : 'Ask',
+          save: busy ? 'Asking' : `Ask ${who}`,
+          saveMenu: <ReviewAgentItems agents={asks.agents} />,
           hint: busy
             ? `${who} is reading the code. This can take a minute.`
             : 'Only you see the answer',

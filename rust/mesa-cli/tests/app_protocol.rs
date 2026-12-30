@@ -171,6 +171,7 @@ CONFIG
         "<s:Fault><faultstring>Missing ship</faultstring></s:Fault>",
         "<List/>"
     ));
+    let soap_request = request.clone();
     let soap = send(&request);
     assert_eq!(soap["data"]["events"][0]["status"], 500, "{soap}");
     assert_eq!(soap["data"]["events"][1]["fault"], true);
@@ -235,7 +236,7 @@ CONFIG
     peers::grpc(&live, input(&query));
 
     // Cancel the whole follow as the desktop does. The delayed peer must see EOF promptly.
-    for mut delayed in [query, stream_request] {
+    for mut delayed in [query, soap_request, stream_request] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         delayed["url"] = json!(format!("{origin}/slow"));

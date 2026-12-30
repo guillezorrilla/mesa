@@ -1,18 +1,30 @@
-import type { ApiCollection, ApiEnvironment, ApiRun, ApiRunReport } from '@mesa/core/browser';
+import type {
+  ApiCollection,
+  ApiEnvironment,
+  ApiRequest,
+  ApiRun,
+  ApiRunReport,
+} from '@mesa/core/browser';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { requestFolders } from '../requestFolders';
+import { useDataset } from './useDataset';
+
+export type RunTab = 'requests' | 'data' | 'results';
 
 export function useCollectionRun(collection: ApiCollection, environment?: ApiEnvironment) {
   const call = useCall();
   const [folder, setFolder] = useState('');
   const [order, setOrder] = useState(collection.requests);
   const [captures, setCaptures] = useState<Record<string, string>>({});
-  const [text, setText] = useState('');
-  const [format, setFormat] = useState<'csv' | 'json'>('csv');
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const [tab, setTab] = useState<RunTab>('requests');
   const [timeout, setTimeoutMs] = useState('300000');
   const [bail, setBail] = useState(false);
   const [error, setError] = useState('');
+  const data = useDataset(setError);
+  // What the last finished run used: only typing since then is lost on leaving.
+  const [ran, setRan] = useState({ text: '', captures, timeout });
   const [report, setReport] = useState<ApiRunReport>();
   const [running, start] = useTransition();
   const [stopping, setStopping] = useState(false);
@@ -25,30 +37,46 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     [call],
   );
 
-  const selected = order.filter(
+  const scoped = order.filter(
     (r) => !folder || r.folder === folder || r.folder.startsWith(`${folder}/`),
   );
+  const selected = scoped.filter((r) => !excluded.includes(r.id));
   const blocked = selected.find((r) => r.client || r.requiresScript || r.runnerHooks?.blocked);
 
+  const canRun = !running && !blocked && selected.length > 0 && data.status === 'ready';
+
   function move(index: number, by: number) {
-    const source = selected[index];
-    const target = selected[index + by];
+    const source = scoped[index];
+    const target = scoped[index + by];
     if (!source || !target) return;
     setOrder(order.map((r) => (r === source ? target : r === target ? source : r)));
   }
 
+  function pick(requests: ApiRequest[], on: boolean) {
+    const ids = requests.map((r) => r.id);
+    const others = excluded.filter((id) => !ids.includes(id));
+    setExcluded(on ? others : [...others, ...ids]);
+  }
+
   function run() {
-    if (active.current || blocked || !selected.length) return;
+    if (active.current || !canRun) return;
+    const timeoutMs = Number(timeout);
+    // The form checks this field only while its tab is open.
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
+      setTab('requests');
+      return setError('Use a run timeout of 1 to 300000 ms.');
+    }
+    const requests = collection.requests.filter((r) => selected.includes(r));
     const runId = crypto.randomUUID();
     active.current = runId;
     setStopping(false);
     setError('');
     const plan: ApiRun = {
       runId,
-      collection,
+      collection: { ...collection, requests },
       folder,
       bail,
-      timeoutMs: Number(timeout),
+      timeoutMs,
       variables: environment?.variables ?? [],
       order: selected.map((r) => r.id),
       captures: Object.fromEntries(
@@ -57,13 +85,30 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
           return pointer ? [[id, pointer]] : [];
         }),
       ),
-      dataset: text.trim() ? { format, text } : undefined,
+      dataset: data.text.trim() ? { format: data.format, text: data.text } : undefined,
     };
     start(async () => {
       const result = await call('api.run', plan);
       active.current = undefined;
-      if (result.ok) setReport(result.data);
-      else setError(result.error.message);
+      if (!result.ok) {
+        // Rust names an item by its place in the plan.
+        return setError(
+          result.error.message.replace(/\/collection\/requests\/(\d+)/, (path, index) => {
+            const request = requests[Number(index)];
+            return request
+              ? [collection.name, request.folder, request.name].filter(Boolean).join('/')
+              : path;
+          }),
+        );
+      }
+      // The report counts within the plan; show and copy it by the whole collection.
+      const steps = result.data.steps.map((step) => {
+        const request = requests[step.requestIndex];
+        return request ? { ...step, requestIndex: collection.requests.indexOf(request) } : step;
+      });
+      setReport({ ...result.data, steps });
+      setRan({ text: data.text, captures, timeout });
+      setTab('results');
     });
   }
 
@@ -83,21 +128,23 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     folders: requestFolders(collection.requests),
     folder,
     setFolder,
+    scoped,
     selected,
+    pick,
     blocked,
+    canRun,
     move,
     captures,
     setCaptures,
-    text,
-    setText,
-    format,
-    setFormat,
+    data,
+    dirty: data.text !== ran.text || captures !== ran.captures || timeout !== ran.timeout,
+    tab,
+    setTab,
     timeout,
     setTimeoutMs,
     bail,
     setBail,
     report,
-    back: () => setReport(undefined),
     error,
     running,
     stopping,
@@ -105,3 +152,5 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     cancel,
   };
 }
+
+export type CollectionRun = ReturnType<typeof useCollectionRun>;

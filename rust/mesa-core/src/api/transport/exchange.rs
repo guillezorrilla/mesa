@@ -18,6 +18,9 @@ pub struct Exchange {
     pub binary: bool,
     #[serde(default)]
     pub incomplete: bool,
+    /// What ended an incomplete response. The failure's message carries it.
+    #[serde(skip)]
+    pub interrupted: Option<&'static str>,
     pub settings: Settings,
     pub secure: bool,
     pub input_bytes: usize,
@@ -42,6 +45,14 @@ pub struct Timing {
     tls: u64,
     waiting: u64,
     download: u64,
+}
+
+// curl leaves the connect time at zero when no connection opened.
+pub(super) fn unconnected(stderr: &[u8]) -> bool {
+    std::str::from_utf8(stderr)
+        .ok()
+        .and_then(|text| text.split_whitespace().nth(1)?.parse::<f64>().ok())
+        == Some(0.)
 }
 
 impl Timing {
@@ -82,6 +93,7 @@ impl Exchange {
             )),
             binary: false,
             incomplete: false,
+            interrupted: None,
             secure: hop.url.scheme() == "https",
             settings: settings.clone(),
             input_bytes: hop
@@ -93,9 +105,13 @@ impl Exchange {
     }
 }
 
-pub(in crate::api) fn recheck(response: &mut Response, tests: &[Check]) -> Vec<Suggestion> {
+pub(in crate::api) fn recheck(
+    response: &mut Response,
+    tests: &[Check],
+    contract: Vec<Check>,
+) -> Vec<Suggestion> {
     project(response, Vec::new(), tests, checks::Source::Capture);
-    checks::suggest(tests, response)
+    checks::suggest(tests, response, contract)
 }
 
 // Prepare both forms once per exchange, including for a long-lived stream.
@@ -158,7 +174,7 @@ pub(super) fn redact(response: &mut Response, private: Vec<String>, tests: &[Che
     project(response, private, tests, checks::Source::Live);
 }
 
-// curl can time out mid-record. Only a terminated event or JSON line is inspectable.
+// A stream can stop mid-record. Only a terminated event or JSON line is inspectable.
 pub(super) fn complete_records<'a>(body: &'a [u8], media: &str) -> Option<&'a [u8]> {
     let end = match media.to_ascii_lowercase().as_str() {
         "text/event-stream" => [b"\r\n\r\n".as_slice(), b"\n\n"]

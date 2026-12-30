@@ -314,6 +314,21 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
         );
         let file = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
         assert!(file.is_file());
+        // Claude Code forgets the watch when a command changes folder, so both events set it.
+        for event in ["SessionStart", "CwdChanged"] {
+            let print = settings["hooks"][event][0]["hooks"][0]["command"]
+                .as_str()
+                .unwrap();
+            let said = std::process::Command::new("sh")
+                .args(["-c", print])
+                .output()
+                .unwrap();
+            let said: Value = serde_json::from_slice(&said.stdout).unwrap();
+            assert_eq!(
+                said["hookSpecificOutput"],
+                json!({"hookEventName":event,"watchPaths":[file]})
+            );
+        }
         let callback = |native: &Value| {
             let payload = if step == "wake" {
                 json!({"hook_event_name":"SessionStart","source":"resume","session_id":native})

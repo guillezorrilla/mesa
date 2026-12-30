@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { citedParts, spanBuckets } from './cloudLines';
+import { askedWords, citedMarkdown, spanBuckets } from './cloudLines';
 
 const entry = (time: string, severity: string) => ({
   project: 'tide-tables-123',
@@ -12,16 +12,11 @@ const entry = (time: string, severity: string) => ({
   trace: null,
 });
 
-test('an answer splits into text and the cited ids only', () => {
-  expect(citedParts('Fails [aa11] and [zz] or [bb22].', new Set(['aa11', 'bb22']))).toEqual([
-    { text: 'Fails ' },
-    { id: 'aa11' },
-    { text: ' and ' },
-    { text: '[zz]' },
-    { text: ' or ' },
-    { id: 'bb22' },
-    { text: '.' },
-  ]);
+test('an answer links the cited ids only, in a code span too', () => {
+  const cited = new Set(['aa11', 'bb22bb22bb22']);
+  expect(citedMarkdown('Fails [aa11] and [zz] or `[bb22bb22bb22]`.', cited)).toBe(
+    'Fails [aa11](<#aa11>) and [zz] or [bb22bb22](<#bb22bb22bb22>).',
+  );
 });
 
 test("the Explorer's histogram spans the entries read: a minute of them in 2 s bars, not one bar on an hour", () => {
@@ -39,4 +34,9 @@ test("the Explorer's histogram spans the entries read: a minute of them in 2 s b
   expect(buckets.reduce((n, b) => n + b.count, 0)).toBe(60);
   expect(buckets.reduce((n, b) => n + b.errors, 0)).toBe(6);
   expect(spanBuckets([]).buckets).toEqual([]);
+});
+
+test('a question says how many of the selected entries it is about', () => {
+  expect(askedWords(1)).toBe('the 1 selected entry');
+  expect(askedWords(21)).toBe('the first 20 of 21 selected entries');
 });

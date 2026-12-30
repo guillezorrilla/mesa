@@ -6,14 +6,16 @@ import {
   type ApiRequest,
   type ApiResponse,
   GENERAL_PROJECT,
+  sendable,
   WAITING_STATES,
 } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
-import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import { type Change, carriedParts, type Thread, type Turn, type useThreads } from './threads';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
+import { knownContext, matchesPreview, withoutContext } from './context';
+import type { Thread, Turn, useThreads } from './threads';
 import { useAnswer } from './useAnswer';
 
 // Upload labels, multipart values and inactive body editors never belong to an investigation.
@@ -30,10 +32,7 @@ function investigationRequest(request?: ApiRequest): ApiRequest | undefined {
   };
 }
 
-export type AskProps = {
-  thread: Thread;
-  change: Change;
-  readBy: ReturnType<typeof useThreads>['readBy'];
+export type AskProps = ReturnType<typeof useThreads> & {
   /** The project and worktree the collection was drafted from. */
   source?: { project: string; checkout?: string; file?: string };
   projects: ProjectRow[];
@@ -61,7 +60,7 @@ function checkoutHolder(sessions: readonly TreeRow[], project: string, checkout:
 export function useAsk(props: AskProps) {
   const { thread, change, source, sessions, request, response, error } = props;
   const call = useCall();
-  const { act, acting } = useAct();
+  const { act, acting } = props.submission;
   const [refused, setRefused] = useState<string>();
   const [read, setRead] = useState<{ at: string; data?: ApiAsked; error?: string }>();
 
@@ -89,19 +88,22 @@ export function useAsk(props: AskProps) {
   const row = active ? sessions.find((each) => each.id === active.session) : holder;
   useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
-  const carried = carriedParts(active, row?.agentSessionId);
-  const known =
+  const context =
+    active &&
     previous?.reply &&
     row?.managed &&
     row.lastReply?.text.trim() === previous.reply.trim() &&
     row.alive &&
     row.agent === active?.runsWith.agent
-      ? [...carried.values()].filter(({ kind }) => (kind === 'project' ? !general : attached(kind)))
-      : [];
+      ? knownContext(active, row.agentSessionId, (kind) =>
+          kind === 'project' ? !general : attached(kind),
+        )
+      : {};
+  const known = context.known ?? [];
   const reused = (attachments: ApiAttachment[]) =>
     known.filter(({ kind }) => !attachments.some((each) => each.kind === kind));
   const ask: ApiAsk = {
-    ...(known.length ? { known } : {}),
+    ...context,
     contract:
       kind === 'tests' && project === source?.project && attached('request') && !props.sent
         ? source.file
@@ -116,9 +118,12 @@ export function useAsk(props: AskProps) {
   };
   const code = general ? {} : { project, checkout };
   const key = JSON.stringify({ ...code, ask });
+  const draft = JSON.stringify(ask.request);
+  const editing = useDebouncedValue(draft) !== draft && !!draft;
   const [retried, retry] = useState({ key, count: 0 });
   const count = retried.key === key ? retried.count : 0;
   useEffect(() => {
+    if (editing) return;
     let current = true;
     const at = `${count} ${key}`;
     void call('api.investigate', JSON.parse(key)).then((result) => {
@@ -128,19 +133,27 @@ export function useAsk(props: AskProps) {
     return () => {
       current = false;
     };
-  }, [call, key, count]);
+  }, [call, key, count, editing]);
   const preview = read?.at === `${count} ${key}` ? read : undefined;
 
   const question = thread.drafts[kind] ?? preview?.data?.suggestion ?? '';
   const working = row?.lastState.state === 'working' || row?.lastState.state === 'queued';
   const waits = !!row && WAITING_STATES.has(row.lastState.state);
+  const unavailable =
+    (active || holder) &&
+    (!row ||
+      !sendable(row) ||
+      row.agent !== agent ||
+      (runsWith.agent && runsWith.agent !== agent) ||
+      (runsWith.model && runsWith.model !== row.model));
   const ready =
     !!question.trim() &&
     !!preview?.data &&
     !acting &&
     !working &&
     !waits &&
-    (active ? !!row?.managed && row.agent === agent : !!agent) &&
+    !unavailable &&
+    !!agent &&
     (general || !!selected?.exists);
 
   const send = () =>
@@ -166,10 +179,7 @@ export function useAsk(props: AskProps) {
         return undefined;
       }
       const { prompt, attachments, revision } = asked.data;
-      if (
-        revision !== preview?.data?.revision ||
-        JSON.stringify(attachments) !== JSON.stringify(preview?.data?.attachments)
-      ) {
+      if (!matchesPreview(preview?.data, asked.data)) {
         retry({ key, count: count + 1 });
         setRefused('The local evidence changed. Review it before asking again.');
         return undefined;
@@ -205,7 +215,7 @@ export function useAsk(props: AskProps) {
                   session: existing,
                   project,
                   checkout,
-                  runsWith: { agent: agent ?? '', model: '' },
+                  runsWith: { agent: agent ?? '', model: holder?.model ?? '' },
                   turns: [turn],
                 },
               ],
@@ -250,6 +260,8 @@ export function useAsk(props: AskProps) {
       !attached(part) && props.readBy(active?.session ?? holder?.id).includes(part),
     /** A new conversation in this checkout goes to the session that holds it. */
     held: !!checkout,
+    startWithout: (part: ApiAttachment['kind']) =>
+      change((now) => withoutContext(now, part, part === 'project' ? GENERAL_PROJECT : project)),
     toggle: (part: 'request' | 'response') =>
       change(({ detached }) => ({
         detached: detached.includes(part)
@@ -268,7 +280,9 @@ export function useAsk(props: AskProps) {
     waits,
     acting,
     ready,
-    refused,
+    refused: unavailable
+      ? 'The selected agent or model is unavailable here. Start a new conversation or choose another checkout.'
+      : refused,
     send,
     checkout: sourceCheckout && {
       value: location,

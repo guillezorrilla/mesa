@@ -53,6 +53,7 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
     let mut output = TOTAL;
     let mut requests = 0;
     let mut rows = Vec::new();
+    let mut sources = vec![super::index::Source::default(); zip.len()];
     let mut credentials = std::collections::BTreeSet::new();
     let mut environments = Vec::new();
     for index in 0..zip.len() {
@@ -115,6 +116,7 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
                 if requests > REQUEST_LIMIT {
                     return Err("Split the ZIP into batches of at most 10000 requests.");
                 }
+                sources[rows.len()] = (&data).into();
                 credentials.extend(data.credential_variables.iter().cloned());
                 let row = json!({"file":file,"data":data});
                 if !data.environments.is_empty() {
@@ -160,6 +162,11 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
             output = output
                 .checked_sub(row.to_string().len())
                 .ok_or("The ZIP preview exceeds 32 MiB. Split the archive.")?;
+        }
+    }
+    for (row, references) in rows.iter_mut().zip(super::index::reconcile(sources)?) {
+        if !references.is_empty() {
+            row["data"]["references"] = json!(references);
         }
     }
     Ok(rows)

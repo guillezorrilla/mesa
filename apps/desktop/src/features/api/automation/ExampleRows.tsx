@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { CallLine } from './CallLine';
-import { type ExampleDraft, MAX_ROWS } from './draft';
+import { type ExampleDraft, MAX_ROWS, newExample } from './draft';
 
 /** The answers a flow's calls can get, one for each method and path. */
 export function ExampleRows({
@@ -25,12 +25,7 @@ export function ExampleRows({
           size="sm"
           variant="outline"
           disabled={disabled || examples.length >= MAX_ROWS}
-          onClick={() =>
-            edit([
-              ...examples,
-              { id: crypto.randomUUID(), method: 'GET', path: '/', status: '200', body: '{}' },
-            ])
-          }
+          onClick={() => edit([...examples, newExample()])}
         >
           <Plus />
           Add example

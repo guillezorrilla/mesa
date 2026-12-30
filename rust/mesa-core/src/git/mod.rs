@@ -16,5 +16,6 @@ pub mod remote;
 pub mod resolve;
 pub mod stash;
 pub mod sync;
+pub(crate) mod test_file;
 pub mod text;
 pub mod write;

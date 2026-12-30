@@ -11,6 +11,7 @@ import {
   envelope,
   fakeBridge,
   fill,
+  labelled,
   managedRow,
   renderWithMesa,
   tab,
@@ -145,6 +146,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
     expect(document.body.textContent).toContain(path);
   };
   await open();
+  expect(button('HarborMesa')).toBeDefined();
   name = 'Read ships';
   await click(button('Source session'));
   await open();
@@ -157,6 +159,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   await fill(body(), '{"size":42}');
   await click(tab('Tests'));
   const check = () => document.querySelector<HTMLInputElement>('[aria-label="Expected value 1"]');
+  await click(labelled('Edit check 1'));
   await fill(check(), '204');
   name = 'All ships';
   await click(button('Source session'));
@@ -167,6 +170,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(row()?.textContent).toContain('All ships');
   await click(row());
   await click(tab('Tests'));
+  await click(labelled('Edit check 1'));
   expect(check()?.value).toBe('204');
   await click(tab('Body'));
   expect(body()?.value).toBe('{"size":42}');
@@ -178,6 +182,7 @@ test('backend sync opens one unsent checkout draft with Git closed and preserves
   expect(button('Keep mine')).toBeUndefined();
   expect(row()?.textContent).toContain('My ships');
   await click(button('Detach'));
+  expect(button('HarborMesa')).toBeUndefined();
   expect(button('Source session')).toBeUndefined();
   name = '';
   branch = 'empty';

@@ -30,6 +30,17 @@ const FRAMEWORK: [&str; 13] = [
 const WHAT: [&str; 4] = ["action", "event", "type", "operation"];
 const TEXT: [&str; 3] = ["message", "msg", "error"];
 
+/// A group's name among every project's, as an incident's links give it.
+pub fn group_name(project: &str, id: &str) -> String {
+    format!("{project} {id}")
+}
+
+/// `group_name` of a group read.
+pub fn name_of(group: &Value) -> String {
+    let text = |key: &str| group[key].as_str().unwrap_or_default();
+    group_name(text("project"), text("id"))
+}
+
 /// cloud-entry.ts `splitMessage`: the first line, and the rest when there is any.
 pub fn split_message(message: &str) -> (&str, Option<&str>) {
     match message.split_once('\n') {

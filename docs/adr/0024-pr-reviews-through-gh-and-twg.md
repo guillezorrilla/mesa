@@ -175,7 +175,7 @@ The PR screen shows each undecided finding on its line, or in the thread it answ
 
 - Claude Code runs with no tools at all (`--tools ""`), no MCP servers and no settings, so no hooks and no plugins.
 - Codex has no switch for every tool. Its shell is off, and its sandbox denies every file and the network to what stays. `--strict-config` makes a Codex that does not know one of these settings refuse to run.
-- Antigravity has no such switch, so an ask in its projects is refused, with the reason under the question.
+- Antigravity has no such switch, so an ask in its projects is refused, with the reason under the question. (Replaced by #1912, below.)
 - It is no Mesa session: no record, no tmux window, no transcript (`--no-session-persistence`, `--ephemeral`). Claude Code lists even such a run among its running sessions, which the board reads, so asks run in a folder of their own, `~/.mesa/<profile>/asks`, and the board leaves that folder out. Naming a session by itself goes the same way.
 
 Mesa keeps no answer and writes no receipt; the app keeps one on this Mac until the person closes it or makes it a comment. Nothing is sent by an ask. One that fails, takes over 120 seconds, or read a newer head than the screen shows says so where the question is, and the question stays.
@@ -315,3 +315,12 @@ The owner's review bot left findings from its own chat, and Reviews said "3 find
 - A review that starts after the list was read is added by the app from the board, until the next read.
 
 Evidence: `app_pr_sessions.rs` (GitHub), `the_sessions_behind_them_ask_bitbucket_nothing` in `app_pr_list.rs`, the core test in `prs/sessions.rs`, `Reviews.test.tsx` and `PrScreen.test.tsx`. Fakes only.
+
+## Amended 2026-12-30: any agent, and the context a question needs (#1912)
+
+- **Which agent.** `mesa prs ask --agent <name>` asks another agent than the project's, and the app keeps the person's pick on this Mac.
+- **Antigravity can be asked.** It runs in a private folder with a `PreInvocation` hook that hands it the question and denies every tool, the guard `mesa logs ask` has (ADR-0033, `agents/antigravity/guarded.rs`). The hook empties the question's file as it hands it over, so a file still full means the hook did not load, and Mesa refuses the answer.
+- **What it is given.** The file's first 60,000 characters and the whole patch of the file are gone. It gets the block the lines are in as the indentation tells it, the hunks nearest the lines first within 12,000 characters, the description, and what `git grep` finds in the project's checkout at the pull request's head, else at the base: definitions of the names on the lines, those they name in turn, and the uses of what the lines define. Files that hold keys are never read. The agent still has no tools.
+- **Follow-ups.** `--follow-up` reads the earlier turns on stdin. Nothing is kept by Mesa but in the app's own card.
+
+Evidence: on 2026-12-30 four questions were put to Claude about lines of #1899 and #1906, before and after. Before, three of the four answers ended in what could not be told from the text given, as a definition or a caller was missing. After, all four answered the question from the code quoted. The prompts were 8,800 to 16,400 characters before and 9,200 to 11,700 after. Codex 0.179 and Antigravity CLI 1.6.6 answered one of them for real; Antigravity's web search was denied by the hook. Fakes: `rust/mesa-cli/tests/app_prs.rs` (`prs_ask_*`) and `asking.test.tsx`.

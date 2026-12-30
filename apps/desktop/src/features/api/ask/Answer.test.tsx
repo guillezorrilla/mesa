@@ -70,12 +70,11 @@ function Draft(props: { onRequest: (request: ApiRequest) => void; checkout?: str
   const [exchange, setExchange] = useState('first');
   show = setSessions;
   respond = setExchange;
-  const { thread, change, readBy } = useThreads(['w', 'a'], ['', exchange]);
+  const threads = useThreads(['w', 'a'], ['', exchange]);
   return (
     <AskDialog
-      thread={{ ...thread, kind: 'investigate' }}
-      change={change}
-      readBy={readBy}
+      {...threads}
+      thread={{ ...threads.thread, kind: 'investigate' }}
       source={{ project: 'lantern-cove', checkout: props.checkout }}
       request={draft}
       response={response}
@@ -230,6 +229,16 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   await seen('idle', ['Maybe.', 11], 12);
   expect(text()).toContain('Already in this conversation: request, response, project.');
   expect(labelled('Remove request')).toBeUndefined();
+  await click(labelled('Inspect request'));
+  expect(text()).toContain('POST /orders');
+  await fill(goal(), 'Explain without the project');
+  await click(labelled('New conversation without project'));
+  await attached();
+  expect(goal()?.value).toBe('Explain without the project');
+  expect(labelled('Remove project')).toBeUndefined();
+  expect(labelled('Remove request')).toBeDefined();
+  expect(button('Continue')).toBeDefined();
+  expect(prompts).toHaveLength(6);
 });
 
 test('investigate retest keeps removed context out of a new response and rechecks the code on Apply', async () => {
@@ -237,6 +246,9 @@ test('investigate retest keeps removed context out of a new response and recheck
   const { bridge, calls, prompts, move } = fixture(['Add a note.']);
   await renderWithMesa(<Draft onRequest={(next) => applied.push(next)} />, bridge);
   await attached();
+  await click(labelled('Inspect request'));
+  expect(text()).toContain('POST /orders');
+  expect(prompts).toEqual([]);
   await click(labelled('Remove request'));
   await click(labelled('Remove project'));
   await attached();

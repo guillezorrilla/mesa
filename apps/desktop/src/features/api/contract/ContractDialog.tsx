@@ -1,14 +1,15 @@
+import { useState } from 'react';
 import { CopyField } from '@/components/controls/CopyField';
 import { TabLine } from '@/components/controls/TabLine';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { ChangesPanel } from './ChangesPanel';
 import { CheckoutPanel } from './CheckoutPanel';
+import { GeneratedCode } from './GeneratedCode';
 import { ReferencePanel } from './ReferencePanel';
+import { RequestsPanel } from './RequestsPanel';
+import { SourceFields } from './SourceFields';
 import { type ContractProps, useContract } from './useContract';
 
 const actions = {
@@ -20,7 +21,8 @@ const actions = {
   source: ['review', 'Review changes'],
 } as const;
 
-export function ContractDialog(props: ContractProps) {
+export function ContractDialog(props: ContractProps & { importSpec: () => void }) {
+  const [find, setFind] = useState('');
   const {
     written,
     selected,
@@ -44,7 +46,7 @@ export function ContractDialog(props: ContractProps) {
     <ActionDialog
       size="large"
       testId="api-contract"
-      title="Review API contract"
+      title="API specs"
       description={
         review ? (
           <span className="break-all">
@@ -67,17 +69,15 @@ export function ContractDialog(props: ContractProps) {
       kept
       error={error}
       aside={
-        review && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="transition-none focus-visible:ring-inset active:bg-picked"
-            disabled={pending}
-            onClick={back}
-          >
-            Change source
-          </Button>
-        )
+        <Button
+          type="button"
+          variant="ghost"
+          className="transition-none focus-visible:ring-inset active:bg-picked"
+          disabled={pending}
+          onClick={review ? back : props.importSpec}
+        >
+          {review ? 'Change source' : 'Import a specification'}
+        </Button>
       }
       submit={{ testId: 'api-contract-submit', label: pending ? 'Working...' : label, disabled }}
       onSubmit={() => {
@@ -85,50 +85,13 @@ export function ContractDialog(props: ContractProps) {
       }}
     >
       {!review ? (
-        <fieldset
-          className="grid min-w-0 grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2"
-          disabled={pending}
-        >
-          {written && (
-            <p role="status" className="col-span-full">
-              Saved {written}. Review again to see the changes.
-            </p>
-          )}
-          {(
-            [
-              ['repository', 'Repository folder', '/Users/me/Projects/fleet'],
-              ['spec', 'Specification path', 'spec/openapi.yaml'],
-              ['native', 'Native Git v3 folder (optional)', 'postman/collections/Fleet'],
-              ['base', 'Compare from', 'main'],
-              ['target', 'Compare to', 'Working tree'],
-            ] as const
-          ).map(([key, name, hint]) => (
-            <div
-              key={key}
-              className={
-                key === 'base' || key === 'target'
-                  ? 'grid min-w-0 gap-2'
-                  : 'col-span-full grid min-w-0 gap-2'
-              }
-            >
-              <Label htmlFor={`contract-${key}`}>{name}</Label>
-              <Input
-                id={`contract-${key}`}
-                className="transition-none focus-visible:bg-panel active:bg-panel disabled:bg-panel"
-                value={source[key]}
-                placeholder={hint}
-                onChange={(e) => setSource({ ...source, [key]: e.target.value })}
-              />
-            </div>
-          ))}
-          <p className="col-span-full text-muted-foreground">
-            Use a branch, tag or commit. Leave the second revision blank to include uncommitted
-            changes.
-            {!source.native && props.collection && (
-              <> Compare routes with {props.collection.name}.</>
-            )}
-          </p>
-        </fieldset>
+        <SourceFields
+          source={source}
+          setSource={setSource}
+          written={written}
+          pending={pending}
+          collection={props.collection?.name}
+        />
       ) : (
         <section
           inert={pending}
@@ -138,11 +101,14 @@ export function ContractDialog(props: ContractProps) {
             label="Contract review"
             look="pill"
             value={tab}
-            onChange={setTab}
-            className="min-w-0 overflow-x-auto p-1"
+            onChange={(next) => {
+              setFind('');
+              setTab(next);
+            }}
+            className="min-w-0 overflow-x-auto border-b p-1 [&_button]:text-[13px]"
             tabs={[
               ['changes', 'Changes'],
-              ['requests', `Requests (${review.operations.length})`],
+              ['requests', `Requests ${review.operations.length}`],
               ['sdk', 'JavaScript'],
               ['cli', 'curl'],
               ['docs', 'Documentation'],
@@ -169,41 +135,42 @@ export function ContractDialog(props: ContractProps) {
           )}
           {empty && <CenteredState message="This revision has no operations to generate." />}
           {!empty && tab === 'requests' && (
-            <>
-              <p>
-                Creates a separate draft with empty headers and bodies. Set{' '}
-                <code>{'{{baseUrl}}'}</code> and path variables before sending.
-              </p>
-              <ul className="divide-y rounded-md border bg-panel text-xs">
-                {review.operations.map((route) => (
-                  <li key={route} className="px-3 py-2 font-mono">
-                    {route}
-                    <div className="mt-1 text-muted-foreground">{review.templates[route]}</div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <RequestsPanel
+              review={review}
+              open={(route) => {
+                setFind(route);
+                setTab('docs');
+              }}
+            />
           )}
-          {!empty && (tab === 'sdk' || tab === 'cli') && (
-            <>
-              <Label htmlFor="contract-sdk">
-                {tab === 'sdk' ? 'JavaScript request templates' : 'curl examples'}
-              </Label>
-              <Textarea
-                id="contract-sdk"
-                readOnly
-                value={review[tab]}
-                className="max-h-80 bg-background font-mono text-xs"
-              />
-            </>
+          {!empty && tab === 'sdk' && (
+            <GeneratedCode
+              title="JavaScript request templates"
+              language="javascript"
+              code={review.sdk}
+            />
+          )}
+          {!empty && tab === 'cli' && (
+            <GeneratedCode title="curl examples" language="bash" code={review.cli} />
           )}
           {tab === 'docs' && (
             <>
-              <p className="text-muted-foreground">
-                Check the route names before sharing. Examples use a placeholder host. Exports stay
-                in your local profile.
-              </p>
-              <ReferencePanel docs={review.docs} />
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="min-w-48 flex-1 text-muted-foreground">
+                  Check the brand, routes and fields before sharing. Examples use synthetic values.
+                  Both formats include every operation and stay in your local profile.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => run('exportHtml')}
+                >
+                  Export HTML
+                </Button>
+              </div>
+              <ReferencePanel docs={review.docs} find={find} />
             </>
           )}
         </section>

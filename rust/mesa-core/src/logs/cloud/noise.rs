@@ -48,17 +48,29 @@ const SYSTEM_CONTAINERS: [&str; 14] = [
     "esp",
 ];
 
-fn quoted(values: &[&str], sep: &str) -> String {
-    values
-        .iter()
-        .map(|v| format!("\"{v}\""))
-        .collect::<Vec<_>>()
-        .join(sep)
+/// Any of `values`, in a filter's terms.
+fn any(values: &[&str]) -> String {
+    let quoted: Vec<String> = values.iter().map(|v| format!("\"{v}\"")).collect();
+    format!("({})", quoted.join(" OR "))
+}
+
+/// What leaves out GKE's own namespaces and containers, in Logging's terms and in Monitoring's.
+fn without_system() -> [String; 3] {
+    [
+        format!(
+            "NOT resource.labels.namespace_name={}",
+            any(&SYSTEM_NAMESPACES)
+        ),
+        "NOT resource.labels.namespace_name=~\"^gke-\"".into(),
+        format!(
+            "NOT resource.labels.container_name={}",
+            any(&SYSTEM_CONTAINERS)
+        ),
+    ]
 }
 
 /// `OWN_SERVICES_FILTER`: the Logging clause that keeps only a person's own services' entries.
 pub fn own_services_filter() -> String {
-    let any = |values: &[&str]| format!("({})", quoted(values, " OR "));
     let mut parts = vec![format!("NOT resource.type={}", any(&NOISY_RESOURCES))];
     parts.extend(
         NOISY_LOGS
@@ -66,34 +78,22 @@ pub fn own_services_filter() -> String {
             .map(|log| format!("NOT log_id(\"{log}\")")),
     );
     parts.push("NOT logName:\"cloudaudit.googleapis.com\"".into());
-    parts.push(format!(
-        "NOT resource.labels.namespace_name={}",
-        any(&SYSTEM_NAMESPACES)
-    ));
-    parts.push("NOT resource.labels.namespace_name=~\"^gke-\"".into());
-    parts.push(format!(
-        "NOT resource.labels.container_name={}",
-        any(&SYSTEM_CONTAINERS)
-    ));
+    parts.extend(without_system());
     parts.join(" AND ")
 }
 
-/// `OWN_SERVICES_MONITORING`: the same leaving out for the log_entry_count metric.
-pub fn own_services_monitoring() -> String {
-    let list = |values: &[&str]| format!("one_of({})", quoted(values, ", "));
-    [
-        format!("NOT resource.type = {}", list(&NOISY_RESOURCES)),
-        format!("NOT metric.labels.log = {}", list(&NOISY_LOGS)),
-        "NOT metric.labels.log = starts_with(\"cloudaudit.googleapis.com\")".into(),
-        format!(
-            "NOT resource.labels.namespace_name = {}",
-            list(&SYSTEM_NAMESPACES)
-        ),
-        "NOT resource.labels.namespace_name = starts_with(\"gke-\")".into(),
-        format!(
-            "NOT resource.labels.container_name = {}",
-            list(&SYSTEM_CONTAINERS)
-        ),
-    ]
-    .join(" AND ")
+/// Whether entries of this resource type are infrastructure's, not a service's.
+pub fn is_noisy(resource_type: &str) -> bool {
+    NOISY_RESOURCES.contains(&resource_type)
+}
+
+/// `OWN_SERVICES_MONITORING`: the same leaving out for the log_entry_count metric, as
+/// `monitoring_filter` reads it, but for the resource types (`is_noisy`), which Monitoring cannot negate.
+pub fn own_services_counted() -> String {
+    let mut parts = vec![
+        format!("NOT metric.labels.log={}", any(&NOISY_LOGS)),
+        "NOT metric.labels.log=~\"^cloudaudit.googleapis.com\"".into(),
+    ];
+    parts.extend(without_system());
+    parts.join(" AND ")
 }

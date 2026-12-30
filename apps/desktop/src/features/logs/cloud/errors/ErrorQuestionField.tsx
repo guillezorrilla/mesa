@@ -1,6 +1,6 @@
 import type { CloudErrorGroup } from '@mesa/core';
 import { agentLabel, entryQuery, serviceRefOf } from '@mesa/core/browser';
-import { Send, SquareArrowOutUpRight } from 'lucide-react';
+import { SquareArrowOutUpRight } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import { AskAnswerPanel } from '../ask/AskAnswerPanel';
 import { AskDialogs } from '../ask/AskDialogs';
 import { AskPendingPanel } from '../ask/AskPendingPanel';
 import { useLogAsk } from '../ask/useLogAsk';
+import { LogAskButton } from '../LogAskButton';
 
 /** Follow-ups stay with the group. The full conversation is also in the Query library. */
 export function ErrorQuestionField(props: {
@@ -36,8 +37,11 @@ export function ErrorQuestionField(props: {
     <section className="grid min-w-0 gap-2" aria-label="Ask about this error">
       <form
         className="flex min-w-0 gap-2"
-        action={async () => {
-          if (!ask.busy && question.trim()) await ask.ask(question.trim());
+        // No action: one holds back the answer as it streams in.
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!ask.busy && question.trim())
+            void ask.ask(question.trim(), { group: `${group.project}/${group.id}` });
         }}
       >
         <Input
@@ -51,10 +55,7 @@ export function ErrorQuestionField(props: {
           disabled={ask.busy}
           onChange={(event) => setQuestion(event.currentTarget.value)}
         />
-        <Button type="submit" variant="outline" disabled={ask.busy || !question.trim()}>
-          <Send aria-hidden />
-          Ask
-        </Button>
+        <LogAskButton size="default" variant="outline" busy={ask.busy} empty={!question.trim()} />
       </form>
       {ask.asking ? (
         <ol>

@@ -7,6 +7,12 @@ use serde_json::Value;
 pub struct Library {
     pub revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub import_undo: Option<super::recovery::Checkpoint>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sealed_undo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_unavailable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub active_workspace: Option<String>,
     pub workspaces: Vec<Workspace>,
 }
@@ -257,6 +263,8 @@ pub struct Outcome {
 pub struct Suggestion {
     pub check: Check,
     pub outcome: Outcome,
+    /// `contract` or `response`: what proposes it.
+    pub from: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -407,7 +415,27 @@ pub struct Response {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ImportReference {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<usize>,
+    pub kind: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub postman_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Import {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    // Ordered source metadata only. Never retain example bodies, scripts or auth values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<ImportResource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<ImportReference>,
     // Names only. Other files in the same export may provide their values.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub credential_variables: std::collections::BTreeSet<String>,
@@ -418,4 +446,11 @@ pub struct Import {
     pub warnings: Vec<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub unsupported: std::collections::BTreeMap<String, usize>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ImportResource {
+    pub scope: String,
+    pub kind: String,
+    pub status: String,
 }

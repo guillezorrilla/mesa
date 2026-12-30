@@ -166,6 +166,39 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
             .unwrap()
             .contains("individual send")
     );
+    let start = &plan["order"][0];
+    let mut subset = plan.clone();
+    subset["selection"] = subset["order"].clone();
+    run(&subset, 2);
+    subset.as_object_mut().unwrap().remove("order");
+    let mut skip = subset["collection"]["requests"][2].clone();
+    skip["folder"] = json!("Fleet");
+    skip["requiresScript"] = json!(true);
+    let items = subset["collection"]["requests"].as_array_mut().unwrap();
+    items.truncate(2);
+    items.insert(0, skip);
+    for item in &mut items[1..] {
+        item["checks"] = json!([{"kind":"status","value":200}]);
+    }
+    for selection in [
+        Value::Null,
+        json!([]),
+        json!([start, start]),
+        json!([start, "missing"]),
+    ] {
+        let mut bad = subset.clone();
+        bad["selection"] = selection;
+        run(&bad, 2);
+    }
+    let mut outside = subset.clone();
+    outside["collection"]["requests"][1]["folder"] = json!("Fleet2");
+    run(&outside, 2);
+    let mut blocked = subset.clone();
+    blocked["selection"][1] = blocked["collection"]["requests"][0]["id"].clone();
+    assert_eq!(
+        run(&blocked, 2)["error"]["details"]["path"],
+        "/collection/requests/0"
+    );
     let calls = live.cwd.join("calls");
     assert!(!calls.exists());
 
@@ -238,6 +271,22 @@ printf 'HTTP/1.1 %s Test\r\nX-Private: private-header\r\n\r\n{"private-path":"pr
     assert_eq!(result["data"]["steps"].as_array().unwrap().len(), 1);
     plan["timeoutMs"] = json!(50);
     assert_eq!(run(&plan, 9)["data"]["state"], "timeout");
+
+    subset["dataset"] = json!({"format":"json","text":r#"[{"ship":"one"},{"ship":"two"}]"#});
+    let selected = run(&subset, 1);
+    let mut expected: Value = serde_json::from_str(include_str!(
+        "../../../apps/desktop/src/features/api/runner/selectedRun.json"
+    ))
+    .unwrap();
+    for (i, step) in expected["steps"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        step["elapsedMs"] = json!(selected["data"]["steps"][i]["elapsedMs"].as_u64().unwrap());
+    }
+    assert_eq!(selected["data"], expected);
 }
 
 #[test]

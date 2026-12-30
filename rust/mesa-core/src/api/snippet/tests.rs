@@ -23,7 +23,7 @@ fn keeps_templates_quotes_apostrophes_and_omits_private_values() {
     })
     .unwrap()
     .snippet;
-    assert!(text.contains(r"O'\''Brien?api_key={{secret}}&limit=10"));
+    assert!(text.contains(r"O'\''Brien?api%5Fkey={{secret}}&limit=10"));
     assert!(text.contains("--data-raw '{{body}}'"));
     assert!(!text.contains("private"));
 }

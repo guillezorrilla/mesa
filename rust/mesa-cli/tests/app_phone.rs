@@ -139,6 +139,57 @@ esac"#,
 }
 
 #[test]
+fn a_reply_the_wake_hook_takes_reads_as_sent() {
+    use common::{bots::inside, phone::Phone, until};
+    use serde_json::json;
+
+    let live = common::Live::new();
+    let (id, native) = ("tide1234", "4b1c0de0-0000-4000-8000-000000000001");
+    live.tool("claude", "echo '[]'");
+    live.tool(
+        "tmux",
+        r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@tide1234\t123\tclaude\t/\t1\t0\t\t\tlatest\n' ;;
+esac"#,
+    );
+    live.session(id, json!({"agent":"claude","agentSessionId":native}));
+    let stop = json!({"at":"2026-01-01T10:00:01.000Z","event":"Stop"});
+    live.write(
+        &format!(".mesa/default/sessions/events/{id}.jsonl"),
+        &format!("{stop}\n"),
+    );
+    let mut phone = Phone::connect(&live);
+    let mut send = |text: &str| phone.call(json!({"method":"send","id":id,"text":text}));
+    let wake = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
+    let sent = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            until("the wake signal", || wake.exists());
+            let changed =
+                json!({"hook_event_name":"FileChanged","session_id":native,"file_path":wake});
+            let args = ["hook", "claude", "--continues"];
+            let (code, out, err) = live.run(&args, &changed.to_string(), &inside(id));
+            assert_eq!((code, out.as_str()), (Some(2), "Check the tide"), "{err}");
+        });
+        send("Check the tide")
+    });
+    assert_eq!(sent["status"], "sent", "{sent}");
+    // No hook answers this one, and taking it back is not a delivery.
+    let kept = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let list = || live.json(&["queue", "list", id, "--json"], &[])["data"].clone();
+            until("the queued reply", || list()[0]["id"].is_string());
+            let held = list();
+            live.json(
+                &["queue", "remove", held[0]["id"].as_str().unwrap(), "--json"],
+                &[],
+            );
+        });
+        send("Then the wind")
+    });
+    assert_eq!(kept["status"], "queued", "{kept}");
+}
+
+#[test]
 fn phone_serve_searches_beyond_the_live_chat_window() {
     use common::phone::Phone;
     use serde_json::json;

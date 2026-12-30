@@ -1,9 +1,9 @@
-//! Only route templates, methods and response codes cross into generated artifacts.
+//! Compare contracts and derive synthetic JSON examples without copying values.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::snapshot::Snapshot;
+use super::{response::Shapes, snapshot::Snapshot};
 use crate::api::{import::openapi, model::openapi_method};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
@@ -12,9 +12,11 @@ use crate::decisions::guardrail::patterns::secret_in;
 pub(super) struct Operation {
     pub origin: (String, String),
     pub responses: BTreeSet<String>,
+    pub example: Option<String>,
     required: BTreeSet<(String, String)>,
     body: bool,
     fields: BTreeSet<String>,
+    shapes: Shapes,
 }
 
 pub(super) type Routes = BTreeMap<String, Operation>;
@@ -75,18 +77,39 @@ fn parameters(
     Ok(())
 }
 
+// Use the shape only. Source examples, defaults and enum values can be private.
+fn sample(kind: &str) -> Value {
+    match kind {
+        "number" | "integer" => Value::from(1),
+        "boolean" => Value::Bool(false),
+        "array" => serde_json::json!([]),
+        "object" => serde_json::json!({}),
+        "null" => Value::Null,
+        _ => Value::from("example"),
+    }
+}
+
 // Only allOf unconditionally adds constraints. Do not descend into optional properties.
-fn required_fields(
+fn body_example(
     snapshot: &Snapshot,
     file: &str,
     schema: &Value,
     fields: &mut BTreeSet<String>,
-) -> Result<(), Failure> {
+) -> Result<String, Failure> {
+    let mut properties = Vec::new();
     let mut pending = vec![(file.to_owned(), schema)];
     let mut visited = 0;
     while let Some((file, node)) = pending.pop() {
         visited += 1;
         let (origin, node, _) = snapshot.resolve(&file, node)?;
+        if visited == 1
+            && let Some(kind @ ("number" | "integer" | "boolean" | "string" | "array" | "null")) =
+                node["type"].as_str()
+            && node.get("allOf").is_none()
+            && node.get("required").is_none()
+        {
+            return Ok(sample(kind).to_string());
+        }
         if let Some(names) = node.get("required") {
             for field in names
                 .as_array()
@@ -99,6 +122,9 @@ fn required_fields(
                 return Err(invalid());
             }
         }
+        if let Some(map) = node["properties"].as_object() {
+            properties.push((origin.clone(), map));
+        }
         if let Some(parts) = node.get("allOf") {
             let parts = parts.as_array().ok_or_else(invalid)?;
             if visited + pending.len() + parts.len() > 256 {
@@ -109,7 +135,34 @@ fn required_fields(
             pending.extend(parts.iter().map(|part| (origin.clone(), part)));
         }
     }
-    Ok(())
+    // Any component can require a field or restrict its use in a request.
+    let mut example = serde_json::Map::new();
+    'field: for key in fields.iter() {
+        if key.len() > 48
+            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || crate::api::store::sensitive(key)
+            || secret_in(key.as_bytes()).is_some()
+        {
+            continue;
+        }
+        let mut kind = "string";
+        for (file, map) in &properties {
+            let Some(property) = map.get(key) else {
+                continue;
+            };
+            let Ok((_, property, _)) = snapshot.resolve(file, property) else {
+                continue 'field;
+            };
+            if property["readOnly"] == true || property["format"] == "password" {
+                continue 'field;
+            }
+            if let Some(explicit) = property["type"].as_str() {
+                kind = explicit;
+            }
+        }
+        example.insert(key.clone(), sample(kind));
+    }
+    Ok(Value::Object(example).to_string())
 }
 
 pub(super) fn operations(
@@ -170,15 +223,17 @@ pub(super) fn operations(
             if let Some(body) = node.get("requestBody") {
                 let (origin, body, _) = snapshot.resolve(&file, body)?;
                 op.body = body["required"] == true;
-                required_fields(
-                    snapshot,
-                    &origin,
-                    &body["content"]["application/json"]["schema"],
-                    &mut op.fields,
-                )?;
+                if let Some(media) = body["content"].get("application/json") {
+                    op.example = Some(body_example(
+                        snapshot,
+                        &origin,
+                        &media["schema"],
+                        &mut op.fields,
+                    )?);
+                }
             }
             if let Some(responses) = node["responses"].as_object() {
-                for status in responses.keys() {
+                for (status, answer) in responses {
                     if status == "default"
                         || (status.len() == 3
                             && matches!(status.as_bytes()[0], b'1'..=b'5')
@@ -186,11 +241,15 @@ pub(super) fn operations(
                                 || status.ends_with("XX")))
                     {
                         op.responses.insert(status.clone());
+                        op.shapes.add(snapshot, &file, status, answer);
                     }
                 }
             }
             if op.responses.is_empty() {
                 lint.push(format!("{label} has no valid response codes."));
+            }
+            if op.shapes.partial {
+                lint.push(format!("{label} has response types checked only in part."));
             }
             if routes.insert(label, op).is_some() {
                 return Err(Failure::usage("Two operations resolve to the same route."));
@@ -206,13 +265,16 @@ pub(super) fn operations(
     Ok(routes)
 }
 
-pub(super) fn breaking(before: &Routes, after: &Routes) -> Vec<String> {
+pub(super) fn breaking(before: &Routes, after: &Routes, lint: &mut Vec<String>) -> Vec<String> {
     let mut changes = Vec::new();
     for (label, old) in before {
         let Some(new) = after.get(label) else {
             changes.push(format!("Removed {label}"));
             continue;
         };
+        if old.shapes.partial && !new.shapes.partial {
+            lint.push(format!("{label} has response types checked only in part."));
+        }
         if !new.required.is_subset(&old.required) {
             changes.push(format!("{label} now requires additional parameters"));
         }
@@ -224,6 +286,9 @@ pub(super) fn breaking(before: &Routes, after: &Routes) -> Vec<String> {
         }
         for status in old.responses.difference(&new.responses) {
             changes.push(format!("{label} removed response {status}"));
+        }
+        for status in old.shapes.widened(&new.shapes) {
+            changes.push(format!("{label} response {status} changed JSON types"));
         }
     }
     changes

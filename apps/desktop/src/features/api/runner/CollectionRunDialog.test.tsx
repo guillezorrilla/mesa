@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ApiRequest, ApiRun } from '@mesa/core/browser';
 import { act, useState } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
   button,
@@ -9,15 +9,22 @@ import {
   click,
   deferred,
   envelope,
+  failure,
   fakeBridge,
   fill,
   labelled,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
+import { fakePlatform } from '@/lib/testing/fakePlatform';
 import { ApiStudioScreen } from '../ApiStudioScreen';
 import { initialSettings } from '../editor/settings';
 import { CollectionRunner } from './CollectionRunDialog';
 import hookTimeout from './hookTimeout.json' with { type: 'json' };
+import selectedRun from './selectedRun.json' with { type: 'json' };
+
+// Where the last test left its workspace is kept.
+beforeEach(() => localStorage.clear());
 
 const request = (id: string, folder: string): ApiRequest => ({
   id,
@@ -30,6 +37,115 @@ const request = (id: string, folder: string): ApiRequest => ({
   description: '',
   settings: initialSettings,
   checks: [{ kind: 'status', value: 200 }],
+});
+
+test('collection run sends only the selected requests with rows from a file', async () => {
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [
+      { ...request('First', 'Fleet'), requiresScript: true },
+      {
+        ...request('Second', 'Fleet'),
+        url: 'https://private-host.invalid/finish/{{previous}}/{{ship}}',
+      },
+      { ...request('Third', 'Fleet'), url: 'https://private-host.invalid/start/{{ship}}' },
+    ],
+  };
+  const runs: ApiRun[] = [];
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      if (runs.length === 1) return failure('/collection/requests/1 - Use an individual send.');
+      // The bridge sees only Second and Third, indexed from zero.
+      return envelope({
+        ...selectedRun,
+        steps: selectedRun.steps.map((step) => ({ ...step, requestIndex: step.requestIndex - 1 })),
+      });
+    },
+  });
+  const platform = fakePlatform();
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    platform,
+  );
+  await click(button('Run collection'));
+  await choose(labelled('Run scope'), 'Fleet');
+  await click(labelled('Select all requests'));
+  expect(button('Run selection')?.disabled).toBe(true);
+  await click(labelled('Select all requests'));
+  await click(labelled('Run First'));
+  expect(document.body.textContent).toContain('2 of 3 selected');
+
+  await click(labelled('Move Third up'));
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Capture JSON path from Third"]'),
+    '/private-path',
+  );
+  await fill('api-run-timeout', '0');
+  await click(tab('Data'));
+  const picker = labelled('Dataset file');
+  if (!picker) throw new Error('no dataset file input');
+  const load = (file: File) =>
+    act(async () => {
+      Object.defineProperty(picker, 'files', {
+        configurable: true,
+        value: [file],
+      });
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  await click(button('Cancel'));
+  expect(document.body.textContent).toContain('Leave this setup?');
+  await click(button('Stay'));
+  await load(new File(['ship'], 'rows.txt'));
+  expect(document.body.textContent).toContain('Choose a .csv or .json file.');
+  const text = '[{"ship":"one"},{"ship":"two"}]';
+  await load(new File([' \n\t'], 'blank.csv'));
+  expect(document.body.textContent).toContain('The dataset is empty.');
+  expect(button('Run selection')?.disabled).toBe(true);
+  const pending = deferred();
+  const slow = new File(['ship\nOld'], 'slow.csv');
+  const read = slow.arrayBuffer.bind(slow);
+  slow.arrayBuffer = async () => {
+    await pending.promise;
+    return read();
+  };
+  await load(slow);
+  expect(button('Reading data...')?.disabled).toBe(true);
+  await fill('api-run-data', 'ship\nTyped');
+  expect(button('Run selection')?.disabled).toBe(false);
+  await load(slow);
+  await load(new File([text], 'rows.json'));
+  await act(async () => pending.resolve(undefined));
+  expect(document.body.textContent).not.toContain('Choose a .csv or .json file.');
+  expect(document.body.textContent).toContain('rows.json');
+
+  await click(button('Run selection'));
+  expect(runs).toHaveLength(0);
+  expect(document.body.textContent).toContain('Use a run timeout of 1 to 300000 ms.');
+  await fill('api-run-timeout', '500');
+  await click(button('Run selection'));
+  expect(runs[0]?.collection.requests.map((r) => r.id)).toEqual(['Second', 'Third']);
+  expect(runs[0]).toMatchObject({
+    folder: 'Fleet',
+    order: ['Third', 'Second'],
+    captures: { Third: '/private-path' },
+    dataset: { format: 'json', text },
+  });
+  expect(document.body.textContent).toContain('Harbor/Fleet/Third - Use an individual send.');
+
+  await click(button('Run selection'));
+  expect(labelled('Run results')?.textContent).toContain('Third');
+  const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
+  expect(JSON.parse(json)).toEqual(selectedRun);
+  await click(button('Export sanitized JSON'));
+  expect(platform.saved).toEqual([['api-run-report.json', json]]);
+  expect(json).not.toMatch(/private-|Third|Fleet|ship|rows.json/);
+  await click(button('Close'));
+  expect(document.body.textContent).not.toContain('Leave this setup?');
 });
 
 test('collection run blocks scripts, orders a folder, shows row two and cancels a repeat', async () => {
@@ -102,12 +218,14 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   await attached();
   await click(button('Run collection'));
   expect(document.body.textContent).toContain('The runner cannot send SSE requests');
-  expect(button('Send requests')?.disabled).toBe(true);
+  expect(button('Run selection')?.disabled).toBe(true);
   await choose(labelled('Run scope'), 'Fleet');
   expect(document.body.textContent).toContain(
     `A required package is unavailable at Harbor/${scope}2/Blocked`,
   );
-  expect(button('Send requests')?.disabled).toBe(true);
+  expect(button('Run selection')?.disabled).toBe(true);
+  await click(labelled('Run Blocked'));
+  expect(button('Run selection')?.disabled).toBe(false);
   expect(runs).toHaveLength(0);
   const selector = labelled('Run scope') as HTMLSelectElement;
   expect([...selector.options].filter((o) => o.value === scope)).toHaveLength(1);
@@ -119,8 +237,9 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     '/id',
   );
   const text = 'ship\nprivate-one\nprivate-two';
+  await click(tab('Data'));
   await fill('api-run-data', text);
-  await click(button('Send requests'));
+  await click(button('Run selection'));
   expect(runs[0]).toMatchObject({
     folder: scope,
     order: ['Start', 'Finish'],
@@ -138,9 +257,9 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   expect(JSON.parse(json)).toEqual(report);
   expect(json).not.toContain('private-');
 
-  await click(button('Edit run'));
+  await click(tab('Requests'));
   await click(labelled('Stop on failure'));
-  await click(button('Send requests'));
+  await click(button('Run selection'));
   expect(runs[1]?.bail).toBe(true);
   expect(runs[1]?.runId).not.toBe(runs[0]?.runId);
   await click(button('Cancel run'));
@@ -149,7 +268,7 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
   expect(stopped?.textContent).toContain('Cancelled after response');
   expect(stopped?.textContent).toContain('HTTP 200');
   expect(stopped?.textContent).not.toContain('Waited');
-  expect(document.body.textContent).toContain('2 of 4 steps, 1 failed');
+  expect(document.body.textContent).toContain('1 of 4 passed, 1 failed, 2 not run');
   expect(
     JSON.parse(document.querySelector('[data-testid="api-run-json"]')?.textContent ?? ''),
   ).toEqual(interrupted);
@@ -185,10 +304,11 @@ test('collection run preserves the CLI hook timeout report for a two-row dataset
   await renderWithMesa(<CollectionRunner disabled={false} collection={collection} />, bridge);
   await click(button('Run collection'));
   expect(document.body.textContent).toContain('Capture data.id as orderId');
-  await fill('api-run-data', 'item\nwait\none');
   await fill('api-run-timeout', '750');
   await click(labelled('Stop on failure'));
-  await click(button('Send requests'));
+  await click(tab('Data'));
+  await fill('api-run-data', 'item\nwait\none');
+  await click(button('Run selection'));
   expect(runs).toHaveLength(1);
   expect(runs[0]).toMatchObject({
     collection,
@@ -198,7 +318,7 @@ test('collection run preserves the CLI hook timeout report for a two-row dataset
     bail: true,
   });
   expect(document.body.textContent).toContain('Run timed out');
-  expect(document.body.textContent).toContain('1 of 4 steps, 1 failed');
+  expect(document.body.textContent).toContain('0 of 4 passed, 1 failed, 3 not run');
   const results = labelled('Run results');
   expect(results?.querySelectorAll('tbody tr')).toHaveLength(1);
   expect(results?.textContent).toContain('Time limit reached after response');
@@ -257,7 +377,7 @@ test('collection run uses the reviewed requests and environment through a same-I
   await click(button('Run collection'));
   await act(async () => refresh());
   expect(document.body.textContent).not.toContain('TLS verification off');
-  await click(button('Send requests'));
+  await click(button('Run selection'));
   expect(runs[0]?.collection.requests).toEqual([original]);
   expect(runs[0]?.variables[0]?.value).toBe('Original');
   expect(labelled('Run results')?.textContent).toContain('Reviewed');
@@ -266,4 +386,36 @@ test('collection run uses the reviewed requests and environment through a same-I
   await click(button('Run collection'));
   expect(document.body.textContent).toContain('TLS verification off');
   expect(document.body.textContent).toContain('with Updated.');
+});
+
+test('hiding the library during a run keeps the run and its report open', async () => {
+  const collection = { id: 'c', name: 'Ships', variables: [], requests: [request('List', '')] };
+  const workspace = {
+    id: 'w',
+    name: 'Local',
+    collections: [collection],
+    environments: [],
+    view: { current: 'List', tabs: ['List'] },
+  };
+  const pending = deferred();
+  const { bridge, calls } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api run': () => pending.promise,
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  const toggle = labelled('Toggle library');
+  await click(button('Collection runner'));
+  await click(document.querySelector<HTMLElement>('[data-testid="api-run-submit"]') ?? undefined);
+  expect(button('Cancel run')).toBeDefined();
+  await act(async () => toggle?.click());
+  expect(document.querySelector('aside[hidden]')).toBeTruthy();
+  expect(calls.some((args) => args.includes('cancel'))).toBe(false);
+  await act(async () =>
+    pending.resolve(envelope({ state: 'passed', planned: 1, failed: 0, steps: [] })),
+  );
+  expect(document.querySelector('[data-testid="api-run-json"]')).toBeTruthy();
 });

@@ -9,6 +9,8 @@ use serde_json::Value;
 use crate::agents::claude_rules::{claude_allow, only_reads, unasked};
 use crate::agents::codex::terminal_identity;
 use crate::agents::permission_modes::AUTO_REVIEW;
+use crate::cli::dispatch::Call;
+use crate::cli::output::Failure;
 use crate::shared::process::shell_word;
 use crate::shared::programs::install::how;
 
@@ -33,6 +35,17 @@ pub fn binary(agent: &str) -> Option<(&'static str, &'static str)> {
         "codex" => Some(("codex", how("codex"))),
         "antigravity" => Some(("agy", how("agy"))),
         _ => None,
+    }
+}
+
+/// The agent `--agent` names, before anything is read; none without it.
+pub(crate) fn requested(call: &Call) -> Result<Option<&str>, Failure> {
+    match call.values.value("agent") {
+        Some("agy") => Ok(Some("antigravity")),
+        Some(name) if binary(name).is_none() => Err(Failure::usage(
+            "--agent must be claude, codex or antigravity (agy)",
+        )),
+        agent => Ok(agent),
     }
 }
 

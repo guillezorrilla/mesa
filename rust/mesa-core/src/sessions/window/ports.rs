@@ -2,7 +2,7 @@
 //! servers printed in their windows (window/advertised-urls.ts `advertisedUrls`), each marked by
 //! one lsof call (listening-ports.ts) whether it listens now, the listening ones first.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -32,7 +32,19 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             Err(failure) => return Some(failure.answer(json)),
         },
     };
-    let found = advertised(call, &records, None);
+    let mut found = advertised(call, &records);
+    if !found.is_empty() {
+        let listening = listening_ports();
+        for url in &mut found {
+            let port = url["port"].as_u64().unwrap_or_default() as u16;
+            url["listening"] = listening
+                .as_ref()
+                .map_or(Value::Null, |l| json!(l.contains_key(&port)));
+        }
+        // A stable sort, listening first.
+        found.sort_by_key(|u| u["listening"] != true);
+    }
+
     let text = found
         .iter()
         .map(|u| {
@@ -59,8 +71,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(say_data(json, &json!({"ports": found}), &text))
 }
 
-/// The origins this checkout's live sessions printed for this machine and still serve.
-pub(crate) fn serving(call: &Call, checkout: &Value) -> Vec<String> {
+#[derive(Default)]
+pub(crate) struct Serving {
+    pub origins: Vec<String>,
+    pub declared_unverified: bool,
+}
+
+/// Only the checkout's own listeners can confirm a printed URL or occupy a declared fallback safely.
+pub(crate) fn serving(call: &Call, checkout: &Value, declared: Option<u16>) -> Serving {
     let sessions = crate::profile::context::path_of(call, "sessions");
     let here = |record: &Map<String, Value>| {
         let folder = record
@@ -81,11 +99,28 @@ pub(crate) fn serving(call: &Call, checkout: &Value) -> Vec<String> {
         .filter(here)
         .collect();
     let Some(root) = checkout["path"].as_str() else {
-        return vec![];
+        return Serving::default();
     };
-    let origins: BTreeSet<String> = advertised(call, &records, Some(Path::new(root)))
+    let found = advertised(call, &records);
+    let port = |u: &Value| u["port"].as_u64().unwrap_or_default() as u16;
+    let wanted: BTreeSet<_> = found.iter().map(port).chain(declared).collect();
+    if wanted.is_empty() {
+        return Serving::default();
+    }
+    let Some(mut ports) = listening_ports() else {
+        return Serving {
+            origins: vec![],
+            declared_unverified: declared.is_some(),
+        };
+    };
+    ports.retain(|number, _| wanted.contains(number));
+    let here = local_pids(Path::new(root), &ports).unwrap_or_default();
+    let occupied = declared.filter(|p| ports.contains_key(p));
+    ports.retain(|_, owners| owners.is_subset(&here));
+    let declared_unverified = occupied.is_some_and(|p| !ports.contains_key(&p));
+    let origins: BTreeSet<String> = found
         .iter()
-        .filter(|u| u["listening"] == true)
+        .filter(|u| ports.contains_key(&port(u)))
         .filter(|u| u["host"].as_str().is_some_and(|h| LOOPBACK.contains(&h)))
         .filter_map(|u| {
             let url = u["url"].as_str()?;
@@ -94,11 +129,14 @@ pub(crate) fn serving(call: &Call, checkout: &Value) -> Vec<String> {
             Some(url[..end].to_owned())
         })
         .collect();
-    origins.into_iter().collect()
+    Serving {
+        origins: origins.into_iter().collect(),
+        declared_unverified,
+    }
 }
 
-/// The local URLs these sessions printed, the ones that listen now first.
-fn advertised(call: &Call, records: &[Map<String, Value>], root: Option<&Path>) -> Vec<Value> {
+/// The local URLs these sessions printed.
+fn advertised(call: &Call, records: &[Map<String, Value>]) -> Vec<Value> {
     let logs = crate::profile::context::path_of(call, "logs");
     let mut found: Vec<Value> = Vec::new();
     for record in records {
@@ -111,17 +149,6 @@ fn advertised(call: &Call, records: &[Map<String, Value>], root: Option<&Path>) 
                 json!({"session": id, "sessionName": name, "url": url, "host": host, "port": port}),
             );
         }
-    }
-    if !found.is_empty() {
-        let listening = listening_ports(root);
-        for url in &mut found {
-            let port = url["port"].as_u64().unwrap_or_default() as u16;
-            url["listening"] = listening
-                .as_ref()
-                .map_or(Value::Null, |l| json!(l.contains(&port)));
-        }
-        // A stable sort, listening first.
-        found.sort_by_key(|u| u["listening"] != true);
     }
     found
 }
@@ -254,11 +281,12 @@ fn urls(line: &str) -> Vec<Url<'_>> {
 }
 
 /// listening-ports.ts `listeningPorts`: the TCP ports this machine listens on, from one lsof;
-/// `None` when lsof is missing, times out or fails with output (an exit 1 with none is no port).
-fn listening_ports(root: Option<&Path>) -> Option<HashSet<u16>> {
+/// Only a silent exit 1 means no listeners. Other failures leave ownership unknown.
+fn listening_ports() -> Option<BTreeMap<u16, BTreeSet<u32>>> {
     let ran = crate::shared::process::run("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], 5)?;
     if !ran.ok {
-        return (ran.stdout.is_empty() && ran.stderr.is_empty()).then(HashSet::new);
+        return (ran.code == Some(1) && ran.stdout.is_empty() && ran.stderr.is_empty())
+            .then(BTreeMap::new);
     }
     let mut ports = BTreeMap::<u16, BTreeSet<u32>>::new();
     for (pid, name) in names(&ran.stdout) {
@@ -266,31 +294,40 @@ fn listening_ports(root: Option<&Path>) -> Option<HashSet<u16>> {
             ports.entry(port).or_default().insert(pid);
         }
     }
-    if let Some(root) = root {
-        // A log may outlive a server. Require every listener on the port to belong here.
-        let pids: BTreeSet<_> = ports.values().flatten().filter(|&&pid| pid != 0).collect();
-        if pids.is_empty() {
-            return Some(HashSet::new());
-        }
-        let list = pids
-            .into_iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        let dirs =
-            crate::shared::process::run("lsof", &["-a", "-p", &list, "-d", "cwd", "-Fpn"], 5)?;
-        if !dirs.ok {
-            return None;
-        }
-        let here: BTreeSet<_> = names(&dirs.stdout)
-            .filter(|(pid, path)| {
-                *pid != 0 && std::fs::canonicalize(path).is_ok_and(|cwd| cwd.starts_with(root))
-            })
-            .map(|(pid, _)| pid)
-            .collect();
-        ports.retain(|_, owners| owners.is_subset(&here));
+    Some(ports)
+}
+
+fn local_pids(root: &Path, ports: &BTreeMap<u16, BTreeSet<u32>>) -> Option<BTreeSet<u32>> {
+    // A log may outlive a server. Require every listener on the port to belong here.
+    let pids: BTreeSet<_> = ports.values().flatten().filter(|&&pid| pid != 0).collect();
+    if pids.is_empty() {
+        return Some(BTreeSet::new());
     }
-    Some(ports.into_keys().collect())
+    let list = pids
+        .into_iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let dirs = crate::shared::process::run("lsof", &["-a", "-p", &list, "-d", "cwd", "-Fpn"], 5)?;
+    if !dirs.ok {
+        return None;
+    }
+    let here: BTreeSet<_> = names(&dirs.stdout)
+        .filter(|(pid, path)| {
+            *pid != 0 && std::fs::canonicalize(path).is_ok_and(|cwd| belongs_to(root, &cwd))
+        })
+        .map(|(pid, _)| pid)
+        .collect();
+    Some(here)
+}
+
+// A nested repository or linked worktree owns its listeners, even inside a project folder.
+fn belongs_to(root: &Path, cwd: &Path) -> bool {
+    cwd.starts_with(root)
+        && cwd
+            .ancestors()
+            .take_while(|dir| *dir != root)
+            .all(|dir| matches!(dir.join(".git").try_exists(), Ok(false)))
 }
 
 fn names(output: &str) -> impl Iterator<Item = (u32, &str)> {

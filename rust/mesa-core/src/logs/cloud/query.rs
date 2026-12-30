@@ -65,6 +65,8 @@ pub struct Query {
     pub since: Option<String>,
     pub limit: Option<u64>,
     pub before: Option<String>,
+    /// The oldest entries up to the limit are read, not the newest.
+    pub oldest_first: bool,
 }
 
 impl Query {
@@ -146,6 +148,7 @@ pub fn from_call(call: &Call) -> Result<Query, ExitCode> {
         since: one("since"),
         limit,
         before: None,
+        oldest_first: false,
     })
 }
 
@@ -410,6 +413,18 @@ pub struct Read {
 
 /// gcp.ts `cloudLogs`: the newest entries `query` picks across the projects, merged newest first.
 pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Result<Read, Error> {
+    cloud_logs_as(gcp, query, now, |raw, project| {
+        cloud_entry(raw, gcp, project)
+    })
+}
+
+/// `cloud_logs`, each raw entry of a project read by `entry`.
+pub(super) fn cloud_logs_as(
+    gcp: &Value,
+    query: &Query,
+    now: i64,
+    entry: impl Fn(&Value, &str) -> Value + Sync,
+) -> Result<Read, Error> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         let message = format!("--limit must be 1 to {MAX_LIMIT}, not {limit}");
@@ -420,7 +435,7 @@ pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Result<Read, Error> {
     let (done, warnings) = each_project(&projects, |project| {
         let filter = filters[project].as_str().unwrap_or_default();
         let limit = limit.to_string();
-        let args = [
+        let mut args = vec![
             "logging",
             "read",
             filter,
@@ -431,11 +446,14 @@ pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Result<Read, Error> {
             "--limit",
             &limit,
         ];
+        if query.oldest_first {
+            args.extend(["--order", "asc"]);
+        }
         let out = crate::logs::cloud::gcloud::gcloud(project, &args)?;
         let rows = crate::logs::cloud::gcloud::json_list(&out)?;
         Ok(rows
             .iter()
-            .map(|raw| cloud_entry(raw, gcp, project))
+            .map(|raw| entry(raw, project))
             .collect::<Vec<_>>())
     })?;
     let mut entries: Vec<(Option<i64>, Value)> = Vec::new();
@@ -445,7 +463,7 @@ pub fn cloud_logs(gcp: &Value, query: &Query, now: i64) -> Result<Read, Error> {
             entries.push((at, entry));
         }
     }
-    sort_by_time(&mut entries, true);
+    sort_by_time(&mut entries, !query.oldest_first);
     entries.truncate(limit as usize);
     Ok(Read {
         filters,

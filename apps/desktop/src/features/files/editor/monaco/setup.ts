@@ -5,6 +5,7 @@ import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 // Colours only: TypeScript's own service is not loaded, so no file gets its red marks.
 import 'monaco-editor/languages/definitions/register.all';
 import { jsonDefaults } from 'monaco-editor/languages/features/json/register';
+import { createTokenizationSupport } from 'monaco-editor/languages/features/json/tokenization';
 import { BrowserClipboardService } from 'monaco-editor/platform/clipboard/browser/clipboardService';
 
 // Everything the editor loads, kept to this one module: only loadMonaco imports it, so the app
@@ -18,6 +19,10 @@ self.MonacoEnvironment = {
 BrowserClipboardService.prototype.installWebKitWriteTextWorkaround = () => {};
 
 monaco.languages.register({ id: 'json', extensions: ['.jsonc'] });
+// Monaco has JSON's colours only once a JSON file is open; a block or a request body has none.
+monaco.languages.registerTokensProviderFactory('json', {
+  create: () => createTokenizationSupport(true),
+});
 // Checked against the schemas built in; one a file names on the web is never fetched.
 jsonDefaults.setDiagnosticsOptions({
   validate: true,

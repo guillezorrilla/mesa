@@ -82,7 +82,11 @@ pub(super) fn answer(call: &Call, file: &Path) -> Option<ExitCode> {
         let project = project(call, task).ok_or_else(denied)?;
         if agent {
             let caller = crate::receipts::record_scope::caller_found(call)?.ok_or_else(denied)?;
-            if caller["id"] != task["coordinator"] || caller.contains_key("endedAt") {
+            let id = caller["id"].as_str().unwrap_or_default();
+            if !crate::sessions::board::successors::Coordinates::of(call, id)?.task(task)
+                || caller["project"] != project.as_str()
+                || caller.contains_key("endedAt")
+            {
                 return Err(denied());
             }
         }

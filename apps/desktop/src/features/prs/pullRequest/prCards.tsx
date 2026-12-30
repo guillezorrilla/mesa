@@ -1,5 +1,6 @@
 import type { PrDetail, PrDraft } from '@mesa/core';
 import { AnswerCard } from './asking/AnswerCard';
+import { FollowUpField } from './asking/FollowUpField';
 import type { Answer, PrAsks } from './asking/usePrAsks';
 import { type Finding, myDrafts, threadOf, undecided, writerOf } from './drafts';
 import { FindingCard } from './findings/FindingCard';
@@ -9,7 +10,7 @@ import type { PrThreads } from './threads/usePrThreads';
 import type { PrActs } from './usePrActs';
 import { DraftNote } from './writing/DraftNote';
 import { ReplyField } from './writing/ReplyField';
-import { type PrWriting, replyId } from './writing/usePrWriting';
+import { followId, type PrWriting, replyId } from './writing/usePrWriting';
 
 export type CardsOf = {
   pr: PrDetail;
@@ -50,6 +51,12 @@ export function prCards(props: CardsOf) {
   );
   const answerCard = (answer: Answer, placed: boolean) => {
     const { path, side, line, from = line } = answer.place;
+    const follow = followId(answer.id);
+    const following = writing.isOpen(follow) && !answer.place.outdated;
+    const close = () => {
+      asks.close(answer.id);
+      writing.close(follow);
+    };
     return (
       <AnswerCard
         key={answer.id}
@@ -63,9 +70,11 @@ export function prCards(props: CardsOf) {
             { side, from, to: line },
             { id: `answer:${answer.id}`, head: answer.head, initial: answer.answer },
           );
-          asks.close(answer.id);
+          close();
         }}
-        onClose={() => asks.close(answer.id)}
+        onFollowUp={following || answer.place.outdated ? undefined : () => writing.open(follow)}
+        followUp={following && <FollowUpField {...{ pr, asks, writing, answer }} />}
+        onClose={close}
       />
     );
   };

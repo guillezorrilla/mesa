@@ -319,3 +319,317 @@ fn api_workspace_sharing() {
             .contains("checks")
     );
 }
+
+/// Two profiles edit the same handoff. The west copy accepts one side at a time, then rolls back.
+#[test]
+fn api_workspace_sharing_reconciles_two_checkouts() {
+    let (west, east) = (Live::new(), Live::new());
+    let private = "fixture-only-value";
+    let request = |id: &str, name: &str, method: &str, url: String| {
+        json!({"id":id,"name":name,"folder":"","description":"","method":method,"url":url,
+            "headers":[],"body":"","settings":{"timeoutMs":30000,"followRedirects":false,
+                "maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}})
+    };
+    let save = |live: &Live, data: &Value| {
+        let saved = live.said(&["api", "save", "--json"], &data.to_string(), &[]);
+        assert_eq!(saved["ok"], true, "{saved}");
+        saved["data"].clone()
+    };
+    let host = format!("https://{private}.invalid");
+    let mut list = request("list", "List", "GET", format!("{host}/ships/42?page=7"));
+    list["headers"] = json!([
+        {"key":"Authorization","value":"Bearer {{token}}","enabled":true,"description":""},
+        {"key":"X-Region","value":"{{region}}","enabled":true,"description":""}
+    ]);
+    let collection = |id: &str, requests: Value| {
+        json!({"id":id,"name":"Fleet","description":"","requests":requests,
+            "variables":[{"key":"region","value":private,"enabled":true,"description":""}]})
+    };
+    let library = |id: &str, collection: Value| {
+        json!({"revision":0,"workspaces":[{"id":id,"name":"Harbor","environments":[],
+            "collections":[collection]}]})
+    };
+    let start = json!([
+        list,
+        request("find", "Find", "GET", format!("{host}/ships")),
+        request("drop", "Drop", "DELETE", format!("{host}/ships")),
+    ]);
+    let mut ours = save(&west, &library("west", collection("fleet", start)));
+
+    // Commit the starting point, then let the east checkout edit its own copy.
+    let checkout = east.cwd.join("east");
+    fs::create_dir(&checkout).unwrap();
+    east.git(&checkout, &["init", "-q", "-b", "main"]);
+    let file = "fleet.mesa-api.json";
+    let share = json!({"workspace":"west","revision":1,"author":"Bea","includePaths":true,
+        "collections":["fleet"]});
+    let base = west.said(&["api", "share", "--json"], &share.to_string(), &[])["data"].clone();
+    fs::write(checkout.join(file), base.to_string()).unwrap();
+    east.git(&checkout, &["add", file]);
+    east.git(&checkout, &["commit", "-qm", "Start"]);
+    let draft = east.said(&["api", "import", "--json"], &base.to_string(), &[]);
+    let mut copy = draft["data"]["collections"][0].clone();
+    copy["requests"][0]["method"] = json!("POST");
+    // A disabled header is never shared. Turn the restored ones on before sending the copy back.
+    for header in copy["requests"][0]["headers"].as_array_mut().unwrap() {
+        header["enabled"] = json!(true);
+    }
+    copy["requests"][1]["method"] = json!("PUT");
+    copy["requests"].as_array_mut().unwrap().remove(2);
+    let added = request("new", "Dock", "POST", "{{baseUrl}}/docks".into());
+    copy["requests"].as_array_mut().unwrap().push(added);
+    let id = copy["id"].clone();
+    save(&east, &library("east", copy));
+    let share = json!({"workspace":"east","revision":1,"author":"Ola","includePaths":true,
+        "collections":[id]});
+    let next = east.said(&["api", "share", "--json"], &share.to_string(), &[])["data"].clone();
+    fs::write(checkout.join(file), next.to_string()).unwrap();
+
+    // Meanwhile the west copy changes one of the same requests and adds its own.
+    let requests = &mut ours["workspaces"][0]["collections"][0]["requests"];
+    requests[1]["method"] = json!("PATCH");
+    let own = request("own", "Local only", "GET", format!("{host}/own"));
+    requests.as_array_mut().unwrap().push(own);
+    let ours = save(&west, &ours);
+    let local = &ours["workspaces"][0]["collections"][0];
+
+    let handoff = |input: Value| west.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+    let source = json!({"repository":checkout,"file":file,"base":"HEAD"});
+    let review = handoff(source.clone());
+    assert!(!review.to_string().contains(private));
+    let review = &review["data"];
+    assert_eq!(review["base"]["target"].as_str().unwrap().len(), 40);
+    let incoming = &review["draft"]["collections"][0];
+    let reconcile = |local: &Value, accept: Value| {
+        handoff(json!({"reconcile":{"local":local,"incoming":incoming,
+            "base":review["base"]["collections"],"accept":accept}}))
+    };
+    let result = reconcile(local, json!([]));
+    assert_eq!(result["data"]["collection"], *local, "{result}");
+    let changes = result["data"]["changes"].as_array().unwrap();
+    assert!(!json!(changes).to_string().contains(private));
+    let found: Vec<_> = changes
+        .iter()
+        .map(|c| json!([c["name"], c["kind"], c["side"], c["acceptable"]]))
+        .collect();
+    assert_eq!(
+        json!(found),
+        json!([
+            ["List", "edited", "incoming", true],
+            ["Find", "edited", "both", true],
+            ["Dock", "added", "incoming", true],
+            ["Drop", "removed", "incoming", true],
+            ["Local only", "removed", "local", false]
+        ])
+    );
+    assert_eq!(changes[0]["fields"], json!(["method"]));
+    let ids: Vec<_> = changes.iter().map(|c| c["id"].clone()).collect();
+    let refused = reconcile(local, json!([ids[4]]));
+    assert_eq!(refused["error"]["code"], "conflict");
+
+    // Accept everything except the conflict. Private values and local work stay in place.
+    let accepted = reconcile(local, json!([ids[0], ids[2], ids[3]]));
+    let merged = &accepted["data"]["collection"];
+    let mut expected = local.clone();
+    let requests = expected["requests"].as_array_mut().unwrap();
+    requests[0]["method"] = json!("POST");
+    requests.remove(2);
+    requests.push(incoming["requests"][2].clone());
+    assert_eq!(merged, &expected);
+
+    // A path edit keeps the private host, and each segment the handoff leaves in place.
+    let mut moved = incoming.clone();
+    moved["requests"][0]["url"] =
+        json!("{{baseUrl}}/fleet/{{path2}}?{{queryName1}}={{queryValue1}}");
+    let input = json!({"local":local,"incoming":moved,"accept":[ids[0]]});
+    let result = handoff(json!({"reconcile":input}));
+    let changed = &result["data"]["collection"]["requests"][0];
+    assert_eq!(changed["url"], format!("{host}/fleet/42?page=7"));
+    assert_eq!(changed["headers"], local["requests"][0]["headers"]);
+
+    // A supplied base must identify one collection. Only omitting it permits a two-way merge.
+    for base in [json!([]), json!([incoming, incoming])] {
+        let rejected =
+            handoff(json!({"reconcile":{"local":local,"incoming":incoming,"base":base}}));
+        assert_eq!(rejected["error"]["code"], "conflict", "{rejected}");
+    }
+    // Accept all excludes requests and variables deleted only on this checkout.
+    let mut deleted = local.clone();
+    deleted["requests"].as_array_mut().unwrap().remove(0);
+    deleted["variables"] = json!([]);
+    let unchanged = |accept: Value| {
+        handoff(json!({"reconcile":{
+            "local":deleted,"incoming":incoming,"base":[incoming],"accept":accept
+        }}))
+    };
+    let result = unchanged(json!([]));
+    let changes = result["data"]["changes"].as_array().unwrap();
+    for name in ["region", "List"] {
+        let kept = changes.iter().find(|c| c["name"] == name).unwrap();
+        assert_eq!(kept["side"], "local");
+        assert_eq!(kept["acceptable"], false);
+        assert_eq!(unchanged(json!([kept["id"]]))["error"]["code"], "conflict");
+    }
+
+    // Save the merge, refuse a stale library, then restore the previous revision.
+    let mut latest = ours.clone();
+    latest["workspaces"][0]["collections"][0] = merged.clone();
+    let mut latest = save(&west, &latest);
+    let stale = west.said(&["api", "save", "--json"], &ours.to_string(), &[]);
+    assert_eq!(stale["error"]["code"], "conflict");
+    latest["workspaces"][0]["collections"][0] = local.clone();
+    let restored = save(&west, &latest);
+    assert_eq!(restored["workspaces"], ours["workspaces"]);
+
+    // A new edit in the source checkout invalidates the review.
+    let mut source = source;
+    source["snapshot"] = review["snapshot"].clone();
+    assert_eq!(handoff(source.clone())["ok"], true);
+    fs::write(checkout.join(file), base.to_string()).unwrap();
+    assert_eq!(handoff(source)["error"]["code"], "conflict");
+}
+
+#[test]
+fn api_workspace_sharing_keeps_local_credentials_and_separates_change_ids() {
+    let live = Live::new();
+    let row = json!({"id":"variable:region","name":"List","folder":"","description":"","method":"GET",
+        "url":"{{production}}/ships","headers":[],"body":"","settings":{
+            "timeoutMs":30000,"followRedirects":false,"maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}});
+    let mut local = json!({"id":"fleet","name":"Fleet","description":"","requests":[row],
+        "variables":[{"key":"region","value":"west","enabled":true,"description":""}]});
+    let mut incoming = local.clone();
+    incoming["variables"] = json!([]);
+    incoming["requests"][0]["url"] = json!("{{staging}}/ships");
+    let merge = |local: &Value, incoming: &Value, accept: Value| {
+        let input = json!({"reconcile":{"local":local,"incoming":incoming,"accept":accept}});
+        let result = live.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+        assert_eq!(result["ok"], true, "{result}");
+        result["data"].clone()
+    };
+    // Origin alone is not a path edit. Accepting a variable never removes its namesake request.
+    let result = merge(&local, &incoming, json!(["variable:region"]));
+    assert_eq!(result["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(result["collection"]["variables"], json!([]));
+    assert_eq!(result["collection"]["requests"], json!([row]));
+
+    incoming["requests"][0]["url"] = json!(
+        "{{staging}}/fleet/ships?{{queryName1}}={{queryValue1}}&{{queryName2}}={{queryValue2}}"
+    );
+    for in_editor in [false, true] {
+        if in_editor {
+            local["requests"][0]["url"] = json!("{{production}}/ships");
+            local["requests"][0]["params"] =
+                json!([{"part":"api_key={{token}}","enabled":true,"description":""}]);
+        } else {
+            local["requests"][0]["url"] = json!("{{production}}/ships?api_key={{token}}");
+        }
+        let preview = merge(&local, &incoming, json!([]));
+        let edit = &preview["changes"][0];
+        assert_eq!(edit["fields"], json!(["path"]));
+        let merged = merge(&local, &incoming, json!([edit["id"]]));
+        let mut expected = local.clone();
+        expected["requests"][0]["url"] = json!(
+            local["requests"][0]["url"]
+                .as_str()
+                .unwrap()
+                .replace("/ships", "/fleet/ships")
+        );
+        assert_eq!(merged["collection"], expected);
+    }
+}
+
+#[test]
+fn api_workspace_sharing_shows_both_sides_of_a_masked_conflict() {
+    let live = Live::new();
+    let private = "fixture-only-value";
+    let header =
+        |key: &str, value: &str| json!({"key":key,"value":value,"enabled":true,"description":""});
+    let collection = |url: String, headers: Value, body: &str| {
+        json!({"id":"fleet","name":"Fleet","description":"","variables":[],"requests":[{
+            "id":"list","name":"List","folder":"","description":"","method":"GET","url":url,
+            "headers":headers,"body":body,"settings":{"timeoutMs":30000,"followRedirects":false,
+                "maxRedirects":10,"verifyTls":true,"httpVersion":"Auto"}}]})
+    };
+    let review = |local: &Value, incoming: &Value, base: Option<&Value>| {
+        let mut input = json!({"local":local,"incoming":incoming});
+        if let Some(base) = base {
+            input["base"] = json!([base]);
+        }
+        let input = json!({"reconcile":input}).to_string();
+        let result = live.said(&["api", "handoff", "--json"], &input, &[]);
+        assert_eq!(result["ok"], true, "{result}");
+        let changes = result["data"]["changes"].clone();
+        assert!(!changes.to_string().contains(private));
+        assert_eq!(changes.as_array().unwrap().len(), 1, "{changes}");
+        changes[0].clone()
+    };
+
+    // The base masks its path, so an edit made here is not visible in it.
+    let base = collection("{{baseUrl}}/{{path1}}".into(), json!([]), "");
+    let shown = collection("{{baseUrl}}/ships".into(), json!([]), "");
+    let edited = collection(format!("https://{private}.invalid/boats"), json!([]), "");
+    let change = review(&edited, &shown, Some(&base));
+    assert_eq!(change["fields"], json!(["path"]));
+    assert_eq!(change["side"], "both");
+    // An untouched restored copy still holds the mask.
+    assert_eq!(review(&base, &shown, Some(&base))["side"], "incoming");
+
+    let encoded = collection(
+        format!("https://host.invalid/{private}%20dock"),
+        json!([]),
+        "",
+    );
+    let change = review(&encoded, &shown, Some(&base));
+    assert_eq!(change["side"], "both");
+    assert_eq!(change["local"], "GET {{baseUrl}}/{{path1}}");
+    let longer = collection("{{baseUrl}}/ships/{{path2}}".into(), json!([]), "");
+    let saved = collection("https://host.invalid/ships/boats".into(), json!([]), "");
+    assert_eq!(review(&saved, &shown, Some(&longer))["side"], "both");
+    assert_eq!(review(&longer, &shown, Some(&longer))["side"], "incoming");
+
+    let local = collection(
+        format!("https://{private}.invalid/ships"),
+        json!([header("X-Region", "{{west}}"), header("X-Shop", private)]),
+        "",
+    );
+    let incoming = collection(
+        "{{baseUrl}}/ships".into(),
+        json!([header("X-Region", "{{east}}")]),
+        "{{payload}}",
+    );
+    let change = review(&local, &incoming, None);
+    assert_eq!(change["fields"], json!(["headers", "body"]));
+    assert_eq!(
+        change["local"],
+        "GET {{baseUrl}}/ships\nX-Region: {{west}}\nX-Shop (value not shown)\nNo body"
+    );
+    assert_eq!(
+        change["incoming"],
+        "GET {{baseUrl}}/ships\nX-Region: {{east}}\nBody {{payload}}"
+    );
+}
+
+#[test]
+fn api_workspace_sharing_repeated_additions_need_individual_acceptance() {
+    let live = Live::new();
+    let request = |id: &str| {
+        json!({
+            "id":id,"name":"List","folder":"","description":"","method":"GET",
+            "url":format!("{{{{baseUrl}}}}/{id}"),"headers":[],"body":"",
+            "settings":{"timeoutMs":30000,"followRedirects":false,"maxRedirects":10,
+                        "verifyTls":true,"httpVersion":"Auto"}
+        })
+    };
+    let local = json!({"id":"fleet","name":"Fleet","description":"","variables":[],"requests":[]});
+    let mut incoming = local.clone();
+    incoming["requests"] = json!([request("ships"), request("boats")]);
+    let input =
+        json!({"reconcile":{"local":local,"incoming":incoming,"accept":["incoming:boats"]}});
+    let result = live.said(&["api", "handoff", "--json"], &input.to_string(), &[]);
+    assert_eq!(result["ok"], true, "{result}");
+    let data = &result["data"];
+    let changes = data["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    assert!(changes.iter().all(|change| change["kind"] == "ambiguous"));
+    assert_eq!(data["collection"]["requests"], json!([request("boats")]));
+}

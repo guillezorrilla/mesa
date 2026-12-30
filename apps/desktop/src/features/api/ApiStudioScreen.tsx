@@ -1,5 +1,5 @@
 import type { ProjectRow, TreeRow } from '@mesa/core';
-import type { ApiAskKind, ApiLibrary, ApiRequest } from '@mesa/core/browser';
+import type { ApiAskKind, ApiEnvironment, ApiLibrary, ApiRequest } from '@mesa/core/browser';
 import { Boxes } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -28,6 +28,7 @@ import { NewDialog, StudioLibrary } from './StudioLibrary';
 import type { SessionDraft } from './sessionDraft';
 import { SharingDialog } from './sharing/SharingDialog';
 import { type NewKind, useStudio } from './useStudio';
+import { useKeptNavigation } from './workspaces/useKeptNavigation';
 
 type Props = {
   onDirtyChange?: (dirty: boolean) => void;
@@ -41,13 +42,14 @@ type Props = {
 };
 export function ApiStudioScreen(props: Props) {
   const read = useCommand('api.list');
-  if (!read.data)
+  const navigation = useKeptNavigation();
+  if (!read.data || !navigation.ready)
     return read.error ? (
       <RetryState message={read.error.message} onRetry={read.refresh} />
     ) : (
       <CenteredState message="Loading API Studio..." />
     );
-  return <Workbench {...props} initial={read.data} />;
+  return <Workbench {...props} initial={read.data} navigation={navigation} />;
 }
 
 type Dialog =
@@ -56,9 +58,10 @@ type Dialog =
   | 'sharing'
   | 'ask'
   | 'reload'
-  | { kind: NewKind; folder?: string; duplicate?: boolean };
+  | { kind: NewKind; folder?: string; copy?: ApiEnvironment };
 function Workbench({
   initial,
+  navigation,
   onDirtyChange,
   projects,
   sessions,
@@ -66,11 +69,16 @@ function Workbench({
   onFile,
   draft,
   clearDraft,
-}: Props & { initial: ApiLibrary }) {
+}: Props & { initial: ApiLibrary; navigation: ReturnType<typeof useKeptNavigation> }) {
   const [dialog, setDialog] = useState<Dialog>();
   const s = useStudio(
     initial,
-    !!draft || dialog === 'import' || dialog === 'contract' || dialog === 'sharing',
+    !!draft ||
+      dialog === 'import' ||
+      dialog === 'contract' ||
+      dialog === 'sharing' ||
+      (typeof dialog === 'object' && !!dialog.copy),
+    navigation,
   );
   // A hidden KeptScreen stops effects but retains its draft. Leave the guard armed.
   useLayoutEffect(() => {
@@ -81,9 +89,11 @@ function Workbench({
   const screen = useRef<HTMLDivElement>(null);
   const width = useElementWidth(screen, 1200);
   const [libraryOverride, setLibraryOverride] = useState<boolean>();
-  const panel = libraryOverride ?? width >= 820;
+  const [askLibrary, setAskLibrary] = useState(false);
+  const asking = dialog === 'ask';
+  const panel = asking ? askLibrary : (libraryOverride ?? width >= 820);
   const { machine } = usePlace();
-  const { thread, change, readBy } = useThreads(
+  const threads = useThreads(
     [workspace.id, s.source?.project, s.source?.checkout, request?.id],
     [s.activeEnv, s.last?.id],
   );
@@ -92,11 +102,12 @@ function Workbench({
     s.change(next);
   };
   const ask = (kind: ApiAskKind) => {
-    change(() => ({ kind }));
+    threads.change(() => ({ kind }));
     setDialog('ask');
   };
   const close = () => setDialog(undefined);
   const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
+  const duplicate = (copy: ApiEnvironment) => setDialog({ kind: 'environment', copy });
   return (
     <div
       ref={screen}
@@ -114,25 +125,45 @@ function Workbench({
       {s.importReport && (
         <ImportReceipt
           workspaceCount={s.importWorkspaceCount}
+          pending={s.pending}
           report={s.importReport}
           undo={s.undoImport}
         />
       )}
-      <ErrorLine className="px-4 py-2">{s.error}</ErrorLine>
+      <ErrorLine className="px-4 py-2">
+        {s.saveWithoutUndo ? (
+          <>
+            {s.error}{' '}
+            <Button size="sm" variant="outline" onClick={s.saveWithoutUndo}>
+              Save all without import undo
+            </Button>
+          </>
+        ) : (
+          s.error
+        )}
+      </ErrorLine>
       <div className="flex min-h-0 flex-1">
-        {panel && <StudioLibrary key={workspace.id} studio={s} create={create} />}
+        {/* The runner dialog must survive responsive sidebar changes. */}
+        <StudioLibrary
+          key={workspace.id}
+          studio={s}
+          create={create}
+          duplicate={duplicate}
+          openSpecs={machine ? undefined : () => setDialog('contract')}
+          visible={panel}
+        />
         <div className="flex min-w-0 flex-1 flex-col">
-          <StudioTabs studio={s} toggleLibrary={() => setLibraryOverride(!panel)} create={create} />
+          <StudioTabs
+            studio={s}
+            toggleLibrary={() => (asking ? setAskLibrary(!panel) : setLibraryOverride(!panel))}
+            create={create}
+          />
           {backend && <BackendDraftPanel draft={backend} onSession={onSession} />}
           {environment ? (
             <section className="space-y-4 overflow-auto p-5">
               <div className="flex items-center gap-2">
                 <h2 className="mr-auto font-semibold text-lg">{environment.name}</h2>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDialog({ kind: 'environment', duplicate: true })}
-                >
+                <Button variant="outline" size="sm" onClick={() => duplicate(environment)}>
                   Duplicate
                 </Button>
                 <Button
@@ -223,8 +254,27 @@ function Workbench({
                   setDefaults={s.setDefaults}
                   authorization={collection.authorization}
                   askResponse={ask}
+                  source={s.source}
                   onSend={s.send}
-                  askTests={() => ask('tests')}
+                  repository={{
+                    projects,
+                    request,
+                    source: s.source,
+                    onFile,
+                    question: threads.thread.drafts.tests,
+                    disabled: threads.submission.acting,
+                    ask: (project, question) => {
+                      if (threads.submission.acting) return;
+                      threads.change((now) => ({
+                        active: undefined,
+                        project,
+                        location: 'source',
+                        kind: 'tests',
+                        drafts: { ...now.drafts, tests: question },
+                      }));
+                      setDialog('ask');
+                    },
+                  }}
                   response={s.last?.response}
                   error={s.last?.error}
                 />
@@ -282,14 +332,13 @@ function Workbench({
           collection={collection}
           add={s.add}
           edit={s.edit}
+          importSpec={() => setDialog('import')}
           close={close}
         />
       )}
       {dialog === 'ask' && (
         <AskDialog
-          thread={thread}
-          change={change}
-          readBy={readBy}
+          {...threads}
           source={s.source}
           projects={projects}
           sessions={sessions}

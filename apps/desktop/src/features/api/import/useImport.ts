@@ -3,7 +3,8 @@ import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { SessionDraft } from '../sessionDraft';
 import type { locationFields } from '../sharing/HandoffFields';
-import { type Preview, protectBatch } from './review';
+import { inventoryFiles, type Preview } from './inventory';
+import { protectBatch } from './review';
 import { usePlan } from './usePlan';
 
 type Source = 'files' | 'paste' | 'migration';
@@ -20,9 +21,6 @@ function encoded(file: File) {
 
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
-const fileLabel = (name: string, index: number, total: number) =>
-  total > 1 ? `${index + 1}. ${name}` : name;
-
 export function useImport(
   workspace: ApiWorkspace,
   revision: number,
@@ -34,6 +32,7 @@ export function useImport(
   const [error, setError] = useState('');
   const [git, setGit] = useState<typeof locationFields>();
   const [target, setTarget] = useState('');
+  const [base, setBase] = useState('');
   const [mode, setMode] = useState<Source>('files');
   const [pasted, setPasted] = useState('');
   const [selected, setSelected] = useState<File[]>([]);
@@ -70,14 +69,19 @@ export function useImport(
     setProgress(1);
     start(async () => {
       if (git) {
-        const result = await call('api.handoff', { ...git, target: target || undefined });
+        const result = await call('api.handoff', {
+          ...git,
+          target: target || undefined,
+          base: base || undefined,
+        });
         if (!result.ok) return setError(result.error.message);
-        const { draft, snapshot, target: commit } = result.data;
+        const { draft, snapshot, target: commit, base: prior } = result.data;
         setPreview([
           {
             file: `${git.repository}/${git.file} at ${commit ?? 'working tree'}`,
             data: draft,
             snapshot,
+            base: prior?.collections,
           },
         ]);
         return;
@@ -90,12 +94,11 @@ export function useImport(
           if (!form.isConnected) return;
           const result = await call('api.archive', bytes);
           if (!result.ok) return setError(result.error.message);
-          const entries = protectBatch(result.data);
+          const entries = inventoryFiles(result.data);
           const handoff = entries.some((p) => p.data?.handoff);
           setPreview(
             entries.map((entry, index) => ({
               ...entry,
-              file: fileLabel(entry.file, index, entries.length),
               definition: handoff && index === 0 ? bytes : undefined,
             })),
           );
@@ -107,8 +110,7 @@ export function useImport(
       const decoder = new TextDecoder('utf-8', { fatal: true });
       for (const input of files.length ? files : [text]) {
         if (!form.isConnected) return;
-        const label = typeof input === 'string' ? 'Pasted definition' : path(input);
-        const file = fileLabel(label, results.length, files.length);
+        const file = typeof input === 'string' ? 'Pasted definition' : path(input);
         setProgress(results.length + 1);
         if (typeof input !== 'string' && !/\.(json|ya?ml|curl)$/i.test(input.name)) {
           results.push({ file, error: 'Expected a JSON, YAML or cURL file.' });
@@ -121,7 +123,10 @@ export function useImport(
           const result = await call('api.import', definition);
           if (result.ok) {
             const data = result.data;
-            const empty = !data.collections.length && !data.environments.length;
+            const empty =
+              !data.collections.length &&
+              !data.environments.length &&
+              data.sourceKind !== 'Workspace';
             results.push({
               file,
               data,
@@ -133,7 +138,29 @@ export function useImport(
           results.push({ file, error: 'Could not read this file as UTF-8.' });
         }
       }
-      setPreview(protectBatch(results));
+      if (results.length > 1 && results.some(({ data }) => data?.references?.length)) {
+        if (!form.isConnected) return;
+        const result = await call(
+          'api.reconcile',
+          results.map(({ data }) => ({
+            sourceKind: data?.sourceKind,
+            postmanId:
+              data?.workspaceId ??
+              data?.collections[0]?.postmanId ??
+              data?.environments[0]?.postmanId,
+            references: data?.references,
+          })),
+        );
+        if (!result.ok) return setError(result.error.message);
+        for (const [i, { data }] of results.entries()) {
+          if (!data?.references) continue;
+          const resolved = result.data[i];
+          if (resolved?.length !== data.references.length)
+            return setError('Incomplete inventory. Preview again.');
+          data.references = resolved;
+        }
+      }
+      setPreview(inventoryFiles(protectBatch(results)));
     });
   }
 
@@ -150,6 +177,7 @@ export function useImport(
         const result = await call('api.handoff', {
           ...git,
           target: target || undefined,
+          base: base || undefined,
           snapshot: preview[0]?.snapshot,
         });
         if (!result.ok) return setError(result.error.message);
@@ -216,6 +244,8 @@ export function useImport(
     setGit,
     target,
     setTarget,
+    base,
+    setBase,
     mode,
     dirty: !!pasted,
     clear: () => setSelected([]),
@@ -228,11 +258,11 @@ export function useImport(
   return {
     resetChoices,
     destinationFor: plan.destinationFor,
-    assign: (index: number, workspaceId: string) => {
+    assign: (indices: number[], workspaceId: string) => {
       if (pending) return;
       setError('');
       setAllowPartial(false);
-      plan.assign(index, workspaceId);
+      plan.assign(indices, workspaceId);
     },
     selection,
     summaries,

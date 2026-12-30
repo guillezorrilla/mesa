@@ -17,6 +17,15 @@ export type AutomationDraft = Omit<ApiMonitorSettings, 'seconds' | 'example' | '
 
 export const MAX_ROWS = 8;
 
+export const newExample = (target?: Pick<ExampleDraft, 'method' | 'path'>): ExampleDraft => ({
+  id: crypto.randomUUID(),
+  method: 'GET',
+  path: '/',
+  status: '200',
+  body: '{}',
+  ...target,
+});
+
 export const draftOf = (saved: ApiMonitorSettings): AutomationDraft => ({
   seconds: String(saved.seconds),
   retries: saved.retries,

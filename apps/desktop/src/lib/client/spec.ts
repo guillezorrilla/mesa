@@ -2,7 +2,7 @@
 // reads on stdin: a secret, which never goes in argv.
 export type Spec<Args, Data> = {
   argv: (args: Args) => string[];
-  stdin?: (args: Args) => string;
+  stdin?: (args: Args) => string | undefined;
   /** How long a look at it may take, in ms; LOOK_LIMIT_MS when not said. */
   limitMs?: number;
   data?: Data;
@@ -19,7 +19,7 @@ export const commandWith = <Args, Data>(argv: (args: Args) => string[]): Spec<Ar
 /** A command whose argv and stdin are built from its arguments: a secret goes on stdin. */
 export const commandWithStdin = <Args, Data>(
   argv: (args: Args) => string[],
-  stdin: (args: Args) => string,
+  stdin: (args: Args) => string | undefined,
 ): Spec<Args, Data> => ({ argv, stdin });
 
 /**

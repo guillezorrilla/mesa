@@ -17,6 +17,7 @@ export async function show(
   project = 'lantern-cove',
 ) {
   const views: WorkspaceView[] = [];
+  const archived: string[] = [];
   const { bridge, calls } = fakeBridge({
     'bots list': () => envelope(bots),
     'bots avatars': () => envelope({ animals: [], colors: [], ids: [], pick: 'owl-teal' }),
@@ -30,7 +31,11 @@ export async function show(
     const value = useBots({ sessions, navigateLatest: (view) => views.push(view) });
     return (
       <BotsContext value={value}>
-        <BotsGroup view={{ kind: 'session', id: shown }} onView={(view) => views.push(view)} />
+        <BotsGroup
+          view={{ kind: 'session', id: shown }}
+          onView={(view) => views.push(view)}
+          onArchiveSession={(id) => archived.push(id)}
+        />
         <i data-testid="in-projects">{projectSessions(sessions, value.bots).length}</i>
         <BotDialogs projects={PROJECTS} project={project || undefined} />
       </BotsContext>
@@ -39,7 +44,7 @@ export async function show(
   const byTestId = await renderWithMesa(<Screen />, bridge);
   const asked = (command: string) =>
     calls.filter((args) => args.slice(1).join(' ').startsWith(command));
-  return { byTestId, views, asked };
+  return { byTestId, views, archived, asked };
 }
 export const named = (label: string) =>
   document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined;

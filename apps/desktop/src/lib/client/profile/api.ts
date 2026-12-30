@@ -28,7 +28,7 @@ import type {
   ApiUpload,
 } from '@mesa/core/browser';
 import { type At, at, command, commandWithStdin } from '../spec';
-import { readHandoff, shareWorkspace } from './apiSharing';
+import { readHandoff, reconcileHandoff, shareWorkspace } from './apiSharing';
 
 /** The code a question is about: none without a project. */
 type Code = { project?: string; checkout?: string };
@@ -44,6 +44,7 @@ export const apiCommands = {
   ),
   'api.share': shareWorkspace,
   'api.handoff': readHandoff,
+  'api.reconcileHandoff': reconcileHandoff,
   'api.automation': commandWithStdin<ApiAutomationAction, ApiAutomation>(
     () => ['api', 'automation'],
     (action) => JSON.stringify(action),
@@ -89,16 +90,37 @@ export const apiCommands = {
     () => ['api', 'export'],
     (collection) => JSON.stringify(collection),
   ),
+  'api.reconcile': commandWithStdin<
+    (Pick<ApiImport, 'sourceKind' | 'references'> & { postmanId?: string })[],
+    NonNullable<ApiImport['references']>[]
+  >(
+    () => ['api', 'plan'],
+    (sources) => JSON.stringify({ sources }),
+  ),
   'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
     () => ['api', 'plan'],
     (data) => JSON.stringify(data),
   ),
+  /** Rechecks a captured response, sending nothing. A contract adds what its project's file promises. */
   'api.check': commandWithStdin<
-    { checks: ApiCheck[]; response: ApiResponse },
-    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[] }
+    {
+      checks: ApiCheck[];
+      response: ApiResponse;
+      contract?: Code & { file: string; method: string; url: string };
+    },
+    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[]; note: string | null }
   >(
-    () => ['api', 'check'],
-    (data) => JSON.stringify(data),
+    ({ contract }) => ['api', 'check', ...codeArgs(contract ?? {})],
+    ({ checks, response, contract }) =>
+      JSON.stringify({
+        checks,
+        response,
+        contract: contract && {
+          file: contract.file,
+          method: contract.method,
+          url: contract.url,
+        },
+      }),
   ),
   'api.snippet': commandWithStdin<
     {

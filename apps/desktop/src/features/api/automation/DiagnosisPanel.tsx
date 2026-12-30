@@ -12,6 +12,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { useOptional } from '@/lib/calls/useCommand';
 
+/** Where to change what the agent named. A transport failure has no setting. */
+const FIX = { route: 'Mock', example: 'Mock', mapping: 'Flow' } as const;
+
 type Input = NonNullable<ApiMonitorRun['diagnosis']>['input'];
 
 /** Every field the agent reads, and nothing it does not. */
@@ -41,11 +44,13 @@ export function DiagnosisPanel({
   id,
   pending,
   send,
+  open,
 }: {
   run: ApiMonitorRun;
   id: string;
   pending: boolean;
   send: (action: ApiAutomationAction) => void;
+  open: (tab: 'Mock' | 'Flow') => void;
 }) {
   const defaultAgent = useAgentOf(undefined);
   const [choice, choose] = useState<Agent>();
@@ -55,6 +60,8 @@ export function DiagnosisPanel({
   );
   const agent = available.find((name) => name === (choice ?? defaultAgent));
   const { diagnosis } = run;
+  const fix =
+    diagnosis && diagnosis.output in FIX ? FIX[diagnosis.output as keyof typeof FIX] : undefined;
   return (
     <div className="grid gap-2 border-t pt-3">
       <p>Ask which part to check first. The agent receives only these run details.</p>
@@ -101,9 +108,16 @@ export function DiagnosisPanel({
       </div>
 
       {diagnosis && (
-        <p role="status">
-          {AGENT_LABELS[diagnosis.agent]} / {diagnosis.output}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status">
+            {AGENT_LABELS[diagnosis.agent]} / {diagnosis.output}
+          </p>
+          {fix && (
+            <Button size="sm" variant="outline" onClick={() => open(fix)}>
+              Open {fix}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

@@ -7,6 +7,7 @@ export type ApiAsk = {
   question?: string;
   /** Previously sent in this conversation. Only exact sanitized matches are omitted. */
   known?: ApiAttachment[];
+  knownRevision?: string;
   /** The linked OpenAPI file inside the selected checkout. */
   contract?: string;
   request?: ApiRequest;
@@ -17,13 +18,34 @@ export type ApiAsk = {
 };
 /** One sanitized part of the message, exactly as the agent reads it. */
 export type ApiAttachment = { kind: 'request' | 'response' | 'project'; text: string };
+/** A repository test on the request's route. Mesa found it and did not run it. */
+export type ApiTestReference = {
+  path: string;
+  line: number;
+  status: number | null;
+  /** It is skipped or expected to fail, so it covers nothing. */
+  skipped?: boolean;
+};
+/** One status the contract, a check or the response names. */
+export type ApiCase = {
+  status: number;
+  name: string;
+  /** The matched test that asserts it; null leaves its coverage unknown. */
+  test: ApiTestReference | null;
+  /** The skipped test that would assert it. */
+  skipped?: ApiTestReference;
+  /** Whether its status check passed on the captured response; null when it did not run there. */
+  check: boolean | null;
+  /** The behavior to verify when no test asserts it. */
+  gap: string | null;
+};
 export type ApiAsked = {
   attachments: ApiAttachment[];
   coverage?: {
     /** Resolved local root, excluded from the agent prompt. */
     checkout?: string;
-    matches: { path: string; line: number; status: number | null }[];
-    gaps: string[];
+    matches: ApiTestReference[];
+    cases: ApiCase[];
   } | null;
   /** What the outcome points at; null for a success with no tests, or with no outcome. */
   finding: { kind: string; title: string } | null;

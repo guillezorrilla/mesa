@@ -12,6 +12,7 @@ pub mod import;
 pub mod investigate;
 mod model;
 pub mod protocol;
+mod recovery;
 mod runner;
 mod sharing;
 mod snippet;
@@ -143,6 +144,7 @@ impl Request {
 struct CheckInput {
     checks: Vec<Check>,
     response: Response,
+    contract: Option<contract::Target>,
 }
 
 fn input() -> Result<String, Failure> {
@@ -176,7 +178,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             automation::command(call, &input()?)?
         }
         "api list" => {
-            let library = store::list(&file()?)?;
+            let library = store::reopen(&file()?, &context::current(call))?;
             let names = library
                 .workspaces
                 .iter()
@@ -188,7 +190,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let library = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe the API library JSON with its revision on stdin.")
             })?;
-            let saved = store::save(&file()?, library)?;
+            let saved = store::save(&file()?, library, &context::current(call))?;
             (json!(saved), format!("Saved revision {}.", saved.revision))
         }
         "api draft" => {
@@ -240,25 +242,62 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             (document, text)
         }
         "api plan" => {
-            let plan: import::plan::Input = serde_json::from_str(&input()?).map_err(|_| {
+            #[derive(Deserialize)]
+            #[serde(untagged, deny_unknown_fields)]
+            enum Plan {
+                Sources { sources: Vec<import::index::Source> },
+                Choices(import::plan::Input),
+            }
+            let plan: Plan = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe workspace and incoming inventories with optional all and choices on stdin.")
             })?;
-            let rows = plan.plan().map_err(Failure::usage)?;
-            (
-                json!(rows),
-                format!("Planned {} items. Nothing saved.", rows.len()),
-            )
+            match plan {
+                Plan::Sources { sources } => {
+                    let groups = import::index::reconcile(sources).map_err(Failure::usage)?;
+                    (
+                        json!(groups),
+                        format!("Reconciled {} files. Nothing saved.", groups.len()),
+                    )
+                }
+                Plan::Choices(plan) => {
+                    let rows = plan.plan().map_err(Failure::usage)?;
+                    (
+                        json!(rows),
+                        format!("Planned {} items. Nothing saved.", rows.len()),
+                    )
+                }
+            }
         }
         "api contract" => contract::run(call, &input()?)?,
         "api check" => {
             let CheckInput {
                 checks,
                 mut response,
+                contract,
             } = serde_json::from_str(&input()?).map_err(|_| {
-                Failure::usage("Pipe JSON containing checks and a captured response on stdin.")
+                Failure::usage("Pipe JSON containing checks, a captured response and an optional contract on stdin.")
             })?;
             model::valid_checks(&checks).map_err(Failure::usage)?;
-            let suggestions = transport::recheck(&mut response, &checks);
+            let contract::Promise {
+                checks: promised,
+                note,
+            } = match (contract, call.flag("project")) {
+                (None, _) => contract::Promise::default(),
+                (Some(_), "") => {
+                    return Err(Failure::usage(
+                        "Choose the project that holds the contract with --project.",
+                    ));
+                }
+                (Some(target), project) => {
+                    let checkout = match crate::git::command::selected_checkout(call, project) {
+                        Ok(checkout) => checkout,
+                        Err(code) => return Ok(code),
+                    };
+                    let root = checkout["path"].as_str().unwrap_or_default();
+                    contract::expect(root, &target, &response)?
+                }
+            };
+            let suggestions = transport::recheck(&mut response, &checks, promised);
             let outcomes = response.outcomes;
             let passed = outcomes.iter().filter(|o| o.passed).count();
             let text = outcomes
@@ -272,11 +311,15 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 })
                 .collect::<String>();
             (
-                json!({"outcomes": outcomes, "suggestions": suggestions}),
-                format!("{passed} of {} tests passed.{text}", outcomes.len()),
+                json!({"outcomes": outcomes, "suggestions": suggestions, "note": note}),
+                format!(
+                    "{passed} of {} tests passed.{text}{}",
+                    outcomes.len(),
+                    note.map_or(String::new(), |note| format!("\n{note}"))
+                ),
             )
         }
-        "api run" | "api cancel" => return runner::answer(call, &input()?),
+        "api run" | "api cancel" => return runner::answer(call),
         "api snippet" => {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")
@@ -323,12 +366,11 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                             Failure::internal(reason).with(json!({"reason":"api_transport"}))
                         }
                     })?;
-            if response.exchange.as_ref().is_some_and(|x| x.incomplete) {
-                return Err(Failure::internal(transport::failure(
-                    &send.request,
-                    transport::TIMEOUT.into(),
-                ))
-                .with(json!({"reason":"api_transport","partial":response})));
+            if let Some(reason) = response.exchange.as_ref().and_then(|x| x.interrupted) {
+                return Err(
+                    Failure::internal(transport::failure(&send.request, reason.into()))
+                        .with(json!({"reason":"api_transport","partial":response})),
+                );
             }
             (
                 json!(response),

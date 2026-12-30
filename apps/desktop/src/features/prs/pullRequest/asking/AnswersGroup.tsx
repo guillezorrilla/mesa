@@ -1,10 +1,10 @@
 import { Bot } from 'lucide-react';
 import { PersonAvatar } from '@/components/figures/PersonAvatar';
 import { FoldGroup } from '@/components/lists/FoldGroup';
+import { agentWord } from '@/features/models/agentWord';
 import type { PrNotes } from '../prNotes';
 import type { PrReviewState } from '../reading/usePrReview';
 import { CommentRow } from '../side/CommentRow';
-import { agentWord } from './agentWord';
 import type { Answer } from './usePrAsks';
 
 /** The agent's answers to me in the column, each to go to, or whole where the diff has no place. */

@@ -18,7 +18,7 @@ Codex audited the tracked sources against their callers for obsolete model direc
 
 | Scope | Decision | What still needs the skill |
 | --- | --- | --- |
-| Project `code-review` | Replace implementation | Remove the parallel reviewer prompts, smell catalogue and model selection. Keep scope, failures, Standards and Spec. Explicit Codex invocation prevents automatic selection inside review. |
+| Project `code-review` (`project-review` since 2026-12-30, so Claude Code's own `code-review` is reachable) | Replace implementation | Remove the parallel reviewer prompts, smell catalogue and model selection. Keep scope, failures, Standards and Spec. Explicit Codex invocation prevents automatic selection inside review. |
 | Project `verifier-app` | Keep | The desktop harness distinguishes real bridge calls from fakes. |
 | `mesa` | Revise | Session delivery, worker reporting, bot and advisor rules are specific to Mesa. Drop the fixed model recipe and repeated coordination advice. Keep permission instructions consistent with ADR-0003. |
 | `agent-guidelines` | Revise | Keep live test isolation and shared-machine safeguards. Avoid dumping process environments or silently replacing a chosen tool. |

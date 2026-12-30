@@ -8,6 +8,7 @@ import {
 } from '@mesa/core/browser';
 import { Square } from 'lucide-react';
 import { TextLink } from '@/components/controls/TextLink';
+import { AgentMark } from '@/components/figures/AgentMark';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
 import { Working } from '@/components/status/Working';
@@ -36,7 +37,7 @@ type Props = {
 /** A session asked from this exchange: each question with its context then, and the answers. */
 export function ConversationPanel(props: Props) {
   const { conversation, row, onSession } = props;
-  const { session, project, runsWith, turns } = conversation;
+  const { session, project, turns } = conversation;
   const { working, stopping, stop } = useInterrupt(row);
   const state = row?.lastState.state;
   const asked = turns.at(-1);
@@ -47,9 +48,7 @@ export function ConversationPanel(props: Props) {
   return (
     <section aria-label="Conversation" className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="mr-auto text-muted-foreground">
-          {runsWith.agent && AGENT_LABELS[runsWith.agent]} in {projectLabel(project)}
-        </span>
+        <span className="mr-auto text-muted-foreground">{projectLabel(project)}</span>
         {state && <StateBadge state={state} />}
         {working && (
           <Button type="button" size="sm" variant="outline" disabled={stopping} onClick={interrupt}>
@@ -78,7 +77,7 @@ export function ConversationPanel(props: Props) {
           key={turn.id}
           {...props}
           turn={turn}
-          answer={turn.reply}
+          answer={turn.stopped ? undefined : turn.reply}
           last={index === turns.length - 1}
           busy={!row || inTurn(row) || state === 'queued'}
         />
@@ -96,6 +95,7 @@ function TurnView({
   ...props
 }: Props & { turn: Turn; answer?: string; last: boolean; busy: boolean }) {
   const follow = useEvidence(props.conversation, props.onFile);
+  const { agent } = props.conversation.runsWith;
   const general = props.conversation.project === GENERAL_PROJECT;
   const read = useProposal(
     { ...props.conversation, general },
@@ -107,10 +107,38 @@ function TurnView({
   const rendered =
     !turn.applied && !turn.fix && (proposal === 'request' || (proposal === 'fix' && !general));
   return (
-    <article className="grid gap-2 border-t pt-3">
-      <p className="whitespace-pre-wrap font-medium text-sm [overflow-wrap:anywhere]">
+    <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pt-3">
+      <p className="max-w-[95%] justify-self-end whitespace-pre-wrap rounded-xl bg-picked px-3 py-2 [overflow-wrap:anywhere]">
         {turn.question}
       </p>
+      <FoldGroup
+        name="Context sent"
+        count={turn.attachments.length}
+        folded
+        className="[&>div:first-child]:justify-end"
+      >
+        <ReusedContext parts={turn.reused} />
+        {turn.attachments.length || turn.reused.length ? (
+          <ul className="grid gap-1.5">
+            {[...turn.attachments, ...turn.reused].map((each) => (
+              <AttachmentPreview key={each.kind} attachment={each} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground text-xs">Only the question was sent.</p>
+        )}
+        <FoldGroup name="Full message" folded>
+          <div className="rounded-lg border bg-panel p-1.5">
+            <MessageText>{turn.prompt}</MessageText>
+          </div>
+        </FoldGroup>
+      </FoldGroup>
+      {agent && (
+        <div className="mt-2 flex items-center gap-2 font-medium">
+          <AgentMark agent={agent} />
+          {AGENT_LABELS[agent]}
+        </div>
+      )}
       {answer ? (
         <>
           <div className={`${PROSE} select-text`}>
@@ -152,23 +180,6 @@ function TurnView({
           No finished answer confirmed here. Open the session to see what it wrote.
         </p>
       )}
-      <FoldGroup name="Context sent" count={turn.attachments.length} folded>
-        <ReusedContext parts={turn.reused} />
-        {turn.attachments.length ? (
-          <ul className="grid gap-1.5">
-            {turn.attachments.map((each) => (
-              <AttachmentPreview key={each.kind} attachment={each} />
-            ))}
-          </ul>
-        ) : turn.reused.length ? null : (
-          <p className="text-muted-foreground text-xs">Only the question was sent.</p>
-        )}
-      </FoldGroup>
-      <FoldGroup name="Full message" folded>
-        <div className="rounded-lg border bg-panel p-1.5">
-          <MessageText>{turn.prompt}</MessageText>
-        </div>
-      </FoldGroup>
     </article>
   );
 }

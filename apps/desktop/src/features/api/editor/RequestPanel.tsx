@@ -5,17 +5,19 @@ import type {
   ApiResponse,
   ApiSettings,
 } from '@mesa/core/browser';
-import { CodeXml, SendHorizontal } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { Circle, CodeXml, SendHorizontal } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { AuthorizationPanel } from './AuthorizationPanel';
 import { BodyPanel } from './body/BodyPanel';
 import { bodyProblem } from './body/bodyDraft';
 import { useUploads } from './body/useUploads';
+import { contractOf, type Source } from './checks/useChecks';
+import type { Repository } from './checks/useRepositoryTests';
+import { DescriptionField } from './DescriptionField';
 import { MethodMenu } from './MethodMenu';
 import { PairsPanel, type Presets } from './pairs/PairsPanel';
 import { queryParams, withUrl } from './queryParams';
@@ -37,8 +39,9 @@ export function RequestPanel({
   scope,
   onChange,
   onSend: submit,
-  askTests,
+  repository,
   askResponse,
+  source,
   exchanges,
   defaults,
   setDefaults,
@@ -53,11 +56,12 @@ export function RequestPanel({
   onChange: (request: ApiRequest) => void;
   onSend: Exchanges['send'];
   askResponse?: (kind: 'ask' | 'investigate') => void;
+  source?: Source;
   exchanges?: Exchanges;
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;
   authorization?: ApiAuthorization;
-  askTests: () => void;
+  repository?: Repository;
   busy: boolean;
   response?: ApiResponse;
   error?: string;
@@ -89,10 +93,12 @@ export function RequestPanel({
       cookies
     )
       setDialog('send');
-    else void submit({ confirmOrigin: () => setDialog('send') });
+    else {
+      uploads.clear();
+      void submit({ confirmOrigin: () => setDialog('send') });
+    }
   };
   const codeButton = useRef<HTMLButtonElement>(null);
-  const fieldId = useId();
   const needsAuth = request.auth === 'blocked' || (request.auth === 'inherit' && !inherited);
   const [tab, setTab] = useState(needsAuth ? 'Authorization' : 'Params');
   const params = queryParams(request).filter((row) => row.enabled).length;
@@ -188,7 +194,20 @@ export function RequestPanel({
             ['Params', params ? `Params ${params}` : 'Params'],
             ['Authorization', 'Authorization'],
             ['Headers', headers ? `Headers ${headers}` : 'Headers'],
-            ['Body', 'Body'],
+            [
+              'Body',
+              <>
+                Body
+                {(request.body ||
+                  request.bodyDraft?.mode === 'binary' ||
+                  request.bodyDraft?.mode === 'form-data') && (
+                  <Circle
+                    aria-label="Configured"
+                    className="ml-2 inline-block size-1.5 fill-current text-state-idle"
+                  />
+                )}
+              </>,
+            ],
             ['Tests', request.checks?.length ? `Tests ${request.checks.length}` : 'Tests'],
             ['Settings', 'Settings'],
           ]}
@@ -237,8 +256,9 @@ export function RequestPanel({
               checked={exchanges?.last?.checked}
               stale={exchanges?.stale}
               onRechecked={exchanges?.rechecked}
+              contract={source && contractOf(request, source)}
               change={(checks) => onChange({ ...request, checks })}
-              ask={exchanges?.sending ? undefined : askTests}
+              repository={exchanges?.sending ? undefined : repository}
               response={busy ? undefined : response}
             />
           )}
@@ -253,16 +273,10 @@ export function RequestPanel({
           {tab === 'Body' && <BodyPanel request={request} uploads={uploads} />}
           {tab === 'Docs' && (
             <>
-              <label htmlFor={fieldId} className="flex flex-col gap-2">
-                Request description
-                <Textarea
-                  id={fieldId}
-                  className="min-h-24 flex-1 resize-none"
-                  value={request.description}
-                  placeholder="Describe this request"
-                  onChange={(e) => onChange({ ...request, description: e.target.value })}
-                />
-              </label>
+              <DescriptionField
+                value={request.description}
+                onChange={(description) => onChange({ ...request, description })}
+              />
               <h4 className="my-2 font-medium">Saved examples</h4>
               {pinned && exchanges ? (
                 <Button variant="outline" size="sm" onClick={() => exchanges.select(pinned.id)}>

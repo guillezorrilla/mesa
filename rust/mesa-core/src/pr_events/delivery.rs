@@ -38,7 +38,11 @@ fn deliver(call: &Call) -> Result<ExitCode, ExitCode> {
     let broken = |what: &str| Failure::internal(format!("{what} does not read")).answer(json);
     let unread = || broken(&ledger);
     let ledger = Path::new(&ledger);
-    let (rows, found) = crate::pr_events::scan::scan(call).map_err(|f| f.answer(json))?;
+    let first = !ledger.exists();
+    let (rows, mut found) = crate::pr_events::scan::scan(call).map_err(|f| f.answer(json))?;
+    if first && found.gh["state"] == "ready" {
+        found.events = skip_backlog(ledger, found.events).ok_or_else(unread)?;
+    }
     prune(ledger, &rows, &found.checked).ok_or_else(unread)?;
     let mut deliveries = Vec::new();
     if !found.events.is_empty() {
@@ -198,6 +202,16 @@ fn claim<'a>(ledger: &Path, events: &[&'a Value]) -> Option<Vec<&'a Value>> {
     })
 }
 
+/// The first pass ever: reviews and comments written before it count as told, so turning PR
+/// events on never replays old ones. A check that fails now is still news.
+fn skip_backlog(ledger: &Path, events: Vec<Value>) -> Option<Vec<Value>> {
+    let (checks, notes): (Vec<Value>, Vec<Value>) = events
+        .into_iter()
+        .partition(|e| e["kind"] == "check-failed" || e["kind"] == "check-fixed");
+    claim(ledger, &notes.iter().collect::<Vec<_>>())?;
+    Some(checks)
+}
+
 /// The ledger's `release`: claimed `events` whose send typed nothing, given back.
 fn release(ledger: &Path, events: &[&Value]) -> Option<()> {
     crate::pr_events::ledger::change(ledger, |delivered, failing| {
@@ -320,5 +334,45 @@ pub(crate) fn prompt(events: &[&Value], yours: bool) -> String {
             out.extend(lines(e));
         }
     }
+    // Agents post with the person's own login, so a session's own comment comes back to it.
+    if yours
+        && events
+            .iter()
+            .any(|e| e["trusted"] == true && e.get("author").is_some())
+    {
+        out.push("[mesa] A comment or review you posted yourself needs no answer.".to_owned());
+    }
     out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_pass_tells_only_failing_checks_and_remembers_the_rest() {
+        let dir = std::env::temp_dir().join(format!("mesa-pr-backlog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ledger = dir.join("pr-events.json");
+        let event = |kind: &str, id: &str| json!({"id": id, "kind": kind, "session": "a1b2c3d4", "project": "tides", "pr": {"number": 7}, "check": "ci"});
+        let left = skip_backlog(
+            &ledger,
+            vec![event("comment", "old"), event("check-failed", "red")],
+        )
+        .unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0]["id"], "red");
+        let told = crate::pr_events::ledger::read(&ledger).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(told.delivered.contains("old") && !told.delivered.contains("red"));
+    }
+
+    #[test]
+    fn a_trusted_comment_says_the_sessions_own_needs_no_answer() {
+        let mut e = json!({"kind": "comment", "trusted": true, "author": "tide-owner", "url": "https://github.com/t/t/pull/7", "pr": {"number": 7, "url": "https://github.com/t/t/pull/7"}});
+        assert!(prompt(&[&e], true).ends_with("you posted yourself needs no answer."));
+        e["kind"] = json!("check-failed");
+        e.as_object_mut().unwrap().remove("author");
+        assert!(!prompt(&[&e], true).contains("posted yourself"));
+    }
 }

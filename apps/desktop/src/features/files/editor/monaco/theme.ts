@@ -15,6 +15,7 @@ const CODE: readonly (readonly [scope: string, token: string, style?: string])[]
   ['tag', '--state-working'],
   ['key', '--state-working'],
   ['string.key.json', '--state-working'],
+  ['string.value.json', '--state-idle'],
   ['attribute.name', '--state-waiting'],
   ['attribute.value', '--state-idle'],
   ['annotation', '--tracker-clickup'],

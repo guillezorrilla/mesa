@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useLatest } from '@/lib/useLatest';
 import { ImportDestinations } from './import/ImportDestinations';
 import { ImportPreviewPanel } from './import/ImportPreviewPanel';
+import { CopyReport } from './import/ImportReceipt';
 import { ImportSourceField } from './import/ImportSourceField';
 import { batchReport, count, type Migration } from './import/review';
 import { useImport } from './import/useImport';
@@ -58,15 +59,20 @@ export function ImportDialog({
     summaries?.filter(({ draft }) => draft.collections.length || draft.environments.length) ?? [];
   const replace = changes.some((s) => s.replaced);
   const split = (summaries?.length ?? 0) > 1;
+  const rows = summaries?.flatMap((summary) => summary.groups.flatMap((group) => group.rows));
+  const selected = rows?.filter((row) => row.outcome !== 'skip').length;
+  const merging = rows?.some((row) => row.changes);
   const label = planning
     ? 'Planning...'
     : replace
       ? 'Apply replacements'
-      : first
-        ? changes.length > 1
-          ? `Add to ${changes.length} workspaces`
-          : 'Add to workspace'
-        : 'Preview import';
+      : merging
+        ? 'Apply accepted changes'
+        : first
+          ? changes.length > 1
+            ? `Add to ${changes.length} workspaces`
+            : 'Add to workspace'
+          : 'Preview import';
   return (
     <ActionDialog
       title={
@@ -85,7 +91,9 @@ export function ImportDialog({
           ? split
             ? 'Review each workspace. Save all applies the whole import together.'
             : `Review drafts for ${first?.workspace.name ?? workspace.name}. Changes stay local until Save all.`
-          : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
+          : selection.mode === 'migration'
+            ? 'Preview your export locally, then assign files to workspaces.'
+            : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}
@@ -141,7 +149,21 @@ export function ImportDialog({
         {!preview ? (
           <ImportSourceField {...selection} />
         ) : first ? (
-          <div inert={pending} className="grid gap-3">
+          <div inert={pending} className="grid min-w-0 gap-3">
+            {summaries && !planning && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {changes.length ? (
+                    <strong className="text-foreground tabular-nums">
+                      {selected} of {rows?.length} selected
+                    </strong>
+                  ) : (
+                    `Nothing selected. ${merging ? 'Accept a change, choose' : 'Choose'} Copy or go back to change files.`
+                  )}
+                </span>
+                <CopyReport report={batchReport(summaries)} preview />
+              </div>
+            )}
             {failed > 0 && failed < (preview?.length ?? 0) && (
               <Label>
                 <Checkbox

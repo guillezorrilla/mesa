@@ -55,12 +55,12 @@ case "$port_and_path" in
             *) exit 97 ;;
         esac
         exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 --data-raw '{"value":"true"}' "http://127.0.0.1:$port_and_path" ;;
-    */health|*/ready|*/missing|*/orders/4[23]) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
+    */health|*/ready|*/missing|*/orders/4[23]|*/orders/processing) exec /usr/bin/curl -q -si --noproxy '*' --max-time 2 "http://127.0.0.1:$port_and_path" ;;
     *) exit 97 ;;
 esac"#;
     live.tool("curl", loopback);
-    let call = |minute: u8, input: Value| {
-        let time = format!("2026-01-01T00:{minute:02}:00.000Z");
+    let call_at = |minute: u8, second: u8, input: Value| {
+        let time = format!("2026-01-01T00:{minute:02}:{second:02}.000Z");
         let answer = live.said(
             &["api", "automation", "--json"],
             &input.to_string(),
@@ -69,6 +69,7 @@ esac"#;
         assert!(!answer.to_string().contains("invented-secret"));
         answer
     };
+    let call = |minute, input| call_at(minute, 0, input);
     let configure = |route: &str, ok: bool, retries: u8| {
         json!({
             "action":"configure","seconds":60,"retries":retries,"route":route,
@@ -90,7 +91,9 @@ esac"#;
     );
     let outside = json!({"action":"run","request":{"client":{"kind":"WebSocket","expected":""}}});
     assert_eq!(call(0, outside)["error"]["code"], "usage");
-    assert_eq!(call(0, configure("/health", false, 2))["ok"], true);
+    let mut short = configure("/health", false, 2);
+    short["keepRuns"] = json!(1);
+    assert_eq!(call(0, short)["ok"], true);
     let failed = act(0, "resume");
     assert_eq!(failed["notification"], "failed", "{failed}");
     assert_eq!(failed["monitor"]["history"][0]["transition"], "failed");
@@ -119,6 +122,11 @@ esac"#;
     scheduled("2026-01-01T00:01:00.000Z");
     let repeated = act(1, "inspect");
     assert_eq!(repeated["installed"], true);
+    assert_eq!(repeated["monitor"]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        repeated["monitor"]["transitionAt"],
+        failed["monitor"]["history"][0]["at"]
+    );
     assert_eq!(repeated["monitor"]["requests"], 6);
     assert!(repeated["monitor"]["history"][0]["notification"].is_null());
     assert_eq!(call(1, configure("/missing", true, 2))["ok"], true);
@@ -130,8 +138,15 @@ esac"#;
     assert_eq!(call(2, recover)["ok"], true);
     let recovery = act(6, "tick");
     assert_eq!(recovery["monitor"]["missed"], 3);
+    let minute = |n: i64| 1_767_225_600_000 + n * 60_000;
+    assert_eq!(
+        recovery["monitor"]["history"][0]["gap"],
+        json!({"runs":3,"from":minute(3)})
+    );
+    assert!(recovery["monitor"]["history"][1]["gap"].is_null());
     assert_eq!(recovery["monitor"]["requests"], 9);
     assert_eq!(recovery["notification"], "recovered");
+    assert_eq!(recovery["monitor"]["transitionAt"], minute(6));
     assert_eq!(
         recovery["monitor"]["history"][0]["attempts"][1]["status"],
         200
@@ -271,6 +286,7 @@ printf 'mapping'"#,
             .as_object_mut()
             .unwrap()
             .remove("lastCompletedPassed");
+        monitor.as_object_mut().unwrap().remove("transitionAt");
         let mut prior = failed.clone();
         prior.as_object_mut().unwrap().remove("transition");
         prior["notification"] = json!("failed");
@@ -288,6 +304,7 @@ printf 'mapping'"#,
         let migrated = act(11, "inspect");
         let old = &migrated["monitor"]["history"][49];
         assert_eq!(old["transition"], "failed");
+        assert_eq!(migrated["monitor"]["transitionAt"], old["at"]);
         assert!(old["notification"].is_null());
 
         let marker = live.root.join("started");
@@ -363,6 +380,7 @@ printf 'mapping'"#,
     let run = &lost["monitor"]["history"][0];
     assert_eq!(lost["notification"], "failed", "{lost}");
     assert_eq!(run["steps"][1]["unmatched"], true);
+    assert_eq!(run["steps"][1]["canAddExample"], true);
     assert!(run["steps"][1]["branch"].is_null());
     let ask = json!({"action":"diagnose","agent":"antigravity","approved":true,"id":run["id"],"runId":"agent-2"});
     let asked = call(11, ask.clone());
@@ -374,6 +392,15 @@ printf 'mapping'"#,
     let retry = call(11, ask);
     assert_eq!(retry["data"]["diagnosis"]["output"], "unavailable");
     assert_eq!(retry["data"]["monitor"]["history"][0]["diagnosis"], *task);
+    let mut expanded = orders.clone();
+    expanded["examples"][0]["body"]["status"] = json!("processing");
+    expanded["flow"]["steps"][0]["map"] = json!("/status");
+    expanded["flow"]["steps"][1]["path"] = json!(format!("{}/{{value}}", "/orders".repeat(16)));
+    assert_eq!(call(11, expanded)["ok"], true);
+    let long = act(11, "run");
+    let step = &long["monitor"]["history"][0]["steps"][1];
+    assert_eq!(step["unmatched"], true, "{long}");
+    assert_eq!(step["canAddExample"], false);
     let forgotten = act(11, "forget");
     assert_eq!(kept(&forgotten), 0);
     assert_eq!(forgotten["monitor"]["lastCompletedPassed"], false);
@@ -407,5 +434,23 @@ printf 'mapping'"#,
     let requests = act(11, "inspect")["monitor"]["requests"].clone();
     scheduled("2026-01-01T00:30:00.000Z");
     assert_eq!(act(30, "tick")["monitor"]["requests"], requests);
+
+    // Pausing or a new interval after a sleep still counts what was missed. The next run says when.
+    live.tool("curl", loopback);
+    let before = act(30, "resume")["monitor"]["missed"].as_i64().unwrap();
+    let paused = call_at(32, 30, json!({"action":"pause"}))["data"].clone();
+    assert_eq!(paused["monitor"]["missed"], before + 2, "{paused}");
+    assert_eq!(act(40, "tick"), paused);
+    let resumed = act(41, "resume");
+    assert_eq!(
+        resumed["monitor"]["history"][0]["gap"],
+        json!({"runs":2,"from":minute(31)})
+    );
+    assert!(resumed["monitor"]["gap"].is_null());
+    let mut slower = configure("/health", true, 0);
+    slower["seconds"] = json!(120);
+    let slower = call_at(44, 30, slower);
+    assert_eq!(slower["data"]["monitor"]["missed"], before + 5, "{slower}");
+    assert_eq!(slower["data"]["monitor"]["nextAt"], minute(46) + 30_000);
     assert!(holding(&live.home, "invented-secret").is_empty());
 }

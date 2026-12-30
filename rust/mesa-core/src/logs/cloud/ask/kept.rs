@@ -11,6 +11,9 @@ use crate::cli::output::{fail_with, say_data};
 use crate::logs::cloud::config::view_fields;
 use crate::shared::formats::schema::*;
 
+/// How many conversations are kept (ask-history.ts `KEPT`).
+const KEPT: usize = 20;
+
 pub fn answer(call: &Call) -> Option<ExitCode> {
     match call.name.as_str() {
         "logs asks" => {
@@ -187,6 +190,49 @@ pub(crate) fn asks_schema() -> S {
         ("entries", opt(list(entry))),
     ]);
     list(Strip(vec![("id", text()), ("turns", list(turn))]))
+}
+
+/// ask-history.ts `keepTurn`: `turn` added to conversation `id`, moved first, under the file's
+/// lock, the oldest past KEPT gone; the conversation's id.
+pub(super) fn keep_turn(file: &Path, id: &str, turn: Value) -> Option<String> {
+    if let Some(dir) = file.parent() {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)
+            .ok()?;
+    }
+    crate::shared::state::locked(file, || {
+        let kept = read_asks(file);
+        let mut turns: Vec<Value> = kept
+            .iter()
+            .find(|a| a["id"] == id)
+            .and_then(|a| a["turns"].as_array().cloned())
+            .unwrap_or_default();
+        turns.push(turn);
+        let mut next = vec![json!({"id": id, "turns": turns})];
+        next.extend(kept.into_iter().filter(|a| a["id"] != id));
+        next.truncate(KEPT);
+        let valid = parse(&asks_schema(), Some(&Value::Array(next)))??;
+        let text = format!(
+            "{}\n",
+            crate::shared::formats::js_json::stringify(&valid, "  ")
+        );
+        let old = std::fs::read_to_string(file).ok();
+        if old.as_deref() != Some(text.as_str()) {
+            let mode = match &old {
+                None => 0o600,
+                Some(_) => {
+                    std::os::unix::fs::PermissionsExt::mode(
+                        &std::fs::metadata(file).ok()?.permissions(),
+                    ) & 0o777
+                }
+            };
+            crate::shared::state::write_atomic(file, text.as_bytes(), mode)?;
+        }
+        Some(id.to_owned())
+    })?
 }
 
 /// ask-history.ts `readAsks` (`readCache`): the kept conversations, newest first; none when the

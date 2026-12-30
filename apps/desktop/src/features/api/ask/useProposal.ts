@@ -22,7 +22,7 @@ export function useProposal(
   /** The proposal on screen; none once the dialog closes. */
   const shown = useRef<string>(undefined);
   const key =
-    answer && turn.kind === 'investigate'
+    answer && turn.kind !== 'ask'
       ? JSON.stringify({
           ...(general ? {} : { project, checkout, revision: turn.revision }),
           reply: answer,

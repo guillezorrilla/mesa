@@ -1,5 +1,20 @@
 /** Profile-local definitions. Exchanges are deliberately separate from the saved library. */
-export type ApiLibrary = { revision: number; activeWorkspace?: string; workspaces: ApiWorkspace[] };
+export type ApiLibrary = {
+  revision: number;
+  activeWorkspace?: string;
+  workspaces: ApiWorkspace[];
+  undoUnavailable?: boolean;
+  importUndo?: {
+    revision: number;
+    counts: string;
+    destinations: {
+      before: ApiWorkspace;
+      draft: ApiWorkspace;
+      previousView?: ApiWorkspace['view'];
+      appliedView?: ApiWorkspace['view'];
+    }[];
+  };
+};
 export type ApiWorkspace = {
   id: string;
   name: string;
@@ -70,7 +85,8 @@ export type ApiProtocol =
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
 export type ApiEvent =
-  | { type: 'connected' }
+  | { type: 'connected'; pendingAck?: boolean }
+  | { type: 'puback'; messageSequence: number }
   | { type: 'closed'; code: number | null }
   | { type: 'grpc'; code: number; headers: string[]; trailers: string[] }
   | {
@@ -136,7 +152,12 @@ export type ApiCheck =
   | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
 export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
 export type ApiOutcome = { label: string; passed: boolean; expected: string; actual: string };
-export type ApiSuggestion = { check: ApiCheck; outcome: ApiOutcome };
+/** A proposed test and how it does on the captured response; one from the contract may fail. */
+export type ApiSuggestion = {
+  check: ApiCheck;
+  outcome: ApiOutcome;
+  from: 'contract' | 'response';
+};
 export type ApiSettings = {
   timeoutMs: number;
   followRedirects: boolean;
@@ -200,6 +221,26 @@ export type ApiResponse = {
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   warnings: string[];
   credentialVariables?: string[];
+  sourceKind?: 'Collection' | 'Environment' | 'Globals' | 'Workspace';
+  workspaceId?: string;
+  resources?: {
+    scope: 'collection' | 'folder' | 'request';
+    kind: 'Disabled script marker' | 'Script source' | 'Saved example' | 'Authorization';
+    status: 'Preserved inertly' | 'Skipped' | 'Unsupported' | 'Requires access';
+  }[];
+  references?: {
+    kind:
+      | 'Collection'
+      | 'Environment'
+      | 'Globals'
+      | 'Monitor'
+      | 'Mock'
+      | 'Hosted API'
+      | 'Workspace';
+    status: 'Requires access' | 'Missing' | 'Unsupported' | 'In export' | 'Multiple files';
+    file?: number;
+    postmanId?: string;
+  }[];
   unsupported?: Record<string, number>;
   handoff?: { workspace: string; revision: number; author: string };
 };
@@ -220,6 +261,21 @@ export type ApiPlanInput = {
   all?: ApiImportAction;
   choices?: Record<string, ApiImportAction>;
 };
+/** One difference between a saved collection and a handoff of it. Holds templates, never values. */
+export type ApiHandoffChange = {
+  id: string;
+  subject: 'request' | 'variable';
+  kind: 'added' | 'edited' | 'removed' | 'ambiguous' | 'unsupported';
+  name: string;
+  fields?: ('method' | 'path' | 'query' | 'headers' | 'body' | 'authorization' | 'capture')[];
+  /** Where it changed since the base revision. Absent without one. */
+  side?: 'incoming' | 'local' | 'both';
+  acceptable: boolean;
+  accepted: boolean;
+  local?: string;
+  incoming?: string;
+};
+export type ApiReconciled = { changes: ApiHandoffChange[]; collection: ApiCollection };
 export type ApiPlanRow = {
   id: string;
   action: ApiImportAction;

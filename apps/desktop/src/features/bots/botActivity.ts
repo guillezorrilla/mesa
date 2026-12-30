@@ -5,6 +5,7 @@ import {
   doingNow,
   isInternalSession,
   plainLine,
+  queued,
   recoverable,
   reportedState,
   waitingForInput,
@@ -29,6 +30,8 @@ export type BotActivity = {
   checks: BotSession[];
   /** The sessions of its Slack threads that are awake or were just used, the last used first. */
   threads: BotSession[];
+  /** Its workers and Slack threads that finished or rest, however long ago, the last used first. */
+  rested: BotSession[];
   /** How many of its workers and Slack threads work now. */
   working: number;
   /** When anything of it last happened; none for a bot never started. */
@@ -71,6 +74,12 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   const threads = threadsOf(bot.name, mine).filter(
     (row) => shows(row) && (!row.sleeping || now - Date.parse(row.lastState.at) < JUST_FINISHED_MS),
   );
+  const rested = [
+    ...mine.filter((row) => !row.home && !row.slack && !row.automation && !row.resumedBy),
+    ...threadsOf(bot.name, mine),
+  ]
+    .filter((row) => !queued(row) && !atWork(row) && !waitingForInput(row))
+    .sort((a, b) => b.lastState.at.localeCompare(a.lastState.at));
   const all = [...(home ? [home] : []), ...workers, ...threads];
   // A session whose item waits already is one thing to settle, not two.
   const counted = bot.needsYou?.sessions ?? [];
@@ -79,7 +88,15 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   const working = [...workers, ...threads].filter(atWork).length;
   const times = all.flatMap((row) => [row.lastState.at, row.lastReply?.at ?? '']);
   const lastAt = times.sort().at(-1) || undefined;
-  const of = { home, workers, checks, threads, working, lastAt: lastAt ?? checks[0]?.lastState.at };
+  const of = {
+    home,
+    workers,
+    checks,
+    threads,
+    rested,
+    working,
+    lastAt: lastAt ?? checks[0]?.lastState.at,
+  };
   if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };
   if (working) return { ...of, state: 'working', line: `${working} working` };
   if (home && atWork(home)) return { ...of, state: 'working', line: 'Working' };

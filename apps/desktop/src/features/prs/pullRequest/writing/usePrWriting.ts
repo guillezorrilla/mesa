@@ -24,9 +24,10 @@ type Open = { comments: LineComment[]; others: string[] };
 
 const NONE: Open = { comments: [], others: [] };
 
-/** An answer in a thread, and an edit of a draft, as the fields' ids. */
+/** An answer in a thread, an edit of a draft, and a follow-up to an agent's answer, as the fields' ids. */
 export const replyId = (thread: string) => `reply:${thread}`;
 export const editId = (draft: string) => `edit:${draft}`;
+export const followId = (answer: string) => `follow:${answer}`;
 
 /**
  * What the person is writing on the pull request: which fields are open and where, kept on this

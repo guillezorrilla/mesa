@@ -89,7 +89,6 @@ pub(super) fn prepare(
             }
         }
     }
-    let watched: BTreeSet<_> = tracked.values().map(String::as_str).collect();
     let base::Base {
         head,
         commit,
@@ -100,19 +99,15 @@ pub(super) fn prepare(
         linked.and_then(|origin| origin.head.as_deref()),
         changes,
     );
+    sources::follow_renames(&changes, &mut tracked);
+    let watched: BTreeSet<_> = tracked.values().map(String::as_str).collect();
     let mut warnings = vec![];
     let mut sources = sources::read(&checkout, &changes, &watched, &mut warnings);
-    let running = if sources.is_empty() {
-        vec![]
-    } else {
-        ports::serving(call, &checkout)
-    };
-    let revision = sha256(
+    let fingerprint = sha256(
         json!([
             key,
             head,
             commit,
-            running,
             status["branch"],
             changes,
             library.revision,
@@ -123,7 +118,30 @@ pub(super) fn prepare(
         .to_string()
         .as_bytes(),
     );
-    if status["known"] == revision {
+    let known = status["known"].as_str().unwrap_or_default();
+    if known == fingerprint {
+        return Ok(json!({"unchanged":true}));
+    }
+    let observe = |port: u16| {
+        let serving = ports::serving(call, &checkout, (port != 0).then_some(port));
+        let state = sha256(
+            json!([serving.origins, serving.declared_unverified])
+                .to_string()
+                .as_bytes(),
+        );
+        (format!("{fingerprint}:{port}:{state}"), serving)
+    };
+    // The previous port is only a lookup hint. Zero watches relative URLs without a declaration.
+    let hint = known
+        .split_once(':')
+        .filter(|(source, _)| *source == fingerprint)
+        .and_then(|(_, suffix)| suffix.split_once(':'))
+        .and_then(|(port, _)| port.parse::<u16>().ok());
+    let observed = hint.map(observe);
+    if observed
+        .as_ref()
+        .is_some_and(|(revision, _)| revision == known)
+    {
         return Ok(json!({"unchanged":true}));
     }
     let mut previous = Vec::new();
@@ -134,7 +152,6 @@ pub(super) fn prepare(
     let mut relevant = BTreeSet::new();
     for source in &sources {
         let path = source.path;
-        let change = source.change;
         if spec(path) || watched.contains(path) {
             relevant.insert(path);
         }
@@ -168,13 +185,14 @@ pub(super) fn prepare(
             warnings.extend(notes.into_iter().map(|note| format!("{path} - {note}")));
         }
         compared.insert(path);
+        let change = source.change;
+        if change.is_null() {
+            continue;
+        }
         let old_path = change["oldPath"]
             .as_str()
             .filter(|p| spec(p) || routes::supported(p))
             .unwrap_or(path);
-        if change.is_null() {
-            continue;
-        }
         let old = files::at_commit(checkout.clone(), &commit, old_path)
             .ok()
             .and_then(|file| {
@@ -202,7 +220,16 @@ pub(super) fn prepare(
     // A port belongs to the collection, so changing it leaves every request as it was.
     servers::relate(&mut previous);
     let declared = servers::relate(&mut requests);
-    let (server, variables) = servers::choose(&requests, declared, &running, &mut warnings);
+    let (revision, server, variables) =
+        if let Some(port) = servers::watched_port(&requests, declared.as_deref()) {
+            let (revision, serving) = observed
+                .filter(|_| hint == Some(port))
+                .unwrap_or_else(|| observe(port));
+            let (server, variables) = servers::choose(&requests, declared, &serving, &mut warnings);
+            (revision, server, variables)
+        } else {
+            (fingerprint, Value::Null, vec![])
+        };
     let mut before = BTreeMap::new();
     for row in &previous {
         before.entry(row.id.clone()).or_insert_with(|| version(row));
@@ -243,13 +270,25 @@ pub(super) fn prepare(
             retired.insert(id.clone());
         }
     }
+    // A route kept after retirement is now local. A saved request cannot be a move target
+    // just because it was added after the branch forked.
+    let saved_rows = saved.into_iter().flat_map(|c| &c.requests);
+    let saved_ids: BTreeSet<_> = saved_rows.clone().map(|row| row.id.as_str()).collect();
     let mut missing = BTreeMap::new();
-    for row in saved.into_iter().flat_map(|c| &c.requests).chain(&previous) {
+    for row in saved_rows.chain(&previous) {
+        // Accepting a move drops the old request and its owner, but not the branch's Git baseline.
         if retired.contains(&row.id)
+            && (saved.is_none()
+                || saved_ids.contains(row.id.as_str())
+                || tracked.contains_key(&row.id))
+            && linked
+                .and_then(|o| o.accepted.get(&row.id))
+                .is_none_or(|v| v != "retired")
             && let Some(file) = prior_paths
                 .get(&row.id)
                 .copied()
                 .or_else(|| tracked.get(&row.id).map(String::as_str))
+            && compared.contains(file)
         {
             missing.insert(&row.id, (file, row));
         }
@@ -258,7 +297,7 @@ pub(super) fn prepare(
         missing.into_values(),
         requests
             .iter()
-            .filter(|row| created.contains(row.id.as_str()))
+            .filter(|row| created.contains(row.id.as_str()) && !saved_ids.contains(row.id.as_str()))
             .map(|row| (owners[&row.id], row)),
     );
     for id in moves.keys() {

@@ -2,7 +2,10 @@
 mod artifacts;
 mod drift;
 mod edit;
+mod expect;
 mod native;
+mod reference;
+mod response;
 mod snapshot;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +18,7 @@ use crate::api::checkout;
 use crate::cli::{dispatch::Call, output::Failure};
 use crate::profile::{config, context};
 use crate::shared::{hash::sha256, state::create_atomic};
+pub(super) use expect::{Promise, Target, expect, operation, same_path};
 use snapshot::Snapshot;
 
 #[derive(Default, Deserialize, PartialEq)]
@@ -23,6 +27,7 @@ enum Action {
     #[default]
     Review,
     Export,
+    ExportHtml,
     ExportSdk,
     ExportCli,
     Draft,
@@ -79,11 +84,16 @@ fn compare<'a>(existing: &[Endpoint], routes: &'a drift::Routes) -> Comparison<'
                     .map_or("/", |start| &host[start..])
                     .to_owned()
             };
-            Some(format!(
-                "{} {}",
-                row.method.to_ascii_uppercase(),
-                path.replace("{{", "{").replace("}}", "}")
-            ))
+            // Postman writes a path variable as :name or {{name}}, OpenAPI as {name}.
+            let path = path
+                .split('/')
+                .map(|part| match part.strip_prefix(':') {
+                    Some(name) => format!("{{{name}}}"),
+                    None => part.replace("{{", "{").replace("}}", "}"),
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            Some(format!("{} {path}", row.method.to_ascii_uppercase()))
         })
         .collect::<BTreeSet<_>>();
     let missing = routes
@@ -180,7 +190,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
             "The contract changed or has no review. Review it again before generating.",
         ));
     }
-    let breaking = drift::breaking(&previous, &current);
+    let breaking = drift::breaking(&previous, &current, &mut lint);
     let added = current
         .keys()
         .filter(|key| !previous.contains_key(*key))
@@ -188,9 +198,10 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
     let artifacts::Artifacts {
         mut draft,
         docs,
+        html,
         sdk,
         cli,
-    } = artifacts::generate(&current)?;
+    } = artifacts::generate(&current, after.document(&input.spec))?;
     if input.action == Action::Append && native.is_none() {
         let diff = comparison
             .as_ref()
@@ -256,6 +267,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
     }
     let exported = match input.action {
         Action::Export => Some(export(call, &docs, "md")?),
+        Action::ExportHtml => Some(export(call, &html, "html")?),
         Action::ExportSdk => Some(export(call, &sdk, "mjs")?),
         Action::ExportCli => Some(export(call, &cli, "sh")?),
         _ => None,
@@ -283,7 +295,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
         "base":base,"target":target,"snapshot":snapshot,"files":after.files.len(),
         "changed":before.files != after.files,"breaking":breaking,"added":added,"lint":lint,
         "comparison":comparison,"operations":current.keys().collect::<Vec<_>>(),
-        "docs":docs,"sdk":sdk,"cli":cli,"sources":sources,"templates":templates,"exported":exported,
+        "docs":docs,"html":html,"sdk":sdk,"cli":cli,"sources":sources,"templates":templates,"exported":exported,
         "draft":matches!(input.action,Action::Draft | Action::Append).then_some(draft),
     });
     Ok((data, text))
