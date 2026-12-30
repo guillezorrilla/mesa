@@ -16,6 +16,7 @@ use crate::git::command::{git, said};
 use crate::shared::hash::sha256;
 pub use prompt::Kind;
 pub use proposal::read as proposal;
+pub(super) use sanitize::identifier;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

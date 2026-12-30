@@ -1,9 +1,11 @@
 //! A fresh, loopback-only mock for a run. No stored request or credentials enter the transport.
+use super::steps::Reply;
 use super::wire::{self, Input};
 use crate::agents::ask::Named;
-use crate::api::{Check, Request, Settings, transport};
+use crate::api::{Check, Request, Response, Settings, transport};
 use crate::shared::net::loopback;
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::io::ErrorKind;
 use std::net::TcpStream;
 use std::time::Duration;
@@ -85,23 +87,19 @@ fn answer(mut stream: TcpStream, port: u16, exchange: Exchange) {
     wire::reply(stream, status, body);
 }
 
-fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
+/// One request to a mock that lives only for it.
+fn deliver(
+    method: &str,
+    path: &str,
+    body: String,
+    checks: Vec<Check>,
+    running: Option<&Named>,
+    answer: impl Fn(TcpStream, u16),
+) -> Option<Response> {
     let local = loopback::listen(0).ok()?;
     let port = local.port;
     let listener = local.into_listener();
     listener.set_nonblocking(true).ok()?;
-    let (method, path, body) = match exchange {
-        Exchange::Check { route, .. } => (
-            "GET",
-            match route {
-                Route::Health => "/health",
-                Route::Ready => "/ready",
-                Route::Missing => "/missing",
-            },
-            String::new(),
-        ),
-        Exchange::Verify(ok) => ("POST", "/verify", serde_json::json!({"ok":ok}).to_string()),
-    };
     let request = Request {
         client: None,
         postman_id: None,
@@ -123,9 +121,9 @@ fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
             http_version: "HTTP/1.1".into(),
             ..Settings::default()
         },
-        checks: vec![Check::Status(200), Check::JsonPointer("/ok".into())],
+        checks,
     };
-    let reply = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         let client = std::thread::Builder::new()
             .spawn_scoped(scope, move || {
                 transport::send_until(&request, &[], &|| running.is_some_and(Named::cancelled))
@@ -133,7 +131,7 @@ fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
             .ok()?;
         while !client.is_finished() {
             match listener.accept() {
-                Ok((stream, _)) => answer(stream, port, exchange),
+                Ok((stream, _)) => answer(stream, port),
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(3))
                 }
@@ -141,6 +139,25 @@ fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
             }
         }
         client.join().ok()?.ok()
+    })
+}
+
+fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
+    let (method, path, body) = match exchange {
+        Exchange::Check { route, .. } => (
+            "GET",
+            match route {
+                Route::Health => "/health",
+                Route::Ready => "/ready",
+                Route::Missing => "/missing",
+            },
+            String::new(),
+        ),
+        Exchange::Verify(ok) => ("POST", "/verify", serde_json::json!({"ok":ok}).to_string()),
+    };
+    let checks = vec![Check::Status(200), Check::JsonPointer("/ok".into())];
+    let reply = deliver(method, path, body, checks, running, |stream, port| {
+        answer(stream, port, exchange)
     })?;
     let ok = serde_json::from_str::<serde_json::Value>(&reply.body)
         .ok()?
@@ -151,6 +168,27 @@ fn probe(exchange: Exchange, running: Option<&Named>) -> Option<Attempt> {
         ok,
         passed: ok == Some(true) && reply.outcomes.iter().all(|c| c.passed),
     })
+}
+
+/// The status, whether no example matched, and the body.
+pub(super) fn play(
+    method: &str,
+    path: &str,
+    body: String,
+    examples: &[Reply],
+    running: Option<&Named>,
+) -> Option<(u16, bool, String)> {
+    let unmatched = Cell::new(false);
+    let reply = deliver(method, path, body, vec![], running, |mut stream, port| {
+        let found = wire::message(&mut stream, port)
+            .and_then(|(line, _)| examples.iter().find(|e| e.serves(&line)));
+        unmatched.set(found.is_none());
+        match found {
+            Some(e) => wire::reply(stream, &format!("{} Mock", e.status), &e.body.to_string()),
+            None => wire::reply(stream, "404 Not Found", "{}"),
+        }
+    })?;
+    Some((reply.status, unmatched.get(), reply.body))
 }
 
 pub(super) fn send(exchange: Exchange, running: Option<&Named>) -> Attempt {

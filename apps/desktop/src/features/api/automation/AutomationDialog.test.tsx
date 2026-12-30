@@ -128,7 +128,9 @@ test('automation run uses only the sanitized loopback example, shows retries and
     retries: 1,
     route: '/health',
     example: { ok: false, failFirst: 0 },
-    flow: { endpoint: '/health', map: 'ok', onTrue: 'pass', onFalse: 'verify' },
+    examples: [],
+    keepRuns: 50,
+    flow: { endpoint: '/health', map: 'ok', onTrue: 'pass', onFalse: 'verify', steps: [] },
   });
   await click(tab('Monitor'));
   await click(button('Start monitor'));
@@ -180,4 +182,136 @@ test('automation run uses only the sanitized loopback example, shows retries and
     'diagnose',
     'replay',
   ]);
+});
+
+test('automation run builds mapped calls, shows each value and unmatched traffic, and forgets', async () => {
+  const actions: ApiAutomationAction[] = [];
+  const data: ApiAutomation = {
+    installed: true,
+    webhook: null,
+    notification: null,
+    monitor: {
+      flow: { endpoint: '/health', map: 'ok', onTrue: 'pass', onFalse: 'fail' },
+      seconds: 60,
+      retries: 0,
+      route: '/health',
+      example: { ok: true, failFirst: 0 },
+      nextAt: Date.now() + 60000,
+      missed: 0,
+      requests: 0,
+      unmatched: 0,
+      history: [],
+    },
+  };
+  const { bridge } = fakeBridge({
+    'api automation': (_, stdin) => {
+      const action: ApiAutomationAction = JSON.parse(stdin ?? '');
+      actions.push(action);
+      if (action.action === 'configure') {
+        const { action: _name, ...settings } = action;
+        // As Mesa saves it: the text is masked.
+        const examples = [{ ...settings.examples?.[0], body: { id: 42, note: '[redacted]' } }];
+        Object.assign(data.monitor, settings, { examples });
+      }
+      if (action.action === 'forget') data.monitor.history = [];
+      if (action.action === 'run')
+        data.monitor.history = [
+          {
+            id: 'run-1',
+            at: 1,
+            route: '/health',
+            retries: 0,
+            example: data.monitor.example,
+            flow: data.monitor.flow,
+            attempts: [{ status: 200, ok: true, passed: true }],
+            mapped: true,
+            branch: 'steps',
+            verification: null,
+            steps: [
+              {
+                method: 'POST',
+                path: '/orders',
+                input: 'true',
+                status: 201,
+                unmatched: false,
+                value: '42',
+                branch: 'next',
+              },
+              {
+                method: 'GET',
+                path: '/orders/42',
+                input: '42',
+                status: 404,
+                unmatched: true,
+                value: null,
+                branch: null,
+              },
+            ],
+            cancelled: false,
+            passed: false,
+            notification: null,
+          },
+        ];
+      return envelope(structuredClone(data));
+    },
+  });
+  await renderWithMesa(<LocalAutomation />, bridge);
+  await click(button('Local automation'));
+  await attached();
+  await click(tab('Mock'));
+  await click(button('Add example'));
+  await choose(labelled('Example 1 method'), 'POST');
+  await fill(labelled('Example 1 path') as HTMLInputElement, '/orders');
+  await fill(labelled('Example 1 body') as HTMLTextAreaElement, '{');
+  await click(button('Save settings'));
+  expect(document.body.textContent).toContain('Example 1 needs a JSON body.');
+  await fill(labelled('Example 1 body') as HTMLTextAreaElement, '{"id":42,"note":"private"}');
+  await click(tab('Flow'));
+  await choose(labelled('If true'), 'steps');
+  await click(button('Add call'));
+  await choose(labelled('Call 1 method'), 'POST');
+  await fill(labelled('Call 1 path') as HTMLInputElement, '/orders');
+  await fill(labelled('Call 1 JSON path') as HTMLInputElement, '/id');
+  await click(button('Add call'));
+  await fill(labelled('Call 2 path') as HTMLInputElement, '/orders/{value}');
+  await fill(labelled('Call 2 expected value') as HTMLInputElement, 'paid');
+  await click(button('Save settings'));
+  expect(actions.at(-1)).toMatchObject({
+    action: 'configure',
+    examples: [{ method: 'POST', path: '/orders', status: 200, body: { id: 42, note: 'private' } }],
+    flow: {
+      onTrue: 'steps',
+      steps: [
+        {
+          method: 'POST',
+          path: '/orders',
+          map: '/id',
+          equals: '',
+          onTrue: 'next',
+          onFalse: 'fail',
+        },
+        {
+          method: 'GET',
+          path: '/orders/{value}',
+          map: '/status',
+          equals: 'paid',
+          onTrue: 'pass',
+          onFalse: 'fail',
+        },
+      ],
+    },
+  });
+  await click(tab('Mock'));
+  expect((labelled('Example 1 body') as HTMLTextAreaElement).value).toContain('[redacted]');
+  await click(tab('Monitor'));
+  await click(button('Run now'));
+  await click(tab('Mock'));
+  expect(document.body.textContent).toContain('GET /orders/42');
+  await click(tab('History'));
+  expect(document.body.textContent).toContain('Input true / mapped 42 / next');
+  expect(document.body.textContent).toContain('No mock example matches this call.');
+  expect(document.body.textContent).toContain('call 2 HTTP 404 unmatched stopped');
+  await click(button('Clear history'));
+  expect(actions.at(-1)).toEqual({ action: 'forget' });
+  expect(document.body.textContent).toContain('Start the monitor to inspect a run.');
 });

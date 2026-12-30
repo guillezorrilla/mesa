@@ -204,7 +204,7 @@ Example: `cat reply.json | mesa api proposal --project lantern-cove --revision 3
 
 ### `mesa api automation`
 
-Local mock flows on stdin (inspect, configure, resume, run, tick, pause, diagnose, capture, replay, clear)
+Local mock flows on stdin (inspect, configure, resume, run, tick, pause, forget, diagnose, capture, replay, clear)
 
 Example: `echo '{"action":"inspect"}' | mesa api automation --json`
 

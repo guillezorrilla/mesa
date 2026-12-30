@@ -1,6 +1,7 @@
 //! One local monitor per profile. Desktop and scheduler ticks share a deadline and a lock.
 mod flow;
 mod mock;
+mod steps;
 mod webhook;
 mod wire;
 
@@ -9,12 +10,22 @@ use crate::automations::scheduler;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::profile::context;
-use crate::shared::state::{Change, change_json, read_json, scheduler_now};
+use crate::shared::state::{Change, Lock, change_json, read_json, scheduler_now};
 use flow::{Flow, Run};
 use mock::{Example, Route};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use steps::Reply;
+
+/// The most runs kept, and what a monitor saved before the setting keeps.
+fn most() -> u8 {
+    50
+}
+
+fn day() -> u16 {
+    24
+}
 
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -33,6 +44,8 @@ enum Action {
 enum Manual {
     Capture {
         run_id: String,
+        #[serde(default = "day")]
+        keep_hours: u16,
     },
     Replay {
         id: String,
@@ -64,7 +77,12 @@ enum Control {
         example: Example,
         #[serde(default)]
         flow: Flow,
+        #[serde(default)]
+        examples: Vec<Reply>,
+        #[serde(default = "most")]
+        keep_runs: u8,
     },
+    Forget,
     Resume {
         run_id: Option<String>,
     },
@@ -86,6 +104,10 @@ struct Monitor {
     example: Example,
     #[serde(default)]
     flow: Flow,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    examples: Vec<Reply>,
+    #[serde(default = "most")]
+    keep_runs: u8,
     next_at: Option<i64>,
     missed: u64,
     requests: u64,
@@ -113,6 +135,8 @@ impl Monitor {
                     fail_first: 0,
                 },
                 flow: Flow::default(),
+                examples: vec![],
+                keep_runs: most(),
                 next_at: None,
                 missed: 0,
                 requests: 0,
@@ -135,7 +159,15 @@ impl Monitor {
                 "Use 30 to 86400 seconds, 0 to 2 retries and failFirst from 0 to 2.",
             ));
         }
-        Ok(())
+        if !(1..=most()).contains(&self.keep_runs) {
+            return Err(Failure::usage("Keep from 1 to 50 runs."));
+        }
+        if self.flow.dead_end() {
+            return Err(Failure::usage(
+                "Add a flow call before branching to the calls.",
+            ));
+        }
+        steps::validate(&self.examples, &self.flow.steps)
     }
 
     fn interval(&self) -> i64 {
@@ -155,7 +187,12 @@ impl Monitor {
                 route,
                 example,
                 flow,
+                mut examples,
+                keep_runs,
             } => {
+                for example in &mut examples {
+                    example.sanitize();
+                }
                 if self.next_at.is_some() && self.seconds != seconds {
                     self.next_at = Some(now + i64::from(seconds) * 1000);
                 }
@@ -164,11 +201,19 @@ impl Monitor {
                 self.route = route;
                 self.example = example;
                 self.flow = flow;
+                self.examples = examples;
+                self.keep_runs = keep_runs;
                 self.validate()?;
+                self.history.truncate(usize::from(keep_runs));
                 return Ok(None);
             }
             Control::Pause => {
                 self.next_at = None;
+                return Ok(None);
+            }
+            // The counters and the last known health stay, so forgetting never repeats a notice.
+            Control::Forget => {
+                self.history.clear();
                 return Ok(None);
             }
             Control::Resume { .. } if self.next_at.is_none() => self.next_at = Some(now),
@@ -192,6 +237,10 @@ impl Monitor {
 
 fn file(call: &Call) -> PathBuf {
     PathBuf::from(context::path_of(call, "root")).join("api-monitor.json")
+}
+
+fn hook(call: &Call) -> PathBuf {
+    file(call).with_file_name("api-webhook.json")
 }
 
 fn update(
@@ -223,34 +272,51 @@ fn update(
 }
 
 fn record_notice(call: &Call, path: &Path, run: &mut Run, notice: Notice) -> Option<Notice> {
-    let id = run.id.as_deref()?;
+    let id = run.id.clone()?;
     let title = match notice {
         Notice::Failed => "Local API monitor failed",
         Notice::Recovered => "Local API monitor recovered",
     };
-    crate::notifications::inbox::monitor_notice(call, id, title)?;
-    // A tick or a pause may have taken the lock meanwhile. Update only this run.
-    change_json(path, |current| {
-        let Ok(mut latest) = Monitor::decode(current) else {
-            return Change::Fail(());
-        };
-        let Some(saved) = latest
-            .history
-            .iter_mut()
-            .find(|r| r.id.as_deref() == Some(id))
-        else {
-            return Change::Fail(());
-        };
-        saved.notification = Some(notice);
-        Change::Next(json!(latest), ())
+    // Deliver under the lock Pause takes. Once it has paused, nothing more is sent.
+    amend(path, &id, |latest, at| {
+        latest.next_at?;
+        crate::notifications::inbox::monitor_notice(call, &id, title)?;
+        latest.history[at].notification = Some(notice);
+        Some(())
     })?
-    .ok()?;
+    .then_some(())?;
     run.notification = Some(notice);
     Some(notice)
 }
 
+/// Change one kept run, found again under the lock as a tick may have moved it.
+fn amend(
+    path: &Path,
+    id: &str,
+    change: impl FnOnce(&mut Monitor, usize) -> Option<()>,
+) -> Option<bool> {
+    change_json(path, |current| {
+        let Ok(mut latest) = Monitor::decode(current) else {
+            return Change::Fail(());
+        };
+        let found = latest
+            .history
+            .iter()
+            .position(|r| r.id.as_deref() == Some(id));
+        let Some(at) = found else {
+            return Change::Next(json!(latest), false);
+        };
+        match change(&mut latest, at) {
+            Some(()) => Change::Next(json!(latest), true),
+            None => Change::Fail(()),
+        }
+    })?
+    .ok()
+}
+
 // A failed monitor must not prevent unrelated automation rules running.
 pub(crate) fn scheduled(call: &Call) {
+    webhook::prune(&hook(call));
     let path = file(call);
     if path.is_file()
         && crate::signin::may_work().is_ok()
@@ -267,7 +333,8 @@ pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failu
     // A damaged scheduler ledger must never prevent a person from pausing this monitor.
     let installed = scheduler::installed(call).ok();
     let path = file(call);
-    let hook = path.with_file_name("api-webhook.json");
+    let hook = hook(call);
+    webhook::prune(&hook);
     let begin = |id: &str| super::runner::begin(call, id);
     let mut result = json!({});
     let (monitor, notice) = match action {
@@ -278,13 +345,18 @@ pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failu
                 }
                 _ => None,
             };
+            if matches!(control, Control::Pause) {
+                // A scheduled run holds the file until it ends. Wait it out, for up to 30 seconds.
+                drop(Lock::wait_file(&path, 6000));
+            }
             update(call, &path, control, running.as_ref())?
         }
         Action::Manual(other) => {
             let (monitor, _) = update(call, &path, Control::Inspect, None)?;
             match other {
-                Manual::Capture { run_id } => {
-                    result["capture"] = json!(webhook::capture(&hook, &begin(&run_id)?)?)
+                Manual::Capture { run_id, keep_hours } => {
+                    result["capture"] =
+                        json!(webhook::capture(&hook, &begin(&run_id)?, keep_hours)?)
                 }
                 Manual::Replay { id } => {
                     result["replay"] = json!(webhook::consume(&hook, &id, true)?)
@@ -298,8 +370,19 @@ pub(super) fn command(call: &Call, input: &str) -> Result<(Value, String), Failu
                     agent,
                     run_id,
                 } => {
-                    result["diagnosis"] =
-                        monitor.diagnose(call, &id, approved, &agent, &begin(&run_id)?)?
+                    let said = monitor.diagnose(call, &id, approved, &agent, &begin(&run_id)?)?;
+                    result["diagnosis"] = json!(said);
+                    result["diagnosis"]["id"] = json!(id);
+                    if !matches!(said.output.as_str(), "cancelled" | "unavailable") {
+                        let retained = amend(&path, &id, |latest, at| {
+                            latest.history[at].diagnosis = Some(said);
+                            Some(())
+                        })
+                        .ok_or_else(|| {
+                            Failure::internal("Cannot save the diagnosis. Try again.")
+                        })?;
+                        result["diagnosis"]["retained"] = json!(retained);
+                    }
                 }
             }
             update(call, &path, Control::Inspect, None)?

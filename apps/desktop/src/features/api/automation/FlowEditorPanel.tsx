@@ -3,16 +3,22 @@ import { GitFork } from 'lucide-react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import type { StepDraft } from './draft';
+import { StepRows } from './StepRows';
 
 export function FlowEditorPanel({
   route,
   flow,
   edit,
+  steps,
+  editSteps,
   disabled,
 }: {
   route: ApiMonitorSettings['route'];
   flow: ApiFlow;
   edit: (flow: ApiFlow) => void;
+  steps: StepDraft[];
+  editSteps: (steps: StepDraft[]) => void;
   disabled: boolean;
 }) {
   return (
@@ -50,6 +56,7 @@ export function FlowEditorPanel({
               <option value="pass">Pass</option>
               <option value="fail">Fail</option>
               <option value="verify">POST /verify</option>
+              <option value="steps">Calls below</option>
             </NativeSelect>
           </Label>
         ))}
@@ -58,6 +65,7 @@ export function FlowEditorPanel({
         The verification mock receives the mapped value as ok. Only true passes. Unmatched or
         missing responses always fail.
       </p>
+      <StepRows steps={steps} edit={editSteps} disabled={disabled} />
     </div>
   );
 }
