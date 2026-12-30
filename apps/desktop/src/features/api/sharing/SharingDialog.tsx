@@ -101,7 +101,8 @@ export function SharingDialog({ studio, close, restore }: Props & { close: () =>
         <div className="grid gap-4 text-sm">
           <p>
             Includes collection and request names, methods, variable names and template references.
-            Values, environments, request examples and history stay here.
+            Values, environments, request examples and history stay here. Disabled headers are left
+            out, so turn restored ones on first to keep them.
           </p>
           <Label className="grid gap-2">
             Author label

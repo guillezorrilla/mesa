@@ -55,9 +55,9 @@ Choose Merge on a collection that matches one local collection by name. Mesa lis
 
 An accepted edit replaces only the listed parts. The local host, credentials and any path segment the handoff masks stay as they are. A query containing credentials stays local because the masked filters cannot identify the credential. A replaced query or body arrives as a template to fill in, and new headers arrive disabled. Descriptions, folders, checks and settings are never touched. Requests that use a protocol client, a script or other runner hooks are kept.
 
-For From Git revision, enter the commit both copies started from as the Starting revision. Mesa then marks where each change was made. If the starting revision has no unique collection with that name, choose another revision or explicitly clear it to compare without a base. Work done only here cannot be removed or overwritten, and a field changed on both sides is marked Conflict. A path is also marked when the starting revision masks a segment that now differs, as an edit made here would be hidden. The bulk action leaves out conflicts, repeated names and removals without a starting revision, so check those one at a time. Without a starting revision every difference is offered, including removal of requests that exist only here, so read each one. A change to a masked path segment or to a literal body or header value cannot be detected.
+For From Git revision, enter the commit both copies started from as the Starting revision. Mesa then marks where each change was made. If the starting revision has no unique collection with that name, choose another revision or explicitly clear it to compare without a base. Work done only here cannot be removed or overwritten, and a field changed on both sides is marked Conflict. A path is also marked when the starting revision masks a segment that now differs, as an edit made here would be hidden. The bulk action leaves out conflicts, repeated names, missing headers and removals without a starting revision, so check those one at a time. Without a starting revision every difference is offered, including removal of requests that exist only here, so read each one. A change to a masked path segment or to a literal body or header value cannot be detected.
 
-Restored headers are disabled, and a disabled header is not exported. Turn them on before sharing a copy back, or the other side sees them as removed.
+Restored headers are disabled, and a disabled header is not exported. Turn them on before sharing a copy back. Otherwise the other side sees them as missing. Merge lists missing headers as a separate change with their names, keeps them when you accept the request's other edits, and never takes the removal in bulk.
 
 For the CLI, add `"base":"<revision>"` to the `mesa api handoff` request. Pass one collection from its `data.draft.collections` as `incoming`, `data.base.collections` as `base` and the saved collection as `local`. The answer holds `changes` and the resulting `collection`. Repeat with the IDs to take in `accept`, then save through `mesa api save`.
 
@@ -77,7 +77,9 @@ The focused desktop case `workspace sharing` passed locally with the shared fake
 
 A second desktop case accepts one of two edits, checks that Apply stays off with none accepted, saves the merge and restores the saved collection with Undo import. It uses the fake bridge, so it does not exercise the Rust comparison.
 
-A third desktop case checks that the bulk action leaves out conflicts, repeated names and removals of unknown origin.
+A third desktop case checks that the bulk action leaves out conflicts, repeated names, missing headers and removals of unknown origin.
+
+The CLI fixture `api_workspace_sharing_missing_headers_need_their_own_acceptance` awaits CI. It checks that accepting an edit keeps headers the handoff lacks, and that removing them takes its own acceptance.
 
 The CLI fixture `api_workspace_sharing_reconciles_two_checkouts` passed on CI with #1930. Two disposable profiles edit one handoff. It checks each side of the comparison, refusal of a local-only removal, retained private values, a stale save, a changed source and a return to the previous revision.
 

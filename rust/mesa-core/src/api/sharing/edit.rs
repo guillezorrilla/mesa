@@ -13,6 +13,7 @@ pub(super) enum Field {
     Path,
     Query,
     Headers,
+    RemovedHeaders,
     Body,
     Authorization,
     Capture,
@@ -65,10 +66,20 @@ pub(super) fn sides(saved: &Request, shared: &Request, fields: &[Field]) -> (Str
                     saved
                         .headers
                         .iter()
-                        .filter(|h| dropped(h, shared))
+                        .filter(|h| replaced(h, shared))
                         .map(header_line),
                 );
                 theirs.extend(missing(saved, shared).into_iter().map(header_line));
+            }
+            Field::RemovedHeaders => {
+                ours.extend(
+                    saved
+                        .headers
+                        .iter()
+                        .filter(|h| removed(h, shared))
+                        .map(header_line),
+                );
+                theirs.push("Headers not in the handoff".into());
             }
             Field::Body => {
                 ours.push(body_line(saved));
@@ -148,6 +159,19 @@ fn dropped(header: &Pair, shared: &Request) -> bool {
         && !shared.headers.iter().any(|h| same_header(header, h))
 }
 
+// A handoff leaves disabled headers out, so an absent name can also mean one turned off there.
+fn removed(header: &Pair, shared: &Request) -> bool {
+    dropped(header, shared)
+        && !shared
+            .headers
+            .iter()
+            .any(|h| h.key.eq_ignore_ascii_case(&header.key))
+}
+
+fn replaced(header: &Pair, shared: &Request) -> bool {
+    dropped(header, shared) && !removed(header, shared)
+}
+
 /// Fields of `saved` that a handoff changes. Masked values never count as a difference.
 pub(super) fn diff(saved: &Request, shared: &Request) -> Vec<Field> {
     let (ours, theirs) = (template(saved), template(shared));
@@ -163,7 +187,11 @@ pub(super) fn diff(saved: &Request, shared: &Request) -> Vec<Field> {
         ),
         (
             Field::Headers,
-            !missing(saved, shared).is_empty() || saved.headers.iter().any(|h| dropped(h, shared)),
+            !missing(saved, shared).is_empty() || saved.headers.iter().any(|h| replaced(h, shared)),
+        ),
+        (
+            Field::RemovedHeaders,
+            saved.headers.iter().any(|h| removed(h, shared)),
         ),
         (Field::Body, body_template(saved) != body_template(shared)),
         (
@@ -223,9 +251,10 @@ pub(super) fn apply(saved: &mut Request, shared: &Request, fields: &[Field]) {
                         ..h.clone()
                     })
                     .collect();
-                saved.headers.retain(|h| !dropped(h, shared));
+                saved.headers.retain(|h| !replaced(h, shared));
                 saved.headers.extend(added);
             }
+            Field::RemovedHeaders => saved.headers.retain(|h| !removed(h, shared)),
             Field::Body => {
                 saved.body.clone_from(&shared.body);
                 saved.body_draft = None;
