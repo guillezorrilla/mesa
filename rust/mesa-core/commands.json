@@ -4902,7 +4902,7 @@
     },
     {
       "name": "reports",
-      "summary": "List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks",
+      "summary": "List pending child reports. With --deliver, send to idle Chat or supported Codex and Claude Code Terminals and keep other news for agent hooks",
       "args": [
         "session?"
       ],

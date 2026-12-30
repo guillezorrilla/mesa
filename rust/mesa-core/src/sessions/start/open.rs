@@ -402,6 +402,8 @@ pub(crate) fn said(
     say_data(json, &Value::Object(data), &text)
 }
 
+pub(crate) const WORKER_NEXT: &str = "continue ready work; yield when only worker reports remain";
+
 /// `mesa worker`'s short receipt without `--full`: the ids and state a coordinator's next command
 /// needs, `next` last, since every later request of the coordinator rereads it (#1448). `extra`
 /// holds the lines said only when given (`reused`, `warning`).
@@ -439,7 +441,7 @@ pub(crate) fn worker_receipt(
             lines.push(format!("{key}: {v}"));
         }
     }
-    let next = "end your turn: the worker's report arrives as your next prompt";
+    let next = WORKER_NEXT;
     data.insert("next".into(), json!(next));
     lines.push(format!("next: {next}"));
     (Value::Object(data), lines.join("\n"))
@@ -1092,6 +1094,7 @@ mod tests {
             "worker a1b2c3d4  task t-a1  branch session/calm-cove-a1  worktree /Users/someone/.mesa/default/worktrees/lantern-cove/session-calm-cove-a1b2  agent claude  model opus  state working"
         );
         assert_eq!(lines[1], "warning: slow");
-        assert!(lines[2].starts_with("next: end your turn"));
+        assert_eq!(lines[2], format!("next: {WORKER_NEXT}"));
+        assert_eq!(data["next"], WORKER_NEXT);
     }
 }
