@@ -302,4 +302,20 @@ fn api_workspace_sharing() {
     let rejected = import(&package);
     assert_eq!(rejected["error"]["code"], "usage");
     assert!(!rejected.to_string().contains(private));
+
+    // Restoring without the status gate would allow captures from failed responses.
+    mixed["revision"] = json!(6);
+    mixed["workspaces"][0]["collections"][1]["requests"][0]["checks"] =
+        json!([{"kind":"status","value":200}]);
+    assert_eq!(save(&mixed)["data"]["revision"], 7);
+    let mut gated = approved;
+    gated["revision"] = json!(7);
+    let rejected = write(&gated);
+    assert_eq!(rejected["error"]["code"], "usage");
+    assert!(
+        rejected["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("checks")
+    );
 }

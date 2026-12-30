@@ -14,20 +14,22 @@ pub(super) fn portable(collection: &Collection, allow_capture: bool) -> Result<(
     }
     if collection.requests.iter().any(|r| {
         let hooks = &r.runner_hooks;
-        let capture_only = matches!(
-            hooks,
-            super::RunnerHooks {
-                output: Some(_),
-                input: None,
-                wait_ms: 0,
-                show_status: false,
-                blocked: None
-            }
-        );
+        // Handoffs omit checks. A failed response must never become eligible for capture.
+        let capture_only = r.checks.is_empty()
+            && matches!(
+                hooks,
+                super::RunnerHooks {
+                    output: Some(_),
+                    input: None,
+                    wait_ms: 0,
+                    show_status: false,
+                    blocked: None
+                }
+            );
         r.requires_script || !(hooks.empty() || allow_capture && capture_only)
     }) {
         return Err(
-            "Unsupported scripts or runner hooks. Select collections explicitly for handoffs with only lodash.get captures.",
+            "Unsupported scripts or runner hooks. Only explicitly selected lodash.get captures without response checks can be shared.",
         );
     }
     Ok(())

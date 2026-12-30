@@ -12,7 +12,7 @@ export function canShareTemplates(collection: ApiCollection, allowCapture = fals
       !r.client &&
       !r.requiresScript &&
       !Object.entries(r.runnerHooks ?? {}).some(
-        ([key, value]) => value && !(allowCapture && key === 'output'),
+        ([key, value]) => value && !(allowCapture && key === 'output' && !r.checks?.length),
       ),
   );
 }

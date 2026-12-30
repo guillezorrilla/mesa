@@ -20,6 +20,8 @@ import { OpenSessionDraft, type SessionDraft } from '../sessionDraft';
 
 test('workspace sharing reviews a stale export, copies only the handoff and restores a conflict as a draft', async () => {
   const secret = 'fixture-only-value';
+  const header = { key: 'X-Region', value: '{{region}}', enabled: true, description: '' };
+  const region = { name: 'Region', method: 'GET', url: '{{host}}/region', body: '', folder: '' };
   const local = {
     id: 'fleet',
     name: 'Fleet',
@@ -44,6 +46,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
         headers: [],
         body: secret,
       },
+      { ...region, id: 'region', headers: [header] },
     ],
   };
   const output = { source: 'data.id', name: 'shipId' };
@@ -106,7 +109,10 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     ...draft,
     collections: draft.collections.map((c) => ({
       ...c,
-      requests: c.requests.map((r) => ({ ...r, runnerHooks: { output } })),
+      requests: [
+        ...c.requests.map((r) => ({ ...r, runnerHooks: { output } })),
+        { ...region, id: 'incoming-region', headers: [{ ...header, enabled: false }] },
+      ],
     })),
   };
   const actions: unknown[] = [];
@@ -127,6 +133,19 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
                 id: 'capture',
                 name: 'Capture',
                 requests: [{ ...local.requests[0], id: 'capture-one', runnerHooks: { output } }],
+              },
+              {
+                ...local,
+                id: 'gated',
+                name: 'Checked capture',
+                requests: [
+                  {
+                    ...local.requests[0],
+                    id: 'gated-one',
+                    runnerHooks: { output },
+                    checks: [{ kind: 'status', value: 200 }],
+                  },
+                ],
               },
               {
                 ...local,
@@ -180,9 +199,13 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   await attached();
   await click(button('Handoff'));
   expect(byId('api-sharing')[0]?.textContent).toContain(
-    'Only HTTP templates and built-in lodash.get captures can be shared.',
+    'Only HTTP templates and built-in lodash.get captures without response checks can be shared.',
   );
   expect(byId('api-sharing')[0]?.textContent).toContain('Includes lodash.get response paths');
+  const gated = Array.from(document.querySelectorAll('label')).find((l) =>
+    l.textContent?.includes('Checked capture'),
+  );
+  expect.soft(gated?.querySelector<HTMLButtonElement>('[role="checkbox"]')?.disabled).toBe(true);
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Author label"]'), 'Bea');
   await click(button('Preview handoff'));
   expect(byId('api-sharing')[0]?.textContent).toContain('Library changed from v4 to v5');
@@ -213,6 +236,8 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   await click(button('Preview import'));
   await attached();
   expect(byId('api-import')[0]?.textContent).toContain('abc123');
+  expect(byId('api-import')[0]?.textContent).toContain('Body or headers differ or are masked');
+  expect(byId('api-import')[0]?.textContent).toContain('X-Region {{region}} (disabled)');
   expect(byId('api-import')[0]?.textContent).toContain('lodash.get captures data.id as shipId');
   await click(button('Add to workspace'));
   expect(byId('api-import')[0]?.textContent).toContain('The handoff changed');
@@ -230,7 +255,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   const panel = byId('api-import')[0];
   expect(panel?.textContent).toContain('Harbor from Bea, revision 5');
   expect(panel?.textContent).toContain(
-    'Absent from this handoff, kept in Harbor: Mixed, Capture, With hooks',
+    'Absent from this handoff, kept in Harbor: Mixed, Capture, Checked capture, With hooks',
   );
   expect(panel?.textContent).toContain('Local ships');
   expect(panel?.textContent).toContain(request.name);

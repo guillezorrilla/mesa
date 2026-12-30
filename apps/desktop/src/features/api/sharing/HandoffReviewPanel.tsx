@@ -23,7 +23,10 @@ function routeChange(
     match.body !== request.body ||
     match.headers.length !== request.headers.length ||
     match.headers.some(
-      (h, i) => h.key !== request.headers[i]?.key || h.value !== request.headers[i]?.value,
+      (h, i) =>
+        h.key !== request.headers[i]?.key ||
+        h.value !== request.headers[i]?.value ||
+        h.enabled !== request.headers[i]?.enabled,
     )
   )
     return 'Body or headers differ or are masked';
@@ -73,7 +76,10 @@ function Definitions({
               <p className="text-muted-foreground">
                 Headers{' '}
                 {r.headers
-                  .map((h) => (incoming && h.value ? `${h.key} ${h.value}` : h.key))
+                  .map((h) => {
+                    const label = incoming && h.value ? `${h.key} ${h.value}` : h.key;
+                    return h.enabled ? label : `${label} (disabled)`;
+                  })
                   .join(', ')}
               </p>
             )}
