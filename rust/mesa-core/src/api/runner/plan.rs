@@ -38,7 +38,14 @@ fn invalid_plan(input: &str) -> Failure {
         }
         if let Some(index) = value["collection"]["requests"]
             .as_array()
-            .and_then(|items| items.iter().position(scripted))
+            .and_then(|items| {
+                items.iter().position(|item| {
+                    scripted(item)
+                        || item.get("runnerHooks").is_some_and(|hooks| {
+                            crate::api::RunnerHooks::deserialize(hooks).is_err()
+                        })
+                })
+            })
         {
             return unsupported(
                 &format!("/collection/requests/{index}"),

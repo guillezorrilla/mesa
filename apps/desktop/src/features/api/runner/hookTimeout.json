@@ -1,0 +1,22 @@
+{
+  "state": "timeout",
+  "planned": 4,
+  "failed": 1,
+  "steps": [
+    {
+      "row": 1,
+      "requestIndex": 0,
+      "status": 200,
+      "elapsedMs": 15,
+      "bytes": 28,
+      "statusView": true,
+      "outcomes": [
+        { "label": "Status equals 200", "passed": true },
+        { "label": "Response within 60000 ms", "passed": true },
+        { "label": "Response within 60000 ms", "passed": true }
+      ],
+      "passed": false,
+      "error": "timeout"
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import {
 import { ApiStudioScreen } from '../ApiStudioScreen';
 import { initialSettings } from '../editor/settings';
 import { CollectionRunner } from './CollectionRunDialog';
+import hookTimeout from './hookTimeout.json' with { type: 'json' };
 
 const request = (id: string, folder: string): ApiRequest => ({
   id,
@@ -153,6 +154,59 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
     JSON.parse(document.querySelector('[data-testid="api-run-json"]')?.textContent ?? ''),
   ).toEqual(interrupted);
   expect(calls.some((args) => args.includes('save') || args.includes('send'))).toBe(false);
+});
+
+test('collection run preserves the CLI hook timeout report for a two-row dataset', async () => {
+  const start = request('Start', 'Fleet');
+  start.checks?.push({ kind: 'withinMs', value: 60000 }, { kind: 'withinMs', value: 60000 });
+  start.runnerHooks = {
+    input: { name: 'ship', source: 'item' },
+    output: { name: 'orderId', source: 'data.id' },
+    waitMs: 1000,
+    showStatus: true,
+  };
+  const finish = request('Finish', 'Fleet');
+  finish.url = 'https://private-host.invalid/finish/{{orderId}}/{{ship}}';
+  finish.runnerHooks = { input: start.runnerHooks.input, waitMs: 5, showStatus: true };
+  const collection = {
+    id: 'demo',
+    name: 'Demo',
+    description: '',
+    variables: [],
+    requests: [start, finish],
+  };
+  const runs: ApiRun[] = [];
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      return envelope(hookTimeout);
+    },
+  });
+  await renderWithMesa(<CollectionRunner disabled={false} collection={collection} />, bridge);
+  await click(button('Run collection'));
+  expect(document.body.textContent).toContain('Capture data.id as orderId');
+  await fill('api-run-data', 'item\nwait\none');
+  await fill('api-run-timeout', '750');
+  await click(labelled('Stop on failure'));
+  await click(button('Send requests'));
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({
+    collection,
+    order: ['Start', 'Finish'],
+    dataset: { format: 'csv', text: 'item\nwait\none' },
+    timeoutMs: 750,
+    bail: true,
+  });
+  expect(document.body.textContent).toContain('Run timed out');
+  expect(document.body.textContent).toContain('1 of 4 steps, 1 failed');
+  const results = labelled('Run results');
+  expect(results?.querySelectorAll('tbody tr')).toHaveLength(1);
+  expect(results?.textContent).toContain('Time limit reached after response');
+  expect(results?.textContent).toContain('Passed - Response within 60000 ms');
+  expect(results?.textContent).not.toContain('Waited');
+  const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
+  expect(JSON.parse(json)).toEqual(hookTimeout);
+  expect(json).not.toContain('private-');
 });
 
 test('collection run uses the reviewed requests and environment through a same-ID library refresh', async () => {

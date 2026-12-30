@@ -337,6 +337,12 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     let mut plan = import(
         "pm.test('private-timing', () => { pm.expect(pm.response.responseTime).to.be.below(60001); pm.expect(pm.response.responseTime).to.be.at.most(60000); }); const _ = require('lodash'); pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));",
     );
+    let mut malformed = plan.clone();
+    malformed["collection"]["requests"][1]["runnerHooks"]["exec"] = json!("private-hook");
+    assert_eq!(
+        run(&malformed, 2)["error"]["details"]["path"],
+        "/collection/requests/1"
+    );
     let mut conflict = plan.clone();
     conflict["collection"]["requests"][0]["runnerHooks"]["output"]["name"] = json!("previous");
     let id = conflict["collection"]["requests"][1]["id"]
@@ -374,7 +380,7 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     assert_eq!(steps[2]["status"], 422);
 
     plan["collection"]["requests"][0]["runnerHooks"]["waitMs"] = json!(1000);
-    plan["dataset"]["text"] = json!("item\nwait");
+    plan["dataset"]["text"] = json!("item\nwait\none");
     std::thread::scope(|scope| {
         let child = scope.spawn(|| run(&plan, 130));
         until("waiting for hook completion", || {
@@ -382,17 +388,24 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
         });
         let cancelled = live.said(&["api", "cancel", "--json"], r#"{"runId":"mapped"}"#, &[]);
         assert_eq!(cancelled["data"]["cancelled"], true);
-        assert_eq!(child.join().unwrap()["data"]["state"], "cancelled");
+        let stopped = child.join().unwrap();
+        assert_eq!(stopped["data"]["state"], "cancelled");
+        assert_eq!(stopped["data"]["planned"], 4);
+        assert_eq!(stopped["data"]["steps"].as_array().unwrap().len(), 1);
+        assert_eq!(stopped["data"]["steps"][0]["error"], "cancelled");
     });
-    plan["timeoutMs"] = json!(250);
+    assert!(!live.home.join(".mesa/default/asks/mapped.api-run").exists());
+    assert_eq!(fs::read_to_string(&calls).unwrap().lines().count(), 4);
+    plan["timeoutMs"] = json!(750);
     let timed = run(&plan, 9);
-    let interrupted = &timed["data"]["steps"][0];
-    assert_eq!(timed["data"]["state"], "timeout");
-    assert_eq!(interrupted["status"], 200);
-    assert_eq!(interrupted["error"], "timeout");
-    assert_eq!(interrupted["passed"], false);
-    assert_eq!(interrupted["outcomes"], steps[0]["outcomes"]);
-    assert!(interrupted.get("waitMs").is_none());
+    let mut expected: Value = serde_json::from_str(include_str!(
+        "../../../apps/desktop/src/features/api/runner/hookTimeout.json"
+    ))
+    .unwrap();
+    // Only the exchange clock varies between the CLI and the desktop fixture.
+    let elapsed = timed["data"]["steps"][0]["elapsedMs"].as_u64().unwrap();
+    expected["steps"][0]["elapsedMs"] = json!(elapsed);
+    assert_eq!(timed["data"], expected);
     assert!(!live.home.join(".mesa/default/asks/mapped.api-run").exists());
     assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 5);
 }
