@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ApiCheck, ApiResponse } from '@mesa/core/browser';
+import type { ApiCheck, ApiRequest, ApiResponse } from '@mesa/core/browser';
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
@@ -35,30 +35,31 @@ function Harness({ onFile }: { onFile: () => void }) {
     response: { status: 422, elapsedMs: 3, bytes: 2, headers: [], body: '{}', outcomes: [failed] },
     checked: [failing],
   });
+  const request: ApiRequest = {
+    id: 'r',
+    name: 'Create',
+    url: 'https://shop.invalid/orders',
+    method: 'POST',
+    body: 'private-content',
+    description: '',
+    headers: [],
+    folder: '',
+    checks,
+    settings: {
+      httpVersion: 'Auto',
+      verifyTls: true,
+      followRedirects: false,
+      maxRedirects: 0,
+      timeoutMs: 30000,
+    },
+  };
   return (
     <>
       {find && (
         <AskDialog
           {...threads}
           source={{ project: 'lantern-cove', file: 'openapi.json', checkout: '/work/review' }}
-          request={{
-            id: 'r',
-            name: 'Create',
-            url: 'https://shop.invalid/orders',
-            method: 'POST',
-            body: '',
-            description: '',
-            headers: [],
-            folder: '',
-            checks,
-            settings: {
-              httpVersion: 'Auto',
-              verifyTls: true,
-              followRedirects: false,
-              maxRedirects: 0,
-              timeoutMs: 30000,
-            },
-          }}
+          request={request}
           response={last.response}
           projects={PROJECTS}
           sessions={[]}
@@ -71,9 +72,16 @@ function Harness({ onFile }: { onFile: () => void }) {
       <TestsPanel
         checks={checks}
         change={change}
-        ask={() => {
-          threads.change(() => ({ kind: 'tests' }));
-          setFind(true);
+        repository={{
+          request,
+          source: { project: 'lantern-cove', file: 'openapi.json', checkout: '/work/review' },
+          projects: PROJECTS,
+          onFile,
+          question: threads.thread.drafts.tests,
+          ask: (project, tests) => {
+            threads.change(() => ({ kind: 'tests', project, drafts: { tests } }));
+            setFind(true);
+          },
         }}
         {...last}
         onRechecked={(response, checked, outcomes) =>
@@ -85,6 +93,7 @@ function Harness({ onFile }: { onFile: () => void }) {
 }
 
 test('test coverage keeps a failure, adds picked suggestions and rechecks without sending', async () => {
+  const lookups: string[] = [];
   const outcome = (label: string, value: string) => ({
     label,
     passed: true,
@@ -107,17 +116,23 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
       return envelope({ in: 'mesa' });
     },
     'api investigate': (args, input) => {
+      lookups.push(input ?? '');
       expect(args).toContain('--checkout=/work/review');
       expect(JSON.parse(input ?? '{}').contract).toBe('openapi.json');
       return envelope({
         coverage: {
           checkout: '/resolved/review',
-          matches: [{ path: 'tests/orders.test.js', line: 3, status: 201 }],
+          matches: [
+            { path: 'tests/orders.test.js', line: 3, status: 201 },
+            { path: 'tests/orders.test.js', line: 3, status: 409 },
+            { path: 'tests/orders.test.js', line: 3, status: 201, skipped: true },
+          ],
           cases: [
             {
               status: 422,
               name: 'Invalid input',
               test: null,
+              skipped: { path: 'tests/bad.test.js', line: 7, status: 422, skipped: true },
               check: null,
               gap: 'Invalid input, expect HTTP 422.',
             },
@@ -159,18 +174,19 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   expect(calls).toEqual([]);
   await click(button('Find repository tests'));
   await attached();
+  expect(document.querySelector('#api-ask-goal')).toBeNull();
+  expect(tab('Repository (3)')).toBeDefined();
+  expect(document.body.textContent).toContain('tests/orders.test.js:3 (HTTP 409)');
+  expect(document.body.textContent).toContain('tests/orders.test.js:3 (HTTP 201), skipped');
+  expect(lookups[0]).not.toContain('private-content');
+  expect(calls.map((args) => args.slice(1, 3))).toEqual([['api', 'investigate']]);
   expect(document.body.textContent).toContain('No repository tests ran');
   for (const state of [
-    'HTTP 422, invalid inputUnknown. No matching assertion found.',
+    'HTTP 422, invalid inputUnknown. The matching test is skipped or expected to fail: tests/bad.test.js:7',
     'HTTP 201, valid requestMatched, not run: tests/orders.test.js:3',
     'Status check executed on the captured response: failed',
   ])
     expect(document.body.textContent).toContain(state);
-  await click(button('Add to question'));
-  expect(button('Add to question')?.disabled).toBe(true);
-  expect(document.querySelector<HTMLTextAreaElement>('#api-ask-goal')?.value).toContain(
-    'expect HTTP 422',
-  );
   await click(button('tests/orders.test.js:3'));
   await attached();
   expect(onFile).toHaveBeenCalledWith('lantern-cove', {
@@ -178,6 +194,13 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     line: 3,
     checkout: '/resolved/review',
   });
+  await click(button('Add to question'));
+  await attached();
+  expect(button('Add to question')?.disabled).toBe(true);
+  expect(document.querySelector<HTMLTextAreaElement>('#api-ask-goal')?.value).toContain(
+    'expect HTTP 422',
+  );
+  await click(button('Close'));
   await click(tab('Request checks'));
   await click(button('Generate tests'));
   expect(document.body.textContent).toContain('/id equals 7');
@@ -220,6 +243,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     'api check',
     'api check',
     'api check',
+    'api investigate',
     'api investigate',
     'config',
     'files open',
@@ -339,6 +363,73 @@ test('test coverage edits a contract proposal, adds it once and works without th
   await click(button('Generate tests'));
   expect(document.body.textContent).toContain('Contract not used. The worktree is gone.');
   expect(calls.some((args) => args[1] === 'api' && args[2] !== 'check')).toBe(false);
+});
+
+test('test coverage starts a test session only on approval, and not once the code moved', async () => {
+  const opened: string[][] = [];
+  const { bridge, calls } = fakeBridge({
+    open: (args) => {
+      opened.push(args);
+      return envelope({ id: 'cove' });
+    },
+  });
+  let moved = true;
+  const onSession = vi.fn();
+  function Answered() {
+    const [turn, setTurn] = useState<Turn>({
+      id: 't',
+      kind: 'tests',
+      question: 'What is missing?',
+      prompt: '',
+      attachments: [],
+      reused: [],
+    });
+    return (
+      <ProposalPanel
+        conversation={{
+          session: 'reef',
+          project: 'lantern-cove',
+          runsWith: { agent: 'claude', model: '' },
+          turns: [turn],
+        }}
+        turn={turn}
+        read={{
+          key: 'k',
+          data: { kind: 'fix', task: 'Add the 422 case' },
+          confirm: async () => !moved,
+        }}
+        onRequest={() => {}}
+        onTurn={(patch) => setTurn({ ...turn, ...patch })}
+        onSession={onSession}
+      />
+    );
+  }
+  await renderWithMesa(<Answered />, bridge);
+  const ran = () => calls.filter((args) => args[1] === 'open' || args[1] === 'send');
+  expect(document.body.textContent).toContain('Runs in a new worktree.');
+  const task = document.querySelector<HTMLTextAreaElement>('#api-fix-t');
+  if (!task) throw new Error('no task');
+  await fill(task, ' ');
+  expect(button('Start test session')?.disabled).toBe(true);
+  await fill(task, 'Add and run the 422 case');
+  expect(ran()).toEqual([]);
+
+  // The code moved since the answer: a click starts nothing.
+  await click(button('Start test session'));
+  await attached();
+  expect(ran()).toEqual([]);
+
+  moved = false;
+  await click(button('Start test session'));
+  await attached();
+  expect(opened).toHaveLength(1);
+  expect(opened[0]).toContain('--worktree');
+  expect(opened[0]?.join(' ')).toContain('Add and run the 422 case');
+  // Approved once: only the way to its session is left.
+  expect(button('Start test session')).toBeUndefined();
+  await click(button('Open test session'));
+  expect(onSession).toHaveBeenCalledWith('cove');
+  expect(ran()).toHaveLength(1);
 });
 
 test('test coverage runs repository tests only once their task is approved', async () => {

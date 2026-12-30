@@ -238,7 +238,25 @@ function Workbench({
                   askResponse={ask}
                   source={s.source}
                   onSend={s.send}
-                  askTests={() => ask('tests')}
+                  repository={{
+                    projects,
+                    request,
+                    source: s.source,
+                    onFile,
+                    question: threads.thread.drafts.tests,
+                    disabled: threads.submission.acting,
+                    ask: (project, question) => {
+                      if (threads.submission.acting) return;
+                      threads.change((now) => ({
+                        active: undefined,
+                        project,
+                        location: 'source',
+                        kind: 'tests',
+                        drafts: { ...now.drafts, tests: question },
+                      }));
+                      setDialog('ask');
+                    },
+                  }}
                   response={s.last?.response}
                   error={s.last?.error}
                 />

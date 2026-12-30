@@ -203,10 +203,19 @@ test('investigate retest keeps the removed project out, the conversation with it
   await click(tab('Tests'));
   await click(button('Add check'));
   await click(tab('Repository'));
+  expect(button('Find repository tests')?.disabled).toBe(true);
+  await click(
+    document.querySelector<HTMLElement>('[aria-label^="Repository project"]') ?? undefined,
+  );
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((item) =>
+      item.textContent?.startsWith('lantern-cove'),
+    ),
+  );
   await click(button('Find repository tests'));
   await attached();
   expect(checks).toBe(1);
-  await click(button('Close'));
+  expect(goal()).toBeNull();
   await click(button('Investigate'));
   await attached();
   expect(goal()?.value).toBe('Why was this input refused?');

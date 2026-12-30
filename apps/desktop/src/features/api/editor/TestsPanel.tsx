@@ -10,11 +10,12 @@ import { keyOf, maxChecks, problemOf } from './checks/check';
 import { RepositoryTests } from './checks/RepositoryTests';
 import { SuggestDialog } from './checks/SuggestDialog';
 import { type Contract, useChecks } from './checks/useChecks';
+import { type Repository, useRepositoryTests } from './checks/useRepositoryTests';
 
 type Props = {
   checks: ApiCheck[];
   change: (checks: ApiCheck[]) => void;
-  ask?: () => void;
+  repository?: Repository;
   response?: ApiResponse;
   stale?: boolean;
   contract?: Contract;
@@ -27,6 +28,8 @@ export function TestsPanel(props: Props) {
   const { checks, change, response, checked = [] } = props;
   const { error, running, suggesting, run, suggest, suggestions, note, close } = useChecks(props);
   const [tab, setTab] = useState<'checks' | 'repository'>('checks');
+  const scan = useRepositoryTests(props.repository, props.stale ? undefined : response);
+  const count = scan?.result?.coverage?.matches.length;
   const pending = running || suggesting;
   const invalid = checks.some(problemOf);
   // Consume each result once, even when a new row duplicates an executed check.
@@ -52,7 +55,7 @@ export function TestsPanel(props: Props) {
           onChange={setTab}
           tabs={[
             ['checks', checks.length ? `Request checks (${checks.length})` : 'Request checks'],
-            ['repository', 'Repository'],
+            ['repository', count === undefined ? 'Repository' : `Repository (${count})`],
           ]}
         />
         {tab === 'checks' && (
@@ -83,7 +86,7 @@ export function TestsPanel(props: Props) {
       </div>
       {tab === 'repository' ? (
         <div role="tabpanel" aria-label="Repository">
-          <RepositoryTests find={props.ask} />
+          <RepositoryTests scan={scan} />
         </div>
       ) : (
         <div role="tabpanel" aria-label="Request checks" className="space-y-3">
