@@ -14,6 +14,7 @@ export type SidebarPlace = {
   current: boolean;
   /** What waits there for the person; none at 0. */
   count?: number;
+  beta?: boolean;
   open: () => void;
 };
 
@@ -55,7 +56,7 @@ export function useSidebarPlaces(props: {
         count: pendingRuns,
       },
       place('logs', 'Cloud logs', COMMAND_ICONS.logs, { kind: 'logs' }),
-      place('api', 'API Studio', COMMAND_ICONS.api, { kind: 'api' }),
+      { ...place('api', 'API Studio', COMMAND_ICONS.api, { kind: 'api' }), beta: true },
     ],
     more: [
       place('vault', 'Vault', Library, { kind: 'vault' }),
@@ -66,5 +67,5 @@ export function useSidebarPlaces(props: {
 }
 
 /** A place's name with what waits there, for a screen reader and the rail's tooltip. */
-export const placeLabel = ({ label, count }: SidebarPlace) =>
-  count ? `${label}, ${count} waiting` : label;
+export const placeLabel = ({ label, count, beta }: SidebarPlace) =>
+  beta ? `${label}, Beta` : count ? `${label}, ${count} waiting` : label;

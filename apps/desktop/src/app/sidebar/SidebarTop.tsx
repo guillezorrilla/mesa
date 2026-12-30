@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CountPill } from '@/components/figures/CountPill';
 import { Kbd } from '@/components/text/Kbd';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { placeLabel, type SidebarPlace } from './useSidebarPlaces';
 
@@ -52,6 +53,11 @@ function SidebarRow({ place }: { place: SidebarPlace }) {
     >
       <Icon aria-hidden className="text-muted-foreground" />
       {place.label}
+      {place.beta && (
+        <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
+          Beta
+        </Badge>
+      )}
       {count > 0 && <CountPill count={count} className="ml-auto tabular-nums" />}
     </Button>
   );
