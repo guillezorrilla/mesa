@@ -23,12 +23,23 @@ export function FlowPanel({
   busy: boolean;
   pending: boolean;
   send: (action: ApiAutomationAction) => void;
-  open: (tab: 'Mock' | 'Flow') => void;
+  open: (tab: 'Monitor' | 'Mock' | 'Flow') => void;
 }) {
   const [key, select] = useState<number | string>();
   const selected = history.find((item) => keyOf(item) === key);
   const run = selected ?? history[0];
-  if (!run) return <CenteredState message="Start the monitor to inspect a run." />;
+  if (!run)
+    return (
+      <CenteredState
+        title="No runs yet"
+        message="Start the monitor to inspect a run."
+        action={
+          <Button variant="outline" size="sm" onClick={() => open('Monitor')}>
+            Go to monitor
+          </Button>
+        }
+      />
+    );
   const id = run.id;
   return (
     <>

@@ -1,5 +1,5 @@
 import type { ApiAutomation, ApiAutomationAction } from '@mesa/core/browser';
-import { Pause, Play } from 'lucide-react';
+import { Activity, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,6 +18,7 @@ export function MonitorPanel({
   pending,
   pausable,
   send,
+  configure,
   inspect,
 }: {
   monitor: ApiAutomation['monitor'];
@@ -29,6 +30,7 @@ export function MonitorPanel({
   /** Pause also stops a check that runs, but waits for a save. */
   pausable: boolean;
   send: (action: ApiAutomationAction) => void;
+  configure: () => void;
   inspect: () => void;
 }) {
   const active = monitor.nextAt !== null;
@@ -37,10 +39,35 @@ export function MonitorPanel({
   const overdue = monitor.nextAt !== null && now - monitor.nextAt > 10_000;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="mr-auto font-medium">
-          {active ? 'Active' : 'Paused'} / Every {monitor.seconds}s
-        </strong>
+      <section
+        aria-label="Monitor status"
+        className="flex flex-wrap items-center gap-3 rounded-lg border bg-panel p-4"
+      >
+        <div className="grid min-w-0 flex-1 basis-64 gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Activity
+              aria-hidden
+              className={active ? 'size-4 text-state-idle' : 'size-4 text-muted-foreground'}
+            />
+            <strong className="font-semibold">
+              {active ? 'Monitor active' : 'Monitor paused'}
+            </strong>
+            <span className="text-xs text-muted-foreground">Every {monitor.seconds}s</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {installed === null
+              ? 'Scheduler status unknown. Keep this dialog open for checks.'
+              : installed
+                ? 'The local scheduler can run checks after you close this dialog.'
+                : 'The scheduler is off. Keep this dialog open to run checks.'}
+          </p>
+          {monitor.nextAt !== null && (
+            <p className="text-xs text-muted-foreground">
+              {overdue ? 'Check overdue since' : 'Next check due'}{' '}
+              {new Date(monitor.nextAt).toLocaleString()}
+            </p>
+          )}
+        </div>
         {active && (
           <Button
             variant="outline"
@@ -73,16 +100,17 @@ export function MonitorPanel({
             </>
           )}
         </Button>
+      </section>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Monitor request</span>
+        <code className="font-medium">GET {monitor.route}</code>
+        {monitor.route !== monitor.flow.endpoint && (
+          <span className="text-state-waiting">No matching mock route</span>
+        )}
+        <Button className="ml-auto" size="sm" variant="outline" onClick={configure}>
+          Edit mock
+        </Button>
       </div>
-      <p className="text-muted-foreground">
-        {installed === null
-          ? 'Cannot read scheduler status. Keep this dialog open for automatic checks.'
-          : installed
-            ? 'The local scheduler can also run checks while this dialog is closed.'
-            : 'Keep this dialog open for automatic checks. The local scheduler is off.'}
-        {monitor.nextAt !== null &&
-          ` ${overdue ? 'Check overdue since' : 'Next check due'} ${new Date(monitor.nextAt).toLocaleString()}.`}
-      </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Label className="grid gap-1">
           Interval in seconds
@@ -124,11 +152,21 @@ export function MonitorPanel({
           </NativeSelect>
         </Label>
       </div>
-      <div className="flex flex-wrap gap-4 border-t pt-3 text-muted-foreground text-xs tabular-nums">
-        <span>{monitor.requests} requests</span>
-        <span>{monitor.unmatched} unmatched</span>
-        <span>{monitor.missed} missed runs</span>
-      </div>
+      {monitor.requests || monitor.unmatched || monitor.missed ? (
+        <div className="flex flex-wrap gap-x-5 gap-y-1 border-t pt-3 text-muted-foreground text-[13px] tabular-nums">
+          <span>{monitor.requests} requests</span>
+          <span>{monitor.unmatched} unmatched</span>
+          <span>{monitor.missed} missed runs</span>
+        </div>
+      ) : (
+        !monitor.history.length &&
+        monitor.lastCompletedPassed == null && (
+          <p className="border-t pt-3 text-muted-foreground">
+            {active ? 'Waiting for the first check.' : 'Start the monitor to run your first check.'}{' '}
+            Results appear in History.
+          </p>
+        )
+      )}
       <MonitorHealth monitor={monitor} inspect={inspect} />
     </>
   );

@@ -9,6 +9,7 @@ import {
   failure,
   fakeBridge,
   labelled,
+  press,
   renderWithMesa,
 } from '@/lib/testing';
 import { initialSettings } from './editor/settings';
@@ -58,6 +59,11 @@ test('unsaved request tabs confirm independently and clear on revert or successf
     'api save': () => (fail ? failure('Offline') : envelope({ ...library, revision: 2 })),
   });
   await renderWithMesa(<Screen />, bridge);
+  const selected = () => labelled('Open requests')?.querySelector('[aria-selected=true]');
+  await press(selected(), 'End');
+  expect(selected()?.textContent).toContain('Second');
+  await press(selected(), 'ArrowLeft');
+  expect(selected()?.textContent).toContain('First');
   const marker = (name: string) => labelled(`Close ${name}`)?.getAttribute('aria-description');
   const draft = { ...first, body: 'draft' };
   await act(async () => studio.change(draft));

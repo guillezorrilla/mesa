@@ -117,7 +117,12 @@ test('automation run uses only the sanitized loopback example, shows retries and
   await renderWithMesa(<LocalAutomation />, bridge);
   await click(button('Local automation'));
   await attached();
-  await click(tab('Mock'));
+  expect(labelled('Monitor status')?.textContent).toContain('Monitor paused');
+  expect(labelled('Monitor status')?.textContent).toContain('The scheduler is off');
+  expect(document.body.textContent).toContain('GET /health');
+  await click(tab('History'));
+  await click(button('Go to monitor'));
+  await click(button('Edit mock'));
   await fill(document.querySelector('textarea'), '{"ok":false,"secret":"invented-secret"}');
   await click(tab('Flow'));
   await choose(labelled('If false'), 'verify');

@@ -12,6 +12,14 @@ import { MonitorPanel } from './MonitorPanel';
 import { useAutomation } from './useAutomation';
 import { WebhookPanel } from './WebhookPanel';
 
+const guide = {
+  Monitor: 'Check a temporary mock server on this Mac (127.0.0.1) at regular intervals.',
+  Mock: 'Choose the path the server answers and the path the monitor requests. Different paths simulate a missing route.',
+  Flow: 'Choose what to check in the response, then decide what happens for each result.',
+  History: 'Review each attempt, see where a check failed and inspect the response.',
+  Webhook: 'Receive one test event on this Mac and replay it against a local mock.',
+};
+
 export function AutomationDialog({ close }: { close: () => void }) {
   const { read, monitor, dirty, edit, discard, values, send, save, check, manual, error } =
     useAutomation();
@@ -19,8 +27,8 @@ export function AutomationDialog({ close }: { close: () => void }) {
   const frame = {
     testId: 'api-automation',
     size: 'large',
-    title: 'Local automation',
-    description: 'One monitor for this profile. Each check starts a temporary mock on 127.0.0.1.',
+    title: <span data-studio-dialog>Local automation</span>,
+    description: guide[tab],
     onCancel: close,
     finished: true,
     setup: true,
@@ -54,8 +62,9 @@ export function AutomationDialog({ close }: { close: () => void }) {
         </>
       }
     >
-      <div className="grid min-w-0 gap-4 bg-background text-sm **:disabled:cursor-not-allowed **:focus-visible:transition-none **:data-[slot=button]:transition-colors">
+      <div className="grid min-w-0 gap-4 text-sm **:disabled:cursor-not-allowed **:focus-visible:transition-none **:data-[slot=button]:transition-colors">
         <TabLine
+          look="pill"
           label="Local automation"
           tabs={[
             ['Monitor', 'Monitor'],
@@ -66,7 +75,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
           ]}
           value={tab}
           onChange={setTab}
-          className="gap-1 overflow-x-auto border-b *:px-2 *:py-2 *:focus-visible:ring-inset *:active:bg-accent"
+          className="flex-wrap gap-1 rounded-lg border bg-card p-1 *:flex-1 *:focus-visible:ring-inset *:active:bg-accent"
         />
         {tab === 'Monitor' && (
           <MonitorPanel
@@ -79,6 +88,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
             pausable={!pending || (!!check.task && !check.stopping)}
             send={send}
             inspect={() => setTab('History')}
+            configure={() => setTab('Mock')}
           />
         )}
         {tab === 'Mock' && (
@@ -107,7 +117,10 @@ export function AutomationDialog({ close }: { close: () => void }) {
           <WebhookPanel data={read.data} send={send} pending={manual.pending} />
         )}
         {dirty && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <span role="status" className="mr-auto text-muted-foreground">
+              Unsaved settings
+            </span>
             <Button size="sm" disabled={pending} onClick={save}>
               Save settings
             </Button>
