@@ -110,7 +110,17 @@ function Workbench({
     setDialog('ask');
   };
   const close = () => setDialog(undefined);
-  const create = (kind: NewKind, folder?: string) => setDialog({ kind, folder });
+  const focusNew = useRef(false);
+  useLayoutEffect(() => {
+    if (!request?.id || !focusNew.current) return;
+    focusNew.current = false;
+    screen.current?.querySelector<HTMLInputElement>('[data-request-url]')?.focus();
+  }, [request?.id]);
+  const create = (kind: NewKind, folder?: string) => {
+    if (kind !== 'request') return setDialog({ kind });
+    focusNew.current = true;
+    s.create('request', '', folder);
+  };
   const duplicate = (copy: ApiEnvironment) => setDialog({ kind: 'environment', copy });
   return (
     <div
@@ -124,6 +134,7 @@ function Workbench({
         machine={machine}
         setDialog={setDialog}
         create={create}
+        newProtocol={() => setDialog({ kind: 'request' })}
         ask={() => ask('ask')}
         studioWindow={studioWindow}
       />
@@ -302,11 +313,11 @@ function Workbench({
           ) : (
             <CenteredState
               icon={Boxes}
-              title="Create your first collection"
-              message="Start with a blank collection or import a Postman or OpenAPI file."
+              title="Start with a request"
+              message="Enter a URL or import a Postman or OpenAPI file."
               action={
                 <div className="flex gap-2">
-                  <Button onClick={() => create('collection')}>New collection</Button>
+                  <Button onClick={() => create('request')}>New request</Button>
                   <Button variant="outline" onClick={() => setDialog('import')}>
                     Import file
                   </Button>

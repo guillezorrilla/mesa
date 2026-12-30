@@ -29,6 +29,15 @@ const first: ApiWorkspace = {
 };
 const replace = <T extends { id: string }>(list: T[], item: T) =>
   list.map((old) => (old.id === item.id ? item : old));
+function untitledName(requests: ApiRequest[]) {
+  const names = new Set(requests.map((r) => r.name));
+  const base = 'Untitled request';
+  if (!names.has(base)) return base;
+  let n = 2;
+  while (names.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
 export type NewKind = 'workspace' | 'collection' | 'environment' | 'request';
 export type Studio = ReturnType<typeof useStudio>;
 
@@ -253,10 +262,11 @@ export function useStudio(
         collections: [{ id, name, description: '', requests: [], variables: [] }],
         environments: [],
       });
-    } else if (collection) {
+    } else {
+      const target = collection ?? collections[0];
       const row: ApiRequest = {
         id,
-        name,
+        name: name || untitledName(requests),
         folder,
         url: '',
         ...(client && { client }),
@@ -267,10 +277,17 @@ export function useStudio(
         settings: workspace.defaults ?? initialSettings,
       };
       update({
-        collections: replace(collections, {
-          ...collection,
-          requests: [...collection.requests, row],
-        }),
+        collections: target
+          ? replace(collections, { ...target, requests: [...target.requests, row] })
+          : [
+              {
+                id: crypto.randomUUID(),
+                name: 'My collection',
+                description: '',
+                variables: [],
+                requests: [row],
+              },
+            ],
         view: openView(id),
       });
     }

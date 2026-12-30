@@ -11,7 +11,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { MenuRow } from '@/components/controls/MenuRow';
 import { Badge } from '@/components/ui/badge';
@@ -35,16 +35,19 @@ export function StudioHeader({
   studio: s,
   machine,
   setDialog,
+  newProtocol,
   create,
   ask,
   studioWindow,
 }: Actions & {
   machine: string | undefined;
+  newProtocol: () => void;
   setDialog: (kind: 'import' | 'sharing' | 'reload') => void;
   ask: () => void;
   studioWindow?: StudioWindow;
 }) {
-  const { workspace, collection } = s;
+  const { workspace } = s;
+  const openingRequest = useRef(false);
   const apart = !!studioWindow?.side;
   const tools = useId();
   return (
@@ -73,13 +76,24 @@ export function StudioHeader({
             New
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {(['request', 'collection', 'environment', 'workspace'] as const).map((kind) => (
-            <DropdownMenuItem
-              key={kind}
-              disabled={kind === 'request' && !collection}
-              onSelect={() => create(kind)}
-            >
+        <DropdownMenuContent
+          onCloseAutoFocus={(event) => {
+            if (!openingRequest.current) return;
+            event.preventDefault();
+            openingRequest.current = false;
+            create('request');
+          }}
+        >
+          <DropdownMenuItem
+            onSelect={() => {
+              openingRequest.current = true;
+            }}
+          >
+            New request
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={newProtocol}>New protocol request</DropdownMenuItem>
+          {(['collection', 'environment', 'workspace'] as const).map((kind) => (
+            <DropdownMenuItem key={kind} onSelect={() => create(kind)}>
               New {kind}
             </DropdownMenuItem>
           ))}
@@ -174,7 +188,7 @@ export function StudioTabs({
   toggleLibrary,
   create,
 }: Actions & { toggleLibrary: () => void }) {
-  const { workspace, request, collection } = s;
+  const { workspace, request } = s;
   return (
     <div className="flex shrink-0 items-center gap-2 border-b bg-panel px-2 py-1.5">
       <IconButton icon={PanelLeft} label="Toggle library" onClick={toggleLibrary} />
@@ -189,10 +203,8 @@ export function StudioTabs({
             close={() => s.close(r.id)}
           />
         ))}
-        {collection && (
-          <IconButton icon={Plus} label="Add request" onClick={() => create('request')} />
-        )}
       </div>
+      <IconButton icon={Plus} label="Add request" onClick={() => create('request')} />
       <div className="flex w-36 max-w-[38%] items-center @max-[60rem]/studio:w-28">
         <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <NativeSelect

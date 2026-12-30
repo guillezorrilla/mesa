@@ -14,6 +14,7 @@ import {
   fakePlatform,
   fill,
   labelled,
+  menuItems,
   radio,
   renderWithMesa,
   tab,
@@ -90,7 +91,8 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`);
   const output = () => labelled('Protocol events')?.textContent;
   const create = async (kind: ApiProtocol['kind']) => {
-    await click(labelled('Add request'));
+    await click(button('New'));
+    await click(menuItems().find((item) => item.textContent === 'New protocol request'));
     await fill(labelled('Name') as HTMLInputElement, `Ships ${kind}`);
     await choose(labelled('Request client'), kind);
     await click(button('Create'));
