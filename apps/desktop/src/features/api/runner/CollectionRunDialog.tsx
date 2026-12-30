@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Play } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -232,7 +233,7 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
           </p>
         </div>
         {s.selected.some((r) => !r.settings.verifyTls) && (
-          <p className="text-state-failed">At least one request has TLS verification off.</p>
+          <ErrorLine>At least one request has TLS verification off.</ErrorLine>
         )}
       </fieldset>
     </ActionDialog>

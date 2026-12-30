@@ -308,7 +308,7 @@ Commands:
   ports [session]                                 List the local URLs sessions' dev servers printed in their windows, listening first, or one session's
   pr-events                                       List new PR events (checks, reviews, comments) for live sessions' branches; --deliver forwards them into idle sessions
   report <kind> <text>                            Report your work to the session that started you: done, failed, or blocked (it must act), or ask it a question; it goes to your parent with Mesa's other child reports
-  reports [session]                               List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks
+  reports [session]                               List pending child reports. With --deliver, send to idle Chat or supported Codex and Claude Code Terminals and keep other news for agent hooks
   reports reply <question> <answer>               Answer a worker's question through mesa send and mark it answered
   reports deny <worker>                           From a worker's parent: turn down the worker's permission prompt with a reason, which it gets as its next message; the person can still answer first, and the first answer wins
   reports allow <worker>                          From a worker's parent, with sessions.coordinatorAllows on: allow the worker's permission prompt once, with a reason; refused when a project's mesa.yaml sets coordinatorAllows: false or the guardrail blocks or asks

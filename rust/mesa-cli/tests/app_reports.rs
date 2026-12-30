@@ -374,6 +374,279 @@ mod parent_news {
     }
 
     #[test]
+    fn idle_parent_recovers_only_after_its_own_confirmed_turn() {
+        let live = family("codex");
+        live.idle_codex(PARENT);
+        let event = |name: &str, thread: &str, turn: &str| {
+            json!({
+                "event":name, "agent":"codex", "mesaSessionId":PARENT, "agentSessionId":thread,
+                "at":"2026-01-01T11:00:00.000Z", "payload":{"session_id":thread,"turn_id":turn}
+            })
+        };
+        let foreign = "4b1c0de0-0000-4000-8000-000000000002";
+        let mut log = String::new();
+        for mut e in [
+            event("SessionIdentityAmbiguous", foreign, ""),
+            event("SessionStart", NATIVE, ""),
+            event("UserPromptSubmit", NATIVE, "turn"),
+            event("Stop", NATIVE, "another"),
+            event("Stop", foreign, "turn"),
+            event("UserPromptSubmit", NATIVE, "fresh"),
+            event("SubagentStop", NATIVE, "fresh"),
+        ] {
+            if e["event"] == "SubagentStop" {
+                e["payload"]["agent_id"] = json!("worker");
+            }
+            log.push_str(&format!("{e}\n"));
+            live.write(LOG, &log);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+        }
+        let mut child = event("Stop", NATIVE, "fresh");
+        child["payload"]["agent_id"] = json!("worker");
+        log.push_str(&format!("{child}\n"));
+        live.write(LOG, &log);
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        assert!(!live.home.join("native").exists());
+        let stop = event("Stop", NATIVE, "fresh");
+        let restored = format!("{log}{stop}\n");
+        for marker in ["SessionIdentityChanged", "SessionIdentityAmbiguous"] {
+            let later = event(marker, foreign, "");
+            let guarded = if marker == "SessionIdentityChanged" {
+                format!("{later}\n{restored}")
+            } else {
+                format!("{restored}{later}\n")
+            };
+            live.write(LOG, &guarded);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+        }
+        let continuation = event("StopContinued", NATIVE, "fresh");
+        live.write(LOG, &format!("{restored}{continuation}\n"));
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        for invalid in [
+            format!("{restored}{stop}\n"),
+            format!("{log}{continuation}\n{stop}\n"),
+            format!(
+                "{restored}{}\n{stop}\n",
+                event("StopContinued", NATIVE, "other")
+            ),
+        ] {
+            live.write(LOG, &invalid);
+            assert_eq!(deliver(&live)[0]["status"], "waiting");
+        }
+        live.write(LOG, &format!("{restored}{continuation}\n{stop}\n"));
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        assert_eq!(sent[0]["via"], "codex-queue");
+        assert!(live.read("native").contains("continue the person's task"));
+        assert_eq!(deliver(&live), json!([]));
+        assert_eq!(live.read("native").matches("c3c3c3c3 (").count(), 1);
+        assert!(!live.home.join("unexpected").exists());
+    }
+
+    fn reporting_family(agent: &str, view: &str) -> Live {
+        let live = family(agent);
+        live.session(
+            PARENT,
+            json!({"agent":agent,"agentSessionId":NATIVE,"view":view}),
+        );
+        for (child, provider) in [
+            ("c3c3c3c3", "claude"),
+            ("a1a1a1a1", "codex"),
+            ("b2b2b2b2", "antigravity"),
+        ] {
+            live.session(child, json!({"parent":PARENT,"agent":provider,"view":view}));
+            live.json(
+                &["report", "done", provider, "--json"],
+                &[("MESA_SESSION_ID", child)],
+            );
+        }
+        live
+    }
+
+    fn all_children_once(text: &str) {
+        for child in ["a1a1a1a1", "b2b2b2b2", "c3c3c3c3"] {
+            assert_eq!(text.matches(&format!("{child} (")).count(), 1, "{text}");
+        }
+    }
+
+    fn claude_wake(live: &Live, id: &str) -> (Option<i32>, String, String) {
+        let path = live.home.join(".mesa/default/sessions/p1a2b3c4.wake");
+        let payload = json!({"hook_event_name":"FileChanged","session_id":id,"file_path":path});
+        live.run(
+            &["hook", "claude", "--continues"],
+            &payload.to_string(),
+            &[("MESA_SESSION_ID", PARENT)],
+        )
+    }
+
+    #[test]
+    fn claude_rechecks_idle_and_inbox_before_taking_a_gate_without_workers() {
+        let live = Live::new();
+        let now = super::common::now();
+        let last = json!({"state":"idle","confidence":0.8,"source":"hook","at":now});
+        live.session(
+            PARENT,
+            json!({"agent":"claude","agentSessionId":NATIVE,"lastState":last}),
+        );
+        let gate = json!({
+            "id":"p1a2b3c4:gate:g-1234","parent":PARENT,"child":PARENT,"childName":"gate g-1234",
+            "kind":"gate","at":now,"message":"Which chart?","gate":"g-1234","task":"t-a1","option":"Buoys"
+        });
+        let ledger = json!({"since":now,"pending":[gate]});
+        live.write(".mesa/default/reports.json", &ledger.to_string());
+        assert_eq!(deliver(&live)[0]["status"], "waiting");
+        let wake = || claude_wake(&live, NATIVE);
+        for event in [
+            "UserPromptSubmit",
+            "PermissionRequest",
+            "StopContinued",
+            "Stop",
+        ] {
+            let hook = json!({"event":event,"agent":"claude","agentSessionId":NATIVE,
+                "at":now,"payload":{"session_id":NATIVE},"asksPerson":event=="Stop"});
+            live.write(LOG, &format!("{hook}\n"));
+            assert_eq!(wake().0, Some(0), "{event}");
+        }
+        let stop = json!({"event":"Stop","agent":"claude","agentSessionId":NATIVE,"at":now});
+        live.write(LOG, &format!("{stop}\n"));
+        let inbox = ".mesa/default/session-queue.json";
+        live.write(inbox, "broken");
+        assert_eq!(wake().0, Some(0));
+        let message = json!({"id":"m-a1","session":PARENT,"text":"Tide tables","at":now});
+        live.write(inbox, &json!([message]).to_string());
+        let (code, words, _) = wake();
+        assert_eq!(code, Some(2));
+        assert_eq!(words, "Tide tables");
+        assert_eq!(pending(&live), 1);
+        let (code, words, err) = wake();
+        assert_eq!(code, Some(2), "{words}{err}");
+        assert!(words.contains("Buoys"), "{words}");
+        assert_eq!(wake().0, Some(0));
+        assert_eq!(pending(&live), 0);
+        let receipts = live.json(&["receipts", "--kind", "decision", "--json"], &[]);
+        let receipt = &receipts["data"][0]["receipt"];
+        assert_eq!(receipt["outputs"]["confidence"], 0.8, "{receipts}");
+        assert_eq!(receipt["decisions"][0]["probabilities"]["idle"], 0.8);
+    }
+
+    #[test]
+    fn terminal_parent_takes_each_providers_reports_once() {
+        for agent in ["codex", "claude", "antigravity"] {
+            let live = reporting_family(agent, "terminal");
+            let signal = live.home.join(".mesa/default/sessions/p1a2b3c4.wake");
+            if agent == "codex" {
+                live.idle_codex(PARENT);
+                for (event, thread) in [
+                    ("SessionStart", "other"),
+                    ("UserPromptSubmit", NATIVE),
+                    ("Stop", NATIVE),
+                ] {
+                    let payload =
+                        json!({"session_id":thread,"turn_id":"one","hook_event_name":event});
+                    let (status, out, err) = live.run(
+                        &["hook", "codex", "--json"],
+                        &payload.to_string(),
+                        &[("MESA_SESSION_ID", PARENT)],
+                    );
+                    assert_eq!(status, Some(0), "{out}{err}");
+                }
+                assert!(live.read(LOG).contains("SessionIdentityAmbiguous"));
+            }
+            let state = |state: &str| {
+                let last =
+                    json!({"state":state,"confidence":1,"source":"hook","at":super::common::now()});
+                live.session(
+                    PARENT,
+                    json!({"agent":agent,"agentSessionId":NATIVE,"lastState":last}),
+                )
+            };
+            for waiting in ["working", "waiting-question", "waiting-permission"] {
+                state(waiting);
+                assert_eq!(deliver(&live)[0]["status"], "waiting");
+                assert!(!signal.exists() && !live.home.join("native").exists());
+            }
+            state("idle");
+            let sent = deliver(&live);
+            if agent == "codex" {
+                assert_eq!(sent[0]["via"], "codex-queue", "{sent}");
+                all_children_once(&live.read("native"));
+            } else {
+                assert_eq!(sent[0]["status"], "waiting");
+                assert_eq!(pending(&live), 3);
+                if agent == "claude" {
+                    assert!(signal.is_file());
+                    let wake = |id| claude_wake(&live, id);
+                    assert_eq!(wake("other").0, Some(0));
+                    state("waiting-question");
+                    assert_eq!(wake(NATIVE).0, Some(0));
+                    state("idle");
+                    let (code, words, err) = wake(NATIVE);
+                    assert_eq!(code, Some(2), "{words}{err}");
+                    all_children_once(&words);
+                    assert_eq!(wake(NATIVE).0, Some(0));
+                } else {
+                    assert!(!signal.exists());
+                    all_children_once(&hook(&live, agent, "PreInvocation", ""));
+                }
+            }
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!live.home.join("unexpected").exists());
+        }
+    }
+
+    #[test]
+    fn structured_parent_takes_each_providers_reports_once() {
+        use super::common::phone::{host, request};
+        use std::io::Write;
+        for agent in ["codex", "claude", "antigravity"] {
+            let live = reporting_family(agent, "structured");
+            live.tool(
+                "tmux",
+                r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@p1a2b3c4\t123\tmesa\t/\t1\t0\t\t\tlatest\n' ;;
+  *show-hooks*|*set-hook*) exit 0 ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#,
+            );
+            let event = |name: &str, asked: bool| {
+                let line = json!({
+                    "event":name,"at":super::common::now(),"agent":agent,"agentSessionId":NATIVE,
+                    "mesaSessionId":PARENT,"payload":{"session_id":NATIVE},"asksPerson":asked
+                });
+                live.write(LOG, &format!("{line}\n"));
+            };
+            event("UserPromptSubmit", false);
+            let active = deliver(&live);
+            assert_eq!(active[0]["state"], "working", "{agent}: {active}");
+            assert_eq!(active[0]["status"], "waiting");
+            event("Stop", true);
+            let held = deliver(&live);
+            assert!(
+                held[0]["reason"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("question"),
+                "{agent}: {held}"
+            );
+            assert_eq!(pending(&live), 3);
+            event("Stop", false);
+            let socket = host(&live, PARENT);
+            let response = std::thread::spawn(move || {
+                let (mut stream, body) = request(&socket);
+                writeln!(stream, "{{\"ok\":true}}").unwrap();
+                body
+            });
+            let sent = deliver(&live);
+            assert_eq!(sent[0]["status"], "delivered", "{agent}: {sent}");
+            let body = response.join().unwrap();
+            assert_eq!(body["type"], "send");
+            all_children_once(body["text"].as_str().unwrap());
+            assert_eq!(deliver(&live), json!([]));
+            assert!(!live.home.join("unexpected").exists());
+        }
+    }
+
+    #[test]
     fn it_waits_for_the_answer_to_a_question() {
         let live = family("claude");
         assert!(!hook(&live, "claude", "Stop", QUESTION).contains("News from"));

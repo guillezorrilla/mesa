@@ -111,7 +111,7 @@ Example: `cat checks.json | mesa api check --json`
 
 Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
 
-Example: `mesa api run --json < run.json`
+Example: `cat run.json | mesa api run --json`
 
 ### `mesa api cancel`
 
@@ -2697,7 +2697,7 @@ Example: `mesa report done "Counted 12 tide tables; none missing" --files docs/t
 
 ### `mesa reports [session] [--deliver]`
 
-List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks
+List pending child reports. With --deliver, send to idle Chat or supported Codex and Claude Code Terminals and keep other news for agent hooks
 
 - `--deliver`: Send due reports to idle Chat parents. Terminal parents receive news through hooks, a finished turn is held until its child stays idle (sessions.reportHoldSeconds), a done report while another child works (2 minutes at most), and news a parent cannot act on rides with its next report
 

@@ -52,7 +52,11 @@ impl Source {
             result.passed = false;
             result.actual = UNAVAILABLE.into();
         } else if result.actual != UNAVAILABLE {
-            result.actual = "Hidden".into();
+            result.actual = match check {
+                Check::Header { name, .. } if !super::sensitive(name) => MASK,
+                _ => "Hidden",
+            }
+            .into();
         }
     }
 }

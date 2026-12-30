@@ -61,6 +61,11 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
     }
     for (index, request) in &steps {
         if let Some(binding) = &request.runner_hooks.output {
+            if binding.name == "previous" && !plan.captures.is_empty() {
+                return Err(Failure::usage(format!(
+                    "/collection/requests/{index} - The name previous is reserved for step captures."
+                )));
+            }
             reserved.insert(&binding.name);
         }
         if let Some(input) = &request.runner_hooks.input
@@ -144,7 +149,7 @@ pub(super) fn answer(call: &Call, input: &str) -> Result<ExitCode, Failure> {
         "Run {state}. {} of {planned} steps, {failed} failed.",
         results.len()
     );
-    say_data(
+    let _ = say_data(
         call.json,
         &json!({"state":state, "planned":planned, "failed":failed, "steps":results}),
         &summary,

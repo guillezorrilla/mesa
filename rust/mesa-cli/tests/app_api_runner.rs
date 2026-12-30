@@ -251,6 +251,18 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     let mut plan = import(
         "const _ = require('lodash'); pm.collectionVariables.set('orderId', _.get(pm.response.json(), 'data.id'));",
     );
+    let mut conflict = plan.clone();
+    conflict["collection"]["requests"][0]["runnerHooks"]["output"]["name"] = json!("previous");
+    let id = conflict["collection"]["requests"][1]["id"]
+        .as_str()
+        .unwrap();
+    conflict["captures"] = json!({(id):"/data/id"});
+    assert!(
+        run(&conflict, 2)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("reserved")
+    );
     let mut missing = plan.clone();
     missing["dataset"]["text"] = json!("other\none");
     run(&missing, 2);

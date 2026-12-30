@@ -65,6 +65,7 @@ pub(crate) fn turn_reports(
         parent: parent.to_owned(),
         records,
         hold,
+        idle_confidence: None,
     }))
 }
 
@@ -93,11 +94,19 @@ pub(crate) struct Plan {
     )>,
 }
 
-/// A parent's turn end with children reporting to it.
+pub(super) fn pending_reports(call: &Call, parent: &str) -> bool {
+    let file = crate::profile::context::path_of(call, "reports");
+    matches!(crate::reports::ledger::read(Path::new(&file)), Some(Ok(Some(ledger)))
+        if ledger["pending"].as_array().is_some_and(|pending|
+            pending.iter().any(|m| m["parent"] == parent && m["uncertain"] != true)))
+}
+
+/// A parent with news to collect at a hook or on idle delivery.
 pub(crate) struct TurnReports {
     pub(crate) parent: String,
     pub(crate) records: Vec<Value>,
     pub(crate) hold: f64,
+    pub(crate) idle_confidence: Option<f64>,
 }
 
 /// Everything `hookEvent` does after the event, for a record as it will be (`after`); `None`
@@ -163,14 +172,7 @@ pub(crate) fn plan(
     if plan.messages
         && event != "Stop"
         && let Some(r) = owner.filter(|r| r["view"] != "structured")
-        && let Some(Ok(Some(ledger))) = crate::reports::ledger::read(Path::new(
-            &crate::profile::context::path_of(call, "reports"),
-        ))
-        && ledger["pending"].as_array().is_some_and(|pending| {
-            pending
-                .iter()
-                .any(|m| m["parent"] == r["id"] && m["uncertain"] != true)
-        })
+        && pending_reports(call, r["id"].as_str()?)
     {
         plan.reports = turn_reports(call, &config()?, dir, r["id"].as_str()?).flatten();
     }

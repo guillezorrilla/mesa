@@ -121,7 +121,7 @@
     {
       "name": "api run",
       "summary": "Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation",
-      "example": "mesa api run --json < run.json"
+      "example": "cat run.json | mesa api run --json"
     },
     {
       "name": "api cancel",
@@ -4925,7 +4925,7 @@
     },
     {
       "name": "reports",
-      "summary": "List pending child reports. With --deliver, send to idle Chat or supported Codex parents and keep other news for agent hooks",
+      "summary": "List pending child reports. With --deliver, send to idle Chat or supported Codex and Claude Code Terminals and keep other news for agent hooks",
       "args": [
         "session?"
       ],

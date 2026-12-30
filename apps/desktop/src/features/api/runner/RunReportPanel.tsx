@@ -1,5 +1,6 @@
 import type { ApiCollection, ApiRunReport } from '@mesa/core/browser';
 import { CopyField } from '@/components/controls/CopyField';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { Badge } from '@/components/ui/badge';
 import {
   Table,
@@ -73,13 +74,17 @@ export function RunReportPanel({
                 {step.waitMs && <p className="text-muted-foreground">Waited {step.waitMs} ms</p>}
               </TableCell>
               <TableCell>
-                {step.error && <p className="text-state-failed">{errors[step.error]}</p>}
+                {step.error && <ErrorLine>{errors[step.error]}</ErrorLine>}
                 {!step.error && !step.outcomes.length && 'No checks'}
                 {step.outcomes.map((check, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: The immutable report can contain identical checks.
-                  <p key={i} className={check.passed ? 'text-state-done' : 'text-state-failed'}>
-                    {check.passed ? 'Passed' : 'Failed'} - {check.label}
-                  </p>
+                  <div key={i}>
+                    {check.passed ? (
+                      <p className="text-state-done">Passed - {check.label}</p>
+                    ) : (
+                      <ErrorLine>Failed - {check.label}</ErrorLine>
+                    )}
+                  </div>
                 ))}
               </TableCell>
             </TableRow>

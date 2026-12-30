@@ -198,7 +198,12 @@ fn children_default_to_their_parents_agent() {
     let inside = common::bots::inside(parent);
     live.session(parent, serde_json::json!({"agent": "codex"}));
     let worker = ["worker", "lantern-cove", "count the boats", "--json"];
-    assert_eq!(live.json(&worker, &inside)["data"]["agent"], "codex");
+    let receipt = live.json(&worker, &inside)["data"].clone();
+    assert_eq!(receipt["agent"], "codex");
+    assert_eq!(
+        receipt["next"],
+        "continue ready work; yield when only worker reports remain"
+    );
 
     live.session(parent, serde_json::json!({"agent": "antigravity"}));
     let open = ["open", "lantern-cove", "--parent", parent, "--json"];
