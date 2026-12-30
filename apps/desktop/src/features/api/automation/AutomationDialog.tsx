@@ -51,7 +51,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
             onRetry={read.refresh}
           />
         ) : (
-          <Working>Reading monitor...</Working>
+          <Working>Reading monitor</Working>
         )}
       </ActionDialog>
     );
@@ -71,7 +71,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
         </>
       }
     >
-      <div className="grid min-w-0 gap-4 bg-background text-sm">
+      <div className="grid min-w-0 gap-4 bg-background text-sm **:disabled:cursor-not-allowed **:focus-visible:transition-none **:data-[slot=button]:transition-colors">
         <TabLine
           label="Local automation"
           tabs={[
@@ -83,7 +83,7 @@ export function AutomationDialog({ close }: { close: () => void }) {
           ]}
           value={tab}
           onChange={setTab}
-          className="gap-4 overflow-x-auto border-b"
+          className="gap-1 overflow-x-auto border-b *:px-2 *:py-2 *:focus-visible:ring-inset *:active:bg-accent"
         />
         {tab === 'Monitor' && (
           <>
