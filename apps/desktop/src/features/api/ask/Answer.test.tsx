@@ -42,12 +42,17 @@ const time = (minute: number) => `2026-09-25T12:0${minute}:00.000Z`;
 
 let show: (rows: TreeRow[]) => void = () => {};
 let respond: (exchange: string) => void = () => {};
-const seen = async (state: 'idle' | 'working' | 'waiting-permission', reply?: [string, number]) => {
+const seen = async (
+  state: 'idle' | 'working' | 'waiting-permission',
+  reply?: [string, number],
+  used?: number,
+) => {
   await act(async () =>
     show([
       managedRow('reef', {
         agentSessionId: 'native',
         lastState: { state, confidence: 1, at: time(reply?.[1] ?? 1), source: 'hook' },
+        ...(used && { context: { used, window: 200_000, at: time(5), source: 'transcript' } }),
         ...(reply && { lastReply: { text: reply[0], at: time(reply[1]) } }),
       }),
     ]),
@@ -137,12 +142,17 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
     'Reading more.',
     'A note is required.',
     'No.',
+    'Yes.',
   ]);
   await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
   await attached();
   await fill(goal(), 'Why?');
   await click(button('Start session'));
   await attached();
+
+  // Interrupted in its own session before any turn finished.
+  await seen('idle');
+  expect(text()).not.toContain('Let me look.');
 
   // A permission prompt pauses the turn: its words so far are no answer, and no follow-up goes in.
   await seen('waiting-permission');
@@ -164,7 +174,7 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   await fill(goal(), 'Try again');
   await click(button('Send follow-up'));
   await attached();
-  await seen('idle', ['A note is required.', 5]);
+  await seen('idle', ['A note is required.', 5], 40);
   expect(text()).toContain('A note is required.');
 
   // An answered conversation carries nothing twice, even from before the turn that left it out.
@@ -172,11 +182,21 @@ test('investigate retest takes no paused or stopped answer, and sends its contex
   await click(button('Send follow-up'));
   await attached();
   expect(prompts[3]).toBe('Which rule?');
+
+  // A smaller context use is a compaction, so the next question brings everything again.
+  await seen('idle', ['No.', 7], 45);
+  await fill(goal(), 'Still?');
+  expect(labelled('Remove request')).toBeUndefined();
+  await seen('idle', ['No.', 7], 10);
+  expect(labelled('Remove request')).toBeDefined();
+  await click(button('Send follow-up'));
+  await attached();
+  expect(prompts[4]).toBe('Still?|POST /orders|HTTP 422|cove');
 });
 
 test('investigate retest keeps removed context out of a new response and rechecks the code on Apply', async () => {
   const applied: ApiRequest[] = [];
-  const { bridge, move } = fixture(['Add a note.']);
+  const { bridge, calls, prompts, move } = fixture(['Add a note.']);
   await renderWithMesa(<Draft onRequest={(next) => applied.push(next)} />, bridge);
   await attached();
   await click(labelled('Remove request'));
@@ -190,11 +210,22 @@ test('investigate retest keeps removed context out of a new response and recheck
 
   await fill(goal(), 'Why?');
   await click(button('Start session'));
+  // Only what was shown goes, to a session outside the project.
+  expect(prompts).toEqual(['Why?|HTTP 422']);
+  expect(calls.find((args) => args[1] === 'open')).toContain('--general');
   await seen('idle', ['Add a note.', 1]);
+  await click(button('Add request'));
+  await attached();
+  expect(labelled('Remove request')).toBeDefined();
+  expect(labelled('Remove response')).toBeUndefined();
+  await click(labelled('Remove request'));
+  await attached();
   expect(button('Apply to draft')).toBeDefined();
   move();
   await click(button('Apply to draft'));
   await attached();
   expect(applied).toEqual([]);
   expect(text()).toContain('Inconclusive: the code changed');
+  expect(prompts).toHaveLength(1);
+  expect(calls.some((args) => args[1] === 'api' && args[2] === 'send')).toBe(false);
 });

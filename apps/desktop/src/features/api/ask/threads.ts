@@ -18,6 +18,8 @@ export type Turn = {
   after?: string;
   /** A completed answer from the same transcript turn as the submitted prompt. */
   reply?: string;
+  /** The context use, in percent, read with its answer: a later drop is a compaction. */
+  contextUsed?: number;
   /** Stopped from here, so what the agent had written is no answer. */
   stopped?: boolean;
   /** A correction taken from its answer, and the draft before it. */
@@ -84,6 +86,24 @@ export function useThreads(request: (string | undefined)[], exchange: (string | 
       };
     });
   return { thread: read(all), change };
+}
+
+/**
+ * The newest version of each part agent session `agentSessionId` still has, however many turns ago
+ * it read it. A context use that fell, or went away, was compacted: what came before is not relied on.
+ */
+export function carriedParts(turns: Turn[], agentSessionId?: string, contextUsed?: number) {
+  let carried = new Map<ApiAttachment['kind'], ApiAttachment>();
+  let used: number | undefined;
+  for (const turn of turns) {
+    if (turn.agentSessionId && turn.agentSessionId !== agentSessionId) continue;
+    for (const part of turn.attachments) carried.set(part.kind, part);
+    if (used !== undefined && turn.contextUsed !== undefined && turn.contextUsed < used)
+      carried = new Map();
+    used = turn.contextUsed ?? used;
+  }
+  if (used !== undefined && (contextUsed ?? 0) < used) carried = new Map();
+  return carried;
 }
 
 export const changeTurn = (

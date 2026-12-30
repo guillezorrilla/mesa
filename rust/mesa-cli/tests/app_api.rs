@@ -755,6 +755,19 @@ fn api_investigate_retest() {
     assert!(next_prompt.contains("mesa-request") && next_prompt.contains("mesa-fix"));
     assert!(!next_prompt.contains("private") && !next_prompt.contains("<request>"));
 
+    // Irrelevant data adds little, a follow-up is smaller, and a fresh session gets it all again.
+    let fresh = ask(
+        &project,
+        json!({"kind":"investigate","question":"Which rule failed?",
+            "request":request, "response":large}),
+    );
+    let fresh = fresh["data"]["prompt"].as_str().unwrap();
+    assert!(large["body"].as_str().unwrap().len() > 5_000);
+    assert!(fresh.len() < 2_600, "{} bytes", fresh.len());
+    assert!(next_prompt.len() < fresh.len());
+    assert!(fresh.contains("<request>") && fresh.contains("Project: lantern-cove"));
+    assert!(fresh.contains("int_type") && !fresh.contains("Same masked context"));
+
     // A removed project leaves nothing of it, and a 200 of the wrong type is a contract finding.
     let mut wrong = refused.clone();
     wrong["status"] = json!(200);
@@ -855,6 +868,14 @@ fn api_investigate_retest() {
     live.write(handler, "// after");
     assert_eq!(propose(version, fix)["kind"], "stale");
     assert_eq!(propose(commit, fix)["kind"], "fix");
+
+    // A file git does not track yet counts by its content's change, not only its name.
+    live.write("code/lantern-cove/draft.rs", "// one");
+    let draft = ask(&project, json!({"kind":"investigate","question":"Why?"}));
+    let version = draft["data"]["revision"].as_str().unwrap();
+    assert_eq!(propose(version, fix)["kind"], "fix");
+    live.write("code/lantern-cove/draft.rs", "// a second version");
+    assert_eq!(propose(version, fix)["kind"], "stale");
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 

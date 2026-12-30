@@ -13,7 +13,7 @@ import { warningOf } from '@/components/status/Toast';
 import { useAgentOf } from '@/features/models/useDefaultAgent';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import type { Change, Thread, Turn } from './threads';
+import { type Change, carriedParts, type Thread, type Turn } from './threads';
 import { useAnswer } from './useAnswer';
 
 // Upload labels, multipart values and inactive body editors never belong to an investigation.
@@ -88,12 +88,10 @@ export function useAsk(props: AskProps) {
   const row = active ? sessions.find((each) => each.id === active.session) : holder;
   useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
-  // The newest version of each part this agent session read, however many turns ago.
-  const carried = new Map(
-    active?.turns
-      .filter((turn) => !turn.agentSessionId || turn.agentSessionId === row?.agentSessionId)
-      .flatMap((turn) => turn.attachments)
-      .map((part) => [part.kind, part]),
+  const carried = carriedParts(
+    active?.turns ?? [],
+    row?.agentSessionId,
+    row?.managed ? row.context?.used : undefined,
   );
   const known =
     previous?.reply &&
@@ -251,7 +249,9 @@ export function useAsk(props: AskProps) {
     has,
     attached,
     /** Removed here, yet the agent read it earlier in this conversation. */
-    remembered: (part: 'request' | 'response') => !attached(part) && carried.has(part),
+    remembered: (part: 'request' | 'response') =>
+      !attached(part) &&
+      !!active?.turns.some((turn) => turn.attachments.some((a) => a.kind === part)),
     toggle: (part: 'request' | 'response') =>
       change(({ detached }) => ({
         detached: detached.includes(part)

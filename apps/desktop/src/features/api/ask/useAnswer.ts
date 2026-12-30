@@ -8,7 +8,7 @@ import { type Change, type Conversation, changeTurn, type Turn } from './threads
  * Rows are oldest first. Older transcripts have prompt boundaries but no turn ids. `finishedAt` is
  * when the agent last ended a turn: before the prompt, this one was interrupted or still runs.
  */
-function answerOf(turn: Turn, messages: ChatItem[], finishedAt?: string) {
+function answerOf(turn: Turn, messages: ChatItem[], finishedAt: string) {
   const after = turn.after ? messages.findIndex((item) => item.id === turn.after) : -1;
   if (turn.after && after < 0) return;
   let promptId: string | undefined;
@@ -23,7 +23,7 @@ function answerOf(turn: Turn, messages: ChatItem[], finishedAt?: string) {
         item.from === 'you' &&
         (text === turn.prompt.trim() || text.endsWith(`\n${turn.prompt.trim()}`))
       ) {
-        if (item.at && finishedAt && Date.parse(finishedAt) < Date.parse(item.at)) return;
+        if (item.at && Date.parse(finishedAt) < Date.parse(item.at)) return;
         promptId = item.turnId ?? item.id;
       }
     } else if (promptId && (!item.turnId || item.turnId === promptId)) {
@@ -44,7 +44,9 @@ export function useAnswer(
   const pending = latest?.reply || latest?.stopped ? undefined : latest;
   const session = active?.session;
   const agentSessionId = row?.agentSessionId;
-  const finishedAt = row?.managed ? (row.lastReply?.at ?? row.lastState.at) : undefined;
+  // Every agent's finished turn logs its reply, so without one nothing has been answered yet.
+  const finishedAt = row?.managed ? row.lastReply?.at : undefined;
+  const contextUsed = row?.managed ? row.context?.used : undefined;
   const signal =
     row?.managed &&
     row.agent === active?.runsWith.agent &&
@@ -54,7 +56,7 @@ export function useAnswer(
       ? finishedAt
       : undefined;
   const keep = useEffectEvent((session: string, turn: string, reply: string) => {
-    change((now) => changeTurn(now, session, turn, { reply, agentSessionId }));
+    change((now) => changeTurn(now, session, turn, { reply, agentSessionId, contextUsed }));
   });
   useEffect(() => {
     if (!session || !pending || !signal) return;
@@ -67,11 +69,11 @@ export function useAnswer(
         if (!current || !all.ok) return;
         messages = all.data.messages;
       }
-      const reply = answerOf(pending, messages, finishedAt);
+      const reply = answerOf(pending, messages, signal);
       if (reply) keep(session, pending.id, reply);
     });
     return () => {
       current = false;
     };
-  }, [call, session, pending, signal, finishedAt]);
+  }, [call, session, pending, signal]);
 }

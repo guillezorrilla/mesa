@@ -79,7 +79,6 @@ impl Code {
                 "--untracked-files=normal",
             ],
         )?;
-        // shortcut: an untracked file counts by name only, print its text when that hides an edit.
         let edits = status.as_ref().map_or("clean".into(), |status| {
             let diff = git(
                 root,
@@ -92,7 +91,8 @@ impl Code {
                 ],
             );
             let diff = diff.and_then(Result::ok).unwrap_or_default();
-            sha256(format!("{status}\n{diff}").as_bytes())[..12].to_owned()
+            let new = untracked(root);
+            sha256(format!("{status}\n{diff}\n{new}").as_bytes())[..12].to_owned()
         });
         Ok(Self {
             project: project.to_owned(),
@@ -128,6 +128,20 @@ impl Code {
             self.changed
         )
     }
+}
+
+/// Each untracked file with its size and time of change, never opened: it can be large or a pipe.
+fn untracked(root: &str) -> String {
+    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let files = git(root, &args).and_then(Result::ok).unwrap_or_default();
+    files
+        .split_terminator('\0')
+        .map(|name| {
+            let seen = std::fs::symlink_metadata(std::path::Path::new(root).join(name)).ok();
+            let seen = seen.map(|file| (file.len(), file.modified().ok()));
+            format!("{name:?} {seen:?}\n")
+        })
+        .collect()
 }
 
 /// The exact sanitized attachments, and the exact prompt once there is a question.
