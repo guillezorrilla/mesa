@@ -107,6 +107,11 @@ export function EventPanel({
   error: string;
   pendingAck: boolean;
 }) {
+  const replies = events.filter(
+    (event) =>
+      event.type === 'event' || (event.type === 'message' && event.direction === 'Received'),
+  );
+  const missed = replies.filter((event) => 'matches' in event && !event.matches).length;
   return (
     <section
       aria-label="Protocol events"
@@ -118,6 +123,11 @@ export function EventPanel({
       >
         <h3 className="font-semibold">Events</h3>
         <Muted>{state}</Muted>
+        {state !== 'Running' && missed > 0 && (
+          <span className="text-state-failed">
+            {missed} of {replies.length} replies did not match
+          </span>
+        )}
         {pendingAck && (
           <Muted>
             {state === 'Running'

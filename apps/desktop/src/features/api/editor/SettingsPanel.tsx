@@ -11,6 +11,7 @@ import { SettingSection } from '@/features/settings/SettingSection';
 import { SettingsQuery } from '@/features/settings/useMatches';
 import { LimitField } from './LimitField';
 import { initialSettings } from './settings';
+import { TimeoutRow } from './TimeoutRow';
 
 export function SettingsPanel({
   settings: local,
@@ -114,19 +115,7 @@ export function SettingsPanel({
               </NativeSelect>
             }
           />
-          <SettingRow
-            title="Request timeout (ms)"
-            htmlFor={`${id}timeout`}
-            control={
-              <LimitField
-                id={`${id}timeout`}
-                min={1}
-                max={120000}
-                value={settings.timeoutMs}
-                onChange={(timeoutMs) => onChange({ ...settings, timeoutMs })}
-              />
-            }
-          />
+          <TimeoutRow settings={settings} onChange={onChange} />
           <SettingRow
             title="Connection timeout (ms)"
             htmlFor={`${id}connect`}
