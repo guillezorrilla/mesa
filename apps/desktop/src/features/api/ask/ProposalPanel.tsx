@@ -1,4 +1,4 @@
-import { type ApiRequest, GENERAL_PROJECT } from '@mesa/core/browser';
+import { type ApiProposal, type ApiRequest, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -34,23 +34,61 @@ export function ProposalPanel(props: {
         The correction was applied. You have edited the request since.
       </p>
     );
+  const { fix } = turn;
+  if (fix)
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => props.onSession(fix)}
+      >
+        Open fix session
+      </Button>
+    );
   if (read?.error) return <ErrorLine>{read.error}</ErrorLine>;
-  const data = read?.data;
+  if (!read) return null;
+  const { data, confirm } = read;
   if (data?.kind === 'stale')
     return (
       <Notice tone="warning" title="Inconclusive: the code changed">
-        The project moved to another revision after this question. Ask again to check the current
-        code.
+        The project's code changed after this question. Ask again to check the current code.
       </Notice>
     );
   if (data?.kind === 'fix' && !general)
-    return <FixTask key={data.task} {...props} task={data.task} />;
+    return <FixTask key={data.task} {...props} task={data.task} confirm={confirm} />;
   if (data?.kind !== 'request' || !request) return null;
+  return <Correction {...props} request={request} proposal={data} confirm={confirm} />;
+}
+
+function Correction({
+  proposal,
+  request,
+  confirm,
+  onRequest,
+  onTurn,
+}: {
+  proposal: Extract<ApiProposal, { kind: 'request' }>;
+  request: ApiRequest;
+  confirm: () => Promise<boolean>;
+  onRequest: (request: ApiRequest) => void;
+  onTurn: (patch: Partial<Turn>) => void;
+}) {
+  const { act, acting } = useAct();
+  const apply = () =>
+    act(async () => {
+      if (await confirm()) {
+        onRequest(proposal.request);
+        onTurn({ applied: { before: request, after: proposal.request } });
+      }
+      return undefined;
+    });
   return (
     <section aria-label="Suggested request" className="grid gap-2 rounded-lg border bg-panel p-3">
       <h4 className="font-medium text-sm">Suggested request</h4>
       <dl className="grid gap-2 font-mono text-xs [overflow-wrap:anywhere]">
-        {data.changes.map((change) => (
+        {proposal.changes.map((change) => (
           <div key={`${change.in}:${change.at}`} className="grid gap-0.5">
             <dt className="text-muted-foreground">
               {change.in} {change.at}
@@ -69,14 +107,7 @@ export function ProposalPanel(props: {
         ))}
       </dl>
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            props.onRequest(data.request);
-            props.onTurn({ applied: { before: request, after: data.request } });
-          }}
-        >
+        <Button type="button" size="sm" disabled={acting} onClick={apply}>
           Apply to draft
         </Button>
         <span className="text-muted-foreground text-xs">Nothing is sent or saved.</span>
@@ -117,30 +148,18 @@ function FixTask(props: {
   conversation: Conversation;
   turn: Turn;
   task: string;
+  confirm: () => Promise<boolean>;
   onTurn: (patch: Partial<Turn>) => void;
-  onSession: (id: string) => void;
 }) {
   const { conversation, turn } = props;
   const call = useCall();
   const { act, acting } = useAct();
   const [task, setTask] = useState(props.task);
   const [error, setError] = useState<string>();
-  const { fix } = turn;
-  if (fix)
-    return (
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="justify-self-start"
-        onClick={() => props.onSession(fix)}
-      >
-        Open fix session
-      </Button>
-    );
   const start = () =>
     act(async () => {
       setError(undefined);
+      if (!(await props.confirm())) return undefined;
       const { project, checkout, runsWith } = conversation;
       // A linked checkout is already held by this session. Hand the approved task back to it.
       if (checkout) {

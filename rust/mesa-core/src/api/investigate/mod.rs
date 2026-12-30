@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use super::{Request, Response};
 use crate::cli::output::Failure;
 use crate::decisions::guardrail::patterns::secret_in;
-use crate::git::command::said;
+use crate::git::command::{git, said};
+use crate::shared::hash::sha256;
 pub use prompt::Kind;
 pub use proposal::read as proposal;
 
@@ -60,7 +61,9 @@ pub struct Code {
     project: String,
     root: String,
     branch: Option<String>,
-    pub revision: Option<String>,
+    revision: Option<String>,
+    /// A print of the uncommitted changes, `clean` without any.
+    edits: String,
     changed: usize,
 }
 
@@ -76,13 +79,44 @@ impl Code {
                 "--untracked-files=normal",
             ],
         )?;
+        // shortcut: an untracked file counts by name only, print its text when that hides an edit.
+        let edits = status.as_ref().map_or("clean".into(), |status| {
+            let diff = git(
+                root,
+                &[
+                    "-c",
+                    "core.fsmonitor=false",
+                    "diff",
+                    "--no-ext-diff",
+                    "HEAD",
+                ],
+            );
+            let diff = diff.and_then(Result::ok).unwrap_or_default();
+            sha256(format!("{status}\n{diff}").as_bytes())[..12].to_owned()
+        });
         Ok(Self {
             project: project.to_owned(),
             root: root.to_owned(),
             branch: said(root, &["branch", "--show-current"])?,
             revision: said(root, &["rev-parse", "--verify", "--quiet", "HEAD"])?,
+            edits,
             changed: status.map_or(0, |text| text.lines().count()),
         })
+    }
+
+    /// What an answer is about: the commit, `+`, and `clean` or a print of uncommitted changes.
+    pub fn version(&self) -> Option<String> {
+        let revision = self.revision.as_deref()?;
+        Some(format!("{revision}+{}", self.edits))
+    }
+
+    /// Whether the code moved since `asked`. A bare commit says nothing of uncommitted changes.
+    pub fn moved(&self, asked: &str) -> bool {
+        if asked.contains('+') {
+            self.version().as_deref() != Some(asked)
+        } else {
+            self.revision.as_deref() != Some(asked)
+        }
     }
 
     fn text(&self) -> String {
@@ -159,7 +193,7 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
         "finding": finding,
         "coverage": coverage,
         "suggestion": prompt::suggestion(ask.kind, finding.as_ref()),
-        "revision": code.and_then(|code| code.revision.as_deref()),
+        "revision": code.and_then(Code::version),
         "prompt": prompt,
     }))
 }

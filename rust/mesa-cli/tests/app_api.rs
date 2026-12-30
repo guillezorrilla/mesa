@@ -841,6 +841,20 @@ fn api_investigate_retest() {
         propose(revision, fix)["task"],
         "Return quantity as a number."
     );
+
+    // An uncommitted edit after the question makes its answer stale too, at the same commit.
+    let handler = "code/lantern-cove/orders.rs";
+    live.write(handler, "// before");
+    live.git(&live.home.join("code/lantern-cove"), &["add", "orders.rs"]);
+    assert_eq!(propose(revision, fix)["kind"], "stale");
+    let dirty = ask(&project, json!({"kind":"investigate","question":"Why?"}));
+    let version = dirty["data"]["revision"].as_str().unwrap();
+    let (commit, print) = version.split_once('+').unwrap();
+    assert!(!dirty["data"]["prompt"].as_str().unwrap().contains(print));
+    assert_eq!(propose(version, fix)["kind"], "fix");
+    live.write(handler, "// after");
+    assert_eq!(propose(version, fix)["kind"], "stale");
+    assert_eq!(propose(commit, fix)["kind"], "fix");
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 

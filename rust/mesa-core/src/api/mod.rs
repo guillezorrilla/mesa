@@ -301,8 +301,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                     Failure::usage("Pipe JSON with the reply and its optional request on stdin.")
                 })?;
                 let asked = call.flag("revision");
-                let stale = !asked.is_empty()
-                    && code.is_some_and(|code| code.revision.as_deref() != Some(asked));
+                let stale = !asked.is_empty() && code.is_some_and(|code| code.moved(asked));
                 let proposal = investigate::proposal(&reply, stale).map_err(Failure::usage)?;
                 let text = proposal["task"]
                     .as_str()

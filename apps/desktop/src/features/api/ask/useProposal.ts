@@ -3,6 +3,13 @@ import { useEffect, useState } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import type { Conversation, Turn } from './threads';
 
+type Read = { key: string; data?: ApiProposal; error?: string };
+
+async function load(call: ReturnType<typeof useCall>, key: string): Promise<Read> {
+  const result = await call('api.proposal', JSON.parse(key));
+  return result.ok ? { key, data: result.data } : { key, error: result.error.message };
+}
+
 /** What `answer` proposes for the draft `request`, read again when either changes. */
 export function useProposal(
   { project, checkout, general }: Pick<Conversation, 'project' | 'checkout'> & { general: boolean },
@@ -11,7 +18,7 @@ export function useProposal(
   request?: ApiRequest,
 ) {
   const call = useCall();
-  const [read, setRead] = useState<{ key: string; data?: ApiProposal; error?: string }>();
+  const [read, setRead] = useState<Read>();
   const key =
     answer && turn.kind === 'investigate'
       ? JSON.stringify({
@@ -23,13 +30,21 @@ export function useProposal(
   useEffect(() => {
     if (!key) return;
     let current = true;
-    void call('api.proposal', JSON.parse(key)).then((result) => {
-      if (current)
-        setRead(result.ok ? { key, data: result.data } : { key, error: result.error.message });
+    void load(call, key).then((next) => {
+      if (current) setRead(next);
     });
     return () => {
       current = false;
     };
   }, [call, key]);
-  return key && read?.key === key ? read : undefined;
+  if (!key || read?.key !== key) return;
+  return {
+    ...read,
+    /** Read again just before acting on it: false, and shown, when the code moved meanwhile. */
+    confirm: async () => {
+      const next = await load(call, key);
+      setRead(next);
+      return JSON.stringify(next) === JSON.stringify(read);
+    },
+  };
 }

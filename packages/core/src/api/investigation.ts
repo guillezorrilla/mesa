@@ -26,6 +26,7 @@ export type ApiAsked = {
   /** What the outcome points at; null for a success with no tests, or with no outcome. */
   finding: { kind: string; title: string } | null;
   suggestion: string;
+  /** The commit, `+`, and `clean` or a print of its uncommitted changes. */
   revision: string | null;
   /** The whole message; null without a question. */
   prompt: string | null;

@@ -6,6 +6,7 @@ import {
   type ApiRequest,
   type ApiResponse,
   GENERAL_PROJECT,
+  WAITING_STATES,
 } from '@mesa/core/browser';
 import { useEffect, useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
@@ -87,16 +88,20 @@ export function useAsk(props: AskProps) {
   const row = active ? sessions.find((each) => each.id === active.session) : holder;
   useAnswer(active, row, change);
   const previous = active?.turns.at(-1);
+  // The newest version of each part this agent session read, however many turns ago.
+  const carried = new Map(
+    active?.turns
+      .filter((turn) => !turn.agentSessionId || turn.agentSessionId === row?.agentSessionId)
+      .flatMap((turn) => turn.attachments)
+      .map((part) => [part.kind, part]),
+  );
   const known =
     previous?.reply &&
     row?.managed &&
-    row.lastReply?.text === previous.reply &&
+    row.lastReply?.text.trim() === previous.reply.trim() &&
     row.alive &&
-    row.agent === active?.runsWith.agent &&
-    (!previous.agentSessionId || previous.agentSessionId === row.agentSessionId)
-      ? [...previous.attachments, ...previous.reused].filter(({ kind }) =>
-          kind === 'project' ? !general : attached(kind),
-        )
+    row.agent === active?.runsWith.agent
+      ? [...carried.values()].filter(({ kind }) => (kind === 'project' ? !general : attached(kind)))
       : [];
   const reused = (attachments: ApiAttachment[]) =>
     known.filter(({ kind }) => !attachments.some((each) => each.kind === kind));
@@ -133,11 +138,13 @@ export function useAsk(props: AskProps) {
 
   const question = thread.drafts[kind] ?? preview?.data?.suggestion ?? '';
   const working = row?.lastState.state === 'working' || row?.lastState.state === 'queued';
+  const waits = !!row && WAITING_STATES.has(row.lastState.state);
   const ready =
     !!question.trim() &&
     !!preview?.data &&
     !acting &&
     !working &&
+    !waits &&
     (active ? !!row?.managed && row.agent === agent : !!agent) &&
     (general || !!selected?.exists);
 
@@ -243,6 +250,8 @@ export function useAsk(props: AskProps) {
     message: { ask: { ...ask, question }, code },
     has,
     attached,
+    /** Removed here, yet the agent read it earlier in this conversation. */
+    remembered: (part: 'request' | 'response') => !attached(part) && carried.has(part),
     toggle: (part: 'request' | 'response') =>
       change(({ detached }) => ({
         detached: detached.includes(part)
@@ -258,6 +267,7 @@ export function useAsk(props: AskProps) {
     active,
     holder,
     working,
+    waits,
     acting,
     ready,
     refused,

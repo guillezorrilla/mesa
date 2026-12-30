@@ -75,14 +75,10 @@ function Workbench({
   const { workspace, collection, request, environment } = s;
   const [panel, setPanel] = useState(true);
   const { machine } = usePlace();
-  const { thread, change } = useThreads([
-    workspace.id,
-    s.source?.project,
-    s.source?.checkout,
-    request?.id,
-    s.activeEnv,
-    s.last?.id,
-  ]);
+  const { thread, change } = useThreads(
+    [workspace.id, s.source?.project, s.source?.checkout, request?.id],
+    [s.activeEnv, s.last?.id],
+  );
   const editRequest = (next: ApiRequest) => {
     s.exchanges.trackEdit(next);
     s.change(next);

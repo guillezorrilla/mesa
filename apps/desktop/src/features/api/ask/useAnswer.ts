@@ -1,10 +1,14 @@
 import type { ChatItem, TreeRow } from '@mesa/core';
+import { inTurn, queued } from '@mesa/core/browser';
 import { useEffect, useEffectEvent } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { type Change, type Conversation, changeTurn, type Turn } from './threads';
 
-/** Rows are oldest first. Older transcripts have prompt boundaries but no turn ids. */
-function answerOf(turn: Turn, messages: ChatItem[]) {
+/**
+ * Rows are oldest first. Older transcripts have prompt boundaries but no turn ids. `finishedAt` is
+ * when the agent last ended a turn: before the prompt, this one was interrupted or still runs.
+ */
+function answerOf(turn: Turn, messages: ChatItem[], finishedAt?: string) {
   const after = turn.after ? messages.findIndex((item) => item.id === turn.after) : -1;
   if (turn.after && after < 0) return;
   let promptId: string | undefined;
@@ -18,8 +22,10 @@ function answerOf(turn: Turn, messages: ChatItem[]) {
       if (
         item.from === 'you' &&
         (text === turn.prompt.trim() || text.endsWith(`\n${turn.prompt.trim()}`))
-      )
+      ) {
+        if (item.at && finishedAt && Date.parse(finishedAt) < Date.parse(item.at)) return;
         promptId = item.turnId ?? item.id;
+      }
     } else if (promptId && (!item.turnId || item.turnId === promptId)) {
       answer = item.streaming || item.error || item.footer?.error ? undefined : item.text;
     }
@@ -35,17 +41,17 @@ export function useAnswer(
 ) {
   const call = useCall();
   const latest = active?.turns.at(-1);
-  const pending = latest?.reply ? undefined : latest;
+  const pending = latest?.reply || latest?.stopped ? undefined : latest;
   const session = active?.session;
   const agentSessionId = row?.agentSessionId;
-  const state = row?.lastState.state;
+  const finishedAt = row?.managed ? (row.lastReply?.at ?? row.lastState.at) : undefined;
   const signal =
     row?.managed &&
     row.agent === active?.runsWith.agent &&
     (!pending?.agentSessionId || pending.agentSessionId === agentSessionId) &&
-    state !== 'working' &&
-    state !== 'queued'
-      ? (row.lastReply?.at ?? row.lastState.at)
+    !inTurn(row) &&
+    !queued(row)
+      ? finishedAt
       : undefined;
   const keep = useEffectEvent((session: string, turn: string, reply: string) => {
     change((now) => changeTurn(now, session, turn, { reply, agentSessionId }));
@@ -61,11 +67,11 @@ export function useAnswer(
         if (!current || !all.ok) return;
         messages = all.data.messages;
       }
-      const reply = answerOf(pending, messages);
+      const reply = answerOf(pending, messages, finishedAt);
       if (reply) keep(session, pending.id, reply);
     });
     return () => {
       current = false;
     };
-  }, [call, session, pending, signal]);
+  }, [call, session, pending, signal, finishedAt]);
 }

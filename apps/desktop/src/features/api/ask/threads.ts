@@ -18,6 +18,8 @@ export type Turn = {
   after?: string;
   /** A completed answer from the same transcript turn as the submitted prompt. */
   reply?: string;
+  /** Stopped from here, so what the agent had written is no answer. */
+  stopped?: boolean;
   /** A correction taken from its answer, and the draft before it. */
   applied?: { before: ApiRequest; after: ApiRequest };
   /** The session its fix task started. */
@@ -54,17 +56,34 @@ const empty: Thread = {
 };
 export type Change = (change: (thread: Thread) => Partial<Thread>) => void;
 
-/** A thread per workspace, checkout, request and environment. */
-export function useThreads(exchange: (string | undefined)[]) {
-  const [threads, setThreads] = useState<Record<string, Thread>>({});
-  const key = JSON.stringify(exchange.map((part) => part ?? ''));
+const choices = ['detached', 'project', 'location', 'runsWith'] as const;
+
+/**
+ * A thread per exchange of a request: its environment and send. A new exchange starts from the
+ * context and agent last chosen for that request, so nothing removed comes back with a new response.
+ */
+export function useThreads(request: (string | undefined)[], exchange: (string | undefined)[] = []) {
+  const [all, setAll] = useState<{
+    threads: Record<string, Thread>;
+    chosen: Record<string, Partial<Thread>>;
+  }>({ threads: {}, chosen: {} });
+  const place = JSON.stringify(request.map((part) => part ?? ''));
+  const key = JSON.stringify([...request, ...exchange].map((part) => part ?? ''));
+  const read = ({ threads, chosen }: typeof all) => threads[key] ?? { ...empty, ...chosen[place] };
   // A session that starts after another request was opened still lands in its own thread.
   const change: Change = (next) =>
-    setThreads((all) => {
-      const thread = all[key] ?? empty;
-      return { ...all, [key]: { ...thread, ...next(thread) } };
+    setAll((now) => {
+      const thread = read(now);
+      const patch = next(thread);
+      const picked = choices.filter((name) => name in patch).map((name) => [name, patch[name]]);
+      return {
+        threads: { ...now.threads, [key]: { ...thread, ...patch } },
+        chosen: picked.length
+          ? { ...now.chosen, [place]: { ...now.chosen[place], ...Object.fromEntries(picked) } }
+          : now.chosen,
+      };
     });
-  return { thread: threads[key] ?? empty, change };
+  return { thread: read(all), change };
 }
 
 export const changeTurn = (
