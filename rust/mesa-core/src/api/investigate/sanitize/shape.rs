@@ -1,10 +1,10 @@
 //! Bound the JSON evidence included in an investigation.
-use super::{fault, identifier};
+use super::{fault, identifier, json_type};
 use crate::api::store::sensitive;
 use serde_json::{Map, Value, json};
 
 /// Fields of an error that name the input at fault or the rule it broke.
-const FAULT: [&str; 13] = [
+const FAULT: [&str; 15] = [
     "loc",
     "field",
     "param",
@@ -17,6 +17,8 @@ const FAULT: [&str; 13] = [
     "code",
     "rule",
     "keyword",
+    "expected",
+    "received",
     "constraint",
 ];
 
@@ -25,6 +27,29 @@ fn diagnostic_group(name: &str) -> bool {
         name,
         "error" | "errors" | "detail" | "details" | "violations" | "issues"
     )
+}
+
+/// Only prioritize existing names. No diagnostic values become request text.
+pub(super) fn rejected_fields<'a>(value: &'a Value, fields: &mut Vec<&'a str>) {
+    let Some(object) = value.as_object() else {
+        return;
+    };
+    let issues = object
+        .iter()
+        .filter(|(key, _)| diagnostic_group(key))
+        .flat_map(|(_, group)| {
+            group
+                .as_array()
+                .map_or(std::slice::from_ref(group), Vec::as_slice)
+        });
+    for issue in std::iter::once(value).chain(issues).take(9) {
+        if let Some(name) = issue["field"].as_str() {
+            fields.push(name);
+        }
+        if let Some(path) = issue["loc"].as_array() {
+            fields.extend(path.iter().take(12).filter_map(Value::as_str));
+        }
+    }
 }
 
 // Only descend through known validation envelopes. A customer object might also have a
@@ -62,6 +87,7 @@ impl Shape<'_> {
             Value::Bool(_) => json!("<boolean>"),
             Value::Number(n) if n.is_f64() => json!("<number>"),
             Value::Number(_) => json!("<integer>"),
+            Value::String(text) if text == crate::api::MASK => json!(crate::api::MASK),
             Value::String(text) if text.is_empty() => json!("<empty string>"),
             Value::String(text)
                 if matches!(context, Context::Identifier | Context::Location) && fault(text) =>
@@ -116,12 +142,17 @@ impl Shape<'_> {
                         })
                         || (fields.contains_key("field") && fields.contains_key("code")));
                 // A large data field must not crowd out an error or a failed check.
+                let omit_data = diagnostic
+                    && fields.keys().any(|k| diagnostic_group(k))
+                    && !self.failed_fields.contains(&"data");
                 let mut ordered = Vec::new();
                 for priority in [true, false] {
                     ordered.extend(
                         fields
                             .iter()
-                            .filter(|(name, _)| self.relevant(name) == priority)
+                            .filter(|(name, _)| {
+                                !(omit_data && *name == "data") && self.relevant(name) == priority
+                            })
                             .take(24 - ordered.len()),
                     );
                 }
@@ -132,7 +163,15 @@ impl Shape<'_> {
                         break;
                     }
                     let key = name.to_ascii_lowercase();
-                    let kind = if sensitive(name)
+                    let kind = if metadata
+                        && matches!(key.as_str(), "expected" | "received")
+                        && value
+                            .as_str()
+                            .is_some_and(|s| s == "integer" || json_type(s))
+                    {
+                        self.left -= 1;
+                        value.clone()
+                    } else if sensitive(name)
                         || self.refused
                             && matches!(
                                 key.as_str(),
@@ -142,13 +181,15 @@ impl Shape<'_> {
                                     | "rejectedvalue"
                                     | "payload"
                                     | "request"
-                            ) {
+                            )
+                    {
                         self.left -= 1;
                         json!("[redacted]")
                     } else {
                         let child = match key.as_str() {
                             group if diagnostic && diagnostic_group(group) => Context::Diagnostic,
                             "loc" if metadata => Context::Location,
+                            "expected" => Context::Shape,
                             // A plain path can be the request's own, including record values.
                             field if metadata && field != "path" && FAULT.contains(&field) => {
                                 Context::Identifier

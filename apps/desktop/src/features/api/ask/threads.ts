@@ -104,17 +104,6 @@ export function useThreads(request: (string | undefined)[], exchange: (string | 
   return { thread: read(all), change, readBy, submission };
 }
 
-/** The newest version of each part agent session `agentSessionId` still has, however many turns ago. */
-export function carriedParts(conversation?: Conversation, agentSessionId?: string) {
-  const turns = conversation?.turns.slice(conversation.compacted ?? 0) ?? [];
-  return new Map(
-    turns
-      .filter((turn) => !turn.agentSessionId || turn.agentSessionId === agentSessionId)
-      .flatMap((turn) => turn.attachments)
-      .map((part) => [part.kind, part]),
-  );
-}
-
 /** A context use that fell, or went away, was compacted: only later turns are relied on again. */
 export const changeContext = (
   thread: Thread,

@@ -28,6 +28,8 @@ pub struct Ask {
     /// Previously sent in this conversation. Never copied into the prompt.
     #[serde(default)]
     known: Vec<Attachment>,
+    /// The local version behind the known project. Never include the edits fingerprint in a prompt.
+    known_revision: Option<String>,
     pub request: Option<Request>,
     sent: Option<Sent>,
     contract: Option<String>,
@@ -159,7 +161,7 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
     if let Some(sent) = &ask.sent {
         attached.push(("request", sanitize::sent(sent)));
     } else if let Some(request) = &ask.request {
-        attached.push(("request", sanitize::request(request)));
+        attached.push(("request", sanitize::request(request, ask.response.as_ref())));
     }
     if let Some(response) = &ask.response {
         attached.push(("response", sanitize::response(response)));
@@ -178,7 +180,15 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
     let clean = |text: &str| secret_in(text.as_bytes()).is_none();
     let clean_attachments = attached.iter().all(|(_, text)| clean(text));
     let mut unchanged = Vec::new();
+    // A dirty checkout can change without changing the displayed revision or file count.
+    let same_code = code.is_some_and(|code| match ask.known_revision.as_deref() {
+        Some(version) => version.contains('+') && !code.moved(version),
+        None => code.edits.as_deref() == Some("clean") && code.revision.is_some(),
+    });
     attached.retain(|(kind, text)| {
+        if *kind == "project" && !same_code {
+            return true;
+        }
         if ask
             .known
             .iter()

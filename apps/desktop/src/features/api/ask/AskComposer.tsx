@@ -71,6 +71,8 @@ export function AskComposer({
                 : 'Start a new conversation to leave it out.')
             }
             onToggle={s.toggle}
+            held={s.held}
+            onStartWithout={s.startWithout}
             onRemoveProject={s.active ? undefined : () => s.project.onChange(GENERAL_PROJECT)}
             disabled={s.acting}
           />
