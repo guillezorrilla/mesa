@@ -62,6 +62,8 @@ test('unsaved request tabs confirm independently and clear on revert or successf
   const selected = () => labelled('Open requests')?.querySelector('[aria-selected=true]');
   await press(selected(), 'End');
   expect(selected()?.textContent).toContain('Second');
+  expect(labelled('Close First')?.getAttribute('tabindex')).toBe('-1');
+  expect(labelled('Close Second')?.getAttribute('tabindex')).toBe('0');
   await press(selected(), 'ArrowLeft');
   expect(selected()?.textContent).toContain('First');
   const marker = (name: string) => labelled(`Close ${name}`)?.getAttribute('aria-description');

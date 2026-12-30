@@ -77,6 +77,7 @@ export function RequestTab({
       </Button>
       <IconButton
         icon={X}
+        tabIndex={active ? 0 : -1}
         size="icon-xs"
         label={`Close ${name}`}
         aria-description={dirty ? 'Unsaved changes' : undefined}
