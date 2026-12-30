@@ -28,6 +28,84 @@ pub(super) fn summary(request: &Request) -> String {
     format!("{} {}", request.method, template(request))
 }
 
+// A literal is named, never shown.
+fn header_line(header: &Pair) -> String {
+    match header_template(&header.value) {
+        "" => format!("{} (value not shown)", header.key),
+        reference => format!("{}: {reference}", header.key),
+    }
+}
+
+fn body_line(request: &Request) -> String {
+    match body_template(request) {
+        "" => "No body".into(),
+        reference => format!("Body {reference}"),
+    }
+}
+
+fn capture_line(request: &Request) -> String {
+    request
+        .runner_hooks
+        .output
+        .as_ref()
+        .map_or("No capture".into(), |b| {
+            format!("Captures {} as {}", b.source, b.name)
+        })
+}
+
+/// What the saved request and the handoff hold in each changed field, one per line.
+pub(super) fn sides(saved: &Request, shared: &Request, fields: &[Field]) -> (String, String) {
+    let (mut ours, mut theirs) = (vec![summary(saved)], vec![summary(shared)]);
+    for field in fields {
+        match field {
+            // The summary already shows these.
+            Field::Method | Field::Path | Field::Query => {}
+            Field::Headers => {
+                ours.extend(
+                    saved
+                        .headers
+                        .iter()
+                        .filter(|h| dropped(h, shared))
+                        .map(header_line),
+                );
+                theirs.extend(missing(saved, shared).into_iter().map(header_line));
+            }
+            Field::Body => {
+                ours.push(body_line(saved));
+                theirs.push(body_line(shared));
+            }
+            Field::Authorization => theirs.push("Needs authorization".into()),
+            Field::Capture => {
+                ours.push(capture_line(saved));
+                theirs.push(capture_line(shared));
+            }
+        }
+    }
+    (ours.join("\n"), theirs.join("\n"))
+}
+
+fn origin_start(path: &str) -> usize {
+    path.find("://")
+        .map_or(if path.starts_with("//") { 2 } else { 0 }, |i| i + 3)
+}
+
+fn segments(url: &str) -> Vec<&str> {
+    let path = url.trim().split(['?', '#']).next().unwrap_or_default();
+    path[origin_start(path)..].split('/').collect()
+}
+
+/// A local literal can template to the same mask as the base. Compare it only here, never in the preview.
+pub(super) fn hidden_path(saved: &Request, prior: &Request, shared: &Request) -> bool {
+    let (old, new) = (template(prior), template(shared));
+    let (ours, old, new) = (segments(&saved.url), segments(&old), segments(&new));
+    old.iter().enumerate().skip(1).any(|(i, part)| {
+        *part == format!("{{{{path{i}}}}}")
+            && ours.get(i) != Some(part)
+            && new.get(i) != Some(part)
+            && ours.get(i) != new.get(i)
+    })
+}
+
 // Hosts are personal. A mask in the handoff can stand for any literal segment here.
 fn same_segment(index: usize, saved: &str, shared: &str) -> bool {
     index == 0 || saved == shared || (shared == format!("{{{{path{index}}}}}") && !reference(saved))
@@ -107,9 +185,7 @@ fn retarget(path: &str, shared: &str) -> String {
     let own = route(path, true, 0);
     let own: Vec<&str> = own.split('/').collect();
     let new: Vec<&str> = shared.split('/').collect();
-    let start = path
-        .find("://")
-        .map_or(if path.starts_with("//") { 2 } else { 0 }, |i| i + 3);
+    let start = origin_start(path);
     let mut raw: Vec<&str> = path[start..].split('/').collect();
     if raw.len() != own.len() || raw[0].is_empty() {
         return path.to_owned();

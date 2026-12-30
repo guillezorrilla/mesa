@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { expect, test } from 'vitest';
+import type { ApiHandoffChange } from '@mesa/core/browser';
+import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
@@ -13,6 +14,7 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
+import { HandoffChanges } from './HandoffChanges';
 
 test('workspace sharing merges only accepted changes and undo restores the saved collection', async () => {
   const secret = 'fixture-only-value';
@@ -144,6 +146,12 @@ test('workspace sharing merges only accepted changes and undo restores the saved
 
   const boxes = panel?.querySelectorAll<HTMLButtonElement>('fieldset [role="checkbox"]');
   expect(boxes).toHaveLength(2);
+  await click(button('Accept clear changes'));
+  await attached();
+  expect(reviewed.at(-1)).toMatchObject({ accept: ['incoming:new-one'] });
+  await click(button('Clear all'));
+  await attached();
+  expect(panel?.textContent).toContain('0 of 2 accepted');
   await click(boxes?.[0]);
   await attached();
   expect(panel?.textContent).toContain('1 of 2 accepted');
@@ -157,4 +165,46 @@ test('workspace sharing merges only accepted changes and undo restores the saved
   await click(button('Save all'));
   await attached();
   expect(saved.at(-1)?.workspaces[0]?.collections).toEqual([local]);
+});
+
+test('workspace sharing leaves conflicts, repeats and unknown removals out of the bulk action', async () => {
+  const change = (
+    id: string,
+    kind: ApiHandoffChange['kind'],
+    more?: Partial<ApiHandoffChange>,
+  ): ApiHandoffChange => ({
+    id,
+    kind,
+    name: id,
+    subject: 'request',
+    acceptable: true,
+    accepted: false,
+    ...more,
+  });
+  const accept = vi.fn<(ids: string[]) => void>();
+  await renderWithMesa(
+    <HandoffChanges
+      name="Fleet"
+      accepted={['conflict']}
+      accept={accept}
+      changes={[
+        change('added', 'added'),
+        change('conflict', 'edited', {
+          side: 'both',
+          fields: ['headers'],
+          local: 'GET {{baseUrl}}/ships\nX-Region: {{west}}',
+          incoming: 'GET {{baseUrl}}/ships\nX-Region: {{east}}',
+        }),
+        change('repeat', 'ambiguous'),
+        change('unknown', 'removed'),
+        change('dropped', 'removed', { side: 'incoming' }),
+      ]}
+    />,
+    fakeBridge({}).bridge,
+  );
+  expect(document.body.textContent).toContain('X-Region: {{west}}');
+  expect(document.body.textContent).toContain('X-Region: {{east}}');
+  expect(button('Accept all')).toBeUndefined();
+  await click(button('Accept clear changes'));
+  expect(accept).toHaveBeenCalledWith(['conflict', 'added', 'dropped']);
 });

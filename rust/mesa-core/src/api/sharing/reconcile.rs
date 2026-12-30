@@ -212,7 +212,9 @@ pub(super) fn run(input: Input) -> Result<(Value, String), Failure> {
                     if change.fields.iter().any(|f| upstream.contains(f)) {
                         // Fields edited only here stay out of the change.
                         change.fields.retain(|f| upstream.contains(f));
-                        let conflict = change.fields.iter().any(|f| here.contains(f));
+                        let conflict = change.fields.iter().any(|f| here.contains(f))
+                            || (change.fields.contains(&Field::Path)
+                                && edit::hidden_path(ours, prior, theirs));
                         change.side = Some(if conflict { Side::Both } else { Side::Incoming });
                     } else {
                         change.side = Some(Side::Local);
@@ -220,6 +222,9 @@ pub(super) fn run(input: Input) -> Result<(Value, String), Failure> {
                     }
                 }
             }
+            let (here, there) = edit::sides(ours, theirs, &change.fields);
+            change.local = Some(here);
+            change.incoming = Some(there);
             if change.acceptable && accept.contains(&change.id) {
                 change.accepted = true;
                 edits.push((i, theirs, change.fields.clone()));
@@ -233,6 +238,8 @@ pub(super) fn run(input: Input) -> Result<(Value, String), Failure> {
                 });
             } else {
                 claimed.extend(found.iter().copied());
+            }
+            if !found.is_empty() || names[name].is_none() {
                 change.kind = Kind::Ambiguous;
             }
             change.acceptable = change.side != Some(Side::Local);
