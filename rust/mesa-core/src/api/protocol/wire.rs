@@ -73,18 +73,17 @@ pub(super) fn send(
         )
     };
     let result = read();
-    if result.is_err() {
+    if !matches!(result, Ok(sse::End::Eof)) {
         let _ = curl.kill();
     }
     let status = curl.wait().map_err(|_| FAILED)?;
-    result?;
-    if !status.success() {
+    if matches!(result?, sse::End::Eof) && !status.success() {
         return Err(FAILED.into());
     }
     Ok(())
 }
 
-fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result<(), String> {
+fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result<sse::End, String> {
     let mut head = reader.take(128 << 10);
     let (status, headers) = loop {
         let mut bytes = vec![];
@@ -109,7 +108,7 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
         .trim();
     emit(json!({"type":"status","status":status,"contentType":mime}))?;
     let mut body = head.into_inner().take(LIMIT + 1);
-    if matches!(
+    let end = if matches!(
         client,
         Client::GraphQL {
             stream: Some(true),
@@ -119,17 +118,19 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
         if status != 200 || !mime.eq_ignore_ascii_case("text/event-stream") {
             return Err(format!("HTTP {status}. Expected a GraphQL event stream."));
         }
-        sse::read(&mut body, "", "", &mut |event| {
+        let end = sse::read(&mut body, "", "", Some("complete"), &mut |event| {
             if event["name"] == "next" {
                 let mut result = graphql::response(event["data"].as_str().unwrap_or_default())?;
                 result["sequence"] = event["sequence"].clone();
                 emit(result)
-            } else if event["name"] == "complete" {
-                Ok(())
             } else {
                 Err("Expected a GraphQL next or complete event.".into())
             }
         })?;
+        if matches!(end, sse::End::Eof) && body.limit() != 0 {
+            return Err("GraphQL stream ended before the complete event.".into());
+        }
+        end
     } else if let Client::Sse {
         event_name,
         last_event_id,
@@ -140,7 +141,7 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
                 "HTTP {status}. Expected a 200 text/event-stream response."
             ));
         }
-        sse::read(&mut body, event_name, last_event_id, emit)?;
+        sse::read(&mut body, event_name, last_event_id, None, emit)?
     } else {
         let mut text = String::new();
         body.read_to_string(&mut text)
@@ -151,9 +152,10 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
             _ => unreachable!(),
         };
         emit(event)?;
-    }
+        sse::End::Eof
+    };
     if body.limit() == 0 {
         return Err("Response exceeded 4 MiB.".into());
     }
-    Ok(())
+    Ok(end)
 }

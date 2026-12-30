@@ -3,12 +3,18 @@ use super::Emit;
 use serde_json::json;
 use std::io::BufRead;
 
+pub(super) enum End {
+    Eof,
+    Complete,
+}
+
 pub(super) fn read(
     input: impl BufRead,
     expected: &str,
     initial: &str,
+    stop_on: Option<&str>,
     emit: &mut Emit<'_>,
-) -> Result<(), String> {
+) -> Result<End, String> {
     let mut id = initial.to_owned();
     let mut retry = None;
     let mut name = String::new();
@@ -36,6 +42,9 @@ pub(super) fn read(
         };
         first = false;
         if text.is_empty() {
+            if stop_on == Some(name.as_str()) {
+                return Ok(End::Complete);
+            }
             if data.pop().is_some() {
                 count += 1;
                 let event = if name.is_empty() { "message" } else { &name };
@@ -75,5 +84,5 @@ pub(super) fn read(
         }
         line.clear();
     }
-    Ok(())
+    Ok(End::Eof)
 }

@@ -1,6 +1,8 @@
 //! An invented library and disposable loopback peers, including a stalled request.
 mod brokers;
+mod completion;
 mod peers;
+mod streams;
 use crate::common::{Live, http};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -34,9 +36,14 @@ fn api_protocol_clients() {
                 (
                     200,
                     "text/event-stream",
-                    "event: next\ndata: {\"data\":{\"port\":1}}\n\nevent: next\ndata: {\"errors\":[{\"message\":\"late\"}]}\n\nevent: complete\ndata:\n\n",
+                    "event: next\ndata: {\"data\":{\"port\":1}}\n\nevent: next\ndata: {\"errors\":[{\"message\":\"late\"}]}\n\nevent: complete\ndata:\n\nevent: next\ndata: invalid\n\n",
                 )
             }
+            "POST /incomplete HTTP/1.1" => (
+                200,
+                "text/event-stream",
+                "event: next\ndata: {\"data\":{}}\n\n",
+            ),
             "POST /soap HTTP/1.1" => {
                 assert_eq!(req.header("soapaction"), Some("\"urn:list\""));
                 assert!(String::from_utf8(req.body).unwrap().contains("<List/>"));
@@ -65,7 +72,9 @@ fn api_protocol_clients() {
         "curl",
         r#"config=$(cat)
 printf '%s\n' "$config" | grep -q '^url = "http://127\.0\.0\.1:' || exit 97
-printf '%s\n' "$config" | /usr/bin/curl "$@"
+exec /usr/bin/curl "$@" <<CONFIG
+$config
+CONFIG
 "#,
     );
     let call = |action: &str, input: &Value| {
@@ -145,6 +154,14 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
         subscription["data"]["events"][2]["errors"][0]["message"],
         "late"
     );
+    request["url"] = json!(format!("{base}/incomplete"));
+    assert!(
+        send(&request)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("before the complete event")
+    );
+    completion::graphql(&live, input(&request));
     request["client"]["variables"] = json!("[]");
     assert_eq!(send(&request)["ok"], false);
     request["client"] = json!({"kind":"SOAP","action":"urn:list"});
@@ -214,6 +231,7 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
     brokers::socket_io(&live, input(&query));
     peers::mqtt(&live, input(&query));
     peers::websocket(&live, input(&query));
+    completion::binary(&live, input(&query));
     peers::grpc(&live, input(&query));
 
     // Cancel the whole follow as the desktop does. The delayed peer must see EOF promptly.

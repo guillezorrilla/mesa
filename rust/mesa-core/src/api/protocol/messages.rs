@@ -1,4 +1,4 @@
-//! Ordered text exchanges share the same follow input and event limits.
+//! Ordered exchanges share the same follow input and event limits.
 use super::Emit;
 use serde::Deserialize;
 use serde_json::json;
@@ -60,20 +60,16 @@ impl<'a> Messages<'a> {
     }
 
     pub fn next(&mut self) -> Result<Option<String>, String> {
-        let text = self
-            .first
+        self.first
             .take()
             .map(Ok)
             .or_else(|| self.queue.as_ref()?.try_recv().ok())
-            .transpose()?;
-        if let Some(text) = &text {
-            self.check(text)?;
-        }
-        Ok(text)
+            .transpose()
+            .map_err(String::from)
     }
 
-    fn check(&self, text: &str) -> Result<(), String> {
-        if self.bytes + text.len() > 4 << 20 || self.sequence >= 500 {
+    pub fn check(&self, size: usize) -> Result<(), String> {
+        if size > (4 << 20) - self.bytes || self.sequence >= 500 {
             return Err("Stopped at the limit of 500 messages or 4 MiB.".into());
         }
         Ok(())
@@ -85,12 +81,32 @@ impl<'a> Messages<'a> {
         text: &str,
         emit: &mut Emit<'_>,
     ) -> Result<(), String> {
-        self.check(text)?;
-        self.bytes += text.len();
+        let mut event = self.event(direction, text.len())?;
+        event["data"] = json!(text);
+        event["matches"] = json!(direction == "Sent" || text.contains(self.expected));
+        emit(event)
+    }
+
+    // Binary bytes can contain decoded credentials even when they form valid UTF-8.
+    pub fn binary(
+        &mut self,
+        direction: &str,
+        size: usize,
+        emit: &mut Emit<'_>,
+    ) -> Result<(), String> {
+        let mut event = self.event(direction, size)?;
+        event["binaryBytes"] = json!(size);
+        event["data"] = json!("");
+        event["matches"] = json!(direction == "Sent" || self.expected.is_empty());
+        emit(event)
+    }
+
+    fn event(&mut self, direction: &str, size: usize) -> Result<serde_json::Value, String> {
+        self.check(size)?;
+        self.bytes += size;
         self.sequence += 1;
-        let matches = direction == "Sent" || text.contains(self.expected);
-        emit(
-            json!({"type":"message","sequence":self.sequence,"receivedAt":crate::shared::state::now_ms(),"direction":direction,"data":text,"matches":matches}),
+        Ok(
+            json!({"type":"message","sequence":self.sequence,"receivedAt":crate::shared::state::now_ms(),"direction":direction}),
         )
     }
 }

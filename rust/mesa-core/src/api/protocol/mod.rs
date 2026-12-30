@@ -246,6 +246,20 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
             .chain(variables.iter().filter(|v| super::sensitive(&v.key)))
             .map(|v| v.value.clone()),
     );
+    // A peer may echo a binary body as a text frame.
+    if confirm
+        && matches!(
+            client,
+            Client::WebSocket {
+                binary: Some(true),
+                ..
+            }
+        )
+        && let Ok(bytes) = data_encoding::BASE64.decode(resolved.body.as_bytes())
+        && let Ok(text) = String::from_utf8(bytes)
+    {
+        private.push(text);
+    }
     let scrub = super::transport::scrub(private)?;
     let emit = &mut |mut event: Value| {
         for (key, value) in event.as_object_mut().unwrap() {

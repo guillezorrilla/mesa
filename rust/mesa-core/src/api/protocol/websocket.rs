@@ -74,9 +74,14 @@ pub(super) fn send(
                 ),
             };
             let size = packet.len();
+            messages.check(if matches!(mode, Mode::Binary) {
+                size
+            } else {
+                text.len()
+            })?;
             socket.send(packet).map_err(|_| FAILED)?;
             if matches!(mode, Mode::Binary) {
-                messages.record("Sent", &format!("Binary frame ({size} bytes)"), emit)?;
+                messages.binary("Sent", size, emit)?;
             } else {
                 messages.record("Sent", &text, emit)?;
             }
@@ -109,13 +114,7 @@ pub(super) fn send(
                 if matches!(mode, Mode::Event(_)) {
                     return Err("Socket.IO binary attachments are unsupported.".into());
                 }
-                // Arbitrary binary payloads cannot be scrubbed as text.
-                let summary = format!("Binary frame ({} bytes)", bytes.len());
-                let text = std::str::from_utf8(&bytes).unwrap_or(&summary);
-                messages.record("Received", text, &mut |mut event| {
-                    event["binaryBytes"] = json!(bytes.len());
-                    emit(event)
-                })?;
+                messages.binary("Received", bytes.len(), emit)?;
                 if !follow {
                     socket.close(None).map_err(|_| FAILED)?;
                     return Ok(());

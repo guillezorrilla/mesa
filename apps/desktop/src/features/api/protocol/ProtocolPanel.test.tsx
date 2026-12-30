@@ -213,6 +213,16 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     receivedAt: 1250,
     matches: false,
   });
+  await push({
+    type: 'message',
+    sequence: 3,
+    direction: 'Received',
+    binaryBytes: 15,
+    data: 'invented-binary',
+    matches: false,
+  });
+  expect(output()).toContain('Binary (15 bytes)');
+  expect(output()).not.toContain('invented-binary');
   expect(output()).toContain('Expected text missing');
   expect(output()).toContain('00:00:01.250Z');
   await click(button('Disconnect'));

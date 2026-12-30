@@ -67,6 +67,7 @@ pub(super) fn send(
             && awaiting.is_none()
             && let Some(text) = messages.next()?
         {
+            messages.check(text.len())?;
             if retain && text.is_empty() {
                 return Err("A retained message cannot be empty.".into());
             }

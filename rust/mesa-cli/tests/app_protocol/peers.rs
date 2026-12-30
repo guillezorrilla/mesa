@@ -121,7 +121,10 @@ package grpc.health.v1;
 service Health {
   rpc Check (Question) returns (Answer);
   rpc Watch (Question) returns (stream Answer);
-  rpc Bidi (stream Question) returns (stream Answer);
+}
+service Streams {
+  rpc Collect (stream Question) returns (Question);
+  rpc Bidi (stream Question) returns (stream Question);
 }
 message Question { string service = 1; }
 message Answer { enum State { UNKNOWN = 0; SERVING = 1; } State status = 1; }
@@ -154,6 +157,7 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
                 let tcp = tokio::net::TcpListener::from_std(listener).unwrap();
                 tonic::transport::Server::builder()
                     .add_service(checked)
+                    .add_service(super::streams::Streams)
                     .serve_with_incoming_shutdown(TcpListenerStream::new(tcp), async {
                         let _ = done.await;
                     })
@@ -189,7 +193,7 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
     );
     input["request"]["body"] = json!(r#"{"badField":true}"#);
     assert_eq!(send(&input)["ok"], false);
-    input["request"]["client"]["method"] = json!("grpc.health.v1.Health/Bidi");
+    input["request"]["client"]["method"] = json!("grpc.health.v1.Streams/Bidi");
     input["request"]["body"] = json!("{}\ninvalid");
     assert!(
         send(&input)["error"]["message"]
@@ -197,6 +201,22 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
             .unwrap()
             .contains("JSON message")
     );
+    input["request"]["body"] = json!("{\"service\":\"dock\"}\n{\"service\":\"away\"}");
+    input["request"]["client"]["expected"] = json!("dock");
+    let bidi = send(&input);
+    let events = &bidi["data"]["events"];
+    assert_eq!(events[0]["data"]["service"], "dock", "{bidi}");
+    assert_eq!(events[0]["matches"], true);
+    assert_eq!(events[1]["data"]["service"], "away");
+    assert_eq!(events[1]["matches"], false);
+    assert_eq!(events[2]["code"], 0);
+    assert_eq!(events.as_array().unwrap().len(), 3);
+    input["request"]["client"]["method"] = json!("grpc.health.v1.Streams/Collect");
+    let collect = send(&input);
+    let events = &collect["data"]["events"];
+    assert_eq!(events[0]["data"]["service"], "2 messages", "{collect}");
+    assert_eq!(events[1]["code"], 0);
+    assert_eq!(events.as_array().unwrap().len(), 2);
     input["request"]["body"] = json!("{}");
     input["request"]["client"]["method"] = json!("grpc.health.v1.Health/Watch");
     follow(live, input, |next, _| {

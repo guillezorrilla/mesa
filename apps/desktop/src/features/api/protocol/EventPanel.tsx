@@ -37,9 +37,11 @@ function Result({ event }: { event: ApiEvent }) {
             )}
             {!event.matches && <span className="text-state-failed">Expected text missing</span>}
           </div>
-          <pre>
-            {typeof event.data === 'string' ? event.data : JSON.stringify(event.data, null, 2)}
-          </pre>
+          {event.binaryBytes === undefined && (
+            <pre>
+              {typeof event.data === 'string' ? event.data : JSON.stringify(event.data, null, 2)}
+            </pre>
+          )}
         </>
       );
     case 'status':
