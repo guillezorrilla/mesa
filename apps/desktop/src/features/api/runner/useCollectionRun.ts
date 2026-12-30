@@ -71,7 +71,6 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     active.current = runId;
     setStopping(false);
     setError('');
-    setReport(undefined);
     const plan: ApiRun = {
       runId,
       collection: { ...collection, requests },
@@ -94,10 +93,12 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
       if (!result.ok) {
         // Rust names an item by its place in the plan.
         return setError(
-          result.error.message.replace(
-            /\/collection\/requests\/(\d+)/,
-            (path, index) => requests[Number(index)]?.name ?? path,
-          ),
+          result.error.message.replace(/\/collection\/requests\/(\d+)/, (path, index) => {
+            const request = requests[Number(index)];
+            return request
+              ? [collection.name, request.folder, request.name].filter(Boolean).join('/')
+              : path;
+          }),
         );
       }
       // The report counts within the plan; show and copy it by the whole collection.

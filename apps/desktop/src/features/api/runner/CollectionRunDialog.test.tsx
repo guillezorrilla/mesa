@@ -20,6 +20,7 @@ import { ApiStudioScreen } from '../ApiStudioScreen';
 import { initialSettings } from '../editor/settings';
 import { CollectionRunner } from './CollectionRunDialog';
 import hookTimeout from './hookTimeout.json' with { type: 'json' };
+import selectedRun from './selectedRun.json' with { type: 'json' };
 
 const request = (id: string, folder: string): ApiRequest => ({
   id,
@@ -37,32 +38,44 @@ const request = (id: string, folder: string): ApiRequest => ({
 test('collection run sends only the selected requests with rows from a file', async () => {
   const collection = {
     id: 'c',
-    name: 'Fleet',
+    name: 'Harbor',
     description: '',
     variables: [],
-    requests: [request('First', ''), request('Second', ''), request('Third', '')],
+    requests: [
+      { ...request('First', 'Fleet'), requiresScript: true },
+      {
+        ...request('Second', 'Fleet'),
+        url: 'https://private-host.invalid/finish/{{previous}}/{{ship}}',
+      },
+      { ...request('Third', 'Fleet'), url: 'https://private-host.invalid/start/{{ship}}' },
+    ],
   };
   const runs: ApiRun[] = [];
   const { bridge } = fakeBridge({
     'api run': (_, input) => {
       runs.push(JSON.parse(input ?? ''));
       if (runs.length === 1) return failure('/collection/requests/1 - Use an individual send.');
+      // The bridge sees only Second and Third, indexed from zero.
       return envelope({
-        state: 'passed',
-        planned: 1,
-        failed: 0,
-        steps: [{ row: 1, requestIndex: 1, passed: true, outcomes: [] }],
+        ...selectedRun,
+        steps: selectedRun.steps.map((step) => ({ ...step, requestIndex: step.requestIndex - 1 })),
       });
     },
   });
   await renderWithMesa(<CollectionRunner disabled={false} collection={collection} />, bridge);
   await click(button('Run collection'));
+  await choose(labelled('Run scope'), 'Fleet');
   await click(labelled('Select all requests'));
   expect(button('Run selection')?.disabled).toBe(true);
   await click(labelled('Select all requests'));
   await click(labelled('Run First'));
   expect(document.body.textContent).toContain('2 of 3 selected');
 
+  await click(labelled('Move Third up'));
+  await fill(
+    document.querySelector<HTMLInputElement>('[aria-label="Capture JSON path from Third"]'),
+    '/private-path',
+  );
   await fill('api-run-timeout', '0');
   await click(tab('Data'));
   const picker = labelled('Dataset file');
@@ -80,7 +93,7 @@ test('collection run sends only the selected requests with rows from a file', as
   await click(button('Stay'));
   await load(new File(['ship'], 'rows.txt'));
   expect(document.body.textContent).toContain('Choose a .csv or .json file.');
-  const text = '[{"ship":"Kelp"}]';
+  const text = '[{"ship":"one"},{"ship":"two"}]';
   await load(new File([' \n\t'], 'blank.csv'));
   expect(document.body.textContent).toContain('The dataset is empty.');
   expect(button('Run selection')?.disabled).toBe(true);
@@ -107,13 +120,23 @@ test('collection run sends only the selected requests with rows from a file', as
   await fill('api-run-timeout', '500');
   await click(button('Run selection'));
   expect(runs[0]?.collection.requests.map((r) => r.id)).toEqual(['Second', 'Third']);
-  expect(runs[0]).toMatchObject({ order: ['Second', 'Third'], dataset: { format: 'json', text } });
-  expect(document.body.textContent).toContain('Third - Use an individual send.');
+  expect(runs[0]).toMatchObject({
+    folder: 'Fleet',
+    order: ['Third', 'Second'],
+    captures: { Third: '/private-path' },
+    dataset: { format: 'json', text },
+  });
+  expect(document.body.textContent).toContain('Harbor/Fleet/Third - Use an individual send.');
 
   await click(button('Run selection'));
   expect(labelled('Run results')?.textContent).toContain('Third');
   const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
-  expect(JSON.parse(json).steps[0].requestIndex).toBe(2);
+  expect(JSON.parse(json)).toEqual(selectedRun);
+  const link = document.querySelector('a[download="api-run-report.json"]');
+  const href = link?.getAttribute('href') ?? '';
+  expect(href).toMatch(/^data:application\/json;charset=utf-8,/);
+  expect(decodeURIComponent(href.slice(href.indexOf(',') + 1))).toBe(json);
+  expect(json).not.toMatch(/private-|Third|Fleet|ship|rows.json/);
   await click(button('Close'));
   expect(document.body.textContent).not.toContain('Leave this setup?');
 });
@@ -378,7 +401,7 @@ test('hiding the library during a run keeps the run and its report open', async 
   );
   await attached();
   const toggle = labelled('Toggle library');
-  await click(button('Run collection'));
+  await click(button('Collection runner'));
   await click(document.querySelector<HTMLElement>('[data-testid="api-run-submit"]') ?? undefined);
   expect(button('Cancel run')).toBeDefined();
   await act(async () => toggle?.click());

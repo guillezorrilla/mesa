@@ -10,7 +10,10 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
   return (
     <>
       <div className="flex flex-wrap items-end gap-3">
-        <label htmlFor="api-run-scope" className="grid min-w-36 flex-1 gap-1">
+        <label
+          htmlFor="api-run-scope"
+          className="grid min-w-36 flex-1 grid-cols-[minmax(0,1fr)] gap-1"
+        >
           Run scope
           <NativeSelect
             id="api-run-scope"
@@ -65,15 +68,18 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
             {s.selected.length} of {s.scoped.length} selected
           </span>
         </div>
-        <ol className="max-h-72 divide-y overflow-auto rounded-md border bg-background">
+        <ol className="max-h-72 overflow-auto">
           {s.scoped.map((request, i) => (
-            <li className="flex flex-wrap items-center gap-2 p-2" key={request.id}>
+            <li
+              className="flex flex-wrap items-center gap-2 rounded-md px-2 py-0.5 text-[13px] hover:bg-panel focus-within:bg-panel"
+              key={request.id}
+            >
               <Checkbox
                 aria-label={`Run ${request.name}`}
                 checked={s.selected.includes(request)}
                 onCheckedChange={(on) => s.pick([request], on === true)}
               />
-              <span className={`font-mono text-xs ${methodColor(request.method)}`}>
+              <span className={`font-mono font-semibold text-xs ${methodColor(request.method)}`}>
                 {request.client?.kind ?? request.method}
               </span>
               <span className="min-w-24 flex-1 truncate" title={request.url}>
@@ -84,12 +90,12 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
                 {request.checks?.length ?? 0} checks
               </span>
               {request.runnerHooks?.output ? (
-                <span className="text-xs">
+                <span className="min-w-0 wrap-anywhere text-xs">
                   Capture {request.runnerHooks.output.source} as {request.runnerHooks.output.name}
                 </span>
               ) : (
                 <Input
-                  className="h-8 w-28 font-mono text-xs"
+                  className="h-7 w-28 font-mono text-xs"
                   placeholder="/id"
                   aria-label={`Capture JSON path from ${request.name}`}
                   value={Object.hasOwn(s.captures, request.id) ? s.captures[request.id] : ''}
@@ -109,7 +115,7 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
                 onClick={() => s.move(i, 1)}
               />
               {request.runnerHooks && !request.runnerHooks.blocked && (
-                <span className="basis-full pl-7 text-muted-foreground text-xs">
+                <span className="basis-full wrap-anywhere pl-7 text-muted-foreground text-xs">
                   {[
                     request.runnerHooks.input &&
                       `Map column ${request.runnerHooks.input.source} to ${request.runnerHooks.input.name}`,

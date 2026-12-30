@@ -1,7 +1,9 @@
 import type { ApiCollection, ApiRunReport } from '@mesa/core/browser';
+import { Download } from 'lucide-react';
 import { CopyField } from '@/components/controls/CopyField';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -32,17 +34,29 @@ export function RunReportPanel({
   report: ApiRunReport;
   collection: ApiCollection;
 }) {
+  const json = JSON.stringify(report, null, 2);
   const passed = report.steps.length - report.failed;
   const left = report.planned - report.steps.length;
   return (
     <>
-      <p role="status" className="flex flex-wrap items-baseline gap-3">
-        <strong>{states[report.state]}</strong>
-        <span className="text-muted-foreground tabular-nums">
-          {passed} of {report.planned} passed, {report.failed} failed
-          {left > 0 && `, ${left} not run`}
-        </span>
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p role="status" className="flex flex-wrap items-baseline gap-3">
+          <strong>Last run - {states[report.state]}</strong>
+          <span className="text-muted-foreground tabular-nums">
+            {passed} of {report.planned} passed, {report.failed} failed
+            {left > 0 && `, ${left} not run`}
+          </span>
+        </p>
+        <Button asChild size="sm" variant="outline" className="ml-auto">
+          <a
+            download="api-run-report.json"
+            href={`data:application/json;charset=utf-8,${encodeURIComponent(json)}`}
+          >
+            <Download aria-hidden />
+            Export sanitized JSON
+          </a>
+        </Button>
+      </div>
       {(report.state === 'cancelled' || report.state === 'timeout') && (
         <p className="text-muted-foreground">
           A request already sent may still have changed the server. Check before running again.
@@ -63,6 +77,11 @@ export function RunReportPanel({
             <TableRow key={`${step.row}-${step.requestIndex}`}>
               <TableCell>{step.row}</TableCell>
               <TableCell className="max-w-44 whitespace-normal break-words">
+                {collection.requests[step.requestIndex]?.folder && (
+                  <span className="text-muted-foreground">
+                    {collection.requests[step.requestIndex]?.folder}/
+                  </span>
+                )}
                 {collection.requests[step.requestIndex]?.name}
               </TableCell>
               <TableCell>
@@ -105,7 +124,7 @@ export function RunReportPanel({
         <summary className="mb-2 cursor-pointer text-sm focus-visible:outline-ring">
           Sanitized JSON report
         </summary>
-        <CopyField multiline value={JSON.stringify(report, null, 2)} testId="api-run-json" />
+        <CopyField multiline value={json} testId="api-run-json" />
       </details>
     </>
   );

@@ -318,7 +318,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 ),
             )
         }
-        "api run" | "api cancel" => return runner::answer(call, &input()?),
+        "api run" | "api cancel" => return runner::answer(call),
         "api snippet" => {
             let mut input: snippet::Input = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe request, variables and optional snippet language on stdin.")
