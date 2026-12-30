@@ -56,8 +56,17 @@ export type ApiRequest = {
   checks?: ApiCheck[];
 };
 export type ApiCheck =
-  | { kind: 'status' | 'withinMs'; value: number }
-  | { kind: 'jsonPointer'; value: string };
+  | { kind: 'status'; value: number }
+  | { kind: 'withinMs'; value: number }
+  | { kind: 'jsonPointer'; value: string }
+  /** An empty `equals` accepts any value. */
+  | { kind: 'header'; value: { name: string; equals: string } }
+  | { kind: 'jsonType'; value: { pointer: string; type: ApiJsonType } }
+  /** `equals` is JSON text, since parsing would round a large ID. */
+  | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
+export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
+export type ApiOutcome = { label: string; passed: boolean; expected: string; actual: string };
+export type ApiSuggestion = { check: ApiCheck; outcome: ApiOutcome };
 export type ApiSettings = {
   timeoutMs: number;
   followRedirects: boolean;
@@ -113,6 +122,6 @@ export type ApiResponse = {
   headers: ApiPair[];
   body: string;
   bytes: number;
-  outcomes?: { label: string; passed: boolean }[];
+  outcomes?: ApiOutcome[];
 };
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & { warnings: string[] };

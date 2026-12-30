@@ -2,13 +2,16 @@ import type {
   ApiAsk,
   ApiAsked,
   ApiAuthorization,
+  ApiCheck,
   ApiConnection,
   ApiImport,
   ApiLibrary,
+  ApiOutcome,
   ApiPair,
   ApiProposal,
   ApiRequest,
   ApiResponse,
+  ApiSuggestion,
   ApiUpload,
 } from '@mesa/core/browser';
 import { command, commandWithStdin } from '../spec';
@@ -29,6 +32,13 @@ export const apiCommands = {
   'api.import': commandWithStdin<string, ApiImport>(
     () => ['api', 'import'],
     (source) => source,
+  ),
+  'api.check': commandWithStdin<
+    { checks: ApiCheck[]; response: ApiResponse },
+    { outcomes: ApiOutcome[]; suggestions: ApiSuggestion[] }
+  >(
+    () => ['api', 'check'],
+    (data) => JSON.stringify(data),
   ),
   'api.snippet': commandWithStdin<
     {

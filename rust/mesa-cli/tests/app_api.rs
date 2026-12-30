@@ -788,3 +788,48 @@ fn api_investigate_retest() {
     );
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
+
+#[test]
+fn api_test_coverage_rechecks_a_saved_response_offline() {
+    let live = Live::new();
+    let check = |checks: serde_json::Value| {
+        let response = json!({"status":422,"elapsedMs":32,"bytes":60,
+            "headers":[{"key":"content-type","value":"application/json","enabled":true,"description":""}],
+            "body":r#"{"errors":[{"field":"berth"}],"token":"invented-secret"}"#});
+        let input = json!({"checks":checks,"response":response}).to_string();
+        live.said(&["api", "check", "--json"], &input, &[])
+    };
+    let failing = json!({"kind":"status","value":201});
+    let typed = json!({"kind":"jsonType","value":{"pointer":"/errors","type":"array"}});
+    let first = check(json!([failing, typed]));
+    assert_eq!(
+        first["data"]["outcomes"],
+        json!([
+            {"label":"Status equals 201","passed":false,"expected":"201","actual":"422"},
+            {"label":"/errors is array","passed":true,"expected":"array","actual":"array"},
+        ]),
+        "{first}"
+    );
+    assert!(!first.to_string().contains("invented-secret"));
+
+    // A suggestion never repeats a check or contradicts one that fails, and passes once added.
+    let suggested = first["data"]["suggestions"].as_array().unwrap();
+    let mut all = vec![failing, typed];
+    for row in suggested {
+        assert_eq!(row["outcome"]["passed"], true, "{row}");
+        assert_ne!(row["check"]["kind"], "status");
+        assert!(!all.contains(&row["check"]));
+        all.push(row["check"].clone());
+    }
+    assert!(all.contains(
+        &json!({"kind":"jsonEquals","value":{"pointer":"/errors/0/field","equals":"\"berth\""}})
+    ));
+    let again = check(json!(all));
+    assert_eq!(again["data"]["suggestions"], json!([]), "{again}");
+    assert_eq!(again["data"]["outcomes"][0]["passed"], false);
+
+    let refused =
+        check(json!([{"kind":"jsonEquals","value":{"pointer":"/token","equals":"\"x\""}}]));
+    assert_eq!(refused["error"]["code"], "usage");
+    assert!(!live.home.join(".mesa/default/api.json").exists());
+}

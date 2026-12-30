@@ -137,8 +137,10 @@ pub(super) fn redact(response: &mut Response, mut private: Vec<String>) {
         }
     }
     for outcome in &mut response.outcomes {
-        if unsafe_text(&outcome.label) {
-            outcome.label = MASK.into();
+        for text in [&mut outcome.label, &mut outcome.expected, &mut outcome.actual] {
+            if unsafe_text(text) {
+                *text = MASK.into();
+            }
         }
     }
 }

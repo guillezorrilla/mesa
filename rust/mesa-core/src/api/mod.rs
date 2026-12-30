@@ -92,6 +92,13 @@ impl Request {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckInput {
+    checks: Vec<Check>,
+    response: Response,
+}
+
 fn input() -> Result<String, Failure> {
     read_stdin()
         .and_then(|bytes| String::from_utf8(bytes).ok())
@@ -134,6 +141,30 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                     preview.collections.len(),
                     preview.environments.len()
                 ),
+            )
+        }
+        "api check" => {
+            let CheckInput { checks, response } =
+                serde_json::from_str(&input()?).map_err(|_| {
+                    Failure::usage("Pipe JSON containing checks and a captured response on stdin.")
+                })?;
+            model::valid_checks(&checks).map_err(Failure::usage)?;
+            let outcomes = checks::evaluate(&checks, &response);
+            let suggestions = checks::suggest(&checks, &response);
+            let passed = outcomes.iter().filter(|o| o.passed).count();
+            let text = outcomes
+                .iter()
+                .filter(|o| !o.passed)
+                .map(|o| {
+                    format!(
+                        "\nFailed: {}. Expected {}, got {}",
+                        o.label, o.expected, o.actual
+                    )
+                })
+                .collect::<String>();
+            (
+                json!({"outcomes": outcomes, "suggestions": suggestions}),
+                format!("{passed} of {} tests passed.{text}", outcomes.len()),
             )
         }
         "api snippet" => {

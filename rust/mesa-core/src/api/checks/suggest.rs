@@ -1,0 +1,84 @@
+//! Checks a captured response already passes. Suggestions are never saved or run by themselves.
+use super::{Check, JsonType, evaluate};
+use crate::api::{Response, Suggestion};
+use serde_json::Value;
+
+const LIMIT: usize = 40;
+const DEPTH: usize = 4;
+const LONGEST: usize = 120;
+
+/// Leaves out what `checks` already cover, also when they fail: a failure is kept, not contradicted.
+pub(in crate::api) fn suggest(checks: &[Check], response: &Response) -> Vec<Suggestion> {
+    let mut found = vec![Check::Status(response.status)];
+    if let Some(header) = response
+        .headers
+        .iter()
+        .find(|h| h.key.eq_ignore_ascii_case("content-type"))
+    {
+        found.push(Check::Header {
+            name: header.key.clone(),
+            equals: header.value.clone(),
+        });
+    }
+    if let Ok(body) = serde_json::from_str(&response.body) {
+        fields(String::new(), &body, 0, &mut found);
+    }
+    found.retain(|new| new.validate().is_ok() && !checks.iter().any(|old| covers(old, new)));
+    found.truncate(LIMIT);
+    let outcomes = evaluate(&found, response);
+    found
+        .into_iter()
+        .zip(outcomes)
+        .map(|(check, outcome)| Suggestion { check, outcome })
+        .collect()
+}
+
+fn covers(old: &Check, new: &Check) -> bool {
+    match (old, new) {
+        (Check::Status(_), Check::Status(_)) => true,
+        (Check::Header { name: a, .. }, Check::Header { name: b, .. }) => a.eq_ignore_ascii_case(b),
+        (Check::JsonPointer(a), Check::JsonPointer(b)) => a == b,
+        (Check::JsonType { pointer: a, .. }, Check::JsonType { pointer: b, .. })
+        | (Check::JsonEquals { pointer: a, .. }, Check::JsonEquals { pointer: b, .. }) => a == b,
+        _ => false,
+    }
+}
+
+// The first item stands for its list.
+fn fields(pointer: String, value: &Value, depth: usize, found: &mut Vec<Check>) {
+    // Some of what is found is dropped later, so look a little past the limit.
+    if found.len() > LIMIT * 4 {
+        return;
+    }
+    if value.is_null() {
+        // A null says nothing about the type the field has when it is set.
+        if !pointer.is_empty() {
+            found.push(Check::JsonPointer(pointer));
+        }
+        return;
+    }
+    found.push(Check::JsonType {
+        pointer: pointer.clone(),
+        r#type: JsonType::of(value),
+    });
+    match value {
+        Value::Object(map) if depth < DEPTH => {
+            for (key, value) in map {
+                let key = key.replace('~', "~0").replace('/', "~1");
+                fields(format!("{pointer}/{key}"), value, depth + 1, found);
+            }
+        }
+        Value::Array(items) if depth < DEPTH => {
+            if let Some(first) = items.first() {
+                fields(format!("{pointer}/0"), first, depth + 1, found);
+            }
+        }
+        Value::String(_) | Value::Bool(_) | Value::Number(_) if !value.is_f64() => {
+            let equals = value.to_string();
+            if equals.len() <= LONGEST {
+                found.push(Check::JsonEquals { pointer, equals });
+            }
+        }
+        _ => {}
+    }
+}

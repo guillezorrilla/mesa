@@ -1,5 +1,7 @@
 import type {
+  ApiCheck,
   ApiCollection,
+  ApiOutcome,
   ApiConnection,
   ApiEnvironment,
   ApiPair,
@@ -17,6 +19,7 @@ type Attempt = {
   environment: string;
   method: string;
   response?: ApiResponse;
+  checked?: ApiCheck[];
   error?: string;
   pinned?: boolean;
   draft: WeakSet<object>;
@@ -86,8 +89,10 @@ export function useExchanges(
       method: request.method,
       draft: new WeakSet(sources),
     };
-    if (result.ok) row.response = result.data;
-    else {
+    if (result.ok) {
+      row.response = result.data;
+      row.checked = request.checks;
+    } else {
       const details = result.error.details as { reason?: string } | undefined;
       if (details?.reason === 'confirm_origin' && confirmOrigin) {
         lock.current = false;
@@ -107,6 +112,13 @@ export function useExchanges(
     select(id);
     lock.current = false;
     setRunning(undefined);
+  }
+  function rechecked(response: ApiResponse, checked: ApiCheck[], outcomes: ApiOutcome[]) {
+    setHistory((old) => old.map((item) =>
+      item.id === last?.id && item.response === response
+        ? { ...item, response: { ...response, outcomes }, checked }
+        : item,
+    ));
   }
   async function cancel() {
     if (!running || running.stopping) return;
@@ -132,6 +144,7 @@ export function useExchanges(
     baseline,
     stale,
     select,
+    rechecked,
     pin,
     send,
     cancel,

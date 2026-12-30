@@ -101,6 +101,12 @@ Send one HTTP request using request and variables JSON from stdin without saving
 
 Example: `cat request.json | mesa api send --json`
 
+### `mesa api check`
+
+Test a captured response against checks JSON from stdin and suggest more checks, without sending a request
+
+Example: `cat checks.json | mesa api check --json`
+
 ### `mesa api snippet`
 
 Print a redacted cURL template from request and variables JSON on stdin without sending it

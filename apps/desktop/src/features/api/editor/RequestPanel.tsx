@@ -232,10 +232,13 @@ export function RequestPanel({
           )}
           {tab === 'Tests' && (
             <TestsPanel
+              key={exchanges?.last?.id}
               checks={request.checks ?? []}
+              checked={exchanges?.last?.checked}
+              onRechecked={exchanges?.rechecked}
               change={(checks) => onChange({ ...request, checks })}
               ask={askTests}
-              response={response}
+              response={busy ? undefined : response}
             />
           )}
           {tab === 'Settings' && (

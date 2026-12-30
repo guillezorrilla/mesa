@@ -1,5 +1,6 @@
 use super::editor::{BodyDraft, EncodedPair, Preset};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -112,6 +113,55 @@ pub enum Check {
     Status(u16),
     WithinMs(u32),
     JsonPointer(String),
+    /// Empty `equals` accepts any value.
+    Header {
+        name: String,
+        equals: String,
+    },
+    JsonType {
+        pointer: String,
+        r#type: JsonType,
+    },
+    /// `equals` is JSON text, so a large ID survives the app's own number type.
+    JsonEquals {
+        pointer: String,
+        equals: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum JsonType {
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    Null,
+}
+
+impl JsonType {
+    pub(super) fn of(value: &Value) -> Self {
+        match value {
+            Value::Object(_) => Self::Object,
+            Value::Array(_) => Self::Array,
+            Value::String(_) => Self::String,
+            Value::Number(_) => Self::Number,
+            Value::Bool(_) => Self::Boolean,
+            Value::Null => Self::Null,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Object => "object",
+            Self::Array => "array",
+            Self::String => "string",
+            Self::Number => "number",
+            Self::Boolean => "boolean",
+            Self::Null => "null",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -145,6 +195,16 @@ pub enum AuthorizationRule {
 pub struct Outcome {
     pub label: String,
     pub passed: bool,
+    #[serde(default)]
+    pub expected: String,
+    #[serde(default)]
+    pub actual: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Suggestion {
+    pub check: Check,
+    pub outcome: Outcome,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -206,14 +266,20 @@ pub(super) fn token(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
 }
 
+pub(super) fn valid_checks(checks: &[Check]) -> Result<(), String> {
+    if checks.len() > 32 {
+        return Err("Use up to 32 tests per request.".into());
+    }
+    checks.iter().enumerate().try_for_each(|(i, check)| {
+        check
+            .validate()
+            .map_err(|error| format!("Test {}: {error}", i + 1))
+    })
+}
+
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
-        if self.checks.len() > 32 {
-            return Err("Use up to 32 tests per request.".into());
-        }
-        for check in &self.checks {
-            check.validate()?;
-        }
+        valid_checks(&self.checks)?;
         if !token(&self.method) {
             return Err("Enter a valid HTTP method.".into());
         }
@@ -250,6 +316,7 @@ pub struct Response {
     pub headers: Vec<Pair>,
     pub body: String,
     pub bytes: usize,
+    #[serde(default)]
     pub outcomes: Vec<Outcome>,
     pub exchange: Option<super::transport::Exchange>,
 }
