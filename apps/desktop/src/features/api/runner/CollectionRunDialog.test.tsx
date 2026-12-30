@@ -16,6 +16,7 @@ import {
   renderWithMesa,
   tab,
 } from '@/lib/testing';
+import { fakePlatform } from '@/lib/testing/fakePlatform';
 import { ApiStudioScreen } from '../ApiStudioScreen';
 import { initialSettings } from '../editor/settings';
 import { CollectionRunner } from './CollectionRunDialog';
@@ -62,7 +63,12 @@ test('collection run sends only the selected requests with rows from a file', as
       });
     },
   });
-  await renderWithMesa(<CollectionRunner disabled={false} collection={collection} />, bridge);
+  const platform = fakePlatform();
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    platform,
+  );
   await click(button('Run collection'));
   await choose(labelled('Run scope'), 'Fleet');
   await click(labelled('Select all requests'));
@@ -132,10 +138,8 @@ test('collection run sends only the selected requests with rows from a file', as
   expect(labelled('Run results')?.textContent).toContain('Third');
   const json = document.querySelector('[data-testid="api-run-json"]')?.textContent ?? '';
   expect(JSON.parse(json)).toEqual(selectedRun);
-  const link = document.querySelector('a[download="api-run-report.json"]');
-  const href = link?.getAttribute('href') ?? '';
-  expect(href).toMatch(/^data:application\/json;charset=utf-8,/);
-  expect(decodeURIComponent(href.slice(href.indexOf(',') + 1))).toBe(json);
+  await click(button('Export sanitized JSON'));
+  expect(platform.saved).toEqual([['api-run-report.json', json]]);
   expect(json).not.toMatch(/private-|Third|Fleet|ship|rows.json/);
   await click(button('Close'));
   expect(document.body.textContent).not.toContain('Leave this setup?');

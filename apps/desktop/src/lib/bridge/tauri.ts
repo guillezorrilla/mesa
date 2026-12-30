@@ -182,6 +182,7 @@ export const tauriPlatform = (machine?: string): Platform => ({
       }),
   },
   clipboard: { write: (text) => invoke('clipboard_write', { text }) },
+  downloads: { save: (name, text) => invoke('download_save', { name, text }) },
   awake: { hold: () => invoke('awake_hold'), release: () => invoke('awake_release') },
   updates: {
     status: () => invoke('update_status'),

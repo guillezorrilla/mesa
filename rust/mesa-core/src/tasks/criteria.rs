@@ -127,7 +127,11 @@ pub(crate) fn prepare(call: &Call, id: Option<&str>, raw: &str) -> Result<Value,
         .head(task)
         .ok_or_else(|| Failure::usage("evidence needs the worker's clean checkout"))?;
     let reviewer = caller.as_ref().and_then(|c| c.get("review"));
-    let participant = caller.is_none() || task["worker"] == by || task["coordinator"] == by;
+    let coordinates = match caller.as_ref().and_then(|c| c["id"].as_str()) {
+        Some(id) => crate::sessions::board::successors::Coordinates::of(call, id)?.task(task),
+        None => false,
+    };
+    let participant = caller.is_none() || task["worker"] == by || coordinates;
     let folders = caller
         .as_ref()
         .map(|session| {

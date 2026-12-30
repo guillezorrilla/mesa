@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
+use crate::sessions::board::successors::Coordinates;
 use crate::tasks::file::{settle, with_gates};
 
 /// MAX_STARTS: how many --ready starts at once without --max.
@@ -137,8 +138,8 @@ fn ready(
 ) -> Result<Vec<String>, Failure> {
     let (tasks, gates) = crate::tasks::commands::peek(file)?;
     let tasks = settle(call, tasks)?;
-    let selected =
-        |t: &Value| t["coordinator"] == coordinator && graph.is_none_or(|g| t["graph"] == g);
+    let coordinates = Coordinates::of(call, coordinator)?;
+    let selected = |t: &Value| coordinates.task(t) && graph.is_none_or(|g| t["graph"] == g);
     let tasks = super::verification::for_ready(call, with_gates(&tasks, &gates), selected);
     let selected = tasks.into_iter().filter(selected).collect();
     Ok(crate::bots::items::findings::ready(call, selected)?

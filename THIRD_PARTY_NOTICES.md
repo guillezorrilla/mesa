@@ -1,6 +1,6 @@
 # Third-party notices
 
-Mesa vendors agent skills from these MIT-licensed projects. `skills-lock.json` records their upstream sources and hashes. The project now maintains `code-review` locally in place of the former mattpocock/skills reviewer.
+Mesa vendors agent skills from these MIT-licensed projects. `skills-lock.json` records their upstream sources and hashes. The project now maintains `project-review` locally in place of the former mattpocock/skills reviewer.
 
 | Project | Where in this repo | Skills |
 | --- | --- | --- |

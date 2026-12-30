@@ -2,6 +2,7 @@ import type { ApiBodyDraft, ApiRequest } from '@mesa/core/browser';
 import { WandSparkles } from 'lucide-react';
 import { useId, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { CodeField } from '@/components/text/CodeField';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -70,31 +71,33 @@ export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: 
           ))}
         </RadioGroup>
         {mode === 'raw' && (
-          <div className="w-28">
-            <NativeSelect
-              size="sm"
-              aria-label="Raw format"
-              className="border-0 text-state-working shadow-none"
-              value={format}
-              onChange={(e) => update({ format: e.target.value as ApiBodyDraft['format'] })}
-            >
-              {['JSON', 'Text', 'JavaScript', 'HTML', 'XML'].map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </NativeSelect>
+          <div className="flex h-8 flex-1 items-center justify-between gap-2">
+            <div className="w-25">
+              <NativeSelect
+                size="sm"
+                aria-label="Raw format"
+                className="border-0 px-2 pr-8 text-state-working shadow-none dark:bg-transparent"
+                value={format}
+                onChange={(e) => update({ format: e.target.value as ApiBodyDraft['format'] })}
+              >
+                {['JSON', 'Text', 'JavaScript', 'HTML', 'XML'].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </NativeSelect>
+            </div>
+            {format === 'JSON' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-state-working"
+                disabled={!raw.trim()}
+                onClick={beautify}
+              >
+                <WandSparkles aria-hidden /> Beautify
+              </Button>
+            )}
           </div>
-        )}
-        {mode === 'raw' && format === 'JSON' && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="ml-auto text-state-working"
-            disabled={!raw.trim()}
-            onClick={beautify}
-          >
-            <WandSparkles aria-hidden /> Beautify
-          </Button>
         )}
       </div>
       {active.length > 1 ? (
@@ -119,13 +122,13 @@ export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: 
       ) : null}
       {mode === 'none' && <p className="text-muted-foreground">This request has no body.</p>}
       {mode === 'raw' && (
-        <Textarea
+        <CodeField
           aria-label={format === 'JSON' ? 'JSON body' : 'Raw body'}
           aria-invalid={!!error}
-          className="min-h-28 flex-1 resize-none bg-background font-mono leading-relaxed md:text-[13px]"
+          className="min-h-28 flex-1"
           placeholder={format === 'JSON' ? '{"enabled": true}' : 'Enter the request body'}
           value={raw}
-          spellCheck={false}
+          language={format.toLowerCase()}
           onChange={(event) => update({ raw: event.target.value })}
         />
       )}
@@ -168,6 +171,7 @@ export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: 
               aria-label="Query"
               className="mt-2 min-h-28 font-mono"
               value={draft.query ?? ''}
+              spellCheck={false}
               placeholder="query { shop { id } }"
               onChange={(e) => update({ query: e.target.value })}
             />
@@ -179,6 +183,7 @@ export function BodyPanel({ request, uploads }: { request: ApiRequest; uploads: 
               aria-label="Variables"
               className="mt-2 min-h-28 font-mono"
               value={draft.variables ?? ''}
+              spellCheck={false}
               placeholder="{}"
               onChange={(e) => update({ variables: e.target.value })}
             />

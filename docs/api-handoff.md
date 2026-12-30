@@ -37,7 +37,7 @@ A handoff is an unsigned snapshot. Check the author in Git. Revision numbers bel
 
 Choose Import and open a file, paste JSON or select From Git revision. For Git, supply a checkout root, relative handoff path and branch, tag or commit. Leave the revision empty for the working tree. A changed handoff can also open from the session Git panel.
 
-Compare requests by name. Copy adds a separate draft with fresh IDs, disabled headers and empty variables. Skip leaves a collection out. Each query filter becomes a pair such as `{{queryName1}}={{queryValue1}}`. Fill in the name and value separately, or edit the rows in Params before sending. Older handoffs with `{{query}}` restore one blank pair. Add any other filters in Params. Requests marked as needing authorization stay blocked until you choose how to authenticate. Local-only requests remain in place. Cancel leaves all drafts untouched. The Git source and destination library are checked again before adding the drafts. Save all checks the library revision under lock. A stale save leaves edits open. Preserve edits before reloading. Only exported definitions can be recovered from the handoff.
+Compare requests by name. Copy adds a separate draft with fresh IDs, disabled headers and empty variables. Merge takes single changes into the matching local collection, as described below. Skip leaves a collection out. Each query filter becomes a pair such as `{{queryName1}}={{queryValue1}}`. Fill in the name and value separately, or edit the rows in Params before sending. Older handoffs with `{{query}}` restore one blank pair. Add any other filters in Params. Requests marked as needing authorization stay blocked until you choose how to authenticate. Local-only requests remain in place. Cancel leaves all drafts untouched. The Git source and destination library are checked again before adding the drafts. Save all checks the library revision under lock. A stale save leaves edits open. Preserve edits before reloading. Only exported definitions can be recovered from the handoff.
 
 ```sh
 printf '%s\n' '{"workspace":"west","revision":1,"author":"Bea","collections":["fleet"]}' | mesa api share --json
@@ -47,15 +47,35 @@ mesa api import --json < fleet.mesa-api.json
 
 To create a file, repeat the share request with the preview's `data` object as `reviewed` and a `destination` object containing `repository` and `file`. To recheck a Git handoff, repeat the handoff request with the returned `data.snapshot` as `snapshot`. Save accepted drafts with the existing revision-checked `mesa api save` flow.
 
+## Merge changes from another checkout
+
+Choose Merge on a collection that matches one local collection by name. Mesa lists requests and variable names that were added, edited or removed, with both routes. Nothing is selected at first, and Apply stays off until you accept a change. Applying changes the open draft only. Undo import restores the collection as it was, and Save all writes it.
+
+An accepted edit replaces only the listed parts. The local host, credentials and any path segment the handoff masks stay as they are. A query containing credentials stays local because the masked filters cannot identify the credential. A replaced query or body arrives as a template to fill in, and new headers arrive disabled. Descriptions, folders, checks and settings are never touched. Requests that use a protocol client, a script or other runner hooks are kept.
+
+For From Git revision, enter the commit both copies started from as the Starting revision. Mesa then marks where each change was made. If the starting revision has no unique collection with that name, choose another revision or explicitly clear it to compare without a base. Work done only here cannot be removed or overwritten, and a field changed on both sides is marked Conflict. Without a starting revision every difference is offered, including removal of requests that exist only here, so read each one. A change to a masked path segment or to a literal body or header value cannot be detected.
+
+Restored headers are disabled, and a disabled header is not exported. Turn them on before sharing a copy back, or the other side sees them as removed.
+
+For the CLI, add `"base":"<revision>"` to the `mesa api handoff` request. Pass one collection from its `data.draft.collections` as `incoming`, `data.base.collections` as `base` and the saved collection as `local`. The answer holds `changes` and the resulting `collection`. Repeat with the IDs to take in `accept`, then save through `mesa api save`.
+
+```sh
+jq -n --slurpfile local fleet.json --slurpfile review review.json '{reconcile:{local:$local[0],incoming:$review[0].data.draft.collections[0],base:$review[0].data.base.collections,accept:[]}}' | mesa api handoff --json
+```
+
 ## Review changes and package references
 
-A handoff can contain a subset of a workspace. An absent collection or request might have been removed upstream or left out deliberately. Review the local-only names before choosing Copy or Skip per collection. Mesa compares names, methods, URLs, response captures, bodies and headers. The comparison marks disabled headers, even when their names and references match. Masking can explain a difference. A matching name alone does not establish common ancestry. Keep both drafts when the same request changed on each side.
+A handoff can contain a subset of a workspace. An absent collection or request might have been removed upstream or left out deliberately. Review the local-only names before choosing Copy, Merge or Skip per collection. Mesa compares names, methods, URLs, response captures, bodies and headers. The comparison marks disabled headers, even when their names and references match. Masking can explain a difference. A matching name alone does not establish common ancestry. Keep both drafts when the same request changed on each side.
 
 Collections with a built-in `lodash.get` response capture start unchecked. Select one explicitly in Handoff or list its ID in `collections` on `mesa api share`. Check the response path and variable name in the preview, for example `"lodashGet":{"source":"data.id","name":"shipId"}`. The recipient sees the mapping before copying. Only Run collection applies it. No response value, package code or package installation travels with the file. Mesa refuses captures on requests with response checks because the handoff omits the checks that decide whether to capture a value. Other runner hooks, scripts and protocol clients prevent sharing the selected collection. See [ADR-0064](adr/0064-api-collection-runs.md).
 
 ## Verification for #1895
 
 The focused desktop case `workspace sharing` passed locally with the shared fake bridge. It exercised a stale export, selection defaults, a changed Git snapshot, cancellation, reopening, same-name edits, a capture preview, local-only items, Skip and Copy. It checked that the private fixture value stayed out of the comparison and that no save or send occurred.
+
+A second desktop case accepts one of two edits, checks that Apply stays off with none accepted, saves the merge and restores the saved collection with Undo import. It uses the fake bridge, so it does not exercise the Rust comparison.
+
+The CLI fixture `api_workspace_sharing_reconciles_two_checkouts` awaits CI. Two disposable profiles edit one handoff. It checks each side of the comparison, refusal of a local-only removal, retained private values, a stale save, a changed source and a return to the previous revision.
 
 The CLI fixture `api_workspace_sharing` awaits CI. It uses disposable Git repositories and invented values to check file creation, canary exclusion, stale inputs, restoration from a pinned revision, preservation of environment values and rejection of unsafe package fields. Require a nonzero count for each command.
 
@@ -64,4 +84,6 @@ The CLI fixture `api_workspace_sharing` awaits CI. It uses disposable Git reposi
 pnpm exec vitest run apps/desktop/src/features/api -t "workspace sharing"
 ```
 
-Live verification remains open. With two isolated profiles and checkouts offline, export a saved collection, inspect the file for canaries, commit it locally and edit the same request on both sides. Cancel and reopen, change the source after preview and check that Add refuses it. Repeat with a changed destination. Copy only the accepted collection, then recover a removed collection from the earlier commit and verify that unrelated drafts survive.
+On 2026-12-30 two disposable profiles and one local checkout ran the export, file creation, canary, overwrite refusal, changed source, earlier commit, stale save and recovery steps with a debug build of 4999bb460. That build predates Merge.
+
+Live verification of Merge in the app remains open. With two isolated profiles and checkouts offline, export a saved collection, inspect the file for canaries, commit it locally and edit the same request on both sides. Cancel and reopen, change the source after preview and check that Add refuses it. Repeat with a changed destination. Copy only the accepted collection, then recover a removed collection from the earlier commit and verify that unrelated drafts survive.

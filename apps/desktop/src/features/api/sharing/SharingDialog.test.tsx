@@ -266,7 +266,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   expect(panel?.textContent).not.toContain(secret);
   expect(panel?.textContent).toContain('Copy as Fleet (2)');
   expect(radio('Replace')).toBeUndefined();
-  expect(radio('Merge')).toBeUndefined();
+  expect(radio('Merge')).toBeTruthy();
   await click(radio('Skip'));
   expect(button('Add to workspace')?.disabled).toBe(true);
   await click(radio('Copy'));

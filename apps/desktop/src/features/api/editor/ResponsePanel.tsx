@@ -8,6 +8,7 @@ import { ErrorLine } from '@/components/status/ErrorLine';
 import { WorkingState } from '@/components/status/WorkingState';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useCopyText } from '@/lib/calls/useCopyText';
+import { useSaveText } from '@/lib/calls/useSaveText';
 import { cn } from '@/lib/utils';
 import { prettyJson } from './prettyJson';
 import { Frames, Preview } from './response/BodyPreview';
@@ -25,6 +26,7 @@ export function ResponsePanel({
   const [tab, setTab] = useState('Body');
   const [preferred, setMode] = useState('Pretty');
   const copy = useCopyText();
+  const save = useSaveText();
   const result = busy || error ? undefined : response;
   const pretty = result && prettyJson(result.body);
   const [find, search] = useState(false);
@@ -115,16 +117,7 @@ export function ResponsePanel({
             <IconButton
               label="Save response"
               icon={Download}
-              onClick={(event) => {
-                const link = event.currentTarget.ownerDocument.createElement('a');
-                const url = URL.createObjectURL(
-                  new Blob([body], { type: 'text/plain;charset=utf-8' }),
-                );
-                link.href = url;
-                link.download = 'response.txt';
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 0);
-              }}
+              onClick={() => void save('response.txt', body)}
             />
           )}
           {(headers || tab === 'Body') && (

@@ -59,8 +59,13 @@ export function applyImport(
       workspace.environments !== entry.workspace.environments
     )
       return;
+    // A merge into a saved collection keeps where that collection came from.
+    const known = new Set(workspace.collections.map((c) => c.id));
     const draft = source
-      ? { ...entry.draft, collections: entry.draft.collections.map((c) => ({ ...c, source })) }
+      ? {
+          ...entry.draft,
+          collections: entry.draft.collections.map((c) => (known.has(c.id) ? c : { ...c, source })),
+        }
       : entry.draft;
     const next = {
       ...workspace,

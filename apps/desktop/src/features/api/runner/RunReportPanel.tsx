@@ -13,6 +13,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+import { useSaveText } from '@/lib/calls/useSaveText';
+
 const states = {
   passed: 'Passed',
   failed: 'Failed',
@@ -34,6 +36,7 @@ export function RunReportPanel({
   report: ApiRunReport;
   collection: ApiCollection;
 }) {
+  const save = useSaveText();
   const json = JSON.stringify(report, null, 2);
   const passed = report.steps.length - report.failed;
   const left = report.planned - report.steps.length;
@@ -47,14 +50,15 @@ export function RunReportPanel({
             {left > 0 && `, ${left} not run`}
           </span>
         </p>
-        <Button asChild size="sm" variant="outline" className="ml-auto">
-          <a
-            download="api-run-report.json"
-            href={`data:application/json;charset=utf-8,${encodeURIComponent(json)}`}
-          >
-            <Download aria-hidden />
-            Export sanitized JSON
-          </a>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          onClick={() => void save('api-run-report.json', json)}
+        >
+          <Download aria-hidden />
+          Export sanitized JSON
         </Button>
       </div>
       {(report.state === 'cancelled' || report.state === 'timeout') && (

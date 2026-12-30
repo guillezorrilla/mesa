@@ -4,6 +4,7 @@ import type {
   ApiImport,
   ApiPlanInput,
   ApiPlanRow,
+  ApiReconciled,
   ApiWorkspace,
 } from '@mesa/core/browser';
 import { type Preview, requestOutcomes } from './inventory';
@@ -100,7 +101,12 @@ function merge(
   } else if (fresh.length) draft.environments.push({ ...target, variables });
 }
 
-export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanRow[]) {
+export function review(
+  files: Preview[],
+  workspace: ApiWorkspace,
+  plan: ApiPlanRow[],
+  reconciled: ReadonlyMap<string, ApiReconciled> = new Map(),
+) {
   const draft: ApiImport = { collections: [], environments: [], warnings: [] };
   const byId = new Map(plan.map((row) => [row.id, row]));
   let unsupported = 0;
@@ -127,14 +133,20 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       const row = byId.get(item.id);
       if (!row) throw new Error('Incomplete import plan. Preview again.');
       const { action, name, targetId, requestIds } = row;
-      if (data?.handoff && action !== 'copy' && action !== 'skip')
-        throw new Error('Handoffs can only be copied or skipped.');
+      if (data?.handoff && action === 'replace')
+        throw new Error('Handoffs can only be copied, merged or skipped.');
+      const handoff = data?.handoff && action === 'merge' ? reconciled.get(item.id) : undefined;
+      const accepted = handoff?.changes.filter((c) => c.accepted);
       const local: (ApiCollection | ApiEnvironment)[] =
         'requests' in item ? workspace.collections : workspace.environments;
       const target = local.find((old) => old.id === targetId);
       if (action === 'replace' && !target)
         throw new Error('The import destination changed. Preview again.');
-      if (action === 'merge') {
+      if (data?.handoff && action === 'merge') {
+        if (!target || !handoff) throw new Error('Incomplete merge plan. Preview again.');
+        if (accepted?.length) draft.collections.push(handoff.collection);
+        requests += accepted?.filter((c) => c.subject === 'request').length ?? 0;
+      } else if (action === 'merge') {
         if (!target || !row.additions) throw new Error('Incomplete merge plan. Preview again.');
         merge(draft, target, item, row.additions);
         requests += row.additions.requests.length;
@@ -151,19 +163,22 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
           draft.collections.push({ ...item, id, name, requests: incoming });
         } else draft.environments.push({ ...item, id, name });
       }
-      const unchanged =
-        row.additions && !row.additions.requests.length && !row.additions.variables.length;
+      const unchanged = accepted
+        ? !accepted.length
+        : row.additions && !row.additions.requests.length && !row.additions.variables.length;
       const outcome = unchanged ? 'skip' : action;
       const outcomes =
         'requests' in item
           ? requestOutcomes(
               item,
-              row.additions && new Set(row.additions.requests),
+              accepted
+                ? new Set(accepted.map((c) => c.id))
+                : row.additions && new Set(row.additions.requests),
               outcome === 'skip',
             )
           : undefined;
       access += outcomes?.filter((r) => r.status === 'Imported' && r.authorization).length ?? 0;
-      return { ...row, item, target, outcome, outcomes };
+      return { ...row, item, target, outcome, outcomes, changes: handoff?.changes };
     });
     const keepsMarkers = rows.some((r) => r.action === 'replace' || r.action === 'copy');
     const resources = data?.resources?.map(({ kind, scope, status }, i) => ({
