@@ -97,13 +97,14 @@ pub(super) fn run(library: &Path, input: &str) -> Result<Value, Failure> {
         .into_iter()
         .find(|w| w.id == workspace && w.archived != Some(true))
         .ok_or_else(|| Failure::usage("Save the active workspace before exporting."))?;
+    let allow_capture = collections.is_some();
     let mut selected =
         collections.map(|ids| ids.into_iter().collect::<std::collections::HashSet<_>>());
     let collections = saved
         .collections
         .into_iter()
         .filter(|c| selected.as_mut().is_none_or(|ids| ids.remove(&c.id)))
-        .map(|c| Collection::export(c, include_paths))
+        .map(|c| Collection::export(c, include_paths, allow_capture))
         .collect::<Result<Vec<_>, _>>()
         .map_err(Failure::usage)?;
     let data = json!(Handoff {

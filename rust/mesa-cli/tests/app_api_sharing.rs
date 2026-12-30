@@ -275,4 +275,31 @@ fn api_workspace_sharing() {
             .unwrap()
             .contains("runner hooks")
     );
+
+    // Only an explicitly selected, source-free capture may cross the boundary.
+    mixed["revision"] = json!(5);
+    let output = json!({"source":"data.id","name":"shipId"});
+    mixed["workspaces"][0]["collections"][1]["requests"][0]["runnerHooks"] =
+        json!({"output":output});
+    assert_eq!(save(&mixed)["data"]["revision"], 6);
+    assert_eq!(export(6, false)["error"]["code"], "usage");
+    let approved = json!({"workspace":"west","revision":6,"author":"Bea","collections":["mixed"]});
+    let mut package = write(&approved)["data"].clone();
+    assert_eq!(
+        package["collections"][0]["requests"][0]["lodashGet"],
+        output
+    );
+    assert!(!package.to_string().contains(private));
+    let copy = import(&package);
+    assert_eq!(
+        copy["data"]["collections"][0]["requests"][0]["runnerHooks"]["output"],
+        output
+    );
+    package["collections"][0]["requests"][0]["lodashGet"]["source"] = json!("data.password");
+    assert_eq!(import(&package)["error"]["code"], "usage");
+    package["collections"][0]["requests"][0]["lodashGet"] =
+        json!({"source":"data.id","name":"shipId","code":private});
+    let rejected = import(&package);
+    assert_eq!(rejected["error"]["code"], "usage");
+    assert!(!rejected.to_string().contains(private));
 }

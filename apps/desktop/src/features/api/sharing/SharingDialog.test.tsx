@@ -35,8 +35,18 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
         headers: [],
         body: secret,
       },
+      {
+        id: 'changed',
+        name: 'GET {{baseUrl}}/{{path1}}',
+        method: 'POST',
+        url: '{{host}}/ships',
+        folder: 'Local',
+        headers: [],
+        body: secret,
+      },
     ],
   };
+  const output = { source: 'data.id', name: 'shipId' };
   const mixed = {
     ...local,
     id: 'mixed',
@@ -92,6 +102,13 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     environments: [],
     warnings: [],
   };
+  const gitDraft = {
+    ...draft,
+    collections: draft.collections.map((c) => ({
+      ...c,
+      requests: c.requests.map((r) => ({ ...r, runnerHooks: { output } })),
+    })),
+  };
   const actions: unknown[] = [];
   const platform = fakePlatform();
   const { bridge, calls } = fakeBridge({
@@ -105,6 +122,12 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
             collections: [
               local,
               mixed,
+              {
+                ...local,
+                id: 'capture',
+                name: 'Capture',
+                requests: [{ ...local.requests[0], id: 'capture-one', runnerHooks: { output } }],
+              },
               {
                 ...local,
                 id: 'hooks',
@@ -144,7 +167,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
       const source = JSON.parse(input ?? '');
       return source.snapshot === 'prior'
         ? failure('The handoff changed. Review the file again.', 'conflict')
-        : envelope({ draft, target: 'abc123', snapshot: 'prior' });
+        : envelope({ draft: gitDraft, target: 'abc123', snapshot: 'prior' });
     },
     'api import': (_, input) =>
       input === platform.pasteboard[0] ? envelope(draft) : failure('Wrong handoff'),
@@ -157,8 +180,9 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   await attached();
   await click(button('Handoff'));
   expect(byId('api-sharing')[0]?.textContent).toContain(
-    'Only HTTP collections without scripts or runner hooks can be shared.',
+    'Only HTTP templates and built-in lodash.get captures can be shared.',
   );
+  expect(byId('api-sharing')[0]?.textContent).toContain('Includes lodash.get response paths');
   await fill(document.querySelector<HTMLInputElement>('[aria-label="Author label"]'), 'Bea');
   await click(button('Preview handoff'));
   expect(byId('api-sharing')[0]?.textContent).toContain('Library changed from v4 to v5');
@@ -189,11 +213,13 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   await click(button('Preview import'));
   await attached();
   expect(byId('api-import')[0]?.textContent).toContain('abc123');
+  expect(byId('api-import')[0]?.textContent).toContain('lodash.get captures data.id as shipId');
   await click(button('Add to workspace'));
   expect(byId('api-import')[0]?.textContent).toContain('The handoff changed');
   expect(labelled('Workspace')?.textContent).not.toContain('Unsaved');
-  await click(button('Back'));
-  await click(button('Use files or pasted text'));
+  await click(button('Cancel'));
+  expect(button('Fleet (2)')).toBeUndefined();
+  await click(button('Import'));
   await click(tab('Paste text'));
   await fill(
     document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]'),
@@ -203,10 +229,14 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   await attached();
   const panel = byId('api-import')[0];
   expect(panel?.textContent).toContain('Harbor from Bea, revision 5');
+  expect(panel?.textContent).toContain(
+    'Absent from this handoff, kept in Harbor: Mixed, Capture, With hooks',
+  );
   expect(panel?.textContent).toContain('Local ships');
   expect(panel?.textContent).toContain(request.name);
   expect(panel?.textContent).toContain(request.url);
   expect(panel?.textContent).toContain('Choose authorization before sending.');
+  expect(panel?.textContent).toContain('Method changed');
   expect(panel?.textContent).toContain('Local only, kept');
   expect(panel?.textContent).not.toContain(secret);
   expect(panel?.textContent).toContain('Copy as Fleet (2)');

@@ -13,6 +13,20 @@ function routeChange(
   if (match?.method !== request.method) return 'Method changed';
   if (match.url.split(/[?#]/)[0] !== request.url.split(/[?#]/)[0])
     return 'URL differs or is masked';
+  if (match.url !== request.url) return 'Query differs or is masked';
+  if (
+    match.runnerHooks?.output?.source !== request.runnerHooks?.output?.source ||
+    match.runnerHooks?.output?.name !== request.runnerHooks?.output?.name
+  )
+    return 'Response capture changed';
+  if (
+    match.body !== request.body ||
+    match.headers.length !== request.headers.length ||
+    match.headers.some(
+      (h, i) => h.key !== request.headers[i]?.key || h.value !== request.headers[i]?.value,
+    )
+  )
+    return 'Body or headers differ or are masked';
   return 'Same route';
 }
 
@@ -47,6 +61,12 @@ function Definitions({
             {incoming && r.auth === 'blocked' && (
               <p className="text-muted-foreground">Choose authorization before sending.</p>
             )}
+            {r.runnerHooks?.output && (
+              <p>
+                lodash.get captures {r.runnerHooks.output.source} as {r.runnerHooks.output.name}{' '}
+                during collection runs.
+              </p>
+            )}
             {incoming && r.body && <p>Body {r.body}</p>}
             {incoming && <p className="font-mono text-muted-foreground">{r.url}</p>}
             {r.headers.length > 0 && (
@@ -73,6 +93,8 @@ export function HandoffReviewPanel({
   collections: ApiCollection[];
   workspace: ApiWorkspace;
 }) {
+  const names = new Set(collections.map((c) => c.name.trim()));
+  const kept = workspace.collections.filter((c) => !names.has(c.name.trim()));
   return (
     <div className="grid gap-2 rounded-md border bg-panel p-3 text-xs">
       <p className="font-medium">
@@ -82,6 +104,11 @@ export function HandoffReviewPanel({
         The author label is unverified. Restored copies use new IDs, disabled headers and empty
         variables. Requests are compared by name. Local drafts stay intact.
       </p>
+      {kept.length > 0 && (
+        <p>
+          Absent from this handoff, kept in {workspace.name}: {kept.map((c) => c.name).join(', ')}
+        </p>
+      )}
       {collections.map((item) => {
         const local = workspace.collections.filter((c) => c.name.trim() === item.name.trim());
         return (
