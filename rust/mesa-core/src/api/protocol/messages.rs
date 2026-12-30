@@ -90,7 +90,7 @@ impl<'a> Messages<'a> {
         self.sequence += 1;
         let matches = direction == "Sent" || text.contains(self.expected);
         emit(
-            json!({"type":"message","sequence":self.sequence,"direction":direction,"data":text,"matches":matches}),
+            json!({"type":"message","sequence":self.sequence,"receivedAt":crate::shared::state::now_ms(),"direction":direction,"data":text,"matches":matches}),
         )
     }
 }

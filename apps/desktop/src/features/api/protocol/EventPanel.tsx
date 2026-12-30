@@ -1,4 +1,5 @@
 import type { ApiEvent } from '@mesa/core/browser';
+import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 
@@ -19,10 +20,21 @@ function Result({ event }: { event: ApiEvent }) {
     case 'message':
       return (
         <>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <span className="font-mono">
               #{event.sequence} {event.direction}
             </span>
+            {event.binaryBytes !== undefined && <Muted>Binary ({event.binaryBytes} bytes)</Muted>}
+            {event.qos !== undefined && (
+              <Muted>
+                QoS {event.qos}
+                {event.retained ? ', retained' : ''}
+              </Muted>
+            )}
+            {event.offset !== undefined && <Muted>Offset {event.offset}</Muted>}
+            {event.receivedAt !== undefined && (
+              <Muted>{new Date(event.receivedAt).toISOString().slice(11)}</Muted>
+            )}
             {!event.matches && <span className="text-state-failed">Expected text missing</span>}
           </div>
           <pre>
@@ -97,10 +109,18 @@ export function EventPanel({
         <h3 className="font-semibold">Events</h3>
         <Muted>{state}</Muted>
       </div>
-      <div className="overflow-auto px-5 text-[13px] [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap">
+      <div className="flex-1 overflow-auto px-5 text-[13px] [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap">
+        {events.length === 0 && !error && (
+          <CenteredState
+            message={state === 'Running' ? 'Waiting for the first event...' : 'No events received.'}
+          />
+        )}
         <ol className="divide-y">
           {events.map((event) => (
-            <li className="space-y-1 py-2" key={'sequence' in event ? event.sequence : event.type}>
+            <li
+              className="space-y-1 py-2"
+              key={'sequence' in event ? (event.sequence ?? event.type) : event.type}
+            >
               <Result event={event} />
             </li>
           ))}

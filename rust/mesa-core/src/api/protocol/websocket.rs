@@ -1,9 +1,10 @@
-//! One local text socket per invocation. Only an explicit follow accepts more sends.
+//! One local socket per invocation. Only an explicit follow accepts more sends.
+use super::timed_socket::TimedSocket;
 use super::{Emit, Resolved};
 use super::{messages::Messages, socket_io};
 use serde_json::json;
-use std::io::{self, ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::io::ErrorKind;
+use std::net::SocketAddr;
 
 use std::time::{Duration, Instant};
 use tungstenite::client::{IntoClientRequest, client_with_config};
@@ -11,17 +12,24 @@ use tungstenite::http::HeaderName;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message};
 
+#[derive(Clone, Copy)]
+pub(super) enum Mode<'a> {
+    Text,
+    Binary,
+    Event(&'a str),
+}
+
 const FAILED: &str = "WebSocket connection failed. Check the peer and timeout.";
 pub(super) fn send(
     mut request: Resolved<'_>,
     addr: SocketAddr,
     timeout: u64,
     expected: &str,
-    event: Option<&str>,
+    mode: Mode<'_>,
     follow: bool,
     emit: &mut Emit<'_>,
 ) -> Result<(), String> {
-    if let Some(name) = event {
+    if let Mode::Event(name) = mode {
         socket_io::prepare(&mut request.url, name)?;
     }
     let mut upgrade = request
@@ -42,18 +50,13 @@ pub(super) fn send(
     }
     let limit = Duration::from_millis(timeout);
     let start = Instant::now();
-    let tcp = TcpStream::connect_timeout(&addr, limit).map_err(|_| FAILED)?;
-    let tcp = TimedSocket {
-        tcp,
-        deadline: start + limit,
-        polling: false,
-    };
+    let tcp = TimedSocket::connect(addr, limit).map_err(|_| FAILED)?;
     let config = WebSocketConfig::default()
         .max_frame_size(Some(4 << 20))
         .max_message_size(Some(4 << 20));
     let (mut socket, _) = client_with_config(upgrade, tcp, Some(config))
         .map_err(|_| "WebSocket upgrade failed. Check the URL and authorization.")?;
-    if event.is_some() {
+    if matches!(mode, Mode::Event(_)) {
         socket_io::join(&mut socket)?;
     }
     socket.get_mut().polling = true;
@@ -61,16 +64,26 @@ pub(super) fn send(
     let mut messages = Messages::new(request.body, expected, follow);
     while start.elapsed() < limit {
         if let Some(text) = messages.next()? {
-            let packet = match event {
-                Some(name) => format!("42{}", json!([name, text])),
-                None => text.clone(),
+            let packet = match mode {
+                Mode::Event(name) => Message::text(format!("42{}", json!([name, text]))),
+                Mode::Text => Message::text(text.clone()),
+                Mode::Binary => Message::binary(
+                    data_encoding::BASE64
+                        .decode(text.as_bytes())
+                        .map_err(|_| "Enter a padded base64 message.")?,
+                ),
             };
-            socket.send(Message::text(packet)).map_err(|_| FAILED)?;
-            messages.record("Sent", &text, emit)?;
+            let size = packet.len();
+            socket.send(packet).map_err(|_| FAILED)?;
+            if matches!(mode, Mode::Binary) {
+                messages.record("Sent", &format!("Binary frame ({size} bytes)"), emit)?;
+            } else {
+                messages.record("Sent", &text, emit)?;
+            }
         }
         match socket.read() {
             Ok(Message::Text(text)) => {
-                if event.is_some() {
+                if matches!(mode, Mode::Event(_)) {
                     let Some(data) = socket_io::receive(&mut socket, &text)? else {
                         continue;
                     };
@@ -92,7 +105,22 @@ pub(super) fn send(
                 }
                 return Ok(());
             }
-            Ok(Message::Binary(_)) => return Err("This client accepts text frames only.".into()),
+            Ok(Message::Binary(bytes)) => {
+                if matches!(mode, Mode::Event(_)) {
+                    return Err("Socket.IO binary attachments are unsupported.".into());
+                }
+                // Arbitrary binary payloads cannot be scrubbed as text.
+                let summary = format!("Binary frame ({} bytes)", bytes.len());
+                let text = std::str::from_utf8(&bytes).unwrap_or(&summary);
+                messages.record("Received", text, &mut |mut event| {
+                    event["binaryBytes"] = json!(bytes.len());
+                    emit(event)
+                })?;
+                if !follow {
+                    socket.close(None).map_err(|_| FAILED)?;
+                    return Ok(());
+                }
+            }
             Ok(_) => {}
             Err(Error::Io(e))
                 if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
@@ -100,45 +128,4 @@ pub(super) fn send(
         }
     }
     Err("WebSocket timed out. Connect again to start a new session.".into())
-}
-
-// A per-read timeout alone lets a slow peer prolong the upgrade or a fragmented frame.
-#[derive(Debug)]
-struct TimedSocket {
-    tcp: TcpStream,
-    deadline: Instant,
-    polling: bool,
-}
-
-impl TimedSocket {
-    fn remaining(&self) -> io::Result<Duration> {
-        self.deadline
-            .checked_duration_since(Instant::now())
-            .filter(|left| !left.is_zero())
-            .ok_or_else(|| ErrorKind::TimedOut.into())
-    }
-}
-
-impl Read for TimedSocket {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let left = self.remaining()?;
-        let wait = if self.polling {
-            left.min(Duration::from_millis(50))
-        } else {
-            left
-        };
-        self.tcp.set_read_timeout(Some(wait))?;
-        self.tcp.read(buf)
-    }
-}
-
-impl Write for TimedSocket {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.tcp.set_write_timeout(Some(self.remaining()?))?;
-        self.tcp.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.tcp.flush()
-    }
 }

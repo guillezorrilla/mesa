@@ -110,7 +110,7 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
   });
   await click(button('Use local.json'));
   expect(field('Local schema')?.value).toBe(schema);
-  await click(button('Read query fields'));
+  await click(button('Read operations'));
   await click(button('Insert ship'));
   expect(field('Request body')?.value).toBe(query);
   await fill(field('GraphQL variables'), '{"id":42}');
@@ -210,9 +210,11 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     sequence: 2,
     direction: 'Received',
     data: 'offshore',
+    receivedAt: 1250,
     matches: false,
   });
   expect(output()).toContain('Expected text missing');
+  expect(output()).toContain('00:00:01.250Z');
   await click(button('Disconnect'));
   expect(output()).toContain('Cancelled');
   await click(button('Connect'));
@@ -249,12 +251,17 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     await create(kind);
     await fill(labelled('Request URL') as HTMLInputElement, url);
     await fill(labelled(label) as HTMLInputElement, value);
+    if (kind === 'MQTT') {
+      await choose(labelled('MQTT delivery'), '1');
+      await choose(labelled('Broker storage'), 'retain');
+    }
     await click(button('Save all'));
     await open();
     expect((labelled(label) as HTMLInputElement).value).toBe(value);
     await click(button('Connect'));
     await push({ type: 'ready' });
     if (kind === 'MQTT') {
+      expect(JSON.parse(sent.at(-1) ?? '').request.client).toMatchObject({ qos: 1, retain: true });
       await push({
         type: 'message',
         sequence: 1,
@@ -276,6 +283,40 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     await click(button('Disconnect'));
     expect(output()).toContain('Cancelled');
   }
+  await create('Kafka');
+  await fill(labelled('Request URL') as HTMLInputElement, 'kafka://127.0.0.1:9092');
+  await fill(labelled('Kafka topic') as HTMLInputElement, 'fleet');
+  await fill(labelled('Start offset') as HTMLInputElement, '9007199254740993');
+  await click(button('Save all'));
+  await open();
+  await click(button('Consume'));
+  await push(
+    { type: 'ready' },
+    { type: 'connected' },
+    {
+      type: 'message',
+      sequence: 1,
+      direction: 'Received',
+      offset: '9007199254740993',
+      data: 'offshore',
+      matches: false,
+    },
+  );
+  expect(JSON.parse(sent.at(-1) ?? '').request.client).toMatchObject({
+    topic: 'fleet',
+    operation: 'Consume',
+    offset: '9007199254740993',
+  });
+  expect(output()).toContain('Offset 9007199254740993');
+  expect(output()).toContain('Expected text missing');
+  expect(labelled('Live message')).toBeUndefined();
+  await click(button('Cancel'));
+  await choose(labelled('Kafka operation'), 'Produce');
+  await fill(field('Kafka record'), '{"port":"dock"}');
+  await click(button('Produce'));
+  await push({ type: 'ready' }, { type: 'end', ok: true });
+  expect(JSON.parse(sent.at(-1) ?? '').request.body).toBe('{"port":"dock"}');
+  expect(output()).not.toContain('offshore');
   expect(JSON.stringify(library)).not.toMatch(/arrived|offshore|where\?|Buoy/);
 });
 

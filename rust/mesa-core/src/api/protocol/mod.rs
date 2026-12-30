@@ -1,11 +1,13 @@
 //! One explicit local exchange. The desktop follows the same events the CLI collects.
 mod graphql;
 mod grpc;
+mod kafka;
 mod messages;
 mod mqtt;
 mod soap;
 mod socket_io;
 mod sse;
+mod timed_socket;
 mod websocket;
 mod wire;
 
@@ -25,27 +27,31 @@ use std::process::ExitCode;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Client {
+    Kafka(kafka::Config),
     #[serde(rename = "Socket.IO")]
     SocketIo {
         event: String,
         expected: String,
     },
     #[serde(rename = "MQTT")]
-    Mqtt {
-        topic: String,
-        expected: String,
-    },
+    Mqtt(mqtt::Config),
     WebSocket {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        binary: Option<bool>,
         expected: String,
     },
     #[serde(rename = "gRPC")]
     Grpc {
         schema: String,
         method: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        expected: String,
     },
     GraphQL {
         schema: String,
         operation_name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream: Option<bool>,
         variables: String,
     },
     #[serde(rename = "SOAP")]
@@ -145,6 +151,9 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         return Err("Use an HTTP request for file or multipart uploads.".into());
     }
     let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
+    if matches!(client, Client::Kafka(config) if config.consuming()) {
+        request.body.clear();
+    }
     let mut header = |key: &str, value: &str| {
         request.headers.push(Pair {
             key: key.into(),
@@ -156,16 +165,21 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     match client {
         Client::WebSocket { .. }
         | Client::SocketIo { .. }
-        | Client::Mqtt { .. }
+        | Client::Kafka(_)
+        | Client::Mqtt(_)
         | Client::Grpc { .. } => {}
-        Client::GraphQL { schema, .. } => {
+        Client::GraphQL { schema, stream, .. } => {
             if !schema.trim().is_empty() {
                 graphql::queries(schema)?;
             }
             header("Content-Type", "application/json");
             header(
                 "Accept",
-                "application/graphql-response+json, application/json",
+                if *stream == Some(true) {
+                    "text/event-stream"
+                } else {
+                    "application/graphql-response+json, application/json"
+                },
             );
         }
         Client::Soap { action } => {
@@ -191,7 +205,8 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         Client::Sse { .. }
             | Client::WebSocket { .. }
             | Client::SocketIo { .. }
-            | Client::Mqtt { .. }
+            | Client::Kafka(_)
+            | Client::Mqtt(_)
     ) {
         "GET"
     } else {
@@ -245,16 +260,35 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     let timeout = request.settings.timeout_ms;
     let addr = wire::validate(&resolved, origin, confirm)?;
     match client {
-        Client::WebSocket { expected } => {
-            websocket::send(resolved, addr, timeout, expected, None, follow, emit)
-        }
-        Client::SocketIo { event, expected } => {
-            websocket::send(resolved, addr, timeout, expected, Some(event), follow, emit)
-        }
-        Client::Mqtt { topic, expected } => {
-            mqtt::send(resolved, addr, timeout, topic, expected, follow, emit)
-        }
-        Client::Grpc { schema, method } => grpc::send(resolved, timeout, schema, method, emit),
+        Client::WebSocket { expected, binary } => websocket::send(
+            resolved,
+            addr,
+            timeout,
+            expected,
+            if *binary == Some(true) {
+                websocket::Mode::Binary
+            } else {
+                websocket::Mode::Text
+            },
+            follow,
+            emit,
+        ),
+        Client::SocketIo { event, expected } => websocket::send(
+            resolved,
+            addr,
+            timeout,
+            expected,
+            websocket::Mode::Event(event),
+            follow,
+            emit,
+        ),
+        Client::Kafka(config) => config.send(resolved, addr, timeout, emit),
+        Client::Mqtt(config) => mqtt::send(resolved, addr, timeout, config, follow, emit),
+        Client::Grpc {
+            schema,
+            method,
+            expected,
+        } => grpc::send(resolved, timeout, schema, method, expected, emit),
         _ => wire::send(resolved, timeout, client, emit),
     }
 }

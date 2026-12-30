@@ -1,4 +1,5 @@
 //! An invented library and disposable loopback peers, including a stalled request.
+mod brokers;
 mod peers;
 use crate::common::{Live, http};
 use serde_json::{Value, json};
@@ -26,6 +27,14 @@ fn api_protocol_clients() {
                     200,
                     "application/json",
                     r#"{"data":{"ship":"Buoy","echo":["invented-once","Bearer invented-once","/graphql?token=invented%2Bquery"]},"errors":[{"message":"No speed"}]}"#,
+                )
+            }
+            "POST /watch HTTP/1.1" => {
+                assert_eq!(req.header("accept"), Some("text/event-stream"));
+                (
+                    200,
+                    "text/event-stream",
+                    "event: next\ndata: {\"data\":{\"port\":1}}\n\nevent: next\ndata: {\"errors\":[{\"message\":\"late\"}]}\n\nevent: complete\ndata:\n\n",
                 )
             }
             "POST /soap HTTP/1.1" => {
@@ -113,6 +122,29 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
         gql["data"]["events"][1]["data"]["echo"],
         json!(["[redacted]", "[redacted]", "[redacted]"])
     );
+    let mut roots = schema.clone();
+    roots["data"]["__schema"]["subscriptionType"] = json!({"name":"Root"});
+    roots["data"]["__schema"]["mutationType"] = json!({"name":"Root"});
+    let operations = call("schema", &roots);
+    assert!(
+        operations["data"][1]["body"]
+            .as_str()
+            .unwrap()
+            .starts_with("mutation ship")
+    );
+    request["body"] = operations["data"][2]["body"].clone();
+    request["client"]["schema"] = json!(roots.to_string());
+    request["client"]["stream"] = json!(true);
+    request["url"] = json!(format!("{base}/watch"));
+    let subscription = send(&request);
+    assert_eq!(
+        subscription["data"]["events"][1]["data"]["port"], 1,
+        "{subscription}"
+    );
+    assert_eq!(
+        subscription["data"]["events"][2]["errors"][0]["message"],
+        "late"
+    );
     request["client"]["variables"] = json!("[]");
     assert_eq!(send(&request)["ok"], false);
     request["client"] = json!({"kind":"SOAP","action":"urn:list"});
@@ -178,6 +210,8 @@ printf '%s\n' "$config" | /usr/bin/curl "$@"
             .unwrap()
             .contains("reserved")
     );
+    brokers::kafka(&live, input(&query));
+    brokers::socket_io(&live, input(&query));
     peers::mqtt(&live, input(&query));
     peers::websocket(&live, input(&query));
     peers::grpc(&live, input(&query));

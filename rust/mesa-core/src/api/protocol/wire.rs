@@ -20,9 +20,17 @@ pub(super) fn validate(
         .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
         .filter(IpAddr::is_loopback)
         .ok_or("Use a loopback IP address such as 127.0.0.1 or [::1].")?;
-    let port = url.port_or_known_default().unwrap_or(1883);
+    let broker = matches!(url.scheme(), "mqtt" | "kafka");
+    if broker
+        && (!matches!(url.path(), "" | "/") || url.query().is_some() || !request.headers.is_empty())
+    {
+        return Err("Use an anonymous broker without a path, query or headers.".into());
+    }
+    let port = url
+        .port_or_known_default()
+        .unwrap_or(if url.scheme() == "kafka" { 9092 } else { 1883 });
     if confirm || origin.is_some() {
-        let actual = if url.scheme() == "mqtt" {
+        let actual = if broker {
             url[..url::Position::BeforePath].to_owned()
         } else {
             url.origin().ascii_serialization()
@@ -101,7 +109,28 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
         .trim();
     emit(json!({"type":"status","status":status,"contentType":mime}))?;
     let mut body = head.into_inner().take(LIMIT + 1);
-    if let Client::Sse {
+    if matches!(
+        client,
+        Client::GraphQL {
+            stream: Some(true),
+            ..
+        }
+    ) {
+        if status != 200 || !mime.eq_ignore_ascii_case("text/event-stream") {
+            return Err(format!("HTTP {status}. Expected a GraphQL event stream."));
+        }
+        sse::read(&mut body, "", "", &mut |event| {
+            if event["name"] == "next" {
+                let mut result = graphql::response(event["data"].as_str().unwrap_or_default())?;
+                result["sequence"] = event["sequence"].clone();
+                emit(result)
+            } else if event["name"] == "complete" {
+                Ok(())
+            } else {
+                Err("Expected a GraphQL next or complete event.".into())
+            }
+        })?;
+    } else if let Client::Sse {
         event_name,
         last_event_id,
     } = client

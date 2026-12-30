@@ -51,10 +51,19 @@ export type ApiBodyDraft = {
 };
 export type ApiProtocol =
   | { kind: 'Socket.IO'; event: string; expected: string }
-  | { kind: 'MQTT'; topic: string; expected: string }
-  | { kind: 'WebSocket'; expected: string }
-  | { kind: 'gRPC'; schema: string; method: string }
-  | { kind: 'GraphQL'; schema: string; operationName: string; variables: string }
+  | {
+      kind: 'Kafka';
+      schema?: string;
+      operation: 'Consume' | 'Produce';
+      topic: string;
+      offset: string;
+      count: number;
+      expected: string;
+    }
+  | { kind: 'MQTT'; qos?: 0 | 1; retain?: boolean; topic: string; expected: string }
+  | { kind: 'WebSocket'; binary?: boolean; expected: string }
+  | { kind: 'gRPC'; expected?: string; schema: string; method: string }
+  | { kind: 'GraphQL'; stream?: boolean; schema: string; operationName: string; variables: string }
   | { kind: 'SOAP'; action: string }
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
@@ -64,13 +73,18 @@ export type ApiEvent =
   | { type: 'grpc'; code: number; headers: string[]; trailers: string[] }
   | {
       type: 'message';
+      binaryBytes?: number;
+      qos?: number;
+      retained?: boolean;
+      offset?: string;
+      receivedAt?: number;
       sequence: number;
       direction: 'Sent' | 'Received';
       data: unknown;
       matches: boolean;
     }
   | { type: 'status'; status: number; contentType: string }
-  | { type: 'graphql'; data: unknown; errors: unknown[] | null }
+  | { type: 'graphql'; sequence?: number; data: unknown; errors: unknown[] | null }
   | { type: 'soap'; xml: string; fault: boolean }
   | {
       type: 'event';

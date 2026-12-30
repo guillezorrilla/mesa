@@ -147,13 +147,13 @@ Example: `cat export.json | mesa api share --json`
 
 ### `mesa api schema`
 
-List query templates from local GraphQL introspection JSON on stdin
+List operation templates from local GraphQL introspection JSON on stdin
 
 Example: `cat schema.json | mesa api schema --json`
 
 ### `mesa api protocol [--follow]`
 
-Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT or SSE request from request and variables JSON on stdin
+Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin
 
 - `--follow`: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects
 
