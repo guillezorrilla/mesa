@@ -36,7 +36,12 @@ const FILTERS = ['needs-you', 'working', 'paused'] as const;
  * The sidebar's Bots: each bot's row with what it is doing, found by its name, its work or its state, or the
  * first avatars while folded.
  */
-export function BotsGroup(props: { view: WorkspaceView; onView: (view: WorkspaceView) => void }) {
+export function BotsGroup(props: {
+  view: WorkspaceView;
+  onView: (view: WorkspaceView) => void;
+  /** Asks whether to archive or delete a bot's session. */
+  onArchiveSession?: (id: string) => void;
+}) {
   const now = useNow();
   const { view } = props;
   const bots = useBotsContext();
@@ -173,6 +178,7 @@ export function BotsGroup(props: { view: WorkspaceView; onView: (view: Workspace
                   activity={activity}
                   shown={open?.id === bot.id ? shown : undefined}
                   onSession={(id) => props.onView({ kind: 'session', id })}
+                  onArchive={props.onArchiveSession}
                 />
               ))}
             </ul>

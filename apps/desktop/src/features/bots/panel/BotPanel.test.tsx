@@ -166,6 +166,29 @@ test('Home shows what each session at work does now, on an item or not, and open
   expect(runs).toEqual([['bbbbbbbb'], ['aaaaaaaa']]);
 });
 
+test('Home keeps a finished session in sight with its last words, unless an item has it', async () => {
+  const lastState = { ...worker.lastState, state: 'idle' as const, at: new Date().toISOString() };
+  const lastReply = { at: lastState.at, text: 'The clock runs again' };
+  const other = managedRow('cccccccc', { bot: 'scout', goal: 'Count the buoys', lastState });
+  const items = [
+    testItem(39, 'Count the buoys', {
+      group: 'closed',
+      state: 'succeeded',
+      workers: [{ id: 'cccccccc', name: null, state: 'idle' }],
+    }),
+  ];
+  const { views } = await show({
+    sessions: [{ ...home, lastState }, { ...worker, lastState, lastReply }, other],
+    items,
+  });
+  const rows = group('Recent sessions')?.querySelectorAll('li button') ?? [];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.textContent).toContain('The clock runs again');
+  await click(rows[0] as HTMLElement);
+  expect(views).toEqual([{ kind: 'session', id: 'bbbbbbbb' }]);
+  expect(panel()?.textContent).not.toContain('Nothing is happening now');
+});
+
 test('an item the bot does itself says what its chat is on, which has no second row', async () => {
   const lastState = { ...home.lastState, state: 'working' as const };
   const progress = { at: lastState.at, text: 'Cutting the notes' };

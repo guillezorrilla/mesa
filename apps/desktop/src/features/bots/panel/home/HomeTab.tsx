@@ -1,5 +1,6 @@
 import type { BotItem, ItemGroup } from '@mesa/core';
 import type { ReactNode } from 'react';
+import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
@@ -18,6 +19,9 @@ import { UsageLine } from './UsageLine';
 import { WaitingRows } from './WaitingRows';
 import { WorkingRow } from './WorkingRow';
 
+/** How many recent sessions show before the rest is asked for. */
+const RECENT = 5;
+
 /**
  * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
  */
@@ -32,7 +36,7 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
   const decided = work.advice.filter(
     (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
   );
-  const { home, workers, threads, checks } = botActivity(work.bot, work.sessions, now);
+  const { home, workers, threads, checks, rested } = botActivity(work.bot, work.sessions, now);
   const active = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
   const inProgress = items?.inProgress ?? [];
   // An item running with no worker is done in the Home chat, as the phone has it too.
@@ -73,6 +77,25 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
           <WorkingRow key={row.id} row={row} onRun={onRun} />
         ))}
       </ul>,
+    ]);
+  // What finished or rests stays in sight, unless an item already stands for it.
+  const onItem = new Set(
+    items &&
+      [items.needsYou, items.inProgress, items.findings ?? [], items.planned, items.closed]
+        .flat()
+        .flatMap(({ worker, workers }) => [worker, ...workers.map(({ id }) => id)]),
+  );
+  const recentSessions = rested.filter(({ id }) => !onItem.has(id));
+  if ((items || work.failed) && !only.length && recentSessions.length)
+    groups.push([
+      'Recent sessions',
+      <CappedList
+        key="recent"
+        items={recentSessions}
+        cap={RECENT}
+        noun="sessions"
+        render={(row) => <WorkingRow key={row.id} row={row} onRun={onRun} />}
+      />,
     ]);
   const recent = checks.filter((row) => !active.includes(row));
   if (!only.length && recent.length)

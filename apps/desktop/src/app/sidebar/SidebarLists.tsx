@@ -20,7 +20,12 @@ export function SidebarLists(
   const { sort, onSort, onAddProject, ...section } = props;
   return (
     <>
-      <BotsGroup view={section.view} onView={section.onView} />
+      <BotsGroup
+        view={section.view}
+        onView={section.onView}
+        // Asked where the person is: showing a sleeping session would wake it.
+        onArchiveSession={(id) => section.onArchiveSessions?.([id])}
+      />
       <SidebarGroup
         name="Projects"
         icon={Folders}

@@ -30,6 +30,21 @@ test('resuming an older investigation does not displace the latest run', () => {
   expect(botActivity(bot, [newest, older], NOW).checks).toEqual([newest]);
 });
 
+test('what rests stays listed past the hour, without what waits to start, asks or was resumed', () => {
+  const rows = [
+    home(),
+    worker('bbbbbbbb', { ...in_('done', 300), endedAt: ago(300) }),
+    worker('cccccccc', in_('idle', 10)),
+    worker('dddddddd', {
+      lastState: { state: 'queued', confidence: 1, at: ago(1), source: 'hook' },
+    }),
+    worker('eeeeeeee', in_('waiting-question', 1)),
+    worker('ffffffff', { ...in_('done', 5), endedAt: ago(5), resumedBy: 'gggggggg' }),
+    worker('gggggggg'),
+  ];
+  expect(botActivity(bot, rows, NOW).rested.map(({ id }) => id)).toEqual(['cccccccc', 'bbbbbbbb']);
+});
+
 const said = { text: 'The flaky test is fixed.\nMore below.', at: ago(20) };
 const failedReport = (minutes: number) => ({
   report: { kind: 'failed' as const, message: 'No tide data.', at: ago(minutes) },
