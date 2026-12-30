@@ -75,9 +75,12 @@ pub(in crate::api) fn preview(bytes: &[u8]) -> Result<Vec<Value>, &'static str> 
         }
         let file = name.to_owned();
         if !file.rsplit_once('.').is_some_and(|(_, ext)| {
-            matches!(ext.to_ascii_lowercase().as_str(), "json" | "yaml" | "yml")
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "json" | "yaml" | "yml" | "curl"
+            )
         }) {
-            rows.push(json!({"file":file,"error":"Expected a JSON or YAML definition. Nested archives are not opened."}));
+            rows.push(json!({"file":file,"error":"Expected a JSON, YAML or cURL file. Nested archives are not opened."}));
             continue;
         }
         let limit = remaining.min(SOURCE_LIMIT);

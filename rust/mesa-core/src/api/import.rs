@@ -5,13 +5,14 @@ use crate::shared::{formats::yaml, state};
 use serde_json::Value;
 
 pub(super) mod archive;
+mod curl;
 pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
 #[cfg(test)]
 mod tests;
 
-const UNSUPPORTED: &str = "Expected a Postman v2 collection, globals or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
+const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, or an OpenAPI 3 document in JSON or YAML.";
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
@@ -48,6 +49,13 @@ pub(super) fn document(input: &str) -> Result<(Value, bool), String> {
 }
 
 pub fn parse(input: &str) -> Result<Import, String> {
+    let source = input.trim_start_matches('\u{feff}').trim_start();
+    if source.split_ascii_whitespace().next() == Some("curl") {
+        if input.len() > SOURCE_LIMIT {
+            return Err("Import a definition up to 8 MiB.".into());
+        }
+        return curl::parse(source);
+    }
     let (doc, is_json) = document(input)?;
     let mut preview = Import::default();
     let warnings = &mut preview.warnings;

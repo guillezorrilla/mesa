@@ -286,7 +286,7 @@ fn items(
             });
             warn(
                 warnings,
-                "Kept disabled authorization templates. Supply credentials locally and enable the headers.",
+                "Choose an authorization type and supply credentials locally before sending.",
             );
         }
         if !body.is_empty()
@@ -313,7 +313,8 @@ fn items(
             body,
             description: text(description).into(),
             settings: Settings::default(),
-            auth: auth.is_some_and(|kind| kind != "noauth")
+            auth: auth
+                .is_some_and(|kind| kind != "noauth")
                 .then_some(crate::api::Auth::Blocked),
             checks: vec![],
             params: vec![],
@@ -333,8 +334,14 @@ fn body(body: &Value, warnings: &mut Vec<String>, unsupported: &mut Unsupported)
         return String::new();
     }
     let raw = text(&body["raw"]);
-    let sensitive_body = serde_json::from_str::<Value>(raw)
-        .map_or_else(|_| sensitive(raw), |json| contains_credentials(&json));
+    let sensitive_body = serde_json::from_str::<Value>(raw).map_or_else(
+        |_| {
+            sensitive(raw)
+                || url::form_urlencoded::parse(raw.as_bytes())
+                    .any(|(k, v)| sensitive(&k) && !placeholder(&v))
+        },
+        |json| contains_credentials(&json),
+    );
     if sensitive_body || secret_in(raw.as_bytes()).is_some() {
         omit(unsupported, "Bodies with possible credentials");
         warn(

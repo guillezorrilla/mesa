@@ -14,6 +14,7 @@ import {
   labelled,
   radio,
   renderWithMesa,
+  tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
 
@@ -33,10 +34,13 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   const other = { id: 'east', name: 'East', collections: [], environments: [] };
   const writes: ApiLibrary[] = [];
   const plans: string[] = [];
+  const command = "curl -XGET 'https://example.invalid/ships'";
+  const inputs: (string | undefined)[] = [];
   const { bridge, calls } = fakeBridge({
     'api list': () => envelope({ revision: 3, workspaces: [workspace, other] }),
-    'api import': (_, input) =>
-      envelope(
+    'api import': (_, input) => {
+      inputs.push(input);
+      return envelope(
         input === 'fleet'
           ? {
               collections: [{ ...collection, id: 'new-c', name: 'Ships', description: 'Incoming' }],
@@ -49,7 +53,8 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
               environments: [{ id: 'new-e', name: 'Bay', variables: [] }],
               warnings: [],
             },
-      ),
+      );
+    },
     'api plan': (_, input) => {
       plans.push(input ?? '');
       const { all = 'copy', choices } = JSON.parse(input ?? '{}') as ApiPlanInput;
@@ -91,6 +96,20 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     document.querySelector<HTMLTextAreaElement>('[aria-label="Collection description"]');
   await fill(description(), 'Unsaved edits');
   await choose(labelled('Active environment'), 'e');
+  await click(button('Import'));
+  await click(tab('Paste text'));
+  const paste = () => document.querySelector<HTMLTextAreaElement>('[aria-label="API definition"]');
+  await fill(paste(), command);
+  await click(tab('Migrate from Postman'));
+  expect(button('Choose folder')).toBeDefined();
+  await click(tab('Paste text'));
+  expect(paste()?.value).toBe(command);
+  await click(button('Preview import'));
+  await attached();
+  expect(inputs).toEqual([command]);
+  await click(button('Back'));
+  await fill(paste(), '');
+  await click(button('Cancel'));
   async function preview() {
     await click(button('Import'));
     const picker = labelled('Definition file');

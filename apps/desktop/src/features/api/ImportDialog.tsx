@@ -57,17 +57,19 @@ export function ImportDialog({
           ? `Requests from ${draft.project}`
           : preview
             ? 'Review import'
-            : 'Migrate from Postman'
+            : selection.mode === 'migration'
+              ? 'Migrate from Postman'
+              : 'Import requests'
       }
-      size={preview ? 'large' : 'medium'}
+      size={preview || selection.mode === 'migration' ? 'large' : 'medium'}
       testId="api-import"
       description={
         preview
           ? `Review drafts for ${workspace.name}. Changes stay local until Save all.`
-          : `Import Postman v2 collections, environments, globals, extracted folders or OpenAPI 3 into ${workspace.name}.`
+          : `Preview Postman v2, OpenAPI 3 or cURL requests in ${workspace.name}.`
       }
       onCancel={close}
-      dirty={!!selection.text}
+      dirty={selection.dirty}
       error={!preview && error}
       aside={
         !draft &&
@@ -119,7 +121,7 @@ export function ImportDialog({
         )}
         <p className="text-muted-foreground text-xs">
           Remove sensitive data first. Saved definitions, including raw bodies, are stored as plain
-          text. Scripts never run during import.
+          text. Mesa never runs commands or scripts during import.
         </p>
       </div>
     </ActionDialog>

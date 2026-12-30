@@ -384,6 +384,41 @@ fn api_migration_roundtrip() {
         assert!(!result.to_string().contains("canary"));
         result
     };
+    let pasted = call(
+        "import",
+        r#"curl --disable --globoff --proto '=http,https' \
+        -XPATCH --url 'https://example.invalid/ships?limit=2' \
+        -H 'Authorization: Bearer canary' -H 'X-Tag: sea' -H 'X-Tag: tide' \
+        --json '{"name":"Blue Bay"}' --max-time 2.5"#,
+    );
+    let request = &pasted["data"]["collections"][0]["requests"][0];
+    assert_eq!(request["method"], "PATCH");
+    assert_eq!(request["auth"], "blocked");
+    assert_eq!(request["headers"][1]["value"], "sea");
+    assert_eq!(request["headers"][2]["value"], "tide");
+    assert_eq!(request["body"], r#"{"name":"Blue Bay"}"#);
+    assert_eq!(request["settings"]["timeoutMs"], 2500);
+    let form = call("import", "curl https://example.invalid -d a=1 -d b=2");
+    let row = &form["data"]["collections"][0]["requests"][0];
+    assert_eq!(row["method"], "POST");
+    assert_eq!(row["body"], "a=1&b=2");
+    for unsafe_input in [
+        "-d @canary",
+        "-H @canary",
+        "-K canary",
+        "--next",
+        "-d $(canary)",
+        "https://canary.invalid",
+        "--insecure",
+    ] {
+        assert_eq!(
+            call(
+                "import",
+                &format!("curl https://example.invalid {unsafe_input}")
+            )["ok"],
+            false
+        );
+    }
     use std::io::{Cursor, Write};
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let collection = r#"{

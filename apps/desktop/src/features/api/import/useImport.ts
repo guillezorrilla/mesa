@@ -4,6 +4,8 @@ import { useCall } from '@/lib/calls/useCommand';
 import type { Preview } from './review';
 import { usePlan } from './usePlan';
 
+type Source = 'files' | 'paste' | 'migration';
+
 export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
 function encoded(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -21,9 +23,11 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
   const call = useCall();
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
-  const [source, setSource] = useState<File[] | string>('');
-  const files = typeof source === 'string' ? [] : source;
-  const text = typeof source === 'string' ? source : '';
+  const [mode, setMode] = useState<Source>('files');
+  const [pasted, setPasted] = useState('');
+  const [selected, setSelected] = useState<File[]>([]);
+  const files = mode === 'paste' ? [] : selected;
+  const text = mode === 'paste' ? pasted : '';
   const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
   const [progress, setProgress] = useState(0);
 
@@ -32,9 +36,9 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
 
   function choose(list: FileList | string) {
     setError('');
-    if (typeof list === 'string') return setSource(list);
+    if (typeof list === 'string') return setPasted(list);
     if (!list.length) return;
-    setSource('');
+    setSelected([]);
     if (list.length > limits.files)
       return setError(`Choose up to ${limits.files} files at a time.`);
     const batch = Array.from(list);
@@ -45,7 +49,7 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
       return setError(`${path(large)} exceeds ${limits.perFileMiB} MiB. Choose smaller files.`);
     if (batch.reduce((sum, file) => sum + file.size, 0) > limits.totalMiB * mib)
       return setError(`Choose up to ${limits.totalMiB} MiB in total.`);
-    setSource(batch);
+    setSelected(batch);
   }
 
   function inspect(form: HTMLFormElement) {
@@ -74,8 +78,8 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
         const label = typeof input === 'string' ? 'Pasted definition' : path(input);
         const file = files.length > 1 ? `${results.length + 1}. ${label}` : label;
         setProgress(results.length + 1);
-        if (typeof input !== 'string' && !/\.(json|ya?ml)$/i.test(input.name)) {
-          results.push({ file, error: 'Expected a JSON or YAML file.' });
+        if (typeof input !== 'string' && !/\.(json|ya?ml|curl)$/i.test(input.name)) {
+          results.push({ file, error: 'Expected a JSON, YAML or cURL file.' });
           continue;
         }
         try {
@@ -111,7 +115,20 @@ export function useImport(workspace: ApiWorkspace, draft?: Preview) {
       ? (!result.draft.collections.length && !result.draft.environments.length) ||
         (result.failed > 0 && !allowPartial)
       : !files.length && !text.trim());
-  const selection = { pending, files: files.map(path), text, choose };
+  const selection = {
+    pending,
+    files: files.map(path),
+    text,
+    choose,
+    mode,
+    dirty: !!pasted,
+    clear: () => setSelected([]),
+    switchSource: (next: Source) => {
+      if (pending) return;
+      setError('');
+      setMode(next);
+    },
+  };
   const summary = result && {
     ...result,
     allowPartial,
