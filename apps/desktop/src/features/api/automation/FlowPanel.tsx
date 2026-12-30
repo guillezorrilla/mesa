@@ -5,6 +5,7 @@ import { StepLine } from '@/components/steps/StepLine';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { DiagnosisPanel } from './DiagnosisPanel';
+import { missedLine } from './missed';
 
 const keyOf = (run: ApiMonitorRun) => run.id ?? run.at;
 const outcome = (run: ApiMonitorRun) =>
@@ -15,12 +16,14 @@ export function FlowPanel({
   busy,
   pending,
   send,
+  open,
 }: {
   history: ApiMonitorRun[];
   /** A check is running, which adds to the history. */
   busy: boolean;
   pending: boolean;
   send: (action: ApiAutomationAction) => void;
+  open: (tab: 'Mock' | 'Flow') => void;
 }) {
   const [key, select] = useState<number | string>();
   const selected = history.find((item) => keyOf(item) === key);
@@ -42,6 +45,7 @@ export function FlowPanel({
           {history.map((item, i) => (
             <option key={keyOf(item)} value={i}>
               {new Date(item.at).toLocaleString()} / {outcome(item)}
+              {item.gap && ` / ${item.gap.runs} missed before`}
             </option>
           ))}
         </NativeSelect>
@@ -55,6 +59,7 @@ export function FlowPanel({
         </Button>
       </div>
       <ul className="grid gap-4 rounded-md border bg-panel p-4">
+        {run.gap && <StepLine state="todo" title="Missed checks" line={missedLine(run.gap)} />}
         <StepLine
           state="done"
           title={`GET ${run.route}`}
@@ -120,7 +125,7 @@ export function FlowPanel({
         />
       </ul>
       {id && !run.passed && !run.cancelled && (
-        <DiagnosisPanel key={id} run={run} id={id} pending={pending} send={send} />
+        <DiagnosisPanel key={id} run={run} id={id} pending={pending} send={send} open={open} />
       )}
     </>
   );

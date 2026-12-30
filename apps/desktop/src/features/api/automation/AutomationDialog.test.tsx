@@ -315,3 +315,110 @@ test('automation run builds mapped calls, shows each value and unmatched traffic
   expect(actions.at(-1)).toEqual({ action: 'forget' });
   expect(document.body.textContent).toContain('Start the monitor to inspect a run.');
 });
+
+test('automation run reports missed checks, pauses a running check and mends unmatched traffic', async () => {
+  const actions: ApiAutomationAction[] = [];
+  const running = deferred();
+  const flow = { endpoint: '/health', map: 'ok', onTrue: 'steps', onFalse: 'fail' } as const;
+  const example = { ok: true, failFirst: 0 };
+  const data: ApiAutomation = {
+    installed: true,
+    webhook: null,
+    notification: null,
+    monitor: {
+      flow: {
+        ...flow,
+        steps: [
+          {
+            method: 'GET',
+            path: '/orders',
+            map: '/status',
+            equals: '',
+            onTrue: 'pass',
+            onFalse: 'fail',
+          },
+        ],
+      },
+      seconds: 60,
+      retries: 0,
+      route: '/health',
+      example,
+      nextAt: Date.now() + 60000,
+      missed: 3,
+      requests: 2,
+      unmatched: 1,
+      lastCompletedPassed: false,
+      history: [
+        {
+          id: 'run-1',
+          at: 1,
+          gap: { runs: 3, from: 0 },
+          route: '/health',
+          retries: 0,
+          example,
+          flow,
+          attempts: [{ status: 200, ok: true, passed: true }],
+          mapped: true,
+          branch: 'steps',
+          verification: null,
+          steps: [
+            {
+              method: 'GET',
+              path: '/orders',
+              input: 'true',
+              status: 404,
+              unmatched: true,
+              value: null,
+              branch: null,
+            },
+          ],
+          diagnosis: {
+            agent: 'codex',
+            input: { statuses: [200], mapped: true, branch: 'steps', verification: null },
+            output: 'example',
+          },
+          cancelled: false,
+          passed: false,
+          transition: 'failed',
+          notification: 'failed',
+        },
+      ],
+    },
+  };
+  const { bridge } = fakeBridge({
+    'api automation': (_, stdin) => {
+      const action: ApiAutomationAction = JSON.parse(stdin ?? '');
+      actions.push(action);
+      if (action.action === 'run') return running.promise;
+      if (action.action === 'pause') data.monitor.nextAt = null;
+      return envelope(structuredClone(data));
+    },
+    'api cancel': () => {
+      // The run ends with the monitor still active, as it read it before the pause.
+      running.resolve(envelope(structuredClone(data)));
+      return envelope({ cancelled: true });
+    },
+  });
+  await renderWithMesa(<LocalAutomation />, bridge);
+  await click(button('Local automation'));
+  await attached();
+  expect(document.body.textContent).toContain('Missed 3 checks from');
+  expect(document.body.textContent).toContain('Failing since');
+  await click(button('Run now'));
+  expect(button('Pause')?.disabled).toBe(false);
+  await click(button('Pause'));
+  expect(actions.map((a) => a.action)).toEqual(['inspect', 'run', 'pause']);
+  expect(button('Resume')).toBeTruthy();
+
+  await click(button('Inspect flow'));
+  expect(document.body.textContent).toContain('Missed checks');
+  await click(button('Open Mock'));
+  await click(labelled('Add example for GET /orders'));
+  expect((labelled('Example 1 path') as HTMLInputElement).value).toBe('/orders');
+  expect(labelled('Add example for GET /orders')).toBeFalsy();
+  await click(button('Save settings'));
+  expect(actions.at(-1)).toMatchObject({
+    action: 'configure',
+    examples: [{ method: 'GET', path: '/orders', status: 200, body: {} }],
+  });
+});

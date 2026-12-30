@@ -1,7 +1,7 @@
 //! Map the final mock response to a branch. Only explicit approval can start a diagnosis.
 use super::mock::{self, Attempt, Endpoint, Example, Exchange, Route};
 use super::steps::{self, Step, Taken};
-use super::{Monitor, Notice};
+use super::{Gap, Monitor, Notice};
 use crate::agents::ask::{self, Named};
 use crate::cli::{dispatch::Call, output::Failure};
 use crate::shared::state::new_uuid;
@@ -68,6 +68,8 @@ pub(super) struct Diagnosis {
 pub(super) struct Run {
     pub(super) id: Option<String>,
     at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gap: Option<Gap>,
     route: Route,
     example: Example,
     retries: u8,
@@ -183,6 +185,7 @@ impl Monitor {
             Run {
                 id: Some(id),
                 at: now,
+                gap: self.gap.take(),
                 route: self.route,
                 example: self.example,
                 retries: self.retries,

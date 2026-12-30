@@ -11,6 +11,7 @@ function useOperation() {
   const call = useCall();
   const { acting, act } = useAct();
   const active = useRef<string | undefined>(undefined);
+  const queued = useRef<() => Promise<void>>(undefined);
   const [task, setTask] = useState<ApiAutomationAction['action']>();
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState('');
@@ -32,22 +33,36 @@ function useOperation() {
     }
   }
 
+  async function run(input: ApiAutomationAction, apply: (data: ApiAutomation) => void) {
+    if ('runId' in input) {
+      active.current = input.runId;
+      setTask(input.action);
+      setStopping(false);
+    }
+    const result = await call('api.automation', input);
+    active.current = undefined;
+    setTask(undefined);
+    setError(result.ok ? '' : result.error.message);
+    if (result.ok) apply(result.data);
+  }
+
   function send(input: ApiAutomationAction, apply: (data: ApiAutomation) => void) {
     void act(async () => {
-      if ('runId' in input) {
-        active.current = input.runId;
-        setTask(input.action);
-        setStopping(false);
-      }
-      const result = await call('api.automation', input);
-      active.current = undefined;
-      setTask(undefined);
-      setError(result.ok ? '' : result.error.message);
-      if (result.ok) apply(result.data);
+      await run(input, apply);
+      const next = queued.current;
+      queued.current = undefined;
+      await next?.();
       return undefined;
     });
   }
-  return { pending: acting, send, task, cancel, stopping, error };
+
+  /** Cancels what runs and sends this once it has ended, so its answer is the last one to show. */
+  function interrupt(input: ApiAutomationAction, apply: (data: ApiAutomation) => void) {
+    if (!active.current) return send(input, apply);
+    queued.current = () => run(input, apply);
+    void cancel();
+  }
+  return { pending: acting, send, interrupt, task, cancel, stopping, error };
 }
 
 export function useAutomation() {
@@ -97,7 +112,8 @@ export function useAutomation() {
       });
       return;
     }
-    check.send(input, (next) => {
+    const start = input.action === 'pause' ? check.interrupt : check.send;
+    start(input, (next) => {
       read.mutate((current) => ({
         ...current,
         monitor: next.monitor,

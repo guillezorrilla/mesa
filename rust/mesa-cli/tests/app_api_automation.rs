@@ -130,6 +130,12 @@ esac"#;
     assert_eq!(call(2, recover)["ok"], true);
     let recovery = act(6, "tick");
     assert_eq!(recovery["monitor"]["missed"], 3);
+    let minute = |n: i64| 1_767_225_600_000 + n * 60_000;
+    assert_eq!(
+        recovery["monitor"]["history"][0]["gap"],
+        json!({"runs":3,"from":minute(3)})
+    );
+    assert!(recovery["monitor"]["history"][1]["gap"].is_null());
     assert_eq!(recovery["monitor"]["requests"], 9);
     assert_eq!(recovery["notification"], "recovered");
     assert_eq!(
@@ -407,5 +413,23 @@ printf 'mapping'"#,
     let requests = act(11, "inspect")["monitor"]["requests"].clone();
     scheduled("2026-01-01T00:30:00.000Z");
     assert_eq!(act(30, "tick")["monitor"]["requests"], requests);
+
+    // Pausing or a new interval after a sleep still counts what was missed. The next run says when.
+    live.tool("curl", loopback);
+    let before = act(30, "resume")["monitor"]["missed"].as_i64().unwrap();
+    let paused = act(33, "pause");
+    assert_eq!(paused["monitor"]["missed"], before + 2, "{paused}");
+    assert_eq!(act(40, "tick"), paused);
+    let resumed = act(41, "resume");
+    assert_eq!(
+        resumed["monitor"]["history"][0]["gap"],
+        json!({"runs":2,"from":minute(31)})
+    );
+    assert!(resumed["monitor"]["gap"].is_null());
+    let mut slower = configure("/health", true, 0);
+    slower["seconds"] = json!(120);
+    let slower = call(45, slower);
+    assert_eq!(slower["data"]["monitor"]["missed"], before + 5, "{slower}");
+    assert_eq!(slower["data"]["monitor"]["nextAt"], minute(47));
     assert!(holding(&live.home, "invented-secret").is_empty());
 }

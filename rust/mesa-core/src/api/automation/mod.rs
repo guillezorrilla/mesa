@@ -95,6 +95,14 @@ enum Control {
     },
 }
 
+/// The checks sleep or a stopped runner passed over, and when the first was due.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Gap {
+    runs: u64,
+    from: i64,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Monitor {
@@ -110,6 +118,9 @@ struct Monitor {
     keep_runs: u8,
     next_at: Option<i64>,
     missed: u64,
+    /// What no run has reported yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gap: Option<Gap>,
     requests: u64,
     unmatched: u64,
     last_completed_passed: Option<bool>,
@@ -139,6 +150,7 @@ impl Monitor {
                 keep_runs: most(),
                 next_at: None,
                 missed: 0,
+                gap: None,
                 requests: 0,
                 unmatched: 0,
                 last_completed_passed: None,
@@ -174,6 +186,18 @@ impl Monitor {
         i64::from(self.seconds) * 1000
     }
 
+    /// Counts what was missed since the last check. The next run keeps when it began.
+    fn count_missed(&mut self, now: i64) {
+        let Some(due) = self.next_at else { return };
+        let runs = (now.saturating_sub(due).max(0) / self.interval()) as u64;
+        if runs == 0 {
+            return;
+        }
+        self.missed = self.missed.saturating_add(runs);
+        let gap = self.gap.get_or_insert(Gap { runs: 0, from: due });
+        gap.runs = gap.runs.saturating_add(runs);
+    }
+
     fn apply(
         &mut self,
         action: Control,
@@ -194,6 +218,7 @@ impl Monitor {
                     example.sanitize();
                 }
                 if self.next_at.is_some() && self.seconds != seconds {
+                    self.count_missed(now);
                     self.next_at = Some(now + i64::from(seconds) * 1000);
                 }
                 self.seconds = seconds;
@@ -208,6 +233,7 @@ impl Monitor {
                 return Ok(None);
             }
             Control::Pause => {
+                self.count_missed(now);
                 self.next_at = None;
                 return Ok(None);
             }
@@ -226,7 +252,7 @@ impl Monitor {
         if due <= now {
             // Consume only the latest due slot after sleep. Never replay the backlog.
             let late = now.saturating_sub(due);
-            self.missed = self.missed.saturating_add((late / self.interval()) as u64);
+            self.count_missed(now);
             self.next_at = Some(now + self.interval() - late % self.interval());
         } else if !matches!(action, Control::Run { .. }) {
             return Ok(None);

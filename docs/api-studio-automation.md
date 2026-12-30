@@ -36,6 +36,8 @@ Set a branch to `steps` to go on to further calls, each answered by its own temp
 - After inspecting a failed run, `{"action":"diagnose","id":"<history id>","agent":"codex","approved":true,"runId":"ask-1"}` asks the selected agent which part to check. Choose an installed headless agent (`codex`, `claude` or `antigravity`). Antigravity CLI (`agy`) can search the web. Only statuses, the mapped boolean, branches and which calls were unmatched go with the fixed question. The answer is limited to route, example, mapping or transport. The exact input and the answer stay with the run. The scheduler never asks. Diagnosis also accepts cancellation.
 - For test traffic you control, `{"action":"capture","runId":"hook-1"}` waits up to 60 seconds. In another terminal, inspect the same profile for `webhook.url`. POST a JSON object with boolean `ok` to that exact URL using HTTP/1.1 and Content-Length (8 KiB maximum including headers). The disposable receiver closes after one valid event, timeout or cancellation. Only the boolean, event ID and times remain. `keepHours` (1 to 168, default 24) sets when the event expires. The next command or scheduler tick deletes it. Headers, extra fields and the receiver URL are discarded.
 - Inspect the event, then use `{"action":"clear","id":"<event id>"}` to delete it or `{"action":"replay","id":"<event id>"}` to consume it before one POST to the temporary verification mock. Replay never retries, even after a transport failure. A new capture requires an empty slot.
+- Checks that a sleep, a shutdown or a stopped runner passed over are never repeated. `missed` counts them, also when you pause or change the interval first. The next run keeps them as `gap`, with how many `runs` and when the first was due (`from`, in ms). Until then `gap` is on the monitor.
+- In the app, Pause cancels a check that is running and then pauses. The Mock tab offers the change that answers each unmatched request, which still has to be saved.
 - `pause` waits up to 30 seconds for a running check to end. A notice is recorded under the same lock, so none is sent once pause has returned.
 
 ## Evidence for #1894
@@ -43,7 +45,7 @@ Set a branch to `steps` to go on to further calls, each answered by its own temp
 | Check | Kind |
 | --- | --- |
 | CLI case `api_automation_run`: real loopback sockets and curl, mocks, matching, sanitizing, retries, transitions, mapped calls, capture, replay, expiry, cancellation and pause | Fixture home, scheduler clock, Inbox and agent executables are simulated |
-| Desktop cases matching `automation run`: editing, saving, inspecting, cancelling, diagnosing, forgetting | Bridge and all Mesa answers are simulated |
+| Desktop cases matching `automation run`: editing, saving, inspecting, cancelling, pausing a running check, missed checks, mending unmatched traffic, diagnosing, forgetting | Bridge and all Mesa answers are simulated |
 | Sleep and missed runs | Simulated by moving the fixture clock |
 
 Not exercised: the real macOS scheduler, a real Mac sleep, a signed-in agent, the native app window and a third-party webhook sender. A Mac that is asleep or off runs nothing, so a local monitor is no uptime guarantee.

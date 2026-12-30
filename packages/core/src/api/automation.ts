@@ -43,9 +43,13 @@ export type ApiMonitorSettings = {
   keepRuns?: number;
 };
 type Notification = 'failed' | 'recovered' | null;
+/** Checks passed over while the Mac slept or nothing ran them, and when the first was due. */
+type Gap = { runs: number; from: number };
 export type ApiMonitorRun = Omit<ApiMonitorSettings, 'seconds' | 'examples' | 'keepRuns'> & {
   id: string | null;
   at: number;
+  /** What was missed just before this run. */
+  gap?: Gap;
   attempts: Attempt[];
   mapped: boolean | null;
   branch: Branch | null;
@@ -69,6 +73,8 @@ export type ApiAutomation = {
   monitor: ApiMonitorSettings & {
     nextAt: number | null;
     missed: number;
+    /** Missed checks that no run has reported yet. */
+    gap?: Gap;
     requests: number;
     unmatched: number;
     lastCompletedPassed?: boolean | null;
