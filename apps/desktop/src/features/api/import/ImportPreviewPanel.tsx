@@ -1,8 +1,11 @@
 import type { ApiImportAction } from '@mesa/core/browser';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Notice } from '@/components/status/Notice';
+import { Button } from '@/components/ui/button';
 import { HandoffReviewPanel } from '../sharing/HandoffReviewPanel';
+import { ImportDiff } from './ImportDiff';
 import { count } from './review';
 import type { ImportState } from './useImport';
 
@@ -22,6 +25,7 @@ function PreviewRow({
   row,
   file,
   folded,
+  similar,
   handoff,
   pick,
   planning,
@@ -29,10 +33,11 @@ function PreviewRow({
   row: Row;
   file: string;
   folded: boolean;
+  similar: string[];
   handoff: boolean;
 }) {
   const { item, name, matchKind, target, action } = row;
-  const additions = row.additions && new Set(row.additions.requests);
+
   return (
     <div className="grid gap-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -44,11 +49,12 @@ function PreviewRow({
           </p>
         </div>
         <SegmentedControl<ApiImportAction>
+          className="max-w-full flex-wrap"
           label={`Import ${item.name} from ${file}`}
           options={target && !handoff ? actions : actions.slice(0, 2)}
           value={action}
           disabled={planning}
-          onChange={(choice) => pick(item.id, choice)}
+          onChange={(choice) => pick([item.id], choice)}
         />
       </div>
       {target && (
@@ -57,6 +63,24 @@ function PreviewRow({
           {count(target.variables.length, 'variable')}
           {'requests' in target && `, ${count(target.requests.length, 'request')}`}).
         </p>
+      )}
+      {target && !handoff && (
+        <FoldGroup name={`Compare with ${target.name}`} folded>
+          <ImportDiff item={item} target={target} requestIds={row.requestIds} />
+        </FoldGroup>
+      )}
+      {similar.length > 0 && (
+        <Button
+          type="button"
+          className="h-auto max-w-full justify-self-start whitespace-normal text-left"
+          size="sm"
+          variant="ghost"
+          disabled={planning}
+          onClick={() => pick(similar, action)}
+        >
+          Apply {action} to {similar.length} other {matchKind === 'postmanId' ? 'ID' : 'name'}{' '}
+          {similar.length === 1 ? 'match' : 'matches'}
+        </Button>
       )}
       {matchKind === 'backend' && (
         <p className="text-xs">
@@ -81,11 +105,15 @@ function PreviewRow({
       {'requests' in item && (
         <FoldGroup name={count(item.requests.length, 'request')} folded={folded}>
           <ul className="max-h-52 overflow-auto">
-            {item.requests.map((r) => (
+            {item.requests.map((r, i) => (
               <li key={r.id} className="py-1">
                 <span className="mr-2 font-mono text-xs">{r.method}</span>
                 {r.name}
-                {additions && (additions.has(r.id) ? ' (add)' : ' (skip)')}
+                {row.outcomes?.[i]?.status === 'Skipped' && ' (skip)'}
+                {r.auth === 'blocked' && ' (relink authorization)'}
+                {row.outcomes?.[i]?.script && (
+                  <p className="text-xs text-muted-foreground">{row.outcomes[i]?.script}</p>
+                )}
               </li>
             ))}
           </ul>
@@ -108,6 +136,7 @@ export function ImportPreviewPanel({
 }: Summary) {
   const rows = groups.flatMap((g) => g.rows);
   const first = rows[0]?.action;
+  const matches = groups.flatMap((g) => (g.data?.handoff ? [] : g.rows.filter((r) => r.target)));
   return (
     <>
       <div aria-live="polite" className="rounded-md bg-panel p-3 tabular-nums">
@@ -121,6 +150,7 @@ export function ImportPreviewPanel({
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto">{bulkLabel}</span>
           <SegmentedControl<BulkAction>
+            className="max-w-full flex-wrap"
             label={bulkLabel}
             options={
               !groups.some((g) => g.data?.handoff) && rows.some((row) => row.target)
@@ -142,10 +172,47 @@ export function ImportPreviewPanel({
         </Notice>
       )}
       <div className="divide-y bg-background">
-        {groups.map(({ file, rows, warnings, omissions, error, data }) => (
+        {groups.map(({ file, rows, warnings, omissions, error, data, references, resources }) => (
           <section key={file} className="grid gap-2 py-3">
             <h3 className="text-muted-foreground text-xs">{file}</h3>
             {error && <Notice title={error} />}
+            {!!references?.length && (
+              <CappedList
+                items={references}
+                cap={6}
+                noun="references"
+                className="divide-y text-xs"
+                render={(ref) => (
+                  <li key={ref.position} className="flex flex-wrap justify-between gap-1 py-1">
+                    <span>
+                      {ref.position}. {ref.kind}
+                    </span>
+                    <span>{ref.file ? `File ${ref.file}` : ref.status}</span>
+                  </li>
+                )}
+              />
+            )}
+            {!!resources?.length && (
+              <FoldGroup name="Scripts, examples and authorization" count={resources.length} folded>
+                <CappedList
+                  items={resources}
+                  cap={6}
+                  noun="resources"
+                  className="divide-y text-xs"
+                  render={(resource) => (
+                    <li
+                      key={resource.position}
+                      className="flex flex-wrap justify-between gap-1 py-1"
+                    >
+                      <span>
+                        {resource.position}. {resource.kind} ({resource.scope})
+                      </span>
+                      <span>{resource.status}</span>
+                    </li>
+                  )}
+                />
+              </FoldGroup>
+            )}
             {data?.handoff && (
               <HandoffReviewPanel
                 handoff={data.handoff}
@@ -167,6 +234,18 @@ export function ImportPreviewPanel({
                 row={row}
                 file={file}
                 folded={groups.length > 1}
+                similar={
+                  data?.handoff || !row.target
+                    ? []
+                    : matches
+                        .filter(
+                          (other) =>
+                            other.matchKind === row.matchKind &&
+                            other.action !== row.action &&
+                            'requests' in other.item === 'requests' in row.item,
+                        )
+                        .map((other) => other.id)
+                }
                 handoff={!!data?.handoff}
                 pick={pick}
                 planning={planning}

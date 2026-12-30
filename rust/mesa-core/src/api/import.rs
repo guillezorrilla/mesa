@@ -7,6 +7,7 @@ use serde_json::Value;
 pub(super) mod archive;
 mod curl;
 mod events;
+pub(super) mod index;
 pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
@@ -51,12 +52,12 @@ pub(super) fn document(input: &str) -> Result<(Value, bool), String> {
 
 pub fn parse(input: &str) -> Result<Import, String> {
     let mut preview = definition(input)?;
-    for collection in &preview.collections {
-        let names = super::store::credential_names(&collection.requests);
-        preview
-            .credential_variables
-            .extend(names.into_iter().map(str::to_owned));
-        let mut query_names = std::collections::HashSet::new();
+    for collection in &mut preview.collections {
+        let mut names: std::collections::HashSet<String> =
+            super::store::credential_names(&collection.requests)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
         for request in &collection.requests {
             if let Some((_, query)) = request
                 .url
@@ -65,11 +66,18 @@ pub fn parse(input: &str) -> Result<Import, String> {
                 .unwrap_or_default()
                 .split_once('?')
             {
-                super::store::query_credentials(query, &mut query_names)
+                super::store::query_credentials(query, &mut names)
                     .map_err(|_| "Remove credentials from the request URL.")?;
             }
         }
-        preview.credential_variables.extend(query_names);
+        for row in &mut collection.variables {
+            if names.contains(row.key.trim()) && !row.value.is_empty() && !placeholder(&row.value) {
+                warn(&mut preview.warnings, postman::CLEARED);
+                row.value.clear();
+                row.enabled = false;
+            }
+        }
+        preview.credential_variables.extend(names);
     }
     Ok(preview)
 }
@@ -86,12 +94,20 @@ fn definition(input: &str) -> Result<Import, String> {
     if is_json && let Some(handoff) = super::sharing::preview(&doc) {
         return handoff;
     }
+    // Authorized responses saved to disk use an envelope around a single definition.
+    let doc = if is_json && doc["collection"]["info"].is_object() {
+        &doc["collection"]
+    } else if is_json && doc["environment"]["values"].is_array() {
+        &doc["environment"]
+    } else {
+        &doc
+    };
     let mut preview = Import::default();
     let warnings = &mut preview.warnings;
     if doc.get("openapi").is_some() {
         preview
             .collections
-            .push(openapi::collection(&doc, warnings, None)?);
+            .push(openapi::collection(doc, warnings, None)?);
     } else if is_json && doc["info"].is_object() && doc["item"].is_array() {
         if let Some(schema) = doc["info"].get("schema")
             && !["/v2.0.", "/v2.1."]
@@ -100,11 +116,9 @@ fn definition(input: &str) -> Result<Import, String> {
         {
             return Err(UNSUPPORTED.into());
         }
-        preview.collections.push(postman::collection(
-            &doc,
-            warnings,
-            &mut preview.unsupported,
-        )?);
+        preview.source_kind = Some("Collection".into());
+        let collection = postman::collection(doc, &mut preview)?;
+        preview.collections.push(collection);
     } else if is_json
         && doc["values"].is_array()
         && (doc["_postman_variable_scope"] == "environment"
@@ -112,6 +126,7 @@ fn definition(input: &str) -> Result<Import, String> {
             || (doc["name"].is_string() && doc["_postman_variable_scope"].is_null()))
     {
         let globals = doc["_postman_variable_scope"] == "globals";
+        preview.source_kind = Some(if globals { "Globals" } else { "Environment" }.into());
         if globals {
             warn(
                 warnings,
@@ -131,6 +146,8 @@ fn definition(input: &str) -> Result<Import, String> {
                 .into(),
             variables: postman::pairs(&doc["values"], warnings, &mut preview.unsupported),
         });
+    } else if is_json {
+        index::read(doc, &mut preview)?;
     } else {
         return Err(UNSUPPORTED.into());
     }

@@ -4,9 +4,10 @@ use super::{
     placeholder, secret_in, sensitive, text, warn,
 };
 
-use crate::api::store::{credential_header, credential_names};
+use crate::api::{Import, ImportResource, store::credential_header};
 
-const CLEARED: &str = "Cleared and disabled literal credentials. Supply them at runtime.";
+pub(super) const CLEARED: &str =
+    "Cleared and disabled literal credentials. Supply them at runtime.";
 
 type Unsupported = std::collections::BTreeMap<String, usize>;
 
@@ -23,40 +24,20 @@ pub(super) fn identity(value: &Value) -> Option<String> {
         .map(|v| crate::shared::hash::sha256(v.as_bytes()))
 }
 
-pub(super) fn collection(
-    doc: &Value,
-    warnings: &mut Vec<String>,
-    unsupported: &mut Unsupported,
-) -> Result<Collection, String> {
+pub(super) fn collection(doc: &Value, preview: &mut Import) -> Result<Collection, String> {
+    let mut description = text(&doc["info"]["description"]).to_owned();
     let mut requests = vec![];
     items(
         doc,
         &mut String::new(),
         &mut requests,
-        warnings,
+        &mut description,
+        preview,
         &mut Budget::default(),
-        unsupported,
         (None, &Events::default()),
     )?;
-    let names = credential_names(&requests);
-    let mut variables = pairs(&doc["variable"], warnings, unsupported);
-    for row in &mut variables {
-        if names.contains(row.key.as_str()) && !row.value.is_empty() && !placeholder(&row.value) {
-            warn(warnings, CLEARED);
-            row.value.clear();
-            row.enabled = false;
-        }
-    }
-    let mut description = text(&doc["info"]["description"]).to_owned();
-    for note in warnings
-        .iter()
-        .filter(|w| w.starts_with("Postman script omitted"))
-    {
-        if !description.is_empty() {
-            description.push('\n');
-        }
-        description.push_str(note);
-    }
+    let warnings = &mut preview.warnings;
+    let variables = pairs(&doc["variable"], warnings, &mut preview.unsupported);
     Ok(Collection {
         origin: None,
         id: id()?,
@@ -142,11 +123,34 @@ fn auth(node: &Value) -> Option<&str> {
     }
 }
 
-fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &mut Unsupported) {
+fn omitted(
+    node: &Value,
+    scope: &str,
+    preview: &mut Import,
+    description: &mut String,
+) -> Result<(), String> {
+    let warnings = &mut preview.warnings;
+    let unsupported = &mut preview.unsupported;
+    let mut record = |kind: &str, status: &str| -> Result<(), String> {
+        if preview.resources.len() >= super::REQUEST_LIMIT {
+            return Err(
+                "Split the collection into at most 10000 scripts, auth settings and examples."
+                    .into(),
+            );
+        }
+        preview.resources.push(ImportResource {
+            scope: scope.into(),
+            kind: kind.into(),
+            status: status.into(),
+        });
+        Ok(())
+    };
     for event in node["event"].as_array().into_iter().flatten() {
         if event["disabled"] != true && event["script"]["disabled"] != true {
+            record("Script source", "Skipped")?;
             continue;
         }
+        record("Disabled script marker", "Preserved inertly")?;
         omit(unsupported, "Disabled scripts");
         // Keep a bounded inventory of stages, never executable text or arbitrary labels.
         let stage = match event["listen"].as_str() {
@@ -154,12 +158,18 @@ fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &
             Some("test") => "test",
             _ => "unknown stage",
         };
-        warn(
-            warnings,
-            &format!("Postman script omitted ({scope}, {stage}, disabled)."),
-        );
+        let note = format!("Postman script omitted ({scope}, {stage}, disabled).");
+        warn(warnings, &note);
+        // Warnings collapse repeated messages. Keep one inert marker per source event.
+        if !description.is_empty() {
+            description.push('\n');
+        }
+        description.push_str(&note);
     }
     if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
+        for _ in examples {
+            record("Saved example", "Unsupported")?;
+        }
         *unsupported.entry("Saved examples".into()).or_default() += examples.len();
         warn(warnings, "Skipped saved responses.");
     }
@@ -167,6 +177,7 @@ fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &
         && !matches!(auth(node), Some("noauth"))
         && node["auth"]["type"] != "inherit"
     {
+        record("Authorization", "Requires access")?;
         omit(unsupported, "Authentication settings");
         warn(
             warnings,
@@ -177,15 +188,16 @@ fn omitted(node: &Value, scope: &str, warnings: &mut Vec<String>, unsupported: &
         omit(unsupported, "Custom request settings");
         warn(warnings, "Used default request settings.");
     }
+    Ok(())
 }
 
 fn items(
     node: &Value,
     folder: &mut String,
     requests: &mut Vec<Request>,
-    warnings: &mut Vec<String>,
+    description: &mut String,
+    preview: &mut Import,
     budget: &mut Budget,
-    unsupported: &mut Unsupported,
     (inherited, inherited_events): (Option<&str>, &Events),
 ) -> Result<(), String> {
     omitted(
@@ -195,9 +207,9 @@ fn items(
         } else {
             "folder"
         },
-        warnings,
-        unsupported,
-    );
+        preview,
+        description,
+    )?;
     let inherited = auth(node).or(inherited);
     let events = inherited_events.inherit(node);
     for item in node["item"].as_array().into_iter().flatten() {
@@ -212,24 +224,26 @@ fn items(
             }
             folder.push_str(name);
             if item.get("variable").is_some() {
-                omit(unsupported, "Folder variable lists");
-                warn(warnings, "Skipped folder variables.");
+                omit(&mut preview.unsupported, "Folder variable lists");
+                warn(&mut preview.warnings, "Skipped folder variables.");
             }
             items(
                 item,
                 folder,
                 requests,
-                warnings,
+                description,
+                preview,
                 budget,
-                unsupported,
                 (inherited, &events),
             )?;
             folder.truncate(start);
             continue;
         }
-        omitted(item, "request", warnings, unsupported);
+        omitted(item, "request", preview, description)?;
         let request = &item["request"];
-        omitted(request, "request", warnings, unsupported);
+        omitted(request, "request", preview, description)?;
+        let warnings = &mut preview.warnings;
+        let unsupported = &mut preview.unsupported;
         let url = &request["url"];
         let raw = request
             .as_str()
