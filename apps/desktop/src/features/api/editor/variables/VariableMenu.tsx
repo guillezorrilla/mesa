@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { resolveVariable, type VariableScope } from './scope';
+import { needsValue, resolveVariable, type VariableScope } from './scope';
 
 export function VariableMenu({
   scope,
@@ -81,6 +81,7 @@ function ValueField({
   const [draft, edit] = useState<string>();
   const sources = resolveVariable(scope, name);
   const active = sources[0];
+  const required = needsValue(active?.row.value);
 
   function apply() {
     if (!active || draft === undefined) return;
@@ -96,12 +97,13 @@ function ValueField({
         <div className="flex items-center gap-1">
           <Input
             aria-label={`Value for ${name}`}
+            aria-description={required ? 'Required at send' : undefined}
             className="font-mono"
             type={show ? 'text' : 'password'}
             autoComplete="off"
             spellCheck={false}
             value={draft ?? (show ? active.row.value : '')}
-            placeholder={active.row.value && draft === undefined ? '••••••••' : 'Empty value'}
+            placeholder={!required && draft === undefined ? '••••••••' : 'Empty value'}
             onChange={(event) => edit(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -145,9 +147,9 @@ function ValueField({
               {kind === 'environment' ? 'Environment' : 'Collection'}
             </span>
             <span className="min-w-0 truncate">{source.name}</span>
-            {sources.length > 1 && (
+            {active && (required || sources.length > 1) && (
               <span className="ml-auto text-xs text-muted-foreground">
-                {i === 0 ? 'In use' : 'Overridden'}
+                {i > 0 ? 'Overridden' : required ? 'Required at send' : 'In use'}
               </span>
             )}
             <ArrowUpRight aria-hidden className="ml-auto text-muted-foreground" />

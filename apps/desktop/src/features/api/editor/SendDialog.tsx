@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
+import { effectiveVariables, needsValue } from './variables/scope';
 
 const placeholder = /\{\{([^{}]+)\}\}/g;
 
@@ -10,12 +11,8 @@ function namesIn(field: string) {
   return Array.from(field.matchAll(placeholder), (match) => match[1]?.trim());
 }
 
-function values(rows: ApiPair[]) {
-  return new Map(rows.filter((row) => row.enabled).map((row) => [row.key.trim(), row.value]));
-}
-
 export function missingNames(request: ApiRequest, variables: ApiPair[]) {
-  const known = values(variables);
+  const known = effectiveVariables(variables);
   const fields = [
     request.url,
     request.body,
@@ -24,7 +21,7 @@ export function missingNames(request: ApiRequest, variables: ApiPair[]) {
   const names = new Set<string>();
   for (const field of fields) {
     for (const key of namesIn(field)) {
-      if (key && !known.get(key)) names.add(key);
+      if (key && needsValue(known.get(key)?.row.value)) names.add(key);
     }
   }
   return [...names];
@@ -50,11 +47,13 @@ export function SendDialog({
     description: '',
     enabled: true,
   }));
-  const map = values([...variables, ...extra]);
+  const map = effectiveVariables([...variables, ...extra]);
   const urlNames = new Set(namesIn(request.url));
   let destination = '';
   try {
-    const url = new URL(request.url.replace(placeholder, (_, key) => map.get(key.trim()) ?? ''));
+    const url = new URL(
+      request.url.replace(placeholder, (_, key) => map.get(key.trim())?.row.value ?? ''),
+    );
     if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password)
       destination = url.origin;
   } catch {
@@ -69,7 +68,7 @@ export function SendDialog({
       submit={{
         testId: 'api-send-now',
         label: 'Send request',
-        disabled: !destination || extra.some((v) => !v.value),
+        disabled: !destination || extra.some((v) => needsValue(v.value)),
       }}
       onSubmit={() => {
         close();

@@ -8,16 +8,36 @@ const codeStyle =
   'font-mono text-[13px] leading-[22px] whitespace-pre-wrap [overflow-wrap:anywhere]';
 
 function matches(body: string, query: string) {
-  if (!query) return [];
   const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return Array.from(body.matchAll(new RegExp(literal, 'giu')), (match) => match.index);
+  const pattern = new RegExp(literal, 'giu');
+  // Keep at most 4096 checkpoints. A step only rescans from the nearest one.
+  const stride = Math.max(1024, Math.ceil(body.length / 4096));
+  const checkpoints: number[] = [];
+  let count = 0;
+  while (query && pattern.test(body)) {
+    if (count % stride === 0) checkpoints.push(pattern.lastIndex - query.length);
+    count++;
+  }
+  return {
+    count,
+    slice(first: number, end: number) {
+      const page = Math.floor(first / stride);
+      const cursor = new RegExp(pattern);
+      cursor.lastIndex = checkpoints[page] ?? 0;
+      const starts: number[] = [];
+      for (let i = page * stride; i < Math.min(count, end) && cursor.test(body); i++) {
+        if (i >= first) starts.push(cursor.lastIndex - query.length);
+      }
+      return starts;
+    },
+  };
 }
 
 export function ResponseSearch({ body, json }: { body: string; json: boolean }) {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const hits = matches(body, query);
-  const count = hits.length;
+  const count = hits.count;
   const at = index < count ? index : 0;
   function change(value: string) {
     setQuery(value);

@@ -2,15 +2,11 @@ import type { ApiRequest } from '@mesa/core/browser';
 import { Folder, FolderOpen } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { TreeFolderRow } from '@/components/lists/TreeFolderRow';
+import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
 import { Button } from '@/components/ui/button';
-import { useToggleSet } from '@/lib/useToggleSet';
 import { methodColor } from './editor/methodColor';
+import { folderParts, groupRequests } from './requestFolders';
 
-const partsOf = (request: ApiRequest) =>
-  request.folder
-    .split('/')
-    .map((part) => part.trim())
-    .filter(Boolean);
 const indent = (depth: number) => 8 + depth * 12;
 
 /**
@@ -20,28 +16,23 @@ const indent = (depth: number) => 8 + depth * 12;
 export function RequestTree(props: {
   requests: ApiRequest[];
   selected?: ApiRequest;
-  /** Shows every folder open, as for what a filter found; those closed come back closed after. */
-  allOpen: boolean;
+  query: string;
   onOpen: (request: ApiRequest) => void;
 }) {
   const { selected } = props;
-  const [closed, toggle, setClosed] = useToggleSet();
+  const { disclosure, reveal } = useFilteredGroups(props.query);
   const place = selected && JSON.stringify([selected.id, selected.folder]);
   const [shown, setShown] = useState(place);
   if (shown !== place) {
     setShown(place);
-    const parts = selected ? partsOf(selected) : [];
+    const parts = selected ? folderParts(selected.folder) : [];
     const around = parts.map((_, depth) => parts.slice(0, depth + 1).join('/'));
-    setClosed((last) => new Set([...last].filter((path) => !around.includes(path))));
+    reveal(around);
   }
   const rows = (requests: ApiRequest[], parent: string, depth: number): ReactNode => {
-    const folders = new Map<string, ApiRequest[]>();
-    const loose: ApiRequest[] = [];
-    for (const request of requests) {
-      const name = partsOf(request)[depth];
-      if (name === undefined) loose.push(request);
-      else folders.set(name, [...(folders.get(name) ?? []), request]);
-    }
+    const folders = groupRequests(requests, (r) => folderParts(r.folder)[depth] ?? '');
+    const loose = folders.get('') ?? [];
+    folders.delete('');
     return (
       <ul>
         {loose.map((request) => (
@@ -52,7 +43,7 @@ export function RequestTree(props: {
               className="w-full justify-start gap-2 aria-current:bg-picked"
               style={{ paddingLeft: indent(depth) }}
               aria-current={selected?.id === request.id}
-              title={[...partsOf(request), request.name].join('/')}
+              title={[parent, request.name].filter(Boolean).join('/')}
               onClick={() => props.onOpen(request)}
             >
               <span
@@ -69,7 +60,7 @@ export function RequestTree(props: {
         ))}
         {[...folders].map(([name, inside]) => {
           const path = parent ? `${parent}/${name}` : name;
-          const expanded = props.allOpen || !closed.has(path);
+          const { open: expanded, toggle } = disclosure(path);
           return (
             <li key={`${path}/`}>
               <TreeFolderRow
@@ -80,7 +71,7 @@ export function RequestTree(props: {
                 trailing={inside.length}
                 title={path}
                 className="h-8 rounded-md pr-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                onClick={() => toggle(path)}
+                onClick={toggle}
               />
               {expanded && rows(inside, path, depth + 1)}
             </li>

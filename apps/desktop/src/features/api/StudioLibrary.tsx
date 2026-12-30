@@ -4,6 +4,7 @@ import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { FoldGroup } from '@/components/lists/FoldGroup';
+import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RequestTree } from './RequestTree';
@@ -16,20 +17,23 @@ export function StudioLibrary({
   studio: Studio;
   create: (kind: NewKind) => void;
 }) {
-  const [query, setQuery] = useState('');
-  const filtering = query.trim() !== '';
-  const match = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase());
+  const [filter, change] = useState('');
+  const query = filter.trim().toLowerCase();
+  const { disclosure } = useFilteredGroups(query);
+  const filtering = query !== '';
+  const match = (text: string) => text.toLowerCase().includes(query);
   const row = 'w-full justify-start gap-2 aria-current:bg-picked';
   return (
     <aside className="w-60 shrink-0 space-y-4 overflow-auto border-r bg-panel p-3 text-[13px]">
       <FilterField
         label="Filter library"
-        value={query}
-        onChange={setQuery}
+        value={filter}
+        onChange={change}
         placeholder="Filter library"
       />
       <FoldGroup
         name="Collections"
+        disclosure={disclosure('collections')}
         action={
           <IconButton
             label="New collection"
@@ -43,9 +47,8 @@ export function StudioLibrary({
           const list = c.requests.filter(
             (r) => match(c.name) || match([r.method, r.folder, r.name, r.url].join(' ')),
           );
-          if (!list.length && !match(c.name)) return null;
           return (
-            <div key={c.id}>
+            <div key={c.id} hidden={!list.length && !match(c.name)}>
               <Button
                 variant="ghost"
                 size="sm"
@@ -61,7 +64,7 @@ export function StudioLibrary({
                   <RequestTree
                     requests={list}
                     selected={s.collection === c ? s.request : undefined}
-                    allOpen={filtering}
+                    query={query}
                     onOpen={s.open}
                   />
                 </div>
@@ -72,6 +75,7 @@ export function StudioLibrary({
       </FoldGroup>
       <FoldGroup
         name="Environments"
+        disclosure={disclosure('environments')}
         action={
           <IconButton
             label="New environment"

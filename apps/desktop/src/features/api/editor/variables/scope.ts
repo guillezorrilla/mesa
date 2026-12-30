@@ -9,19 +9,27 @@ export type VariableScope = {
   jump: (kind: Kind) => void;
 };
 
-// Match the sender's last enabled row, including an empty override.
+export function needsValue(value?: string) {
+  return !value?.trim();
+}
+
+// An empty override still wins, so the sender prompts instead of falling back.
+export function effectiveVariables(rows: ApiPair[]) {
+  const entries = new Map<string, { row: ApiPair; index: number }>();
+  rows.forEach((row, index) => {
+    const key = row.key.trim();
+    if (row.enabled && key) entries.set(key, { row, index });
+  });
+  return entries;
+}
+
 export function resolveVariable(scope: VariableScope, key: string) {
   const sources = [];
   for (const kind of ['environment', 'collection'] as const) {
     const source = scope[kind];
     if (!source) continue;
-    for (let index = source.variables.length - 1; index >= 0; index--) {
-      const row = source.variables[index];
-      if (row?.enabled && row.key.trim() === key) {
-        sources.push({ kind, source, row, index });
-        break;
-      }
-    }
+    const entry = effectiveVariables(source.variables).get(key);
+    if (entry) sources.push({ kind, source, ...entry });
   }
   return sources;
 }

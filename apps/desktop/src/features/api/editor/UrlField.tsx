@@ -2,7 +2,7 @@ import type { ApiPair } from '@mesa/core/browser';
 import { useId, useRef, useState } from 'react';
 import { MenuRow } from '@/components/controls/MenuRow';
 import { Input } from '@/components/ui/input';
-import type { VariableScope } from './variables/scope';
+import { effectiveVariables, needsValue, type VariableScope } from './variables/scope';
 import { VariableMenu } from './variables/VariableMenu';
 
 export function UrlField({
@@ -20,9 +20,7 @@ export function UrlField({
   const input = useRef<HTMLInputElement>(null);
   const [cursor, setCursor] = useState(0);
   const [index, setIndex] = useState(0);
-  const names = new Set(
-    variables.filter((v) => v.enabled && v.key.trim()).map((v) => v.key.trim()),
-  );
+  const known = effectiveVariables(variables);
   const parts = url.split(/(\{\{[^{}]+\}\})/);
   const tokens = [
     ...new Set(
@@ -35,7 +33,7 @@ export function UrlField({
   const inspect = scope && tokens.length > 0;
   const fragment = /\{\{([^{}]*)$/.exec(url.slice(0, cursor));
   const matches = fragment
-    ? [...names].filter((key) =>
+    ? [...known.keys()].filter((key) =>
         key.toLowerCase().startsWith(fragment[0].slice(2).trimStart().toLowerCase()),
       )
     : [];
@@ -103,9 +101,9 @@ export function UrlField({
         >
           {parts.map((part, i) => {
             const name = i % 2 ? part.slice(2, -2).trim() : '';
-            const color = names.has(name)
-              ? 'rounded-sm bg-state-working/10 text-state-working'
-              : 'rounded-sm bg-state-failed/10 text-state-failed underline decoration-dotted';
+            const color = needsValue(known.get(name)?.row.value)
+              ? 'rounded-sm bg-state-failed/10 text-state-failed underline decoration-dotted'
+              : 'rounded-sm bg-state-working/10 text-state-working';
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: Identical adjacent tokens need distinct anchors.
               <span key={`${i}-${part}`}>

@@ -76,8 +76,8 @@ export function WorkspaceMenu(props: Props) {
         >
           <Command
             label="Workspaces"
-            defaultValue={`switch ${workspace.name}`}
-            filter={substringFilter}
+            defaultValue={`switch ${workspace.id}`}
+            filter={(value, search, keywords) => substringFilter(keywords?.[0] ?? value, search)}
             loop
           >
             <CommandInput placeholder="Search workspaces" />
@@ -87,7 +87,8 @@ export function WorkspaceMenu(props: Props) {
                 {active.map((w) => (
                   <CommandItem
                     key={w.id}
-                    value={`switch ${w.name}`}
+                    value={`switch ${w.id}`}
+                    keywords={[w.name]}
                     title={w.name}
                     aria-current={w.id === workspace.id}
                     onSelect={() => {
@@ -129,7 +130,8 @@ export function WorkspaceMenu(props: Props) {
                   {archived.map((w) => (
                     <CommandItem
                       key={w.id}
-                      value={`restore ${w.name}`}
+                      value={`restore ${w.id}`}
+                      keywords={[`Restore ${w.name}`]}
                       title={w.name}
                       onSelect={() => {
                         close();

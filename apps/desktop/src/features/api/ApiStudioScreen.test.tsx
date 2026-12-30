@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
-import { attached, click, envelope, fakeBridge, renderWithMesa } from '@/lib/testing';
+import { attached, click, envelope, fakeBridge, fill, renderWithMesa } from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
 
 test('the last HTTP result follows the request back to its folder without saving the response', async () => {
@@ -42,6 +42,17 @@ test('the last HTTP result follows the request back to its folder without saving
   const row = () =>
     document.querySelector<HTMLElement>('[data-group="Fleet"] li button') ?? undefined;
   expect(row()?.textContent).toContain('/ships');
+  const folder = () => document.querySelector<HTMLButtonElement>('[data-group="Fleet"] h3 button');
+  const search = document.querySelector<HTMLInputElement>('[aria-label="Filter requests"]');
+  await click(folder() ?? undefined);
+  expect(row()).toBeUndefined();
+  await fill(search, 'no matches');
+  expect(folder()).toBeNull();
+  await fill(search, 'ships');
+  expect(row()?.textContent).toContain('/ships');
+  await fill(search, '');
+  expect(folder()?.getAttribute('aria-expanded')).toBe('false');
+  await click(folder() ?? undefined);
   await click(row());
   const fields = document.querySelectorAll('input, textarea');
   expect(document.querySelector('[aria-label="Request URL"]')).toBeTruthy();
