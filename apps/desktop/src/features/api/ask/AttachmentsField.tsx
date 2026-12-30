@@ -7,6 +7,14 @@ import { MessageText } from './MessagePreview';
 
 const names = { request: 'Request', response: 'Response', project: 'Project' };
 
+export function ReusedContext({ parts }: { parts: ApiAttachment[] }) {
+  return parts.length ? (
+    <p className="text-muted-foreground text-xs">
+      Already in this conversation: {parts.map(({ kind }) => kind).join(', ')}.
+    </p>
+  ) : null;
+}
+
 /** A sanitized part, word for word as the agent reads it. */
 export function AttachmentPreview({
   attachment: { kind, text },
@@ -48,6 +56,7 @@ export function AttachmentPreview({
 /** What goes with the question, each part removable, and what was removed offered back. */
 export function AttachmentsField(props: {
   attachments: ApiAttachment[];
+  reused: ApiAttachment[];
   /** The parts this exchange has that were removed. */
   removed: ('request' | 'response')[];
   onToggle: (part: 'request' | 'response') => void;
@@ -72,9 +81,10 @@ export function AttachmentsField(props: {
             />
           ))}
         </ul>
-      ) : (
+      ) : props.reused.length ? null : (
         <p className="text-muted-foreground text-xs">Only your question will be sent.</p>
       )}
+      <ReusedContext parts={props.reused} />
       {removed.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {removed.map((part) => (

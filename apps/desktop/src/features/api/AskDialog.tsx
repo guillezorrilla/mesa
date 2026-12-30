@@ -148,6 +148,7 @@ export function AskDialog(
       ) : s.preview ? (
         <AttachmentsField
           attachments={s.preview.attachments}
+          reused={s.reused}
           removed={removed}
           onToggle={s.toggle}
           onRemoveProject={s.active ? undefined : () => s.project.onChange(GENERAL_PROJECT)}
@@ -160,6 +161,18 @@ export function AskDialog(
       {!s.active && (
         <div>
           <ProjectField {...s.project} general disabled={s.acting} />
+          {s.checkout && (
+            <SegmentedControl
+              label="Session checkout"
+              options={[
+                ['source', 'Source checkout'],
+                ['main', 'Main checkout'],
+              ]}
+              {...s.checkout}
+              disabled={s.acting}
+              wide
+            />
+          )}
           <ModelField {...s.agent} label="Agent" agents="session" disabled={s.acting} />
         </div>
       )}

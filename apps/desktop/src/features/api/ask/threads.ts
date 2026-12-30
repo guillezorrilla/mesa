@@ -10,6 +10,9 @@ export type Turn = {
   /** The whole message, as the agent got it. */
   prompt: string;
   attachments: ApiAttachment[];
+  /** Unchanged parts the agent already had in this conversation. */
+  reused: ApiAttachment[];
+  agentSessionId?: string;
   revision?: string;
   /** When the session's last reply before this question came, so an older one is not its answer. */
   after?: string;
@@ -36,6 +39,7 @@ export type Thread = {
   detached: ('request' | 'response')[];
   /** Unset is the collection's own project. */
   project?: string;
+  location?: 'source' | 'main';
   runsWith: RunsWith;
   conversations: Conversation[];
   /** The conversation the next question goes to; unset starts a new session. */

@@ -2,6 +2,7 @@ import type { ProjectRow, TreeRow } from '@mesa/core';
 import {
   type ApiAsk,
   type ApiAsked,
+  type ApiAttachment,
   type ApiRequest,
   type ApiResponse,
   GENERAL_PROJECT,
@@ -46,11 +47,9 @@ export function useAsk(props: AskProps) {
   const project = active?.project ?? thread.project ?? linked ?? GENERAL_PROJECT;
   const selected = projects.find((p) => p.name === project);
   const general = project === GENERAL_PROJECT;
-  const checkout = active
-    ? active.checkout
-    : project === source?.project
-      ? source.checkout
-      : undefined;
+  const sourceCheckout = project === source?.project ? source.checkout : undefined;
+  const location = thread.location ?? 'source';
+  const checkout = active ? active.checkout : location === 'source' ? sourceCheckout : undefined;
   const defaultAgent = useAgentOf(selected);
   const runsWith = active?.runsWith ?? thread.runsWith;
   const agent = runsWith.agent || defaultAgent;
@@ -58,7 +57,24 @@ export function useAsk(props: AskProps) {
   const kind = request ? thread.kind : 'ask';
   const has = { request: !!request, response: !!(response || error) };
   const attached = (part: 'request' | 'response') => has[part] && !thread.detached.includes(part);
+  const row = active && sessions.find((each) => each.id === active.session);
+  const previous = active?.turns.at(-1);
+  const reply = previous && answerOf(previous, row);
+  const known =
+    previous &&
+    reply &&
+    row?.managed &&
+    row.alive &&
+    row.agent === active?.runsWith.agent &&
+    (!previous.agentSessionId || previous.agentSessionId === row.agentSessionId)
+      ? [...previous.attachments, ...previous.reused].filter(({ kind }) =>
+          kind === 'project' ? !general : attached(kind),
+        )
+      : [];
+  const reused = (attachments: ApiAttachment[]) =>
+    known.filter(({ kind }) => !attachments.some((each) => each.kind === kind));
   const ask: ApiAsk = {
+    ...(known.length ? { known } : {}),
     kind,
     ...(attached('request') ? { request } : {}),
     ...(attached('response') ? { response, error: response ? undefined : error } : {}),
@@ -81,7 +97,6 @@ export function useAsk(props: AskProps) {
   const preview = read?.at === `${count} ${key}` ? read : undefined;
 
   const question = thread.drafts[kind] ?? preview?.data?.suggestion ?? '';
-  const row = active && sessions.find((each) => each.id === active.session);
   const working = row?.lastState.state === 'working' || row?.lastState.state === 'queued';
   const ready =
     !!question.trim() &&
@@ -106,6 +121,8 @@ export function useAsk(props: AskProps) {
         question: question.trim(),
         prompt,
         attachments,
+        reused: reused(attachments),
+        agentSessionId: row?.agentSessionId,
         revision: revision ?? undefined,
         after: last?.at,
       };
@@ -117,8 +134,6 @@ export function useAsk(props: AskProps) {
           return undefined;
         }
         change((now) => {
-          const previous = active.turns.at(-1);
-          const reply = previous && answerOf(previous, row);
           const { conversations } = previous
             ? changeTurn(now, active.session, previous.id, { reply })
             : now;
@@ -152,7 +167,7 @@ export function useAsk(props: AskProps) {
             project,
             checkout,
             runsWith: { ...runsWith, agent: agent ?? '' },
-            turns: [turn],
+            turns: [{ ...turn, agentSessionId: opened.data.agentSessionId }],
           },
         ],
       }));
@@ -171,6 +186,7 @@ export function useAsk(props: AskProps) {
           : [...detached, part],
       })),
     preview: preview?.data,
+    reused: preview?.data ? reused(preview.data.attachments) : [],
     previewError: preview?.error,
     retry: () => retry({ key, count: count + 1 }),
     question,
@@ -181,6 +197,13 @@ export function useAsk(props: AskProps) {
     ready,
     refused,
     send,
+    checkout: sourceCheckout && {
+      value: location,
+      onChange: (next: typeof location) => {
+        setRefused(undefined);
+        change(() => ({ location: next }));
+      },
+    },
     project: {
       projects,
       value: project,

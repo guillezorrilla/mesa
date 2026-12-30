@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { TreeRow } from '@mesa/core';
-import type { ApiRequest } from '@mesa/core/browser';
+import type { ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { act, useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
@@ -9,6 +9,7 @@ import {
   choose,
   click,
   envelope,
+  failure,
   fakeBridge,
   fill,
   labelled,
@@ -18,6 +19,8 @@ import {
   renderWithMesa,
 } from '@/lib/testing';
 import { ApiStudioScreen } from './ApiStudioScreen';
+import { AskDialog } from './AskDialog';
+import { useThreads } from './ask/threads';
 
 const settings = {
   httpVersion: 'Auto',
@@ -51,7 +54,8 @@ const workspace = {
     },
   ],
 };
-const ANSWER = 'Correct the request. See [orders.rs:42](src/orders.rs:42).';
+const ANSWER =
+  'Correct the request. See [orders.rs:42](src/orders.rs:42).\n\n```mesa-request\n[{"in":"body","at":"/quantity","value":1}]\n```';
 
 let show: (rows: TreeRow[]) => void = () => {};
 function Studio(props: { onSession: (id: string) => void; onFile: () => void }) {
@@ -76,13 +80,25 @@ test('investigate retest keeps the removed project out, the conversation with it
     'api send': () =>
       envelope({ status: 422, elapsedMs: 32, bytes: 2, headers: [], body: '{}', outcomes: [] }),
     'api investigate': (args, input) => {
-      const { kind, question, request, response } = JSON.parse(input ?? '{}');
+      const { kind, question, request, response, known = [] } = JSON.parse(input ?? '{}');
       const project = args.find((arg) => arg.startsWith('--project='));
       const attachments = [
-        ...(request ? [{ kind: 'request', text: 'POST [host]/orders' }] : []),
+        ...(request
+          ? [
+              {
+                kind: 'request',
+                text: request.body.includes('private-value')
+                  ? 'POST [host]/orders'
+                  : 'POST [host]/orders (corrected)',
+              },
+            ]
+          : []),
         ...(response ? [{ kind: 'response', text: `HTTP ${response.status}` }] : []),
         ...(project ? [{ kind: 'project', text: project }] : []),
-      ];
+      ].filter(
+        (part) =>
+          !known.some((old: ApiAttachment) => old.kind === part.kind && old.text === part.text),
+      );
       return envelope({
         attachments,
         finding: { kind: 'validation', title: 'The API refused the input with HTTP 422' },
@@ -173,22 +189,77 @@ test('investigate retest keeps the removed project out, the conversation with it
   );
   await attached();
   expect(button('orders.rs:42')).toBeDefined();
+  expect(dialog()).not.toContain('"in":');
   await click(button('Apply to draft'));
   await attached();
   expect(dialog()).toContain('Correction applied');
+  expect(labelled('Remove request')).toBeDefined();
+  expect(labelled('Remove response')).toBeUndefined();
+  await click(labelled('Remove request'));
+  await attached();
+  await click(button('Add request'));
+  await attached();
   await click(button('Undo'));
   await attached();
   expect(button('Apply to draft')).toBeDefined();
 
   await click(radio('Ask'));
   await attached();
+  expect(dialog()).toContain('Already in this conversation: request, response.');
+  expect(labelled('Remove request')).toBeUndefined();
   await fill(goal(), 'And the limit?');
   await click(button('Send follow-up'));
   await attached();
-  expect(prompts).toEqual(['And the limit?\nPOST [host]/orders\nHTTP 422']);
+  expect(prompts).toEqual(['And the limit?']);
+  // Until a new answer arrives the next prompt must include both parts again.
+  expect(labelled('Remove request')).toBeDefined();
+  expect(labelled('Remove response')).toBeDefined();
+  await click(button('Context sent0'));
+  expect(dialog()).toContain('Already in this conversation: request, response.');
   expect(dialog()).toContain('orders.rs:42');
   await click(button('Open session'));
   expect(onSession).toHaveBeenCalledWith('reef');
   expect(calls.filter((args) => args[1] === 'api' && args[2] === 'send')).toHaveLength(1);
   expect(calls.some((args) => args[1] === 'api' && args[2] === 'save')).toBe(false);
+});
+
+test('a missing source checkout waits for an explicit retry in main', async () => {
+  function Draft() {
+    const threads = useThreads(['draft']);
+    return (
+      <AskDialog
+        {...threads}
+        source={{ project: 'lantern-cove', checkout: '/work/gone' }}
+        request={request('a', 'Add order')}
+        projects={PROJECTS}
+        sessions={[]}
+        onSession={() => {}}
+        onRequest={() => {}}
+        onFile={() => {}}
+        close={() => {}}
+      />
+    );
+  }
+  const { bridge, calls } = fakeBridge({
+    'api investigate': (args, input) =>
+      args.includes('--checkout=/work/gone')
+        ? failure('Worktree removed')
+        : envelope({ attachments: [], suggestion: '', prompt: JSON.parse(input ?? '{}').question }),
+    open: () => envelope({ id: 'main' }),
+  });
+  await renderWithMesa(<Draft />, bridge);
+  await attached();
+  await fill(goal(), 'Why?');
+  expect(dialog()).toContain('Worktree removed');
+  expect(button('Start session')?.disabled).toBe(true);
+  await click(radio('Main checkout'));
+  await attached();
+  await click(button('Start session'));
+  await attached();
+  const opens = calls.filter((args) => args[1] === 'open');
+  expect(opens).toHaveLength(1);
+  expect(opens[0]).toContain('lantern-cove');
+  expect(opens[0]).toContain('--goal=Why?');
+  expect(opens[0]).not.toContain('--checkout=/work/gone');
+  expect(radio('Source checkout')).toBeUndefined();
 });

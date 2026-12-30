@@ -1,5 +1,5 @@
 import type { TreeRow } from '@mesa/core';
-import { AGENT_LABELS, type ApiRequest, projectLabel } from '@mesa/core/browser';
+import { AGENT_LABELS, type ApiRequest, GENERAL_PROJECT, projectLabel } from '@mesa/core/browser';
 import { Square } from 'lucide-react';
 import { TextLink } from '@/components/controls/TextLink';
 import { FoldGroup } from '@/components/lists/FoldGroup';
@@ -10,12 +10,13 @@ import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
 import { useInterrupt } from '@/features/sessions/chat/composer/useInterrupt';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
-import { AttachmentPreview } from './AttachmentsField';
+import { AttachmentPreview, ReusedContext } from './AttachmentsField';
 import { MessageText } from './MessagePreview';
 import { ProposalPanel } from './ProposalPanel';
 import type { Conversation, Turn } from './threads';
 import { answerOf } from './useAsk';
 import { type OpenEvidence, useEvidence } from './useEvidence';
+import { useProposal } from './useProposal';
 
 type Props = {
   conversation: Conversation;
@@ -86,32 +87,31 @@ function TurnView({
   ...props
 }: Props & { turn: Turn; answer?: string; last: boolean; busy: boolean }) {
   const follow = useEvidence(props.conversation, props.onFile);
+  const general = props.conversation.project === GENERAL_PROJECT;
+  const read = useProposal(
+    { ...props.conversation, general },
+    turn,
+    last ? answer : undefined,
+    props.request,
+  );
+  const proposal = read?.data?.kind;
+  const rendered =
+    !turn.applied && !turn.fix && (proposal === 'request' || (proposal === 'fix' && !general));
   return (
     <article className="grid gap-2 border-t pt-3">
       <p className="whitespace-pre-wrap font-medium text-sm [overflow-wrap:anywhere]">
         {turn.question}
       </p>
-      <FoldGroup name="Context sent" count={turn.attachments.length} folded>
-        {turn.attachments.length ? (
-          <ul className="grid gap-1.5">
-            {turn.attachments.map((each) => (
-              <AttachmentPreview key={each.kind} attachment={each} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground text-xs">Only the question was sent.</p>
-        )}
-      </FoldGroup>
-      <FoldGroup name="Full message" folded>
-        <div className="rounded-lg border bg-panel p-1.5">
-          <MessageText>{turn.prompt}</MessageText>
-        </div>
-      </FoldGroup>
       {answer ? (
         <>
           <div className={`${PROSE} select-text`}>
             <MarkdownView
               text={answer}
+              block={(code, language) =>
+                rendered &&
+                language === `mesa-${proposal}` &&
+                answer.trimEnd().endsWith([language, code, '```'].join('\n')) && <span hidden />
+              }
               link={(href, children) =>
                 /^https?:/i.test(href) ? (
                   <TextLink href={href}>{children}</TextLink>
@@ -127,7 +127,7 @@ function TurnView({
             <ProposalPanel
               {...props}
               turn={turn}
-              answer={answer}
+              read={read}
               onTurn={(patch) => onTurn(turn.id, patch)}
             />
           )}
@@ -139,6 +139,23 @@ function TurnView({
           No finished answer. Open the session to see where it stopped.
         </p>
       )}
+      <FoldGroup name="Context sent" count={turn.attachments.length} folded>
+        <ReusedContext parts={turn.reused} />
+        {turn.attachments.length ? (
+          <ul className="grid gap-1.5">
+            {turn.attachments.map((each) => (
+              <AttachmentPreview key={each.kind} attachment={each} />
+            ))}
+          </ul>
+        ) : turn.reused.length ? null : (
+          <p className="text-muted-foreground text-xs">Only the question was sent.</p>
+        )}
+      </FoldGroup>
+      <FoldGroup name="Full message" folded>
+        <div className="rounded-lg border bg-panel p-1.5">
+          <MessageText>{turn.prompt}</MessageText>
+        </div>
+      </FoldGroup>
     </article>
   );
 }

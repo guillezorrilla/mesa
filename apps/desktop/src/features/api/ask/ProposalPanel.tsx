@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import type { Conversation, Turn } from './threads';
-import { useProposal } from './useProposal';
+import type { useProposal } from './useProposal';
 
 const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -18,15 +18,14 @@ const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) ===
 export function ProposalPanel(props: {
   conversation: Conversation;
   turn: Turn;
-  answer: string;
+  read: ReturnType<typeof useProposal>;
   request?: ApiRequest;
   onRequest: (request: ApiRequest) => void;
   onTurn: (patch: Partial<Turn>) => void;
   onSession: (id: string) => void;
 }) {
-  const { conversation, turn, request } = props;
+  const { conversation, turn, request, read } = props;
   const general = conversation.project === GENERAL_PROJECT;
-  const read = useProposal({ ...conversation, general }, turn, props.answer, request);
   if (turn.applied)
     return same(request, turn.applied.after) ? (
       <Applied {...props} applied={turn.applied} />
