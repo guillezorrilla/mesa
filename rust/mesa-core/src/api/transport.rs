@@ -21,7 +21,7 @@ use url::Url;
 const MAX_HEADERS: usize = 128 << 10;
 const MAX_RESPONSE: usize = 4 << 20;
 const INVALID_URL: &str = "Enter an HTTP or HTTPS URL without embedded credentials.";
-const TIMEOUT: &str = "Request timed out.";
+pub(super) const TIMEOUT: &str = "Request timed out.";
 
 pub(super) const CONFIRM_ORIGIN: &str = "Confirm the resolved origin for this send.";
 const CANCELLED: &str = "Request cancelled.";
@@ -45,7 +45,22 @@ pub(super) fn send_until(
         files: vec![],
         attempt: None,
     };
-    send(&input, stopped)
+    let response = send(&input, stopped)?;
+    if response.exchange.as_ref().is_some_and(|x| x.incomplete) {
+        return Err(failure(request, TIMEOUT.into()));
+    }
+    Ok(response)
+}
+
+pub(super) fn failure(request: &Request, reason: String) -> String {
+    if matches!(
+        request.method.as_str(),
+        "GET" | "HEAD" | "OPTIONS" | "TRACE"
+    ) {
+        reason
+    } else {
+        format!("{reason} Write outcome unknown. Check the server before sending again.")
+    }
 }
 
 pub(super) fn send(
@@ -57,6 +72,9 @@ pub(super) fn send(
     crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;
     let mut variables = send.variables.clone();
     variables.extend_from_slice(&send.once);
+    if stopped() {
+        return Err("Cancelled before sending.".into());
+    }
     let mut hop = Resolved::new(request, &variables, &send.files)?;
     let settings = &request.settings;
     let private = hop.upload.is_some()
@@ -73,18 +91,10 @@ pub(super) fn send(
     let started = Instant::now();
     let mut remaining = settings.max_redirects;
     loop {
-        let unknown = |reason: String| {
-            if matches!(
-                request.method.as_str(),
-                "GET" | "HEAD" | "OPTIONS" | "TRACE"
-            ) {
-                reason
-            } else {
-                format!("{reason} Write outcome unknown. Check the server before sending again.")
-            }
-        };
+        let unknown = |reason| failure(request, reason);
         let mut response = execute(&hop, started, send, stopped, &mut exchange).map_err(unknown)?;
-        if !settings.follow_redirects
+        if exchange.incomplete
+            || !settings.follow_redirects
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
         {
             hop.private.extend(
@@ -97,17 +107,19 @@ pub(super) fn send(
             );
             hop.private
                 .extend(send.connection.cookies.iter().map(|c| c.value.clone()));
-            exchange::redact(&mut response, hop.private, &request.checks);
+            let checks = if exchange.incomplete {
+                &[][..]
+            } else {
+                request.checks.as_slice()
+            };
             response.exchange = Some(exchange);
+            exchange::redact(&mut response, hop.private, checks);
             return Ok(response);
         }
+        exchange::cookie_values(&response, &mut hop.private);
+        request::query_credentials(&hop.url, &mut hop.private);
         if settings.strip_referer {
-            hop.options = hop
-                .options
-                .lines()
-                .filter(|line| !line.to_ascii_lowercase().starts_with("header = \"referer:"))
-                .map(|line| format!("{line}\n"))
-                .collect();
+            hop.remove_headers(&["referer"]);
         }
         remaining -= 1;
     }
@@ -126,6 +138,7 @@ fn execute(
         return Err(TIMEOUT.into());
     }
     let mut input = hop.curl_input(remaining);
+    input.push_str("no-buffer\n");
     let mut cookies = vec![];
     if exchange.settings.cookies {
         let mut values = vec![];
@@ -155,7 +168,10 @@ fn execute(
         (MAX_RESPONSE + MAX_HEADERS + 1) as u64,
         stopped,
     ) {
-        Some(process::Launched::Done(status, out, err)) if status.success() => {
+        Some(process::Launched::Done(status, out, err))
+            if status.success() || status.code() == Some(28) =>
+        {
+            exchange.incomplete = !status.success();
             let header_bytes = std::str::from_utf8(&err)
                 .ok()
                 .and_then(|text| text.split_whitespace().nth(5)?.parse::<usize>().ok());
@@ -166,7 +182,6 @@ fn execute(
                 Some(2 | 4 | 26) if send.connection.credentials.is_some() => {
                     "Check that the installed curl supports this authentication method."
                 }
-                Some(28) => TIMEOUT,
                 Some(35 | 51 | 58 | 60 | 77) => "TLS handshake or certificate verification failed.",
                 Some(63) => "Response exceeds the 4 MiB limit.",
                 _ => "Request failed. Check the connection and proxy settings.",
@@ -184,7 +199,18 @@ fn execute(
             super::Scheme::Digest | super::Scheme::Ntlm
         ))
     );
-    let (response, protocol) = parse(&out, elapsed(), header_bytes.filter(|_| negotiated))?;
+    let parsed = parse(
+        &out,
+        elapsed(),
+        header_bytes.filter(|_| negotiated),
+        exchange.incomplete,
+    );
+    let (response, protocol, binary) = if exchange.incomplete {
+        parsed.map_err(|_| TIMEOUT)?
+    } else {
+        parsed?
+    };
+    exchange.binary = binary;
     exchange.hops.push(Hop {
         method: hop.method.into(),
         status: response.status,
@@ -225,6 +251,15 @@ fn redirect(
         hop.method = "GET";
         hop.body.clear();
         hop.upload = None;
+        hop.remove_headers(&[
+            "content-type",
+            "content-encoding",
+            "content-language",
+            "content-location",
+            "content-md5",
+            "digest",
+            "expect",
+        ]);
     }
     Ok(true)
 }
@@ -255,7 +290,8 @@ fn parse(
     out: &[u8],
     elapsed_ms: u64,
     negotiated_headers: Option<usize>,
-) -> Result<(Response, &[u8]), String> {
+    incomplete: bool,
+) -> Result<(Response, &[u8], bool), String> {
     let invalid = "Invalid or oversized HTTP response.";
     let mut rest = out;
     let mut remaining = MAX_HEADERS;
@@ -280,6 +316,29 @@ fn parse(
             return Err(invalid.into());
         }
         let protocol = head.split(|b| *b == b' ').next().unwrap_or_default();
+        let mut media = headers
+            .iter()
+            .filter(|(name, _)| name == "content-type")
+            .filter_map(|(_, value)| value.split(';').next().map(str::trim));
+        let first = media.next().unwrap_or_default();
+        let body = if incomplete {
+            if media.next().is_some() {
+                return Err(TIMEOUT.into());
+            }
+            exchange::complete_records(rest, first).ok_or(TIMEOUT)?
+        } else {
+            rest
+        };
+        let octet_stream = std::iter::once(first)
+            .chain(media)
+            .any(|value| value.eq_ignore_ascii_case("application/octet-stream"));
+        let text = std::str::from_utf8(body)
+            .ok()
+            .filter(|s| !octet_stream && !s.contains('\0'));
+        let binary = text.is_none();
+        if incomplete && binary {
+            return Err(TIMEOUT.into());
+        }
         return Ok((
             Response {
                 status,
@@ -293,12 +352,13 @@ fn parse(
                         description: String::new(),
                     })
                     .collect(),
-                body: String::from_utf8_lossy(rest).into_owned(),
+                body: text.unwrap_or(super::MASK).to_owned(),
                 bytes: rest.len(),
                 outcomes: vec![],
                 exchange: None,
             },
             protocol,
+            binary,
         ));
     }
 }
@@ -311,12 +371,14 @@ mod tests {
     fn redirect_keeps_the_request_on_307_and_drops_the_body_on_303() {
         let request: Request = serde_json::from_value(serde_json::json!({
             "id":"r","name":"Submit","folder":"","description":"","method":"POST",
-            "url":"https://example.test/create","headers":[],"body":"@literal",
+            "url":"https://example.test/create","headers":[{"key":"X-Test","value":"ready","enabled":true,"description":""}],"body":"@literal",
             "settings":crate::api::Settings::default()
         }))
         .unwrap();
         let mut hop = Resolved::new(&request, &[], &[]).unwrap();
-        let (mut response, _) = parse(b"HTTP/2 307\r\nLocation: /next\r\n\r\n", 0, None).unwrap();
+        assert_eq!(hop.headers, vec![("X-Test".to_owned(), "ready".to_owned())]);
+        let (mut response, _, _) =
+            parse(b"HTTP/2 307\r\nLocation: /next\r\n\r\n", 0, None, false).unwrap();
         assert!(redirect(&mut hop, &response, 0, false).is_err());
         assert!(redirect(&mut hop, &response, 2, false).unwrap());
         assert_eq!(hop.url.path(), "/next");
@@ -342,7 +404,7 @@ mod tests {
         }
         let out =
             b"HTTP/1.1 100 Continue\r\n\r\nHTTP/2 302\r\nLocation: /x\r\n\r\nHTTP/2 200\r\n\r\n";
-        let (response, _) = parse(out, 10, None).unwrap();
+        let (response, _, _) = parse(out, 10, None, false).unwrap();
         assert_eq!(response.status, 302);
         assert_eq!(response.body, "HTTP/2 200\r\n\r\n");
     }

@@ -5,7 +5,9 @@ import {
   attached,
   button,
   click,
+  deferred,
   envelope,
+  failure,
   fakeBridge,
   fill,
   labelled,
@@ -58,7 +60,7 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
     'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
     'api send': (_, input) => {
       const { attempt, request: sent, connection, once } = JSON.parse(input ?? '{}');
-      expect(connection.origin).toBe('https://shop.invalid');
+      expect(connection.origin).toBe(new URL(sent.url).origin);
       expect(once[0].value).toBe('invented-secret');
       expect(JSON.stringify(sent)).not.toContain('invented-secret');
       attempts.push(attempt);
@@ -73,6 +75,7 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
         exchange: {
           settings: sent.settings,
           secure: true,
+          originId: new URL(sent.url).origin,
           method: 'POST',
           route: '/:segment',
           inputBytes: 0,
@@ -103,7 +106,7 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   await click(labelled('Save as example'));
   await fill(
     document.querySelector<HTMLInputElement>('[aria-label="Request URL"]'),
-    'https://shop.invalid/corrected',
+    'https://fixed.invalid/corrected',
   );
   await click(tab('Settings'));
   const timeout = () => {
@@ -134,6 +137,7 @@ test('exchange replay keeps the pinned failure and its timing through draft edit
   expect(response()).toContain('Pinned example / HTTP 422 to HTTP 201');
   expect(response()).toContain('invalid');
   expect(response()).toContain('saved');
+  expect(response()).toContain('Destination origin changed');
   await click(labelled('Response history'));
   await click(menuItems().find((item) => item.textContent?.includes('422')));
   await click(tab('Timing'));
@@ -247,4 +251,92 @@ test('exchange replay prompts once for inherited credentials and request overrid
   await click(button('Save all'));
   expect(saved).toBe(true);
   expect(JSON.stringify(calls)).not.toContain('invented-');
+});
+
+test('exchange replay keeps timed out records separate and cancels only the current write', async () => {
+  const request = {
+    id: 'r',
+    name: 'Events',
+    folder: 'Shop/Events',
+    description: '',
+    method: 'POST',
+    url: 'https://shop.invalid/events',
+    auth: 'inherit',
+    headers: [],
+    body: '',
+    settings: {
+      timeoutMs: 1000,
+      httpVersion: 'Auto',
+      verifyTls: true,
+      followRedirects: false,
+      maxRedirects: 0,
+    },
+  };
+  const collection = {
+    id: 'c',
+    name: 'Shop',
+    description: '',
+    variables: [],
+    requests: [request],
+    authorization: { '': 'basic', Shop: 'none' },
+  };
+  const workspace = {
+    id: 'w',
+    name: 'Local',
+    collections: [collection],
+    environments: [],
+    view: { current: 'r', tabs: ['r'] },
+  };
+  const pending = deferred();
+  const sends: string[] = [];
+  const cancels: string[] = [];
+  const { bridge } = fakeBridge({
+    'api list': () => envelope({ revision: 1, workspaces: [workspace] }),
+    'api send': (_, input) => {
+      const data = JSON.parse(input ?? '{}');
+      if (data.cancel) {
+        cancels.push(data.cancel);
+        if (cancels.length === 1) return envelope({ cancelled: false });
+        pending.resolve(
+          failure('Request cancelled. Write outcome unknown.', 'internal', {
+            reason: 'api_transport',
+          }),
+        );
+        return envelope({ cancelled: true });
+      }
+      expect(data.connection.credentials).toBeUndefined();
+      expect(data.authorization.Shop).toBe('none');
+      sends.push(data.attempt);
+      if (sends.length > 1) return pending.promise;
+      return failure('Request timed out. Write outcome unknown.', 'internal', {
+        reason: 'api_transport',
+        partial: {
+          exchange: { incomplete: true },
+          headers: [{ key: 'content-type', value: 'text/event-stream' }],
+          body: 'event: next\r\ndata: one\r\n\r\ndata: two\r\n\r\n',
+        },
+      });
+    },
+  });
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
+  await attached();
+  const send = async () => {
+    await click(button('Send'));
+    await click(button('Send request'));
+  };
+  await send();
+  const response = () => document.querySelector('section[aria-label="Response"]');
+  expect(response()?.textContent).toContain('Partial stream');
+  expect(response()?.querySelectorAll('pre')).toHaveLength(2);
+  await send();
+  await click(button('Cancel'));
+  expect(response()?.textContent).toContain('Cancellation was not confirmed');
+  await click(button('Cancel'));
+  expect(response()?.textContent).toContain('Write outcome unknown');
+  expect(response()?.textContent).not.toContain('Partial stream');
+  expect(sends).toHaveLength(2);
+  expect(cancels).toEqual([sends[1], sends[1]]);
 });

@@ -270,6 +270,18 @@ fn api_exchange_replay() {
 input=$(cat)
 echo hit >> "$0.calls"
 case "$input" in
+  *'/partial"'*)
+    printf 'HTTP/1.1 401 Unauthorized\r\n\r\nHTTP/2 200\r\nContent-Type: text/event-stream\r\n\r\ndata: {"ok":true}\n\ndata: private-tail\342\202'
+    printf '0.001 0.003 0.005 0.025 0.028 76' >&2
+    exit 28 ;;
+  *'/blob"'*) printf 'HTTP/2 200\r\n\r\n\000private-binary'; exit ;;
+  *'/anonymous"'*)
+    case "$input" in *Authorization*|*'user ='*) exit 96 ;; esac
+    printf 'HTTP/2 204\r\n\r\n'; exit ;;
+  *'/start"'*) printf 'HTTP/2 303\r\nLocation: /end?token=private-hop\r\nSet-Cookie: id=private-received\r\n\r\n'; exit ;;
+  *'/end?'*)
+    case "$input" in *'Content-Type:'*|*'data-raw'*|*'Cookie:'*) exit 95 ;; esac
+    printf 'HTTP/2 200\r\nX-Test: private-received\r\n\r\nprivate-hop'; exit ;;
   *stream*) printf 'HTTP/1.1 100 Continue\r\n\r\nHTTP/2 200\r\nContent-Type: text/event-stream\r\n\r\ndata: {"password":"private-text"}\n\n'; exit ;;
   *slow*) exec sleep 10 ;;
   *redirect*) printf 'HTTP/1.1 307 Redirect\r\nLocation: https://other.invalid\r\n\r\n'; exit ;;
@@ -379,6 +391,48 @@ esac"#);
     draft["request"]["auth"] = json!("blocked");
     assert_eq!(call(&draft)["ok"], false);
     assert_eq!(hits(), 5);
+    let mut indirect = draft.clone();
+    indirect["request"]["auth"] = serde_json::Value::Null;
+    indirect["request"]["body"] = json!("{{token}}");
+    indirect["variables"] = json!([pair("token", "invented-secret")]);
+    indirect["once"] = json!([]);
+    indirect["connection"] = json!({});
+    indirect["request"]["settings"]["cookies"] = json!(false);
+    assert_eq!(
+        call(&indirect)["error"]["details"]["reason"],
+        "confirm_origin"
+    );
+    draft["request"]["auth"] = json!("inherit");
+    draft["request"]["url"] = json!("https://shop.invalid/partial");
+    let mut negotiated = draft.clone();
+    negotiated["request"]["auth"] = json!("digest");
+    negotiated["connection"]["credentials"] =
+        json!({"username":"demo","password":"invented-secret"});
+    let timeout = call(&negotiated);
+    assert_eq!(timeout["ok"], false);
+    let partial = &timeout["error"]["details"]["partial"];
+    assert_eq!(partial["status"], 200);
+    assert_eq!(partial["exchange"]["incomplete"], true);
+    assert_eq!(partial["exchange"]["binary"], false);
+    assert_eq!(partial["body"], "data: {\"ok\":true}\n\n");
+    assert_eq!(partial["outcomes"], json!([]));
+    draft["request"]["url"] = json!("https://shop.invalid/blob");
+    let blob = call(&draft);
+    assert_eq!(blob["data"]["exchange"]["binary"], true);
+    assert_eq!(blob["data"]["body"], "[redacted]");
+    draft["request"]["headers"] = json!([pair("Content-Type", "text/plain")]);
+    draft["request"]["url"] = json!("https://shop.invalid/api/start");
+    let redirected = call(&draft);
+    assert_eq!(redirected["data"]["exchange"]["hops"][1]["method"], "GET");
+    assert_eq!(redirected["data"]["headers"][0]["value"], "[redacted]");
+    assert_eq!(redirected["data"]["body"], "[redacted]");
+    draft["authorization"]["Shop/Orders"] = json!("none");
+    draft["request"]["url"] = json!("https://shop.invalid/anonymous");
+    draft["once"] = json!([]);
+    assert_eq!(call(&draft)["data"]["status"], 204);
+    draft["authorization"]["Shop/Orders"] = json!("hawk");
+    assert_eq!(call(&draft)["ok"], false);
+    assert_eq!(hits(), 10);
     assert!(!live.home.join(".mesa/default/api.json").exists());
 }
 

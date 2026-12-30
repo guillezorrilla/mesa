@@ -267,3 +267,23 @@ test('request editor composes and exports one draft without sending', async () =
   expect(fake.calls.some((args) => args.includes('send'))).toBe(false);
   expect(document.querySelector('[data-testid="api-send-once"]')).toBeNull();
 });
+
+test('changing the resolved origin drops URL and header credentials while keeping host and port', async () => {
+  await editor({ ...request, url: '{{base}}:{{port}}/orders?token={{token}}' });
+  await click(button('Send'));
+  const value = (index: number) =>
+    document.querySelector<HTMLInputElement>(`#api-once-${index}`)?.value;
+  await fill('api-once-0', 'https://one.invalid');
+  await fill('api-once-1', '8443');
+  await fill('api-once-2', 'invented-query');
+  await fill('api-once-3', 'invented-key');
+  expect(button('Send request')?.disabled).toBe(false);
+  await fill('api-once-0', 'https://two.invalid');
+  expect(value(1)).toBe('8443');
+  expect(value(2)).toBe('');
+  expect(value(3)).toBe('');
+  expect(button('Send request')?.disabled).toBe(true);
+  await fill('api-once-2', 'fresh-query');
+  await fill('api-once-3', 'fresh-key');
+  expect(button('Send request')?.disabled).toBe(false);
+});

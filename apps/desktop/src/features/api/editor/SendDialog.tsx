@@ -61,7 +61,8 @@ export function sendDetails(
     .sort(([a], [b]) => b.length - a.length)[0];
 
   const rule = request.auth === 'inherit' ? inherited?.[1] : request.auth;
-  const scheme = typeof rule === 'string' && rule !== 'blocked' ? rule : undefined;
+  const scheme =
+    typeof rule === 'string' && rule !== 'blocked' && rule !== 'none' ? rule : undefined;
   const effective =
     typeof rule === 'object' ? { ...request, headers: [...request.headers, rule] } : request;
   return { inherited, scheme, names: missingNames(effective, variables) };
@@ -95,10 +96,10 @@ export function SendDialog({
       ['clientCert', 'Client certificate with key'],
     ] as const
   ).filter(([key]) => !request.client && request.settings[key]);
-  const [inputs, set] = useState<string[]>([]);
-  const extra = names.map((key, i) => ({
+  const [inputs, set] = useState<Record<string, string>>({});
+  const extra = names.map((key) => ({
     key,
-    value: inputs[i] ?? '',
+    value: Object.hasOwn(inputs, key) ? (inputs[key] ?? '') : '',
     description: '',
     enabled: true,
   }));
@@ -106,20 +107,27 @@ export function SendDialog({
   const urlNames = new Set(namesIn(request.url));
   const socket = request.client?.kind === 'WebSocket' || request.client?.kind === 'Socket.IO';
   const protocol = socket ? 'ws:' : request.client?.kind === 'MQTT' ? 'mqtt:' : undefined;
-  let destination = '';
-  try {
-    const url = new URL(
-      request.url.replace(placeholder, (_, key) => map.get(key.trim())?.row.value ?? ''),
-    );
-    if (
-      (protocol ? url.protocol === protocol : ['http:', 'https:'].includes(url.protocol)) &&
-      !url.username &&
-      !url.password
-    )
-      destination = protocol === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
-  } catch {
-    /* A base URL can be one of the missing values. */
+  function origin(values: Record<string, string>, omit?: string) {
+    try {
+      const url = new URL(
+        request.url.replace(placeholder, (_, raw: string) => {
+          const key = raw.trim();
+          if (key === omit) return '';
+          return Object.hasOwn(values, key) ? (values[key] ?? '') : (map.get(key)?.row.value ?? '');
+        }),
+      );
+      if (
+        (protocol ? url.protocol === protocol : ['http:', 'https:'].includes(url.protocol)) &&
+        !url.username &&
+        !url.password
+      )
+        return protocol === 'mqtt:' ? `mqtt://${url.host}` : url.origin;
+    } catch {
+      // A base URL can be one of the missing values.
+    }
+    return '';
   }
+  const destination = origin(inputs);
   return (
     <ActionDialog
       title={
@@ -179,10 +187,26 @@ export function SendDialog({
               autoComplete="new-password"
               required
               spellCheck={false}
-              value={inputs[i] ?? ''}
+              value={extra[i]?.value ?? ''}
               onChange={(e) => {
-                const next = inputs.slice();
-                next[i] = e.target.value;
+                const value = e.target.value;
+                const next = { ...inputs, [name]: value };
+                const target = urlNames.has(name) ? origin(next) : destination;
+                if (target !== destination) {
+                  setCredentials(initialCredentials(scheme));
+                  edit([]);
+                  update({});
+                  // Keep only the inputs that form the origin itself, such as host and port.
+                  for (const key of Object.keys(inputs)) {
+                    if (key === name) continue;
+                    if (
+                      !urlNames.has(key) ||
+                      (destination && origin(inputs, key) === destination) ||
+                      (target && origin(next, key) === target)
+                    )
+                      delete next[key];
+                  }
+                }
                 set(next);
               }}
             />

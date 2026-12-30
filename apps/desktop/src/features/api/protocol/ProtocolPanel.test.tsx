@@ -284,7 +284,8 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   const request: ApiRequest = {
     id: 'query',
     name: 'Ships',
-    folder: '',
+    folder: 'Public/Ships',
+    auth: 'inherit',
     method: 'POST',
     client,
     description: '',
@@ -298,6 +299,7 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
     name: 'Fleet',
     description: '',
     requests: [request],
+    authorization: { '': 'basic', Public: 'none' } as const,
     variables: [{ key: 'pin', value: 'fixture-only', enabled: true, description: '' }],
   };
   let show: (shown: boolean) => void;
@@ -318,9 +320,13 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   }
   const { follows, sent, platform, push } = protocolHost();
   await renderWithMesa(<Screen />, fakeBridge().bridge, platform);
+  await click(tab('Authorization'));
+  expect(radio('Inherit')?.getAttribute('aria-checked')).toBe('true');
+  expect(document.body.textContent).toContain('Using Public (No auth)');
   await click(button('Send'));
   await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'confirm_origin' });
   expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0] ?? '').authorization.Public).toBe('none');
   expect(JSON.parse(sent[0] ?? '').connection).toBeUndefined();
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog?.textContent).toContain('http://127.0.0.1:8081');

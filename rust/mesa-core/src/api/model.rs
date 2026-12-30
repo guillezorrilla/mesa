@@ -231,9 +231,12 @@ pub enum Scheme {
 pub type Authorization = std::collections::BTreeMap<String, AuthorizationRule>;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(untagged)]
 pub enum AuthorizationRule {
+    #[serde(rename = "none")]
+    None,
+    #[serde(untagged)]
     Header(Pair),
+    #[serde(untagged)]
     Curl(Scheme),
 }
 

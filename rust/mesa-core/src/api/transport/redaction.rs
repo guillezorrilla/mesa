@@ -149,7 +149,7 @@ mod tests {
     fn a_live_check_uses_the_received_type_and_keeps_reflected_values_hidden() {
         use crate::api::{Check, JsonType, transport};
         let wire = b"HTTP/2 200\r\nSet-Cookie: session=example\r\n\r\n{\"token\":null,\"id\":7}";
-        let (mut response, _) = parse(wire, 0, None).unwrap();
+        let (mut response, _, _) = parse(wire, 0, None, false).unwrap();
         let tests = [
             Check::JsonType {
                 pointer: "/token".into(),
@@ -185,7 +185,7 @@ mod tests {
 
     fn body(mime: &str, text: &str) -> String {
         let wire = format!("HTTP/2 200\r\nContent-Type: {mime}\r\n\r\n{text}");
-        let (mut response, _) = parse(wire.as_bytes(), 0, None).unwrap();
+        let (mut response, _, _) = parse(wire.as_bytes(), 0, None, false).unwrap();
         redact(&mut response, vec!["invented-only".into()], &[]);
         response.body
     }

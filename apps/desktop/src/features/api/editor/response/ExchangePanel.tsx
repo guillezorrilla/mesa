@@ -97,11 +97,17 @@ function Comparison({ result, exchanges }: { result: ApiResponse; exchanges?: Ex
         {base.pinned ? 'Pinned example' : 'Other response'} / HTTP {before.status} to HTTP{' '}
         {result.status}
       </h4>
+      {before.exchange?.originId &&
+        result.exchange?.originId &&
+        before.exchange.originId !== result.exchange.originId && (
+          <p className="text-state-waiting">Destination origin changed.</p>
+        )}
       {[before, result].map((r, i) => (
         <div key={i === 0 ? 'baseline' : 'selected'} className="space-y-1">
           <p>
             {i === 0 ? 'Baseline' : 'Selected'} / {r.elapsedMs} ms / {r.bytes} B /{' '}
             {r.exchange?.method} {r.exchange?.route}
+            {r.exchange && ` / ${r.exchange.inputBytes} B sent`}
           </p>
           {r.outcomes?.map(({ label, passed }, n) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: Tests can repeat.

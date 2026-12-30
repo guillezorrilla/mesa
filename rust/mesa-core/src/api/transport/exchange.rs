@@ -12,6 +12,12 @@ pub(super) mod redaction;
 pub struct Exchange {
     pub method: String,
     pub route: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_id: Option<String>,
+    #[serde(default)]
+    pub binary: bool,
+    #[serde(default)]
+    pub incomplete: bool,
     pub settings: Settings,
     pub secure: bool,
     pub input_bytes: usize,
@@ -71,6 +77,11 @@ impl Exchange {
         Self {
             method: hop.method.to_owned(),
             route,
+            origin_id: Some(crate::shared::hash::sha256(
+                hop.url.origin().ascii_serialization().as_bytes(),
+            )),
+            binary: false,
+            incomplete: false,
             secure: hop.url.scheme() == "https",
             settings: settings.clone(),
             input_bytes: hop
@@ -147,14 +158,28 @@ pub(super) fn redact(response: &mut Response, private: Vec<String>, tests: &[Che
     project(response, private, tests, checks::Source::Live);
 }
 
-fn project(
-    response: &mut Response,
-    mut private: Vec<String>,
-    tests: &[Check],
-    source: checks::Source,
-) {
-    // Test the received values. A mask changes both the JSON type and any paths beneath it.
-    let mut outcomes = checks::evaluate(tests, response, source);
+// curl can time out mid-record. Only a terminated event or JSON line is inspectable.
+pub(super) fn complete_records<'a>(body: &'a [u8], media: &str) -> Option<&'a [u8]> {
+    let end = match media.to_ascii_lowercase().as_str() {
+        "text/event-stream" => [b"\r\n\r\n".as_slice(), b"\n\n"]
+            .into_iter()
+            .filter_map(|sep| {
+                body.windows(sep.len())
+                    .rposition(|w| w == sep)
+                    .map(|pos| pos + sep.len())
+            })
+            .max()?,
+        "application/x-ndjson" | "application/ndjson" => {
+            body.iter().rposition(|&b| b == b'\n')? + 1
+        }
+        "application/json-seq" => body.iter().rposition(|&b| b == 0x1e)?,
+        _ => return None,
+    };
+    let records = &body[..end];
+    (!records.trim_ascii().is_empty()).then_some(records)
+}
+
+pub(super) fn cookie_values(response: &Response, private: &mut Vec<String>) {
     for row in &response.headers {
         if row.key.eq_ignore_ascii_case("set-cookie")
             && let Some((_, value)) = row
@@ -164,11 +189,29 @@ fn project(
                 .unwrap_or_default()
                 .split_once('=')
         {
-            private.push(value.trim().to_owned());
+            private.push(value.trim().trim_matches('"').to_owned());
         }
     }
+}
+
+fn project(
+    response: &mut Response,
+    mut private: Vec<String>,
+    tests: &[Check],
+    source: checks::Source,
+) {
+    // Test the received values. A mask changes both the JSON type and any paths beneath it.
+    let mut outcomes = checks::evaluate(tests, response, source);
+    cookie_values(response, &mut private);
     let private = private_text(private);
     let unsafe_text = |text: &str| private.as_ref().map_or(true, |hidden| hidden(text));
+    if let Some(exchange) = &mut response.exchange {
+        for name in exchange.hops.iter_mut().flat_map(|hop| &mut hop.cookies) {
+            if unsafe_text(name) {
+                *name = MASK.into();
+            }
+        }
+    }
     let mut changed = false;
     if let Some(body) = redaction::body(response, &unsafe_text) {
         changed = true;

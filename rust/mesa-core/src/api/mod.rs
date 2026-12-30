@@ -104,6 +104,19 @@ impl Request {
             folder = folder.rsplit_once('/').map_or("", |(parent, _)| parent);
         };
         let header = match header {
+            AuthorizationRule::None => {
+                if self.headers.iter().any(|row| {
+                    row.enabled
+                        && (row.key.contains("{{")
+                            || store::authorization_header(&row.key, &row.description))
+                }) {
+                    return Err(Failure::usage(
+                        "Remove authorization or dynamic header names before inheriting No auth.",
+                    ));
+                }
+                self.auth = None;
+                return Ok(());
+            }
             AuthorizationRule::Curl(scheme) => {
                 self.auth = Some(Auth::Curl(*scheme));
                 return Ok(());
@@ -306,6 +319,13 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                             Failure::internal(reason).with(json!({"reason":"api_transport"}))
                         }
                     })?;
+            if response.exchange.as_ref().is_some_and(|x| x.incomplete) {
+                return Err(Failure::internal(transport::failure(
+                    &send.request,
+                    transport::TIMEOUT.into(),
+                ))
+                .with(json!({"reason":"api_transport","partial":response})));
+            }
             (
                 json!(response),
                 format!(
