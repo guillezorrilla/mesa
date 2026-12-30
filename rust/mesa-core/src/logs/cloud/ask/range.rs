@@ -8,12 +8,12 @@ use crate::cli::dispatch::Call;
 use crate::logs::cloud::query::Query;
 
 /// range-read.ts `readRange`: the range's error groups (masked with `mask`), counts and deploys, those
-/// from `deploys_since` when given; one that fails is a note, never the Ask's error.
+/// between the times `deployed` when given; one that fails is a note, never the Ask's error.
 pub(super) fn read(
     call: &Call,
     gcp: &Value,
     query: &Query,
-    deploys_since: Option<String>,
+    deployed: Option<(String, String)>,
     mask: bool,
 ) -> Value {
     let failed = |e: crate::logs::cloud::gcloud::Error| json!({"failed": e.1});
@@ -33,11 +33,13 @@ pub(super) fn read(
         Err(e) => failed(e),
     };
     let volume = || crate::logs::cloud::counts::volume::volume(gcp, query).unwrap_or_else(failed);
+    let (from, before) = deployed.unzip();
     let deploy_query = Query {
         env: query.env.clone(),
         projects: query.projects.clone(),
         services: query.services.clone(),
-        since: deploys_since.clone().or_else(|| query.since.clone()),
+        since: from.clone().or_else(|| query.since.clone()),
+        before,
         ..Query::default()
     };
     let file = crate::profile::context::path_of(call, "cloudDeploys");
@@ -57,5 +59,5 @@ pub(super) fn read(
         (ended(errors), ended(volume), deploys)
     });
     let since = query.since.clone().unwrap_or_else(|| "1h".into());
-    json!({"since": since, "errors": errors, "volume": volume, "deploys": deploys, "deploysSince": deploys_since})
+    json!({"since": since, "errors": errors, "volume": volume, "deploys": deploys, "deploysSince": from})
 }

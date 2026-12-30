@@ -96,10 +96,12 @@ pub(super) fn reach(asked: &[Value], since: Option<&str>, now: i64) -> Option<St
     }
 }
 
-/// From when the deploys before `asked` are looked for.
-pub(super) fn deploys_from(asked: &[Value]) -> Option<String> {
+/// Between which times the deploys before `asked` are looked for.
+pub(super) fn deployed(asked: &[Value]) -> Option<(String, String)> {
     let times = asked.iter().filter_map(|e| date_parse(e["time"].as_str()?));
-    iso(times.min()? - DEPLOYED_MS)
+    let times: Vec<i64> = times.collect();
+    let from = iso(times.iter().min()? - DEPLOYED_MS)?;
+    Some((from, iso(times.iter().max()? + 1)?))
 }
 
 /// The read of the entries of `project` among `named`.

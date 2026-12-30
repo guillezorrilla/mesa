@@ -117,20 +117,27 @@ fn fitting(lines: Vec<String>, budget: f64) -> (Vec<String>, usize) {
     (out, bytes)
 }
 
-/// Each entry asked about on a line, all of them within `budget`: one over its share has its detail cut
-/// to a text, and its message shorter.
+/// Each entry asked about on a line, all of them within `budget`: one over its share has its message,
+/// fields and detail cut until it fits.
 fn asked_lines(entries: &[Value], budget: f64) -> Vec<String> {
     let share = budget as usize / entries.len().max(1);
     let line = |entry: &Value| {
-        let whole = compact(&cut_entry(entry, ASKED_LIMIT));
-        if whole.len() < share {
-            return whole;
+        let whole = cut_entry(entry, ASKED_LIMIT);
+        let mut line = compact(&whole);
+        let mut room = share / 2;
+        while line.len() >= share && room > 0 {
+            let mut cut = whole.clone();
+            cut["message"] = json!(clip(whole["message"].as_str().unwrap_or_default(), room));
+            for (key, room) in [("fields", room / 2), ("detail", room / 2)] {
+                let text = whole.get(key).map(compact);
+                if let Some(text) = text.filter(|text| text.len() > room) {
+                    cut[key] = json!(clip(&text, room));
+                }
+            }
+            line = compact(&cut);
+            room /= 2;
         }
-        let mut entry = cut_entry(entry, ASKED_LIMIT.min(share / 8));
-        if let Some(detail) = entry.get_mut("detail") {
-            *detail = json!(clip(&compact(detail), share / 4));
-        }
-        compact(&entry)
+        line
     };
     entries.iter().map(line).collect()
 }
@@ -307,10 +314,14 @@ mod tests {
     fn a_huge_entry_is_cut_and_loses_no_other() {
         let mut huge = entry("1", &"boom ".repeat(40_000), "");
         huge["detail"] = json!({"order": "\"x".repeat(100_000)});
-        let entries = [huge, entry("2", "tide rose", "")];
+        let mut framed = entry("2", "", "");
+        let frames = (0..2000).map(|n| format!("\n    at com.tide.Dock.moor{n}(Dock.java:{n})"));
+        framed["message"] = json!(format!("TideError: low{}", frames.collect::<String>()));
+        let entries = [huge, framed, entry("3", "tide rose", "")];
         let lines = asked_lines(&entries, 30_000.0);
         let (kept, _) = fitting(lines, 30_000.0);
-        assert_eq!(kept.len(), 2);
+        assert_eq!(kept.len(), 3);
+        assert!(kept[1].contains("moor0"));
         assert!(kept[0].contains("boom") && kept[0].contains("order"));
     }
 

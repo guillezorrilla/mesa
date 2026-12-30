@@ -165,6 +165,12 @@ fn word(c: Option<&char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
 }
 
+/// Whether `i` is inside a word. In JSON's text a line starts after `\n`, whose letter is no part of one.
+fn inside(s: &[char], i: usize) -> bool {
+    let escape = i > 1 && s[i - 2] == '\\' && matches!(s[i - 1], 'n' | 'r' | 't');
+    i > 0 && word(s.get(i - 1)) && !escape
+}
+
 /// `/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g` at `i`: where the match ends.
 fn email_at(s: &[char], i: usize) -> Option<usize> {
     let local = |c: &char| word(Some(c)) || ".+-".contains(*c);
@@ -213,7 +219,7 @@ fn address_at(
     sep: char,
     groups: (usize, usize),
 ) -> Option<usize> {
-    if !digit(&s[i]) || (i > 0 && word(s.get(i - 1))) {
+    if !digit(&s[i]) || inside(s, i) {
         return None;
     }
     let mut ends = vec![i];
@@ -233,6 +239,24 @@ fn address_at(
         }
     }
     None
+}
+
+/// A shortened IPv6 address, such as `fe80::1`, at `i`: where it ends.
+fn short_address_at(s: &[char], i: usize) -> Option<usize> {
+    let part = |c: &char| c.is_ascii_hexdigit() || *c == ':';
+    if !part(&s[i]) || inside(s, i) || (i > 0 && s[i - 1] == ':') {
+        return None;
+    }
+    let run: String = s[i..].iter().take_while(|c| part(c)).collect();
+    if word(s.get(i + run.len())) || !run.contains("::") {
+        return None;
+    }
+    // A name such as `add::bed` has no digit.
+    let ends = [run.as_str(), run.trim_end_matches(':')];
+    let address = |t: &&str| {
+        t.contains(|c: char| c.is_ascii_digit()) && t.parse::<std::net::Ipv6Addr>().is_ok()
+    };
+    ends.into_iter().find(address).map(|t| i + t.len())
 }
 
 /// Each match `find` gives, left to right, replaced by `with`.
@@ -260,6 +284,7 @@ pub fn mask_text(text: &str) -> String {
     let hex: fn(&char) -> bool = |c| c.is_ascii_hexdigit();
     let digit: fn(&char) -> bool = |c| c.is_ascii_digit();
     let text = replace(text, "<email>", email_at);
+    let text = replace(&text, "<ip>", short_address_at);
     let text = replace(&text, "<ip>", |s, i| address_at(s, i, hex, 4, ':', (3, 7)));
     replace(&text, "<ip>", |s, i| {
         address_at(s, i, digit, 3, '.', (3, 3))
@@ -287,8 +312,6 @@ pub fn mask_entry(entry: &Value) -> Value {
 /// Masks each text `value` holds, however deep.
 fn mask_values(value: &mut Value) {
     match value {
-        // `mask_text` knows no shortened address, such as ::1.
-        Value::String(text) if text.parse::<std::net::IpAddr>().is_ok() => *text = "<ip>".into(),
         Value::String(text) => *text = mask_text(text),
         Value::Array(list) => list.iter_mut().for_each(mask_values),
         Value::Object(map) => {
@@ -315,6 +338,10 @@ mod tests {
             "mail <email> at <ip> and <ip> x 1.2.3.4567 a@b"
         );
         assert_eq!(mask_text("a:b:c:d: 1:2:3:4:5:6:7:8:9"), "<ip>: <ip>:9");
+        assert_eq!(
+            mask_text(r"2001:db8::1, ::1: {start\n10.0.0.12} std::fmt add::bed v2::Bell"),
+            r"<ip>, <ip>: {start\n<ip>} std::fmt add::bed v2::Bell"
+        );
         assert!(prod_word("cluster=\"prod-1\"") && prod_word("PRODUCTION") && prod_word("x_prod"));
         assert!(!prod_word("products") && !prod_word("eprod") && !prod_word("productions"));
     }

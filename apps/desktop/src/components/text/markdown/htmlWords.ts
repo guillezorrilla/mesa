@@ -8,8 +8,7 @@ type Node = { type: string; value?: string; children?: Node[] };
 export const htmlWords = () => (tree: object) => {
   const visit = (node: Node) => {
     node.children = node.children?.map((child) => {
-      const html = child.type === 'html' ? (child.value ?? '') : '';
-      const words = noTag(html) ? html : said(html);
+      const words = child.type === 'html' ? said(placeheld(child.value ?? '')) : '';
       const text = { type: 'text', value: words };
       if (words) return BLOCKS.has(node.type) ? { type: 'paragraph', children: [text] } : text;
       visit(child);
@@ -26,9 +25,16 @@ const said = (html: string) =>
 /** What holds blocks; in the rest a text is itself. */
 const BLOCKS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition']);
 
-/** Whether `html` has a tag that HTML does not. */
-const noTag = (html: string) =>
-  [...html.matchAll(/<\/?([a-z][\w-]*)/gi)].some(
-    ([, name = '']) =>
-      name.includes('-') || document.createElement(name) instanceof HTMLUnknownElement,
-  );
+/** `html` without its comments, a tag that HTML does not have, such as <ip>, as text. */
+const placeheld = (html: string) =>
+  html
+    .replace(/<!--[\s\S]*?(-->|$)/g, '')
+    .replace(/<([a-z][\w-]*)>/gi, (tag, name: string) =>
+      !DRAWN.has(name) &&
+      (name.includes('-') || document.createElement(name) instanceof HTMLUnknownElement)
+        ? `&lt;${name}&gt;`
+        : tag,
+    );
+
+/** Tags of a drawing, which are HTML's only inside one. */
+const DRAWN = new Set(['svg', 'g', 'path', 'defs']);

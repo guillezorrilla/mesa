@@ -173,12 +173,14 @@ pub(crate) fn cached(
         v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
         v
     };
-    let key = crate::shared::formats::js_json::compact(&json!([
-        query.env,
-        sorted(&query.projects),
-        sorted(&query.services),
-        query.since.as_deref().unwrap_or("1h")
-    ]));
+    let mut key = vec![
+        json!(query.env),
+        json!(sorted(&query.projects)),
+        json!(sorted(&query.services)),
+        json!(query.since.as_deref().unwrap_or("1h")),
+    ];
+    key.extend(query.before.as_ref().map(|before| json!(before)));
+    let key = crate::shared::formats::js_json::compact(&json!(key));
     let now = crate::shared::state::now_ms();
     let cache = read_cache(file);
     if let Some(hit) = cache.get(&key)

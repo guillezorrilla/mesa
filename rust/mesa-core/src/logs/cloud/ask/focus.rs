@@ -58,13 +58,18 @@ impl Focus {
 
     /// The entries asked about and the groups they fall in, by how the logs' errors are grouped.
     fn on(entries: &[Value], mask: bool) -> Self {
-        let group = |e: &Value| {
-            let key = key_of(e["message"].as_str().unwrap_or_default());
-            let key = if mask { mask_text(&key) } else { key };
-            group_name(e["project"].as_str().unwrap_or_default(), &key)
+        let named = |e: &Value| {
+            let message = e["message"].as_str().unwrap_or_default();
+            let keys = match mask {
+                // Error Reporting's groups are keyed by a sample that is masked already.
+                true => vec![mask_text(&key_of(message)), key_of(&mask_text(message))],
+                false => vec![key_of(message)],
+            };
+            let project = e["project"].as_str().unwrap_or_default().to_owned();
+            keys.into_iter().map(move |key| group_name(&project, &key))
         };
         Self {
-            groups: entries.iter().map(group).collect(),
+            groups: entries.iter().flat_map(named).collect(),
             entries: match mask {
                 true => entries.iter().map(mask_entry).collect(),
                 false => entries.to_vec(),
@@ -179,7 +184,7 @@ fn read_entries(
         ..Query::default()
     };
     Ok(Found {
-        range: range::read(call, gcp, &whole, entries::deploys_from(&asked), mask),
+        range: range::read(call, gcp, &whole, entries::deployed(&asked), mask),
         own: json!({"filter": entries::ids(named)}),
         focus: Focus::on(&asked, mask),
         asked,

@@ -112,7 +112,7 @@ pub(super) fn range_summary(facts: &Value, focus: &Focus, max_bytes: f64) -> Str
                 _ => "those asked about, then the ",
             }
         ));
-        if about == 0 && !focus.none() {
+        if about == 0 && focus.entries.is_empty() && !focus.none() {
             lines.push("The error group asked about is not among these in this range.".into());
         }
         for (project, time) in errors["readFrom"].as_object().into_iter().flatten() {
@@ -249,7 +249,9 @@ pub(super) fn range_summary(facts: &Value, focus: &Focus, max_bytes: f64) -> Str
             lines.extend(line);
         }
         if list.is_empty() {
-            lines.push(format!("Deploys {when}: none found."));
+            lines.push(format!(
+                "Deploys {when}: none found. A GKE deploy shows only when the newest entries read reach it."
+            ));
         } else {
             let most = if focus.entries.is_empty() {
                 LISTED
@@ -336,11 +338,11 @@ mod tests {
             groups: vec!["tide-1/gone".into()],
         };
         let said = range_summary(&facts, &focus, 10_000.0);
+        assert!(!said.contains("not among these"), "{said}");
         assert!(
             said.contains("The last deploy before [a1]: 2026-11-30T10:00:00Z tide-1/harbor"),
             "{said}"
         );
-        assert!(said.contains("not among these in this range"), "{said}");
     }
 
     #[test]
