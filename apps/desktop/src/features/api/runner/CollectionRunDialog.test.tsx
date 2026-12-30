@@ -85,7 +85,10 @@ test('collection run blocks scripts, orders a folder, shows row two and cancels 
       return envelope({ cancelled: true });
     },
   });
-  await renderWithMesa(<ApiStudioScreen projects={[]} onSession={() => {}} />, bridge);
+  await renderWithMesa(
+    <ApiStudioScreen projects={[]} sessions={[]} onSession={() => {}} onFile={() => {}} />,
+    bridge,
+  );
   await attached();
   await click(button('Run collection'));
   expect(document.body.textContent).toContain(
