@@ -43,7 +43,15 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
       return envelope(
         input === 'fleet'
           ? {
-              collections: [{ ...collection, id: 'new-c', name: 'Ships', description: 'Incoming' }],
+              collections: [
+                {
+                  ...collection,
+                  id: 'new-c',
+                  name: 'Ships',
+                  description: 'Incoming',
+                  variables: [{ key: 'port', value: '8080', enabled: true, description: '' }],
+                },
+              ],
               environments: [],
               warnings: ['Skipped scripts.'],
               unsupported: { 'Disabled scripts': 2 },
@@ -63,6 +71,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
         {
           id: 'new-c',
           action: all,
+          additions: all === 'merge' ? { requests: [], variables: [0] } : undefined,
           targetId: 'c',
           name: 'Ships',
           matchKind: 'postmanId',
@@ -71,6 +80,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
         {
           id: 'new-e',
           action: env,
+          additions: env === 'merge' ? { requests: [], variables: [] } : undefined,
           targetId: 'e',
           name: env === 'copy' ? 'Bay (2)' : 'Bay',
           matchKind: 'name',
@@ -143,6 +153,13 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   await click(button('Undo import'));
   expect(button('Bay (2)')).toBeUndefined();
   expect(description()?.value).toBe('Unsaved edits');
+  await preview();
+  await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
+  await click(radio('Merge'));
+  expect(find('api-import')[0]?.textContent).toContain('Add 0 requests and 1 variable');
+  await click(button('Add to workspace'));
+  expect(description()?.value).toBe('Unsaved edits');
+  await click(button('Undo import'));
   await preview();
   await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
   await click(radio('Skip'));

@@ -20,13 +20,19 @@ function inventory({
   environments,
 }: Pick<ApiWorkspace, 'collections' | 'environments'>) {
   return {
-    collections: collections.map(({ id, postmanId, name, requests }) => ({
+    collections: collections.map(({ id, postmanId, name, requests, variables }) => ({
       id,
       postmanId,
       name,
-      requests: requests.map(({ id, postmanId }) => ({ id, postmanId })),
+      variables: variables.map(({ key }) => ({ key })),
+      requests: requests.map(({ id, postmanId, name, folder }) => ({ id, postmanId, name, folder })),
     })),
-    environments: environments.map(({ id, postmanId, name }) => ({ id, postmanId, name })),
+    environments: environments.map(({ id, postmanId, name, variables }) => ({
+      id,
+      postmanId,
+      name,
+      variables: variables.map(({ key }) => ({ key })),
+    })),
   };
 }
 
@@ -45,10 +51,30 @@ export function planInput(
   };
 }
 
+// The core chooses only non-conflicting additions. Start from the local draft so its
+// authorization, request edits, tests and source remain intact.
+function merge(
+  draft: ApiImport,
+  target: ApiCollection | ApiEnvironment,
+  item: ApiCollection | ApiEnvironment,
+  additions: NonNullable<ApiPlanRow['additions']>,
+) {
+  const positions = new Set(additions.variables);
+  const fresh = item.variables.filter((_, i) => positions.has(i));
+  const variables = [...target.variables, ...fresh];
+  if ('requests' in target && 'requests' in item) {
+    const ids = new Set(additions.requests);
+    const requests = item.requests.filter((r) => ids.has(r.id));
+    if (requests.length || fresh.length)
+      draft.collections.push({ ...target, variables, requests: [...target.requests, ...requests] });
+  } else if (fresh.length) draft.environments.push({ ...target, variables });
+}
+
 export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanRow[]) {
   const draft: ApiImport = { collections: [], environments: [], warnings: [] };
   const byId = new Map(plan.map((row) => [row.id, row]));
   let unsupported = 0;
+  let requests = 0;
   const details: string[] = [];
   const groups = files.map(({ file, data, error }) => {
     const warnings = data?.warnings ?? [];
@@ -69,16 +95,21 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
       const target = local.find((old) => old.id === targetId);
       if (action === 'replace' && !target)
         throw new Error('The import destination changed. Preview again.');
-      if (action !== 'skip') {
+      if (action === 'merge') {
+        if (!target || !row.additions) throw new Error('Incomplete merge plan. Preview again.');
+        merge(draft, target, item, row.additions);
+        requests += row.additions.requests.length;
+      } else if (action !== 'skip') {
         const id = action === 'replace' && target ? target.id : item.id;
         if ('requests' in item) {
-          const requests =
+          requests += item.requests.length;
+          const incoming =
             action === 'replace'
               ? item.requests.map((r) =>
                   Object.hasOwn(requestIds, r.id) ? { ...r, id: requestIds[r.id] ?? r.id } : r,
                 )
               : item.requests;
-          draft.collections.push({ ...item, id, name, requests });
+          draft.collections.push({ ...item, id, name, requests: incoming });
         } else draft.environments.push({ ...item, id, name });
       }
       return { ...row, item, target };
@@ -91,15 +122,19 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     return { file, rows, warnings, omissions, error };
   });
   const failed = files.filter((f) => f.error).length;
-  const requests = draft.collections.reduce((sum, c) => sum + c.requests.length, 0);
+  const unchanged = plan.filter(
+    (row) => row.additions && !row.additions.requests.length && !row.additions.variables.length,
+  ).length;
+  const merged = plan.filter((row) => row.action === 'merge').length - unchanged;
   const replaced = plan.filter((row) => row.action === 'replace').length;
-  const skipped = plan.filter((row) => row.action === 'skip').length;
-  const copied = plan.length - replaced - skipped;
+  const skipped = plan.filter((row) => row.action === 'skip').length + unchanged;
+  const copied = plan.length - replaced - skipped - merged;
   const counts = [
     count(draft.collections.length, 'collection'),
     count(requests, 'request'),
     count(draft.environments.length, 'environment'),
     `${copied} copied`,
+    ...(merged ? [`${merged} merged`] : []),
     `${replaced} replaced`,
     `${skipped} skipped`,
     `${unsupported} unsupported`,
@@ -110,12 +145,14 @@ export function review(files: Preview[], workspace: ApiWorkspace, plan: ApiPlanR
     entry: index + 1,
     failed: !!error,
     unsupported: omissions,
-    items: rows.map(({ item, action, matchKind }) => ({
-      action,
+    items: rows.map(({ item, action, matchKind, additions }) => ({
+      action:
+        additions && !additions.requests.length && !additions.variables.length ? 'skip' : action,
       matchKind,
       kind: 'requests' in item ? 'collection' : 'environment',
-      variables: item.variables.length,
-      requests: 'requests' in item ? item.requests.length : undefined,
+      variables: additions?.variables.length ?? item.variables.length,
+      requests:
+        'requests' in item ? (additions?.requests.length ?? item.requests.length) : undefined,
     })),
   }));
   return { draft, groups, failed, replaced, report: { counts, details, entries } };

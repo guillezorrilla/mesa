@@ -119,11 +119,15 @@ export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
 };
 
 export type ApiImportMember = { file: string; data?: ApiImport; error?: string };
-export type ApiImportAction = 'copy' | 'skip' | 'replace';
+export type ApiImportAction = 'copy' | 'skip' | 'replace' | 'merge';
 type Identity = Pick<ApiRequest, 'id' | 'postmanId'>;
 type Inventory = {
-  collections: (Identity & { name: string; requests: Identity[] })[];
-  environments: (Identity & { name: string })[];
+  collections: (Identity & {
+    name: string;
+    variables: Pick<ApiPair, 'key'>[];
+    requests: (Identity & Pick<ApiRequest, 'name' | 'folder'>)[];
+  })[];
+  environments: (Identity & { name: string; variables: Pick<ApiPair, 'key'>[] })[];
 };
 export type ApiPlanInput = {
   workspace: Inventory;
@@ -138,6 +142,7 @@ export type ApiPlanRow = {
   matchKind: 'postmanId' | 'name' | 'batch' | 'ambiguous' | 'backend' | 'new';
   targetId: string | null;
   requestIds: Record<string, string>;
+  additions?: { requests: string[]; variables: number[] };
 };
 
 /** Detached, unsent checkout requests and their comparison with HEAD. */

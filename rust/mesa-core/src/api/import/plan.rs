@@ -24,15 +24,32 @@ struct Inventory {
 struct Identity {
     id: String,
     postman_id: Option<String>,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    folder: String,
 }
 
 #[derive(Deserialize)]
 struct Item {
     #[serde(flatten)]
     key: Identity,
-    name: String,
+    #[serde(default)]
+    variables: Vec<Variable>,
     #[serde(default)]
     requests: Vec<Identity>,
+}
+
+#[derive(Deserialize)]
+struct Variable {
+    key: String,
+}
+
+// Return references into the source preview only. No value or local edit crosses this boundary.
+#[derive(Serialize)]
+pub(crate) struct Additions {
+    requests: Vec<String>,
+    variables: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -41,6 +58,7 @@ enum Action {
     #[default]
     Copy,
     Replace,
+    Merge,
     Skip,
 }
 
@@ -53,6 +71,8 @@ pub(crate) struct Row {
     match_kind: &'static str,
     target_id: Option<String>,
     request_ids: HashMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    additions: Option<Additions>,
 }
 
 impl Input {
@@ -143,7 +163,7 @@ impl Input {
                 .get(&item.key.id)
                 .copied()
                 .unwrap_or(match self.all {
-                    Action::Replace if target.is_none() => {
+                    Action::Replace | Action::Merge if target.is_none() => {
                         if matches!(kind, "ambiguous" | "backend") {
                             Action::Skip
                         } else {
@@ -154,7 +174,12 @@ impl Input {
                 });
             let mut name = base.to_owned();
             let mut request_ids = HashMap::new();
-            if let Action::Replace = action {
+            let mut additions = None;
+            if let Action::Merge = action {
+                let old = target.ok_or("Merge needs one unambiguous destination.")?;
+                name = old.name().to_owned();
+                additions = Some(item.additions(old));
+            } else if let Action::Replace = action {
                 let old = target.ok_or("Replace needs one unambiguous destination.")?;
                 // A renamed source cannot take another definition's name.
                 if duplicate && old.name() != base {
@@ -178,6 +203,7 @@ impl Input {
                 match_kind: kind,
                 target_id: target.map(|old| old.key.id.clone()),
                 request_ids,
+                additions,
             });
         }
         Ok(())
@@ -185,13 +211,51 @@ impl Input {
 }
 
 impl Item {
+    // Exclude all duplicates, including collisions inside the batch. A renamed source still
+    // belongs to its previous owner. An unrelated source cannot claim an existing display name.
+    fn additions(&self, old: &Item) -> Additions {
+        let requests = || old.requests.iter().chain(&self.requests);
+        let names = unique(requests().map(|r| ((r.folder.trim(), r.name.trim()), ())));
+        let ids = unique(requests().filter_map(|r| Some((r.postman_id.as_deref()?, ()))));
+        let keys = unique(
+            old.variables
+                .iter()
+                .chain(&self.variables)
+                .map(|v| (v.key.trim(), ())),
+        );
+        Additions {
+            requests: self
+                .requests
+                .iter()
+                .filter(|r| {
+                    let name = r.name.trim();
+                    !name.is_empty()
+                        && names[&(r.folder.trim(), name)].is_some()
+                        && r.postman_id.as_deref().is_none_or(|id| ids[id].is_some())
+                })
+                .map(|r| r.id.clone())
+                .collect(),
+            variables: self
+                .variables
+                .iter()
+                .enumerate()
+                .filter_map(|(i, v)| {
+                    let key = v.key.trim();
+                    (!key.is_empty() && keys[key].is_some()).then_some(i)
+                })
+                .collect(),
+        }
+    }
+
     fn name(&self) -> &str {
-        let name = self.name.trim();
+        let name = self.key.name.trim();
         if name.is_empty() { "Untitled" } else { name }
     }
 }
 
-fn unique<'a, T>(entries: impl Iterator<Item = (&'a str, T)>) -> HashMap<&'a str, Option<T>> {
+fn unique<K: Eq + std::hash::Hash, T>(
+    entries: impl Iterator<Item = (K, T)>,
+) -> HashMap<K, Option<T>> {
     let mut index = HashMap::new();
     for (key, value) in entries {
         index

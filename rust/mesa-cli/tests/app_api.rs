@@ -520,6 +520,20 @@ fn api_migration_roundtrip() {
         workspace["collections"][0]["requests"][0]["id"]
     );
     assert_eq!(replace[1]["targetId"], workspace["environments"][0]["id"]);
+    let mut merge = input.clone();
+    merge["all"] = json!("merge");
+    merge["workspace"]["environments"][0]["variables"] = json!([{"key":"host","value":"canary"}]);
+    merge["incoming"]["environments"][0]["variables"] =
+        json!([{"key":"host"},{"key":"fresh"},{"key":"dup"},{"key":"dup"}]);
+    merge["incoming"]["collections"][0]["requests"][0]["name"] = json!("Renamed");
+    merge["incoming"]["collections"][0]["requests"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"fresh","name":"Survey"}));
+    let merged = plan(&merge);
+    assert_eq!(merged[0]["action"], "merge");
+    assert_eq!(merged[0]["additions"]["requests"], json!(["fresh"]));
+    assert_eq!(merged[1]["additions"]["variables"], json!([1]));
     let mut contested = input.clone();
     contested["incoming"]["environments"] = json!([
         {"id":"one","name":"Bay"},{"id":"two","name":"Bay"}

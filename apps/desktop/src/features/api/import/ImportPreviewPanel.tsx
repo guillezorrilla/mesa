@@ -15,6 +15,7 @@ const bulkLabel = 'Apply to all';
 const actions = [
   ['copy', 'Copy'],
   ['skip', 'Skip'],
+  ['merge', 'Merge'],
   ['replace', 'Replace'],
 ] as const;
 
@@ -30,6 +31,7 @@ function PreviewRow({
   folded: boolean;
 }) {
   const { item, name, matchKind, target, action } = row;
+  const additions = row.additions && new Set(row.additions.requests);
   return (
     <div className="grid gap-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -63,7 +65,14 @@ function PreviewRow({
       {matchKind === 'ambiguous' && (
         <p className="text-xs">Multiple matches. Replacement unavailable.</p>
       )}
-      {action !== 'skip' && name !== item.name && (
+      {row.additions && (
+        <p className="text-xs">
+          Add {count(row.additions.requests.length, 'request')} and{' '}
+          {count(row.additions.variables.length, 'variable')} to {name}. Existing names, IDs and
+          variable keys stay unchanged.
+        </p>
+      )}
+      {action !== 'skip' && action !== 'merge' && name !== item.name && (
         <p className="text-xs">
           {action === 'copy' ? 'Copy' : 'Replace'} as {name}
         </p>
@@ -75,6 +84,7 @@ function PreviewRow({
               <li key={r.id} className="py-1">
                 <span className="mr-2 font-mono text-xs">{r.method}</span>
                 {r.name}
+                {additions && (additions.has(r.id) ? ' (add)' : ' (skip)')}
               </li>
             ))}
           </ul>
