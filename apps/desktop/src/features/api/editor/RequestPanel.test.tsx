@@ -62,7 +62,6 @@ async function editor(
           latest = next;
           set(next);
         }}
-        askTests={() => {}}
         onSend={() => {
           throw Error('Unexpected send');
         }}

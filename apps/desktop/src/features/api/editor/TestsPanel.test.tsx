@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ApiCheck, ApiResponse } from '@mesa/core/browser';
+import type { ApiCheck, ApiRequest, ApiResponse } from '@mesa/core/browser';
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
@@ -35,30 +35,31 @@ function Harness({ onFile }: { onFile: () => void }) {
     response: { status: 422, elapsedMs: 3, bytes: 2, headers: [], body: '{}', outcomes: [failed] },
     checked: [failing],
   });
+  const request: ApiRequest = {
+    id: 'r',
+    name: 'Create',
+    url: 'https://shop.invalid/orders',
+    method: 'POST',
+    body: 'private-content',
+    description: '',
+    headers: [],
+    folder: '',
+    checks,
+    settings: {
+      httpVersion: 'Auto',
+      verifyTls: true,
+      followRedirects: false,
+      maxRedirects: 0,
+      timeoutMs: 30000,
+    },
+  };
   return (
     <>
       {find && (
         <AskDialog
           {...threads}
           source={{ project: 'lantern-cove', file: 'openapi.json', checkout: '/work/review' }}
-          request={{
-            id: 'r',
-            name: 'Create',
-            url: 'https://shop.invalid/orders',
-            method: 'POST',
-            body: '',
-            description: '',
-            headers: [],
-            folder: '',
-            checks,
-            settings: {
-              httpVersion: 'Auto',
-              verifyTls: true,
-              followRedirects: false,
-              maxRedirects: 0,
-              timeoutMs: 30000,
-            },
-          }}
+          request={request}
           response={last.response}
           projects={PROJECTS}
           sessions={[]}
@@ -71,9 +72,16 @@ function Harness({ onFile }: { onFile: () => void }) {
       <TestsPanel
         checks={checks}
         change={change}
-        ask={() => {
-          threads.change(() => ({ kind: 'tests' }));
-          setFind(true);
+        repository={{
+          request,
+          source: { project: 'lantern-cove', file: 'openapi.json', checkout: '/work/review' },
+          projects: PROJECTS,
+          onFile,
+          question: threads.thread.drafts.tests,
+          ask: (project, tests) => {
+            threads.change(() => ({ kind: 'tests', project, drafts: { tests } }));
+            setFind(true);
+          },
         }}
         {...last}
         onRechecked={(response, checked, outcomes) =>
@@ -85,6 +93,7 @@ function Harness({ onFile }: { onFile: () => void }) {
 }
 
 test('test coverage keeps a failure, adds picked suggestions and rechecks without sending', async () => {
+  const lookups: string[] = [];
   const outcome = (label: string, value: string) => ({
     label,
     passed: true,
@@ -107,6 +116,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
       return envelope({ in: 'mesa' });
     },
     'api investigate': (args, input) => {
+      lookups.push(input ?? '');
       expect(args).toContain('--checkout=/work/review');
       expect(JSON.parse(input ?? '{}').contract).toBe('openapi.json');
       return envelope({
@@ -160,6 +170,10 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
   expect(calls).toEqual([]);
   await click(button('Find repository tests'));
   await attached();
+  expect(document.querySelector('#api-ask-goal')).toBeNull();
+  expect(tab('Repository (1)')).toBeDefined();
+  expect(lookups[0]).not.toContain('private-content');
+  expect(calls.map((args) => args.slice(1, 3))).toEqual([['api', 'investigate']]);
   expect(document.body.textContent).toContain('No repository tests ran');
   for (const state of [
     'HTTP 422, invalid inputUnknown. The matching test is skipped or expected to fail: tests/bad.test.js:7',
@@ -167,11 +181,6 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     'Status check executed on the captured response: failed',
   ])
     expect(document.body.textContent).toContain(state);
-  await click(button('Add to question'));
-  expect(button('Add to question')?.disabled).toBe(true);
-  expect(document.querySelector<HTMLTextAreaElement>('#api-ask-goal')?.value).toContain(
-    'expect HTTP 422',
-  );
   await click(button('tests/orders.test.js:3'));
   await attached();
   expect(onFile).toHaveBeenCalledWith('lantern-cove', {
@@ -179,6 +188,13 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     line: 3,
     checkout: '/resolved/review',
   });
+  await click(button('Add to question'));
+  await attached();
+  expect(button('Add to question')?.disabled).toBe(true);
+  expect(document.querySelector<HTMLTextAreaElement>('#api-ask-goal')?.value).toContain(
+    'expect HTTP 422',
+  );
+  await click(button('Close'));
   await click(tab('Request checks'));
   await click(button('Generate tests'));
   expect(document.body.textContent).toContain('/id equals 7');
@@ -221,6 +237,7 @@ test('test coverage keeps a failure, adds picked suggestions and rechecks withou
     'api check',
     'api check',
     'api check',
+    'api investigate',
     'api investigate',
     'config',
     'files open',

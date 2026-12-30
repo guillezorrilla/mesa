@@ -22,7 +22,7 @@ A suggestion can be edited before it is added. One that repeats a test of the re
 
 ## Coverage
 
-**Repository > Find repository tests** (`mesa api investigate` with `"kind":"tests"`) looks in the selected checkout for tests that call the request's method and route. `coverage.cases` has one row for each status that the contract, a status test or the response names:
+**Repository > Find repository tests** (`mesa api investigate` with `"kind":"tests"`) looks in the selected checkout for tests that call the request's method and route. The tab counts the returned matches and links to their lines. **Add to question** opens an editable draft in Ask AI. The lookup itself sends no question and runs no tests. `coverage.cases` has one row for each status that the contract, a status test or the response names:
 
 | Field | Meaning |
 | --- | --- |
