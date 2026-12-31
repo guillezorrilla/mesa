@@ -55,8 +55,13 @@ export default defineConfig({
         server.middlewares.use('/__follow', (req, res) => {
           const url = new URL(req.url ?? '', 'http://harness');
           const args = ['chat', '--follow', '--count', url.searchParams.get('count') ?? '20'];
-          const child = mesa([...args, '--', url.searchParams.get('session') ?? '']);
-          log(`FOLLOW ${url.searchParams.get('session')}`);
+          const protocol = url.searchParams.has('protocol');
+          const child = mesa(
+            protocol
+              ? ['api', 'protocol', '--follow', '--json']
+              : [...args, '--', url.searchParams.get('session') ?? ''],
+          );
+          log(`FOLLOW ${protocol ? 'api protocol' : url.searchParams.get('session')}`);
           // Its stdin takes the chat's requests (follow_write), by the key the page gave it.
           const key = url.searchParams.get('key') ?? '';
           following.set(key, child);
