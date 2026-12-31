@@ -105,7 +105,7 @@ export const tauriPlatform = (machine?: string): Platform => ({
     ready: (termId) => invoke('term_ready', { termId }),
   },
   follow: {
-    protocol: () => invoke('api_protocol_open'),
+    api: (command) => invoke('api_follow_open', { command }),
     open: (sessionId, count) => invoke('follow_open', { sessionId, count, machine }),
     onLine: (followId, listener) =>
       listen<string>(`follow://line/${followId}`, (e) => listener(e.payload)),

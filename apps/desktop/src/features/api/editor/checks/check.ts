@@ -1,4 +1,4 @@
-import type { ApiCheck, ApiJsonType } from '@mesa/core/browser';
+import type { ApiCheck, ApiJsonType, ApiRelation } from '@mesa/core/browser';
 
 export const maxChecks = 32;
 export const kinds: Record<ApiCheck['kind'], string> = {
@@ -8,10 +8,23 @@ export const kinds: Record<ApiCheck['kind'], string> = {
   jsonType: 'JSON type is',
   jsonEquals: 'JSON value equals',
   jsonContains: 'JSON value contains',
+  jsonCompare: 'JSON number compares',
   jsonPointer: 'JSON contains path',
   bodyContains: 'Body contains',
   withinMs: 'Response within (ms)',
+  not: 'Does not pass',
 };
+export const relations: Record<ApiRelation, string> = {
+  above: 'is above',
+  atLeast: 'is at least',
+  below: 'is below',
+  atMost: 'is at most',
+  equal: 'is',
+};
+/** The checks that may be turned around: a comparison has its own opposite, and time has none. */
+export const denied = (kind: ApiCheck['kind']) =>
+  kind !== 'not' && kind !== 'withinMs' && kind !== 'jsonCompare';
+
 /** A check as a row reads it: what it looks at, how it compares, and what it expects. */
 export function wordsOf({
   kind,
@@ -36,6 +49,16 @@ export function wordsOf({
       return [value.pointer || 'Body', 'equals', value.equals];
     case 'jsonContains':
       return [value.pointer || 'Body', 'contains', value.contains];
+    case 'jsonCompare':
+      return [
+        `${value.length ? 'Length of ' : ''}${value.pointer || 'body'}`,
+        relations[value.relation],
+        String(value.than),
+      ];
+    case 'not': {
+      const [subject, relation, expected] = wordsOf(value);
+      return [subject, `not: ${relation}`, expected];
+    }
   }
 }
 
@@ -57,7 +80,10 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
   const pointer =
     from?.kind === 'jsonPointer'
       ? from.value
-      : from?.kind === 'jsonType' || from?.kind === 'jsonEquals' || from?.kind === 'jsonContains'
+      : from?.kind === 'jsonType' ||
+          from?.kind === 'jsonEquals' ||
+          from?.kind === 'jsonContains' ||
+          from?.kind === 'jsonCompare'
         ? from.value.pointer
         : '/id';
   switch (kind) {
@@ -79,6 +105,10 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
       return { kind, value: { pointer, equals: '""' } };
     case 'jsonContains':
       return { kind, value: { pointer, contains: '"text"' } };
+    case 'jsonCompare':
+      return { kind, value: { pointer, relation: 'above', than: 0 } };
+    case 'not':
+      return { kind, value: from && denied(from.kind) ? from : checkOf('jsonPointer', from) };
   }
 }
 
@@ -104,6 +134,12 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
       return /^[\w!#$%&'*+.^`|~-]+$/.test(value.name) ? undefined : 'Enter a valid header name.';
     case 'jsonPointer':
       return !value || badPath(value) ? 'Use a path such as /items/0/id.' : undefined;
+    case 'not':
+      return denied(value.kind) ? problemOf(value) : 'Choose another check to turn around.';
+    case 'jsonCompare':
+      if (badPath(value.pointer))
+        return 'Use a path such as /items/0/id, or leave it empty for the whole body.';
+      return Math.abs(value.than) <= Number.MAX_SAFE_INTEGER ? undefined : 'Enter a number.';
     case 'jsonType':
     case 'jsonEquals':
     case 'jsonContains':

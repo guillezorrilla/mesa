@@ -26,7 +26,7 @@ pub(super) fn words(url: &str) -> Result<Vec<String>, String> {
     shlex::split(line)
         .filter(|words| !words.is_empty() && !words[0].is_empty())
         .ok_or_else(|| {
-            "Enter the command of the MCP server, such as stdio:npx -y my-server.".into()
+            "Enter the command of the MCP server, such as stdio:port-server --quiet.".into()
         })
 }
 

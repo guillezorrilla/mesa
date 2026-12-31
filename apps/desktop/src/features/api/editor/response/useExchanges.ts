@@ -98,6 +98,7 @@ export function useExchanges(
       authorization: request.auth === 'inherit' ? collection?.authorization : undefined,
       once,
       connection,
+      jar: workspace,
     });
     // A weak reference detects later edits without retaining the request or any variable values.
     const row: Attempt = {
@@ -131,7 +132,7 @@ export function useExchanges(
         row.error += ' Write outcome unknown. Check the server before sending again.';
       }
     }
-    // Only the status and timing outlive history. A pinned example may predate the last send.
+    // Only the status and timing outlive history. A pinned response may predate the last send.
     const summary = row.response
       ? { status: row.response.status, elapsedMs: row.response.elapsedMs }
       : null;
@@ -152,7 +153,8 @@ export function useExchanges(
     if (
       keys.some(
         (key) =>
-          key !== 'checks' && key !== 'description' && key !== 'name' && request[key] !== next[key],
+          !['checks', 'description', 'name', 'examples'].includes(key) &&
+          request[key] !== next[key],
       )
     )
       return;
@@ -177,7 +179,7 @@ export function useExchanges(
     if (!reply.ok || !reply.data.cancelled)
       setRunning((old) => (old?.id === id ? { ...running, cancelFailed: true } : old));
   }
-  // A pinned example belongs to the operation, whose ID changes when its route does.
+  // A pinned response belongs to the operation, whose ID changes when its route does.
   function follow(from: string, to: string) {
     const move = <T extends Pick<Attempt, 'requestId' | 'scope'>>(row: T) =>
       row.requestId === from && JSON.parse(row.scope)[1] === workspace

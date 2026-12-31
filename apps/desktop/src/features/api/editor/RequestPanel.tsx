@@ -5,10 +5,9 @@ import type {
   ApiResponse,
   ApiSettings,
 } from '@mesa/core/browser';
-import { Circle, CodeXml, SendHorizontal } from 'lucide-react';
+import { CodeXml, SendHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
-import { TabLine } from '@/components/controls/TabLine';
 import { Spinner } from '@/components/status/Spinner';
 import { Button } from '@/components/ui/button';
 import { AuthorizationPanel } from './AuthorizationPanel';
@@ -18,10 +17,13 @@ import { useUploads } from './body/useUploads';
 import { contractOf, type Source } from './checks/useChecks';
 import type { Repository } from './checks/useRepositoryTests';
 import { DescriptionField } from './DescriptionField';
+import { ExamplesPanel } from './ExamplesPanel';
 import { MethodMenu } from './MethodMenu';
 import { PairsPanel, type Presets } from './pairs/PairsPanel';
-import { queryParams, withUrl } from './queryParams';
+import { withUrl } from './queryParams';
+import { RequestTabs } from './RequestTabs';
 import { ResponsePanel } from './ResponsePanel';
+import { exampleOf } from './response/example';
 import type { Exchanges } from './response/useExchanges';
 import { SendDialog } from './SendDialog';
 import { SettingsPanel } from './SettingsPanel';
@@ -44,6 +46,7 @@ export function RequestPanel({
   askResponse,
   source,
   exchanges,
+  jar,
   defaults,
   setDefaults,
   authorization,
@@ -59,6 +62,8 @@ export function RequestPanel({
   askResponse?: (kind: 'ask' | 'investigate') => void;
   source?: Source;
   exchanges?: Exchanges;
+  /** The workspace whose kept certificates a send may use. */
+  jar?: string;
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;
   authorization?: ApiAuthorization;
@@ -79,7 +84,8 @@ export function RequestPanel({
   const problem = hookProblem || uploads.problem || bodyProblem(request.bodyDraft);
   const { inherited, names, scheme } = sendDetails(request, variables, authorization);
   const { proxy, privateCa, clientCert, unixSocket, cookies } = request.settings;
-  const pinned = exchanges?.entries.find((row) => row.pinned);
+  const example =
+    response && !busy && !error ? exampleOf(request, response, !!exchanges?.stale) : undefined;
   const onSend = () => {
     if (problem) return;
     if (
@@ -103,8 +109,6 @@ export function RequestPanel({
   const codeButton = useRef<HTMLButtonElement>(null);
   const needsAuth = request.auth === 'blocked' || (request.auth === 'inherit' && !inherited);
   const [tab, setTab] = useState(needsAuth ? 'Authorization' : 'Params');
-  const params = queryParams(request).filter((row) => row.enabled).length;
-  const headers = request.headers.filter((row) => row.enabled && row.key).length;
   const disabled =
     busy || needsAuth || !!problem || !request.url.trim() || exchanges?.available === false;
   const changeUrl = (url: string) => onChange(withUrl(request, url));
@@ -173,6 +177,7 @@ export function RequestPanel({
             names={names}
             scheme={scheme}
             picks={uploads.picks}
+            jar={jar}
             send={(once, connection) => {
               void submit({
                 once,
@@ -185,35 +190,7 @@ export function RequestPanel({
           />
         )}
 
-        <TabLine
-          label="Request"
-          look="pill"
-          className="shrink-0 overflow-x-auto border-b px-5 py-1 [&_button]:text-[13px]"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            ['Docs', 'Docs'],
-            ['Params', params ? `Params ${params}` : 'Params'],
-            ['Authorization', 'Authorization'],
-            ['Headers', headers ? `Headers ${headers}` : 'Headers'],
-            [
-              'Body',
-              <>
-                Body
-                {(request.body ||
-                  request.bodyDraft?.mode === 'binary' ||
-                  request.bodyDraft?.mode === 'form-data') && (
-                  <Circle
-                    aria-label="Configured"
-                    className="ml-2 inline-block size-1.5 fill-current text-state-idle"
-                  />
-                )}
-              </>,
-            ],
-            ['Tests', request.checks?.length ? `Tests ${request.checks.length}` : 'Tests'],
-            ['Settings', 'Settings'],
-          ]}
-        />
+        <RequestTabs request={request} value={tab} onChange={setTab} />
         <div
           key={tab}
           role="tabpanel"
@@ -279,14 +256,10 @@ export function RequestPanel({
                 value={request.description}
                 onChange={(description) => onChange({ ...request, description })}
               />
-              <h4 className="my-2 font-medium">Saved examples</h4>
-              {pinned && exchanges ? (
-                <Button variant="outline" size="sm" onClick={() => exchanges.select(pinned.id)}>
-                  {pinned.method} / HTTP {pinned.response?.status} / {pinned.environment}
-                </Button>
-              ) : (
-                <p>Bookmark a response to keep an example until reload.</p>
-              )}
+              <ExamplesPanel
+                examples={request.examples}
+                change={(examples) => onChange({ ...request, examples })}
+              />
             </>
           )}
         </div>
@@ -295,6 +268,12 @@ export function RequestPanel({
           expand={expand}
           exchanges={exchanges}
           ask={askResponse}
+          example={
+            example && {
+              ...example,
+              save: () => onChange({ ...request, examples: example.next() }),
+            }
+          }
           openTab={(next) => {
             expand(false);
             setTab(next);

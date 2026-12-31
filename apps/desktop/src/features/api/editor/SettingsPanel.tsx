@@ -189,8 +189,8 @@ export function SettingsPanel({
         <SettingSection id={`${id}data`} title="Request data" description="">
           {toggle(
             'cookies',
-            'Manage cookies on send',
-            'Add cookies for one origin and path. Response cookies are never replayed.',
+            'Manage cookies',
+            'Keep the cookies a server sets and send them back to the same host. You can add others for one send.',
           )}
           {toggle(
             'compression',
@@ -208,7 +208,7 @@ export function SettingsPanel({
           <SettingSection
             id={`${id}tls`}
             title="Certificates"
-            description="Certificate paths are supplied only for this send."
+            description="Name the files at each send, or keep their paths under Cookies and certificates."
           >
             <SettingRow
               title="TLS version"

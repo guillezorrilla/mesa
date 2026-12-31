@@ -1,13 +1,16 @@
 import {
   AppWindow,
+  Cookie,
   Ellipsis,
   FileOutput,
   Layers,
   PanelLeft,
   PanelTopOpen,
   Plus,
+  Radio,
   RefreshCw,
   Save,
+  Server,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -27,10 +30,20 @@ import { moveAmong } from '@/lib/keyboard/moveAmong';
 import { cn } from '@/lib/utils';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import { useSelectedInView } from '@/lib/window/useSelectedInView';
+import type { LocalDialog } from './local/LocalDialogs';
+import { RunningServers } from './local/RunningServers';
 import { RequestTab } from './RequestTab';
 import type { NewKind, Studio } from './useStudio';
 import type { StudioWindow } from './window/useStudioWindow';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
+
+/** What works only with the files and ports of this Mac. */
+const local = [
+  ['sharing', FileOutput, 'Handoff'],
+  ['mock', Server, 'Mock server'],
+  ['capture', Radio, 'Capture traffic'],
+  ['jar', Cookie, 'Cookies and certificates'],
+] as const;
 
 type Actions = { studio: Studio; create: (kind: NewKind) => void };
 
@@ -45,7 +58,7 @@ export function StudioHeader({
 }: Actions & {
   machine: string | undefined;
   newProtocol: () => void;
-  setDialog: (kind: 'import' | 'sharing' | 'reload') => void;
+  setDialog: (kind: 'import' | 'sharing' | 'reload' | LocalDialog) => void;
   ask: () => void;
   studioWindow?: StudioWindow;
 }) {
@@ -113,6 +126,7 @@ export function StudioHeader({
         >
           {machine ?? 'This Mac'}
         </span>
+        {!machine && <RunningServers open={setDialog} />}
         {s.busy && !s.exchanges.sending && (
           <Button
             size="sm"
@@ -160,17 +174,19 @@ export function StudioHeader({
         <div
           id={tools}
           popover="auto"
-          className="m-auto w-44 rounded-md border bg-popover p-1 whitespace-normal text-popover-foreground shadow-lg [position-area:bottom_span-left] supports-[position-area:bottom]:inset-auto supports-[position-area:bottom]:m-0"
+          className="m-auto w-56 rounded-md border bg-popover p-1 whitespace-normal text-popover-foreground shadow-lg [position-area:bottom_span-left] supports-[position-area:bottom]:inset-auto supports-[position-area:bottom]:m-0"
         >
-          {!machine && (
-            <MenuRow
-              popoverTarget={tools}
-              popoverTargetAction="hide"
-              onClick={() => setDialog('sharing')}
-            >
-              <FileOutput /> Handoff
-            </MenuRow>
-          )}
+          {!machine &&
+            local.map(([kind, Icon, name]) => (
+              <MenuRow
+                key={kind}
+                popoverTarget={tools}
+                popoverTargetAction="hide"
+                onClick={() => setDialog(kind)}
+              >
+                <Icon /> {name}
+              </MenuRow>
+            ))}
           <MenuRow
             aria-label="Reload library"
             popoverTarget={tools}

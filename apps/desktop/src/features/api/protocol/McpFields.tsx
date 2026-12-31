@@ -1,5 +1,6 @@
 import type { ApiProtocol } from '@mesa/core/browser';
 import { useId } from 'react';
+import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -59,6 +60,24 @@ export function McpFields({
         />
         <span className="text-muted-foreground">
           Each send opens a session, asks once and ends it. A tool call can change data.
+        </span>
+      </label>
+      <label htmlFor={`${id}tools`} className="grid gap-1">
+        Allowed tools (optional)
+        <Input
+          id={`${id}tools`}
+          aria-label="Allowed tools"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="All tools"
+          value={(client.tools ?? []).join(' ')}
+          onChange={(e) => {
+            const names = e.target.value.trimStart();
+            onChange({ ...client, tools: names ? names.split(/\s/) : undefined }, body);
+          }}
+        />
+        <span className="text-muted-foreground">
+          Names with a space between. Only these can be listed or called.
         </span>
       </label>
     </>

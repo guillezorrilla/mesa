@@ -10,6 +10,8 @@ export const clients: Record<string, ApiProtocol | undefined> = {
   MQTT: { kind: 'MQTT', topic: '', expected: '' },
   gRPC: { kind: 'gRPC', schema: '', method: '' },
   MCP: { kind: 'MCP', method: 'tools/list' },
+  AI: { kind: 'AI', provider: 'OpenAI', model: '' },
+  Data: { kind: 'Data', limit: 100 },
   SOAP: { kind: 'SOAP', action: '' },
   SSE: { kind: 'SSE', lastEventId: '', eventName: '' },
 };

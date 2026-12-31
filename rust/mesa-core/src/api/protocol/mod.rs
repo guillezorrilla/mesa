@@ -371,8 +371,8 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         return config.send(resolved, access, confirm, describe, timeout, emit);
     }
     if let (Client::Mcp(config), Some(words)) = (client, &command) {
-        // Starting a program is confirmed each time, as the person sees it.
-        if access.origin != Some(resolved.url.as_str()) {
+        // Starting a program is confirmed each time, as it is written and as it will run.
+        if access.origin != Some(request.url.trim()) {
             return Err(CONFIRM_ORIGIN.into());
         }
         crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;

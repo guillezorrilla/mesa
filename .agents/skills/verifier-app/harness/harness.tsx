@@ -43,7 +43,7 @@ function start(query: string) {
 }
 const follow: Platform['follow'] = {
   open: async (sessionId, count) => start(`session=${sessionId}&count=${count}`),
-  protocol: async () => start('protocol=1'),
+  api: async (command) => start(`api=${command}`),
   onLine: async (id, listener) => {
     follows.get(id)?.listeners.add(listener);
     return () => follows.get(id)?.listeners.delete(listener);

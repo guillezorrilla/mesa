@@ -9,7 +9,10 @@ const fields = [
 
 export type Material = Pick<ApiConnection, (typeof fields)[number][0]>;
 
-/** What the settings of these requests ask for at send time: key, label and example. */
+/** What the settings of these requests ask for at send time: key, label and example.
+ * A protocol client connects by itself, so it takes only the CA. */
 export function connectionFields(requests: ApiRequest[]) {
-  return fields.filter(([key]) => requests.some((r) => !r.client && r.settings[key]));
+  return fields.filter(([key]) =>
+    requests.some((r) => (!r.client || key === 'privateCa') && r.settings[key]),
+  );
 }

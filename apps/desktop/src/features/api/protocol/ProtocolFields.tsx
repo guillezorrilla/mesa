@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { AiFields } from './AiFields';
 import { acceptsMessages } from './client';
+import { DataFields } from './DataFields';
 import { KafkaFields } from './KafkaFields';
 import { McpFields } from './McpFields';
 import { MqttFields } from './MqttFields';
@@ -12,6 +14,11 @@ import { MqttFields } from './MqttFields';
 const envelopes = {
   '1.1': 'http://schemas.xmlsoap.org/soap/envelope/',
   '1.2': 'http://www.w3.org/2003/05/soap-envelope',
+};
+
+const bodies: Partial<Record<ApiProtocol['kind'], { label: string; example: string }>> = {
+  AI: { label: 'Prompt', example: 'What the model is asked' },
+  Data: { label: 'SQL statement', example: 'SELECT * FROM ships' },
 };
 
 export function ProtocolFields({
@@ -65,8 +72,13 @@ export function ProtocolFields({
             onChange={(e) => update({ ...client, stream: e.target.value === 'Stream' })}
           >
             <option>JSON</option>
-            <option value="Stream">Subscription over SSE</option>
+            <option value="Stream">Subscription</option>
           </NativeSelect>
+          {client.stream && (
+            <span className="text-muted-foreground">
+              Over SSE with an HTTP URL, or over a WebSocket with a ws or wss URL.
+            </span>
+          )}
         </label>
       )}
       {client.kind === 'MCP' && (
@@ -113,7 +125,7 @@ export function ProtocolFields({
               aria-label="Protobuf contract"
               className="max-h-52 font-mono"
               spellCheck={false}
-              placeholder="Paste a self-contained .proto file without imports"
+              placeholder="Leave empty to ask the server, or paste a self-contained .proto file"
               value={client.schema}
               onChange={(e) => update({ ...client, schema: e.target.value })}
             />
@@ -160,8 +172,11 @@ export function ProtocolFields({
         </label>
       )}
       {client.kind === 'MQTT' && <MqttFields client={client} update={update} />}
+      {client.kind === 'AI' && <AiFields client={client} update={update} />}
+      {client.kind === 'Data' && <DataFields client={client} update={update} />}
       {(socket ||
         client.kind === 'gRPC' ||
+        client.kind === 'AI' ||
         (client.kind === 'Kafka' && client.operation === 'Consume')) && (
         <label htmlFor={`${id}expected`} className="grid gap-1">
           Expected text in each reply
@@ -182,7 +197,7 @@ export function ProtocolFields({
               ? 'Send on connect (optional)'
               : client.kind === 'gRPC'
                 ? 'Request JSON, one message per line for client streams'
-                : 'GraphQL operation'}
+                : (bodies[client.kind]?.label ?? 'GraphQL operation')}
           <Textarea
             className="min-h-28 font-mono"
             spellCheck={false}
@@ -197,7 +212,8 @@ export function ProtocolFields({
                     : 'Text message'
                   : client.kind === 'gRPC'
                     ? '{}'
-                    : 'Write an operation or insert one from Schema'
+                    : (bodies[client.kind]?.example ??
+                      'Write an operation or insert one from Schema')
             }
             value={request.body}
             onChange={(e) => onChange({ ...request, body: e.target.value })}

@@ -432,7 +432,7 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   await click(button('Cancel'));
 
   let opened!: (id: string) => void;
-  platform.follow.protocol = () =>
+  platform.follow.api = () =>
     new Promise<string>((resolve) => {
       opened = resolve;
     });

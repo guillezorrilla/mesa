@@ -18,8 +18,8 @@ export type NotificationStatus = {
  * chat, each of its JSON lines passed on, started again with back-off if it dies.
  */
 export type ChatFollowHost = {
-  /** A single local API exchange with the same line and close controls. */
-  protocol: () => Promise<string>;
+  /** A local API exchange, or a server on this Mac, with the same line and close controls. */
+  api: (command: 'protocol' | 'mock' | 'capture') => Promise<string>;
   /** Starts following the session's chat, its newest `count` replies first; resolves its id. */
   open: (sessionId: string, count: number) => Promise<string>;
   /** Each line it prints (`ChatFollowLine` as JSON); returns the unsubscribe. */

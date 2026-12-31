@@ -21,8 +21,7 @@ export function KafkaFields({
   return (
     <>
       <p className="text-muted-foreground">
-        Connect to the leader for partition 0 without credentials. Reads start at the saved offset
-        and do not commit it.
+        Connect to the leader for partition 0. Reads start at the saved offset and do not commit it.
       </p>
       <div className="grid gap-3 @md/fields:grid-cols-2">
         <label className="grid gap-1" htmlFor={id}>

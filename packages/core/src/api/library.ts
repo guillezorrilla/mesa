@@ -88,11 +88,27 @@ export type ApiProtocol =
       count: number;
       expected: string;
     }
-  | { kind: 'MQTT'; qos?: 0 | 1; retain?: boolean; topic: string; expected: string }
+  | { kind: 'MQTT'; qos?: 0 | 1 | 2; retain?: boolean; topic: string; expected: string }
   | { kind: 'WebSocket'; binary?: boolean; expected: string }
   | { kind: 'gRPC'; expected?: string; schema: string; method: string }
   | { kind: 'GraphQL'; stream?: boolean; schema: string; operationName: string; variables: string }
-  | { kind: 'MCP'; method: string }
+  | {
+      kind: 'MCP';
+      method: string;
+      /** The only tools this request may list or call. */
+      tools?: string[];
+    }
+  | {
+      kind: 'AI';
+      provider: 'OpenAI' | 'Anthropic';
+      model: string;
+      system?: string;
+      maxTokens?: number;
+      temperature?: number;
+      stream?: boolean;
+      expected?: string;
+    }
+  | { kind: 'Data'; limit: number; write?: boolean }
   | { kind: 'SOAP'; action: string; version?: '1.1' | '1.2' }
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
@@ -114,6 +130,26 @@ export type ApiEvent =
       matches: boolean;
     }
   | { type: 'status'; status: number; contentType: string }
+  /** What a model has said so far. */
+  | { type: 'delta'; text: string }
+  | {
+      type: 'ai';
+      error?: string;
+      text?: string;
+      model?: string | null;
+      stopReason?: string | null;
+      usage?: { input: number | null; output: number | null };
+      matches?: boolean;
+    }
+  | {
+      type: 'rows';
+      columns: string[];
+      rows: unknown[][];
+      truncated: boolean;
+      changed: number | null;
+    }
+  | { type: 'tables'; tables: { name: string; columns: { name: string; type: string }[] }[] }
+  | { type: 'methods'; methods: ApiRpc[] }
   | { type: 'graphql'; sequence?: number; data: unknown; errors: unknown[] | null }
   | { type: 'soap'; xml: string; fault: boolean }
   | {
@@ -135,6 +171,13 @@ export type ApiEvent =
       retryMs: number | null;
       matches: boolean;
     };
+/** One method a gRPC server lists, with an empty message of its input. */
+export type ApiRpc = {
+  name: string;
+  input: unknown;
+  clientStreaming: boolean;
+  serverStreaming: boolean;
+};
 /** Send-only bytes. A multipart index counts disabled rows too. */
 export type ApiUpload = { index?: number; key?: string; name: string; base64: string };
 export type ApiRequest = {
@@ -153,12 +196,15 @@ export type ApiRequest = {
   settings: ApiSettings;
   auth?: 'inherit' | 'blocked' | ApiAuthScheme;
   checks?: ApiCheck[];
+  examples?: ApiExample[];
   requiresScript?: boolean;
   runnerHooks?: {
     input?: { name: string; source: string } | null;
     output?: { name: string; source: string } | null;
     /** Further captures of the same response. */
     saves?: { name: string; source: string }[];
+    /** Values a pre-request script gives, literal or generated such as `{{$guid}}`. */
+    sets?: { name: string; value: string }[];
     waitMs?: number;
     showStatus?: boolean;
     blocked?: 'script' | 'package' | 'completion' | 'visualizer' | null;
@@ -177,7 +223,71 @@ export type ApiCheck =
   /** Text within a string or one item of an array, as JSON text. */
   | { kind: 'jsonContains'; value: { pointer: string; contains: string } }
   /** `equals` is JSON text, since parsing would round a large ID. */
-  | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
+  | { kind: 'jsonEquals'; value: { pointer: string; equals: string } }
+  /** A number, or with `length` the size of a list or text. */
+  | {
+      kind: 'jsonCompare';
+      value: { pointer: string; length?: boolean; relation: ApiRelation; than: number };
+    }
+  /** Passes when the inner check does not. */
+  | { kind: 'not'; value: ApiCheck };
+export type ApiRelation = 'above' | 'atLeast' | 'below' | 'atMost' | 'equal';
+/** A response kept beside its request. Credentials are masked before it is stored. */
+export type ApiExample = {
+  id: string;
+  name: string;
+  method: string;
+  url: string;
+  headers?: ApiPair[];
+  body?: string;
+  status: number;
+  responseHeaders?: ApiPair[];
+  responseBody?: string;
+};
+/** What a workspace keeps between sends. A cookie's value is never shown. */
+export type ApiJar = {
+  cookies: { host: string; key: string; path: string; secure: boolean; expires: number | null }[];
+  certificates: ApiCertificates[];
+};
+export type ApiCertificates = {
+  origin: string;
+  privateCa?: string | null;
+  clientCert?: string | null;
+};
+export type ApiJarAction = { workspace: string } & (
+  | { action: 'list' | 'clearCookies' }
+  | { action: 'removeCookie'; host: string; path: string; key: string }
+  | ({ action: 'setCertificates' } & ApiCertificates)
+);
+export type ApiFiltered = { kind: 'JSONPath' | 'XPath'; count: number; matches: string[] };
+/** What a mock server does to every call until it is changed. */
+export type ApiMockCondition = {
+  delayMs?: number;
+  disconnect?: boolean;
+  malformed?: boolean;
+  status?: number;
+  limit?: number;
+};
+export type ApiMockSetup = { requests: ApiRequest[]; port: number; condition: ApiMockCondition };
+export type ApiMockCall = {
+  type: 'call';
+  sequence: number;
+  receivedAt: number;
+  method: string;
+  path: string;
+  example: string | null;
+  status: number | null;
+};
+export type ApiCaptureSetup = {
+  origin: string;
+  minutes: number;
+  port: number;
+  privateCa?: string;
+};
+export type ApiCaptured =
+  | { type: 'exchange'; status: number; request: ApiRequest }
+  | { type: 'outside'; method: string }
+  | { type: 'failed'; method: string; reason: string };
 export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
 export type ApiOutcome = { label: string; passed: boolean; expected: string; actual: string };
 /** A proposed test and how it does on the captured response; one from the contract may fail. */
@@ -266,7 +376,7 @@ export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   resources?: {
     scope: 'collection' | 'folder' | 'request';
     kind: 'Disabled script marker' | 'Script source' | 'Saved example' | 'Authorization';
-    status: 'Preserved inertly' | 'Skipped' | 'Unsupported' | 'Requires access';
+    status: 'Imported' | 'Preserved inertly' | 'Skipped' | 'Unsupported' | 'Requires access';
   }[];
   references?: {
     kind:

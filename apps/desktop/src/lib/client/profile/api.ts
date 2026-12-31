@@ -11,8 +11,11 @@ import type {
   ApiContractInput,
   ApiContractReview,
   ApiDraft,
+  ApiFiltered,
   ApiImport,
   ApiImportMember,
+  ApiJar,
+  ApiJarAction,
   ApiLibrary,
   ApiOutcome,
   ApiPair,
@@ -171,8 +174,18 @@ export const apiCommands = {
     () => ['api', 'send'],
     JSON.stringify,
   ),
+  'api.filter': commandWithStdin<{ query: string; body: string }, ApiFiltered>(
+    () => ['api', 'filter'],
+    (input) => JSON.stringify(input),
+  ),
+  'api.jar': commandWithStdin<ApiJarAction, ApiJar>(
+    () => ['api', 'jar'],
+    (action) => JSON.stringify(action),
+  ),
   'api.send': commandWithStdin<
     {
+      /** The workspace whose kept cookies and certificates this send may use. */
+      jar?: string;
       request: ApiRequest;
       variables: ApiPair[];
       authorization?: ApiAuthorization;

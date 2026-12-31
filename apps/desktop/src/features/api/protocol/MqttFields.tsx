@@ -25,10 +25,11 @@ export function MqttFields({ client, update }: { client: Mqtt; update: (next: Mq
             id={`${id}qos`}
             aria-label="MQTT delivery"
             value={client.qos ?? 0}
-            onChange={(e) => update({ ...client, qos: e.target.value === '1' ? 1 : 0 })}
+            onChange={(e) => update({ ...client, qos: Number(e.target.value) as 0 | 1 | 2 })}
           >
             <option value="0">QoS 0, at most once</option>
             <option value="1">QoS 1, at least once</option>
+            <option value="2">QoS 2, exactly once</option>
           </NativeSelect>
         </label>
         <label htmlFor={`${id}retain`} className="grid gap-1">

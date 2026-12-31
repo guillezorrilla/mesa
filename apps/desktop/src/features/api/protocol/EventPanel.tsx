@@ -3,9 +3,36 @@ import { SendHorizontal } from 'lucide-react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
+import { Catalog, isCatalog, type Offer } from './Catalog';
+import { RowsTable } from './RowsTable';
 
-function Result({ event }: { event: ApiEvent }) {
+function Result({ event, use }: { event: ApiEvent; use: (offer: Offer) => void }) {
+  if (isCatalog(event)) return <Catalog event={event} use={use} />;
   switch (event.type) {
+    case 'rows':
+      return <RowsTable event={event} />;
+    case 'delta':
+      return <pre>{event.text}</pre>;
+    case 'ai':
+      return (
+        <>
+          <ErrorLine>{event.error}</ErrorLine>
+          {event.text !== undefined && <pre>{event.text}</pre>}
+          {event.matches === false && <ErrorLine>Expected text missing</ErrorLine>}
+          {event.usage && (
+            <Muted>
+              {[
+                event.model,
+                event.usage.input !== null && `${event.usage.input} tokens in`,
+                event.usage.output !== null && `${event.usage.output} tokens out`,
+                event.stopReason && `stopped by ${event.stopReason}`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </Muted>
+          )}
+        </>
+      );
     case 'connected':
       return <Muted>Connected</Muted>;
     case 'puback':
@@ -109,11 +136,13 @@ export function EventPanel({
   state,
   error,
   pendingAck,
+  use,
 }: {
   events: ApiEvent[];
   state: string;
   error: string;
   pendingAck: boolean;
+  use: (offer: Offer) => void;
 }) {
   const replies = events.filter(
     (event) =>
@@ -169,7 +198,7 @@ export function EventPanel({
                     : event.type
               }
             >
-              <Result event={event} />
+              <Result event={event} use={use} />
             </li>
           ))}
         </ol>

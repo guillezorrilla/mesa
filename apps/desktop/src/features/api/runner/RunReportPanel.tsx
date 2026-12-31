@@ -68,26 +68,38 @@ export function RunReportPanel({
             Rerun failed
           </Button>
         )}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="ml-auto"
-          onClick={() => void save('api-run-report.json', json)}
-        >
-          <Download aria-hidden />
-          Export sanitized JSON
-        </Button>
-        {!report.load && (
-          <>
-            <Button type="button" size="sm" variant="outline" onClick={() => void convert('junit')}>
-              Export JUnit
-            </Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => void convert('html')}>
-              Export HTML
-            </Button>
-          </>
-        )}
+        {/* One group, so the exports wrap together under the result and not one by one. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void save('api-run-report.json', json)}
+          >
+            <Download aria-hidden />
+            Export sanitized JSON
+          </Button>
+          {!report.load && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void convert('junit')}
+              >
+                Export JUnit
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void convert('html')}
+              >
+                Export HTML
+              </Button>
+            </>
+          )}
+        </div>
       </div>
       {(report.state === 'cancelled' || report.state === 'timeout') && (
         <p className="text-muted-foreground">

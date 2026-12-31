@@ -22,6 +22,7 @@ import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
 import { ImportDialog, type SharedRequest } from './ImportDialog';
 import { ImportReceipt } from './import/ImportReceipt';
+import { type LocalDialog, LocalDialogs } from './local/LocalDialogs';
 import { NewDialog } from './NewDialog';
 import { ProtocolPanel } from './protocol/ProtocolPanel';
 import { StudioHeader, StudioTabs } from './StudioHeader';
@@ -64,6 +65,7 @@ type Dialog =
   | 'sharing'
   | 'ask'
   | 'reload'
+  | LocalDialog
   | { kind: NewKind; folder?: string; copy?: ApiEnvironment };
 function Workbench({
   initial,
@@ -289,6 +291,7 @@ function Workbench({
                   onChange={editRequest}
                   busy={s.busy}
                   exchanges={s.exchanges}
+                  jar={workspace.id}
                   defaults={workspace.defaults}
                   setDefaults={s.setDefaults}
                   authorization={collection.authorization}
@@ -374,6 +377,9 @@ function Workbench({
       )}
       {!machine && dialog === 'sharing' && (
         <SharingDialog studio={s} restore={() => setDialog('import')} close={close} />
+      )}
+      {!machine && (dialog === 'mock' || dialog === 'capture' || dialog === 'jar') && (
+        <LocalDialogs kind={dialog} workspace={workspace} add={s.add} close={close} />
       )}
       {!machine && dialog === 'contract' && (
         <ContractDialog
