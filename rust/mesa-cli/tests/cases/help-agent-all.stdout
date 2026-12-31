@@ -133,6 +133,12 @@ Send one HTTP request using request and variables JSON from stdin without saving
 
 Example: `cat request.json | mesa api send --json`
 
+### `mesa api token`
+
+Get an OAuth 2 access token with an authorizationCode, clientCredentials, password or refreshToken grant from JSON on stdin. Nothing is kept
+
+Example: `cat grant.json | mesa api token --json`
+
 ### `mesa api handoff`
 
 Preview a workspace handoff from a local Git repository, file and optional target revision on stdin

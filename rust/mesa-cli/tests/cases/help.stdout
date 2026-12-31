@@ -19,6 +19,7 @@ Commands:
   api draft <project>                             Prepare unsent requests from OpenAPI files and route declarations in a project checkout
   api contract                                    Review OpenAPI using repository, spec, base and optional target, collection or native v3 folder on stdin. Repeat with snapshot and action draft, append, export, exportSdk, exportCli, createRequest or changeMethod
   api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
+  api token                                       Get an OAuth 2 access token with an authorizationCode, clientCredentials, password or refreshToken grant from JSON on stdin. Nothing is kept
   api handoff                                     Preview a workspace handoff from a local Git repository, file and optional target revision on stdin
   api share                                       Preview a sanitized handoff from workspace ID, revision and author. Repeat with reviewed data and destination to create a new checkout file
   api schema                                      List operation templates from local GraphQL introspection JSON on stdin
