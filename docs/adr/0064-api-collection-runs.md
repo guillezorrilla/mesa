@@ -1,7 +1,7 @@
 # ADR-0064: API Studio translates a bounded subset of Postman events
 
 Status: accepted
-Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs
+Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs. Amended again 2026-12-30: comparisons, lengths, `not`, and literal or generated pre-request values
 
 ## Context
 
@@ -17,7 +17,7 @@ Rust checks every selected request before starting curl. A blocked request stops
 | --- | --- |
 | Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
 | HTTP application tests | CSV, JSON or NDJSON rows, scalar captures, bail, cancellation, time limit, repeated steps |
-| Pre-request hooks | One dataset column mapped to a variable for this request |
+| Pre-request hooks | One dataset column mapped to a variable, and up to 32 literal or generated values (a UUID, the time) for this run |
 | Post-response hooks | Up to 32 assertions, named scalar captures, one status view and bounded completion waits |
 | Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
 | Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |
@@ -59,12 +59,16 @@ The translator reads the common shapes below. Comments, optional semicolons, `co
 | `eql`, `equal` or `property('k', value)` on a body path, with a string, number, boolean or null | JSON value |
 | `.to.include('x')` on a body path | JSON value contains: part of a string, or an equal item of an array |
 | `.to.be.an('array')` and the other JSON types | JSON type |
-| `.to.have.property('k')`, `.to.not.be.undefined` | JSON contains path |
+| `.to.have.property('k')`, `.to.not.be.undefined`, `.to.exist` | JSON contains path |
+| `above`, `below`, `at.least` and `at.most` with a number, on a body path or its `length`, and `lengthOf(n)` | JSON number compares |
+| `.to.not.` before any of the other body checks | Does not pass. It also fails when the value is missing or the body is not JSON, where Postman would throw |
+| `pm.test.skip(...)` | Nothing |
+| `pm.variables.set('id', pm.variables.replaceIn('{{$guid}}'))`, `new Date().toISOString()`, `Math.floor(Date.now() / 1000)` in a pre-request event | A new value for each request |
 | `tests['name'] = responseCode.code === 200` | The matching check |
 | `pm.environment.set`, `pm.collectionVariables.set`, `pm.globals.set`, `pm.variables.set` from a body path | A capture for the rest of the run |
 | `console.log` with plain arguments | Nothing |
 
-Still blocked: `above` and `not` on a body path, `exist`, array lengths, conditions, loops, `pm.sendRequest`, `pm.require` and comparisons with a sensitive field. A test that asserts nothing is refused, as it would always pass.
+Still blocked: `match`, `closeTo`, `empty`, a comparison after `not`, conditions, loops, `pm.sendRequest`, `pm.require`, packages other than lodash.get and comparisons with a sensitive field. A test that asserts nothing is refused, as it would always pass.
 
 ### Isolation and limits
 

@@ -16,13 +16,14 @@ Mesa matches an exact source ID within the same kind. Globals and ordinary envir
 
 For loose files, `mesa api plan --json` accepts a `sources` array in file order. Use the preview's `sourceKind`, the corresponding hashed `postmanId` (or `workspaceId` as `postmanId`), and any `references`. Keep an empty object for each failed file. The result contains a reference list per file, using the same resolver as `mesa api archive --json`.
 
-Copy preview report includes planned outcomes even when no drafts can be added. Each entry identifies the original file and destination by number. Request positions follow the parsed request list. Resource positions follow source traversal. Unsupported includes omitted settings, saved examples and unsupported hosted resources. Disabled script markers count as preserved inertly on copy or replace, and skipped otherwise. Authorization settings count once per source, even when multiple requests inherit them. Each disabled event gets its own marker in the collection description, even when warnings repeat. No script text is stored. [Event translation](adr/0064-api-collection-runs.md) explains which checks convert and which requests remain blocked.
+Copy preview report includes planned outcomes even when no drafts can be added. Each entry identifies the original file and destination by number. Request positions follow the parsed request list. Resource positions follow source traversal. Unsupported includes omitted settings, examples Mesa could not keep and unsupported hosted resources. Disabled script markers count as preserved inertly on copy or replace, and skipped otherwise. Authorization settings count once per source, even when multiple requests inherit them. Each disabled event gets its own marker in the collection description, even when warnings repeat. No script text is stored. [Event translation](adr/0064-api-collection-runs.md) explains which checks convert and which requests remain blocked.
 
 ## What a request keeps
 
 - Raw, form, multipart, file and GraphQL bodies become drafts of the same kind. A file keeps only its name: choose it again when sending. Values that look like credentials are cleared.
 - Path variables are written into the URL. Disabled and described query rows stay in Params.
 - Bearer, API key and OAuth 2 auth whose value is one variable become a header, ready once the variable has a value. Basic, Digest, NTLM, AWS, Hawk, EdgeGrid and OAuth 1 keep their method and ask when sending. Any other method blocks the send until you choose one.
+- Saved examples come with their status, headers and text body, up to 20 a request and 1 MiB each. Credentials are masked. Binary bodies and cookies are left out.
 - Redirect, protocol and timeout settings carry over. Turning TLS verification off does not, and is counted as unsupported.
 - An OpenAPI file gives required query and header inputs, a JSON body from its example or schema, sign-in and a status test. References inside the file are followed. References to other files or hosts are skipped with a warning.
 
@@ -34,7 +35,7 @@ Add to workspace stages drafts. Save all submits one revision-checked library. R
 
 The desktop passes an optional `importUndo` checkpoint with the same revision to `mesa api save --json`. Mesa validates both snapshots against their full destination workspaces, encrypts the checkpoint with a profile key in [Mesa's secret store](adr/0049-mesa-on-linux-secrets-services-and-updates.md), and commits it with the new revision in one write. Treat `api list --json` and save replies as private. They include the unlocked previous drafts. Saving without a checkpoint clears recovery. If the checkpoint fails validation, Save all without import undo discards the latest batch's undo only after the current library passes validation and saves. If the key is unavailable, reload after restoring access before saving again.
 
-Copy report omits paths, labels, bodies, variable values and source IDs. Copy Postman v2.1 template exports an HTTP skeleton. Restore the base URL, routes, query values and bodies locally, review disabled headers and choose authorization before sending. Saved drafts are plain text. Inspect custom data before saving. Keep the original files for omitted examples and scripts.
+Copy report omits paths, labels, bodies, variable values and source IDs. Copy Postman v2.1 template exports an HTTP skeleton. Restore the base URL, routes, query values and bodies locally, review disabled headers and choose authorization before sending. Saved drafts are plain text. Inspect custom data before saving. Keep the original files for scripts and for anything the report lists as unsupported.
 
 ## Verification for #1887
 

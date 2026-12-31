@@ -13,13 +13,33 @@ HTTP result. Reconcile an uncertain write with the server before another Send.
 | Inheritance | A request with `auth: "inherit"` takes the closest folder rule, then collection (empty key). A rule of `"none"` stops lookup. Removing the rule restores inheritance. A missing rule, unknown scheme or blocked import fails before curl. | No automatic migration of previously removed folder rules. No auth controls authorization only. Explicit cookies and query values remain independent. |
 | API key, Bearer, Basic | Header API key, Bearer token, Basic login or pre-encoded header. Request overrides are independent of parent rules. | No dedicated API key query editor. Treat ordinary query values as public. |
 | Digest, NTLM, AWS Signature V4 | curl handles the handshake or signing with one-send inputs. AWS accepts a session token. | Depends on installed curl. No provider or temporary credential acquisition. Challenge handshakes may use multiple wire requests. |
-| JWT, OAuth 2 | Send an existing access token as Bearer. | No JWT generation, OAuth grants, callback, PKCE, expiry management, refresh or flow cancellation. |
-| OAuth 1, Hawk, Akamai EdgeGrid, ASAP | Only a complete externally prepared header can be supplied manually. | No native signing or negotiation. A precomputed signature may be invalid after a redirect. |
-| Origin and machine | Desktop HTTP sends are local only. Confirm the resolved origin for private inputs. Cross-origin redirects stop. Cookie selection checks the path on each hop. Compare uses a digest of the normalized origin, excluding paths and queries. | No remote HTTP execution, cross-origin allow list, persistent cookie jar, domain sharing or proxy bypass list. Origin digests are stable and can reveal equality. |
-| Request and connection | Auto, HTTP/1.1 or HTTP/2 preference, negotiated protocol, TLS verification and version, HTTPS via HTTP proxy, private CA, client certificate, timeouts, compression, same-origin redirects and method controls. A rewrite to GET removes the body and its content headers. | No persistent certificate manager. Uploads and expanded raw bodies are bounded at 1 MiB. No native verification of proxy, TLS, certificates or negotiated auth in this checkpoint. |
+| JWT, OAuth 2 | Signed HS256 JWT, ASAP RS256, an existing OAuth 2 access token, and a local PKCE sign-in against a loopback test provider, all with one-send inputs. | No browser sign-in, client credentials grant or stored grants. |
+| OAuth 1, Hawk, Akamai EdgeGrid, ASAP | Mesa signs each send from one-send inputs. | A signature may be invalid after a redirect. No provider was contacted. |
+| Origin and machine | Desktop HTTP sends are local only. Confirm the resolved origin for private inputs. Cross-origin redirects stop. **Manage cookies** keeps what a server sets and returns it only to that exact host, by path, `Secure` and expiry, in a file sealed per profile and workspace. Compare uses a digest of the normalized origin, excluding paths and queries. | No remote HTTP execution, cross-origin allow list, cookies shared across a domain or proxy bypass list. Origin digests are stable and can reveal equality. |
+| Request and connection | Auto, HTTP/1.1 or HTTP/2 preference, negotiated protocol, TLS verification and version, HTTPS via HTTP proxy, private CA, client certificate, timeouts, compression, same-origin redirects and method controls. **Cookies and certificates** keeps the CA and client certificate paths of an origin, so a send need not name them. A rewrite to GET removes the body and its content headers. | Only paths are kept, the files stay where they are. No PKCS#12 or passphrases. Uploads and expanded raw bodies are bounded at 1 MiB. |
 | Privacy | curl gets configuration on stdin. Response masking includes sensitive redirect query values and intermediate Set-Cookie values. History holds masked captures in memory. | Masking cannot identify arbitrary secrets in free text, transformed echoes or mislabelled fields. Use invented data for validation. No universal leak guarantee. |
-| Bodies and streams | Pretty, raw, JSON preview, search, captured SSE events, NDJSON lines and JSON sequence records. Stream view shows up to 500 records. On curl timeout, terminated records may appear in `error.details.partial` with checks skipped. JSON sequences require a following record separator for a partial capture. | No incremental HTTP display during a send. Cancellation discards partial bytes. Unsafe streams are masked as a whole. Invalid UTF-8, NUL or octet-stream bodies are withheld. No binary viewer, JSONPath, XPath or sandboxed visualization. Responses over 4 MiB fail. |
-| Cancellation and history | An unconfirmed cancel can be requested again. No automatic write replay. Console, timing, headers, cookies, comparison, ten recent attempts plus up to ten pins, clear all. | No durable examples, configurable retention or full request diff. Comparison stays within one request and environment. No guarantee a server stopped processing. |
+| Bodies and streams | Pretty, raw, JSON preview, search, a JSONPath or XPath 1.0 filter, captured SSE events, NDJSON lines and JSON sequence records. Stream view shows up to 500 records. On curl timeout, terminated records may appear in `error.details.partial` with checks skipped. JSON sequences require a following record separator for a partial capture. | A filter shows up to 500 matches and refuses XML with a DTD. No incremental HTTP display during a send. Cancellation discards partial bytes. Unsafe streams are masked as a whole. Invalid UTF-8, NUL or octet-stream bodies are withheld. No binary viewer or sandboxed visualization. Responses over 4 MiB fail. |
+| Cancellation and history | An unconfirmed cancel can be requested again. No automatic write replay. Console, timing, headers, cookies, comparison, ten recent attempts plus up to ten pins, clear all. **Save as example** keeps a masked response with its request, up to 20 of 1 MiB each. | No configurable retention or full request diff. Comparison stays within one request and environment. No guarantee a server stopped processing. |
+
+## Kept cookies and certificates
+
+`mesa api jar --json` reads `{"workspace":"<id>","action":"list"}` on stdin. The other actions are `removeCookie`, `clearCookies` and `setCertificates`. It names each cookie and never shows a value. `mesa api send` uses the jar when the envelope has `"jar":"<workspace id>"` and the request's settings ask for cookies or a certificate. Request values win over kept ones. The jar is `api-jar.json` in the profile, sealed with the profile's key. If it cannot be written, the response still returns with `cookiesNotKept`.
+
+## Filter a response
+
+`mesa api filter --json` reads `{"query":"$.items[?@.open].id","body":"..."}` and answers with the kind, the count and up to 500 matches. A query that starts with `$` is JSONPath ([RFC 9535](https://www.rfc-editor.org/rfc/rfc9535)). Any other is XPath 1.0, with the prefixes the root element declares.
+
+## Mock server
+
+`mesa api mock` answers on a loopback port with the saved examples of the requests it is given, until it is stopped. After `{"type":"ready"}` it reads one line, `{"requests":[...],"port":0,"condition":{}}`, and prints its address and one line per call. An example must have the method and path of the call. Query, body, headers and literal path parts then decide between several. `x-mock-response-name` and `x-mock-response-code` choose one, as in Postman.
+
+A condition makes calls fail on purpose: `delayMs`, `status`, `malformed` (half the body), `disconnect` or `limit` (429 after that many calls). Send `{"condition":{...}}` or `{"reset":{}}` as a later line to change it while it runs. In the app, the server keeps running while you use the rest of Mesa. It is for one person on this Mac: it has no address other machines can reach.
+
+## Capture traffic
+
+`mesa api capture` passes calls from this Mac to one approved origin for 1 to 60 minutes. It reads `{"origin":"https://api.example","minutes":10,"port":0}` after `ready`. Point the client at the printed address in place of the origin, or use it as a plain HTTP proxy for an http origin. Any other destination gets 403 and is only counted. Each exchange is printed as a request with an example. Credentials become variables and response secrets are masked, and nothing is saved until you add it to a collection.
+
+It does not intercept HTTPS made for another address, install a certificate, change the Mac's proxy settings or follow WebSockets.
 
 ## Regression evidence
 
@@ -44,3 +64,7 @@ Still required on the integrated revision: exercise the packaged app against two
 isolated loopback origins, count the two explicit writes, inspect the frozen 422
 after editing, cancel a slow write, disconnect and confirm no fallback. Verify
 pin eviction, reload and purge, certificate failures and provider-specific peers.
+
+## Evidence for #1882
+
+`cargo test -p mesa-cli --test app app_protocol::` covers the jar, filter, mock and capture with the built CLI, real loopback sockets and curl. `local/localServers.test.tsx` covers their screens and saved examples with simulated Mesa answers.
