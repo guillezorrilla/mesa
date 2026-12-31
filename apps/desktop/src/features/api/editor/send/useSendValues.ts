@@ -7,11 +7,13 @@ import type {
   ApiRequest,
 } from '@mesa/core/browser';
 import { useState } from 'react';
-import { destinationOf, isProgram } from '../../protocol/client';
-import { effectiveVariables, needsValue } from '../variables/scope';
-import { initialCredentials } from './authorization';
+import { needsValue } from '../variables/scope';
 import { connectionFields } from './connectionFields';
-import { namesIn, placeholder } from './sendDetails';
+import { destinationFor } from './destination';
+import { fillAll, fillText } from './fillText';
+import { initialCredentials, readyCredentials } from './schemes';
+import { namesIn } from './sendDetails';
+import type { TypedAuth } from './useTypedAuth';
 
 /** What one send is given: its values, credentials and connection, dropped when the destination moves. */
 export function useSendValues(
@@ -20,37 +22,25 @@ export function useSendValues(
   names: string[],
   scheme?: ApiAuthScheme,
   certificates: ApiCertificates[] = [],
+  /** What the Authorization tab already holds for this destination. */
+  typed?: Pick<TypedAuth, 'credentials' | 'values'>,
 ) {
-  const [credentials, setCredentials] = useState(() => initialCredentials(scheme));
+  const [credentials, setCredentials] = useState(
+    () => typed?.credentials ?? initialCredentials(scheme),
+  );
   const [cookies, setCookies] = useState<ApiCookie[]>([]);
   const [material, setMaterial] = useState<Partial<ApiConnection>>({});
   const fields = connectionFields([request]);
-  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [inputs, setInputs] = useState<Record<string, string>>(typed?.values ?? {});
   const extra = names.map((key) => ({
     key,
     value: Object.hasOwn(inputs, key) ? (inputs[key] ?? '') : '',
     description: '',
     enabled: true,
   }));
-  const map = effectiveVariables([...variables, ...extra]);
   const urlNames = new Set(namesIn(request.url));
-  function origin(values: Record<string, string>, omit?: string) {
-    // A command is confirmed as it is written. A URL would show it normalized.
-    if (request.client && isProgram(request.client, request.url)) return request.url.trim();
-    try {
-      const url = new URL(
-        request.url.trim().replace(placeholder, (_, raw: string) => {
-          const key = raw.trim();
-          if (key === omit) return '';
-          return Object.hasOwn(values, key) ? (values[key] ?? '') : (map.get(key)?.row.value ?? '');
-        }),
-      );
-      return destinationOf(request.client, url);
-    } catch {
-      // A base URL can be one of the missing values.
-    }
-    return '';
-  }
+  const origin = (values: Record<string, string>, omit?: string) =>
+    destinationFor(request, [...variables, ...extra], values, omit);
   const destination = origin(inputs);
   const kept = certificates.find((row) => row.origin === destination);
   const has = (key: string) =>
@@ -75,13 +65,22 @@ export function useSendValues(
     }
     setInputs(next);
   }
+  // As in the Authorization tab, a value can name a variable. One in the URL is checked as typed.
+  const once = extra.map((row) => ({
+    ...row,
+    value: urlNames.has(row.key) ? row.value : (fillText(row.value, variables) ?? ''),
+  }));
+  const complete =
+    scheme && credentials && readyCredentials(scheme, fillAll(credentials, variables));
+  const unknown = [
+    ...Object.values(credentials ?? {}),
+    ...extra.filter((row) => !urlNames.has(row.key)).map((row) => row.value),
+  ].some((value) => typeof value === 'string' && fillText(value, variables) === undefined);
   const ready = !(
     !destination ||
-    (credentials &&
-      Object.entries(credentials).some(
-        ([key, value]) => key !== 'sessionToken' && needsValue(value),
-      )) ||
-    extra.some((v) => needsValue(v.value)) ||
+    unknown ||
+    (scheme && !complete) ||
+    once.some((v) => needsValue(v.value)) ||
     fields.some(([key]) => !material[key] && !has(key)) ||
     cookies.some((c) => !c.key || !c.path.startsWith('/'))
   );
@@ -89,8 +88,11 @@ export function useSendValues(
     destination,
     urlNames,
     extra,
+    once,
+    unknown,
     setValue,
     credentials,
+    complete,
     setCredentials,
     cookies,
     setCookies,

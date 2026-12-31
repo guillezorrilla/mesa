@@ -7,7 +7,7 @@ import {
   projectLabel,
 } from '@mesa/core/browser';
 import { Square } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { TextLink } from '@/components/controls/TextLink';
 import { AgentMark } from '@/components/figures/AgentMark';
 import { FoldGroup } from '@/components/lists/FoldGroup';
@@ -35,6 +35,8 @@ type Props = {
   onMove?: () => void;
   moving?: boolean;
   onFile: OpenEvidence;
+  /** What can follow the last answer, given whether it proposes a fix or test to start here. */
+  next: (proposed: boolean) => ReactNode;
 };
 
 /** A session asked from this exchange: each question with its context then, and the answers. */
@@ -113,7 +115,7 @@ function TurnView({
     if (last && answer) answered.current?.scrollIntoView?.({ block: 'start' });
   }, [last, answer]);
   const rendered =
-    !turn.applied && !turn.fix && (proposal === 'request' || (proposal === 'fix' && !general));
+    !turn.applied && (proposal === 'request' || (proposal === 'fix' && !general && !turn.fix));
   return (
     <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pt-3">
       <p className="max-w-[95%] justify-self-end whitespace-pre-wrap rounded-xl bg-picked px-3 py-2 [overflow-wrap:anywhere]">
@@ -185,6 +187,7 @@ function TurnView({
               onTurn={(patch) => onTurn(turn.id, patch)}
             />
           )}
+          {last && !props.earlierExchange && props.next(proposal === 'fix' && !general)}
         </>
       ) : turn.stopped ? (
         <p className="text-muted-foreground text-xs">

@@ -46,6 +46,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::cli::piped::read_stdin;
 use crate::profile::{config, context};
+use crate::sessions::input::browser_open;
 
 const MASK: &str = "[redacted]";
 
@@ -435,6 +436,26 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                     response.status, reason, response.elapsed_ms, response.bytes
                 ),
             )
+        }
+        "api token" => {
+            let ask: transport::token::Ask = serde_json::from_str(&input()?).map_err(|_| {
+                Failure::usage("Pipe JSON with grant (authorizationCode, clientCredentials, password or refreshToken), tokenUrl and clientId on stdin.")
+            })?;
+            crate::profile::managed::current()
+                .map_err(|_| Failure::usage("Check the managed configuration."))?;
+            let running = ask
+                .attempt
+                .as_deref()
+                .map(|id| Named::begin(call, Scope::Exchange, id))
+                .transpose()?;
+            let stopped = || running.as_ref().is_some_and(Named::cancelled);
+            let token = ask
+                .token(&stopped, |url| match browser_open::open_external(url) {
+                    Some(Ok(_)) => Ok(()),
+                    _ => Err("Could not open the browser.".into()),
+                })
+                .map_err(Failure::usage)?;
+            (token, "Got an access token. Use --json to read it.".into())
         }
         "api investigate" | "api proposal" => {
             let code = match call.flag("project") {

@@ -1,21 +1,9 @@
 import type { ApiCollection, ApiCookie, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { useState } from 'react';
-import { type Credentials, initialCredentials } from '../editor/send/authorization';
 import { connectionFields, type Material } from '../editor/send/connectionFields';
-import { placeholder, sendDetails } from '../editor/send/sendDetails';
-import { effectiveVariables } from '../editor/variables/scope';
-
-function originOf(request: ApiRequest, variables: ApiPair[]) {
-  const known = effectiveVariables(variables);
-  try {
-    const url = new URL(
-      request.url.replace(placeholder, (_, key: string) => known.get(key.trim())?.row.value ?? ''),
-    );
-    return ['http:', 'https:'].includes(url.protocol) ? url.origin : '';
-  } catch {
-    return '';
-  }
-}
+import { destinationFor } from '../editor/send/destination';
+import { type Credentials, initialCredentials } from '../editor/send/schemes';
+import { sendDetails } from '../editor/send/sendDetails';
 
 /** What the selected requests need privately. It goes to one origin and is dropped with the dialog. */
 export function useRunAccess(
@@ -48,7 +36,7 @@ export function useRunAccess(
   const [origin, setOrigin] = useState<string>();
 
   const first = details.find((d) => d.scheme || d.names.some((n) => names.includes(n)));
-  const destination = origin ?? originOf(first?.request ?? selected[0] ?? empty, variables);
+  const destination = origin ?? destinationFor(first?.request ?? selected[0] ?? empty, variables);
   const credentials =
     typed && typed.scheme === scheme ? typed.credentials : initialCredentials(scheme);
   const once = names.flatMap((key) => {
@@ -62,6 +50,7 @@ export function useRunAccess(
     names,
     values,
     setValue: (key: string, value: string) => setValues({ ...values, [key]: value }),
+    scheme,
     credentials,
     setCredentials: (next: Credentials) => scheme && setTyped({ scheme, credentials: next }),
     fields,

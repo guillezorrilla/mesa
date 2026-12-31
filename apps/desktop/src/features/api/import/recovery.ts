@@ -1,10 +1,24 @@
-import type { ApiLibrary } from '@mesa/core/browser';
+import type { ApiLibrary, ApiWorkspace } from '@mesa/core/browser';
 import type { ImportBatch } from './migration';
 
 // Keep only affected definitions. Reports may contain local paths and error messages.
-export function checkpoint(revision: number, batch?: ImportBatch): ApiLibrary['importUndo'] {
+export function checkpoint(
+  revision: number,
+  batch: ImportBatch | undefined,
+  saving: ApiWorkspace[],
+): ApiLibrary['importUndo'] {
   const first = batch?.values().next().value;
   if (!batch || !first) return;
+  // Saving one request can leave the import itself unsaved, with nothing yet to undo.
+  const has = (kept: { id: string }[], items: { id: string }[]) =>
+    items.every((item) => kept.some(({ id }) => id === item.id));
+  const kept = Array.from(batch.values()).every(({ workspace: { id }, draft }) => {
+    const now = saving.find((workspace) => workspace.id === id);
+    return (
+      now && has(now.collections, draft.collections) && has(now.environments, draft.environments)
+    );
+  });
+  if (!kept) return;
   const destinations = Array.from(batch.values(), ({ workspace, draft, appliedView }) => {
     const { id, name, view } = workspace;
     const collections = new Set(draft.collections.map((item) => item.id));

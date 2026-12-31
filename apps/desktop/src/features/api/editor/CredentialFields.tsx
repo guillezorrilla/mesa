@@ -1,60 +1,119 @@
+import type { ApiAuthScheme } from '@mesa/core/browser';
+import { FoldGroup } from '@/components/lists/FoldGroup';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import type { Credentials } from './send/authorization';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { AuthRow } from './AuthFrame';
+import { SecretInput } from './SecretInput';
+import { type CredentialField, type Credentials, shownFields } from './send/schemes';
 
-const labels = {
-  authorizeUrl: 'Authorization URL',
-  tokenUrl: 'Token URL',
-  clientId: 'Public client ID',
-  issuer: 'Issuer',
-  audience: 'Audience',
-  signingSecret: 'Signing secret (at least 32 bytes)',
-  keyId: 'Key ID',
-  privateKey: 'RSA private key (Base64 PKCS#8 DER)',
-  consumerKey: 'Consumer key',
-  consumerSecret: 'Consumer secret',
-  token: 'Token',
-  tokenSecret: 'Token secret',
-  accessToken: 'Access token',
-  clientToken: 'Client token',
-  clientSecret: 'Client secret',
-  hawkId: 'Hawk ID',
-  hawkKey: 'Hawk key',
-  username: 'Username',
-  password: 'Password',
-  accessKey: 'Access key ID',
-  secretKey: 'Secret access key',
-  region: 'AWS region',
-  service: 'AWS service',
-  sessionToken: 'Session token (optional)',
-};
-
+/** What one scheme signs with, its rarer options folded. */
 export function CredentialFields({
+  scheme,
   credentials,
   change,
+  idPrefix = 'credential-',
 }: {
+  scheme: ApiAuthScheme;
   credentials: Credentials;
   change: (value: Credentials) => void;
+  idPrefix?: string;
 }) {
-  return Object.entries(credentials).map(([key, value]) => {
-    const visible = ['region', 'service', 'authorizeUrl', 'tokenUrl'].includes(key);
-    return (
-      <Label key={key} htmlFor={`credential-${key}`} className="grid gap-1 text-sm">
-        {labels[key as keyof typeof labels]}
-        <Input
-          id={`credential-${key}`}
-          className="focus-visible:transition-none"
-          type={visible ? 'text' : 'password'}
-          autoComplete={visible ? 'off' : 'new-password'}
-          spellCheck={false}
-          required={key !== 'sessionToken'}
-          value={value ?? ''}
-          onChange={(event) => {
-            const text = event.target.value;
-            change({ ...credentials, [key]: key === 'sessionToken' && !text ? undefined : text });
-          }}
+  const fields = shownFields(scheme, credentials);
+  const row = (field: CredentialField) => (
+    <AuthRow key={field.key} title={field.label} htmlFor={idPrefix + field.key}>
+      <CredentialInput
+        id={idPrefix + field.key}
+        field={field}
+        value={credentials[field.key]}
+        change={(value) => change({ ...credentials, [field.key]: value })}
+      />
+    </AuthRow>
+  );
+  const advanced = fields.filter((field) => field.advanced);
+  return (
+    <>
+      {fields.filter((field) => !field.advanced).map(row)}
+      {advanced.length > 0 && (
+        <FoldGroup name="Advanced configuration" folded>
+          <div className="grid gap-4 pt-2">{advanced.map(row)}</div>
+        </FoldGroup>
+      )}
+    </>
+  );
+}
+
+function CredentialInput({
+  id,
+  field: { kind, options = [], placeholder, optional, blank, label },
+  value,
+  change,
+}: {
+  id: string;
+  field: CredentialField;
+  value: Credentials[string];
+  change: (value: Credentials[string]) => void;
+}) {
+  const typed = (text: string) => change(optional && !blank && !text ? undefined : text);
+  const common = {
+    id,
+    size: 'sm',
+    placeholder: placeholder ?? label,
+    required: !optional,
+    value: `${value ?? ''}`,
+    onChange: (event: { target: { value: string } }) => typed(event.target.value),
+  } as const;
+  switch (kind) {
+    case 'check':
+      return (
+        <Checkbox
+          id={id}
+          className="mt-2"
+          checked={!!value}
+          onCheckedChange={(on) => change(on === true || undefined)}
         />
-      </Label>
-    );
-  });
+      );
+    case 'select':
+      return (
+        <NativeSelect
+          id={id}
+          size="sm"
+          value={`${value ?? options[0]}`}
+          onChange={(event) => change(event.target.value)}
+        >
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </NativeSelect>
+      );
+    case 'json': {
+      const { size: _, ...rest } = common;
+      return <Textarea {...rest} rows={4} spellCheck={false} className="font-mono text-xs" />;
+    }
+    case 'number':
+      return (
+        <Input
+          {...common}
+          type="number"
+          min={1}
+          onChange={(event) =>
+            change(event.target.value ? Math.trunc(Number(event.target.value)) : undefined)
+          }
+        />
+      );
+    case 'text':
+      return (
+        <Input
+          {...common}
+          autoComplete="off"
+          spellCheck={false}
+          className="focus-visible:transition-none"
+        />
+      );
+    default:
+      return <SecretInput {...common} />;
+  }
 }

@@ -11,6 +11,7 @@ import { CredentialFields } from './CredentialFields';
 import { schemeLabels } from './send/authorization';
 import { CookieFields } from './send/CookieFields';
 import { useSendValues } from './send/useSendValues';
+import type { TypedAuth } from './send/useTypedAuth';
 
 export function SendDialog({
   request,
@@ -19,6 +20,7 @@ export function SendDialog({
   scheme,
   picks = [],
   jar = '',
+  typed,
   close,
   send,
 }: {
@@ -29,6 +31,8 @@ export function SendDialog({
   picks?: Uploads['picks'];
   /** The workspace whose kept certificates may stand in for a path. */
   jar?: string;
+  /** What the Authorization tab already holds for this destination. */
+  typed?: Pick<TypedAuth, 'credentials' | 'values'>;
   close: () => void;
   send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
@@ -42,8 +46,11 @@ export function SendDialog({
     destination,
     urlNames,
     extra,
+    once,
+    unknown,
     setValue,
     credentials,
+    complete,
     setCredentials,
     cookies,
     setCookies,
@@ -52,7 +59,7 @@ export function SendDialog({
     setMaterial,
     has,
     ready,
-  } = useSendValues(request, variables, names, scheme, kept.data?.certificates);
+  } = useSendValues(request, variables, names, scheme, kept.data?.certificates, typed);
   return (
     <ActionDialog
       title={
@@ -76,7 +83,7 @@ export function SendDialog({
       }}
       onSubmit={() => {
         close();
-        send(extra, { ...material, origin: destination, cookies, credentials });
+        send(once, { ...material, origin: destination, cookies, credentials: complete });
       }}
       onCancel={close}
     >
@@ -93,7 +100,9 @@ export function SendDialog({
             token once and discards the grant after this send.
           </p>
         )}
-        {credentials && <CredentialFields credentials={credentials} change={setCredentials} />}
+        {scheme && credentials && (
+          <CredentialFields scheme={scheme} credentials={credentials} change={setCredentials} />
+        )}
         {picks.map(({ index, file }) => (
           <p className="break-all text-sm" key={index ?? 'binary'}>
             {index === undefined ? 'Binary body' : `Field ${index + 1}`} - {file.name} ({file.size}{' '}
@@ -123,6 +132,7 @@ export function SendDialog({
         {!request.client && settings.cookies && (
           <CookieFields cookies={cookies} change={setCookies} />
         )}
+        {unknown && <ErrorLine>A variable named here has no value.</ErrorLine>}
         {!request.client && !settings.verifyTls && (
           <ErrorLine>TLS verification is off for this request.</ErrorLine>
         )}

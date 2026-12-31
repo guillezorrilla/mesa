@@ -3,8 +3,9 @@ mod auth;
 mod connection;
 mod exchange;
 mod oauth;
-mod provider;
 mod request;
+mod sign;
+pub(super) mod token;
 mod upload;
 
 pub(crate) use connection::Connection;

@@ -16,6 +16,7 @@ import { DescriptionField } from '../editor/DescriptionField';
 import { PairTable } from '../editor/PairTable';
 import { SendDialog } from '../editor/SendDialog';
 import { sendDetails } from '../editor/send/sendDetails';
+import { type TypedStore, useTypedAuth } from '../editor/send/useTypedAuth';
 import { UrlField } from '../editor/UrlField';
 import type { Offer } from './Catalog';
 import {
@@ -39,12 +40,14 @@ export function ProtocolPanel({
   collection,
   client,
   variables,
+  typedStore,
   onChange,
 }: {
   request: ApiRequest;
   collection: ApiCollection;
   client: ApiProtocol;
   variables: ApiPair[];
+  typedStore: TypedStore;
   onChange: (request: ApiRequest) => void;
 }) {
   const remote = usePlace().machine;
@@ -60,12 +63,20 @@ export function ProtocolPanel({
   const busy = run.state === 'Running' || stopping;
   const outgoing =
     client.kind === 'Kafka' && client.operation === 'Consume' ? { ...request, body: '' } : request;
-  const { names, inherited, scheme } = sendDetails(outgoing, variables, collection.authorization);
+  const { names, inherited, scheme, secrets } = sendDetails(
+    outgoing,
+    variables,
+    collection.authorization,
+  );
   const supported =
     inherited && (typeof inherited[1] !== 'string' || inherited[1] === 'none')
       ? inherited
       : undefined;
   const signed = login && scheme === 'basic';
+  const typed = useTypedAuth(typedStore, [collection.id, request.id], request, variables, {
+    scheme: signed ? scheme : undefined,
+    secrets,
+  });
   const needsAuth =
     (!!scheme && !signed) ||
     request.auth === 'blocked' ||
@@ -216,12 +227,15 @@ export function ProtocolPanel({
         {tab === 'auth' && headless && (
           <LoginSection
             auth={request.auth}
+            typed={typed}
             onChange={(auth) => onChange({ ...request, headers: [], auth })}
           />
         )}
         {tab === 'auth' && !headless && (
           <AuthorizationPanel
             headersOnly
+            typed={typed}
+            rule={supported?.[1]}
             headers={request.headers}
             auth={needsAuth ? 'blocked' : request.auth}
             inherited={
@@ -295,6 +309,7 @@ export function ProtocolPanel({
           variables={variables}
           names={names}
           scheme={signed ? scheme : undefined}
+          typed={typed.held}
           send={(extra, connection) => submit(prompt, extra, connection)}
           close={() => setPrompt(undefined)}
         />

@@ -20,6 +20,7 @@ import type { Migration } from './import/review';
 import type { SessionDraft } from './sessionDraft';
 import { duplicateWorkspace } from './workspaces/duplicateWorkspace';
 import { type Navigation, navigationOf, resume } from './workspaces/navigation';
+import { withItem } from './workspaces/withItem';
 
 const first: ApiWorkspace = {
   id: 'local',
@@ -194,14 +195,27 @@ export function useStudio(
   function openView(id: string) {
     return { ...view, current: id, tabs: tabs.includes(id) ? tabs : [...tabs, id] };
   }
-  function close(id: string) {
-    const next = tabs.filter((t) => t !== id);
+  function close(ids: string[]) {
+    const next = tabs.filter((t) => !ids.includes(t));
     update({
       view: {
         ...view,
         tabs: next,
-        current: current === id ? (next.at(-1) ?? collection?.id ?? '') : current,
+        current: ids.includes(current) ? (next.at(-1) ?? collection?.id ?? '') : current,
       },
+    });
+  }
+  function duplicateRequest(row: ApiRequest) {
+    const target = collections.find((c) => c.requests.includes(row));
+    if (!target) return;
+    const copy = { ...structuredClone(row), id: crypto.randomUUID(), name: `${row.name} copy` };
+    const at = target.requests.indexOf(row) + 1;
+    update({
+      collections: replace(collections, {
+        ...target,
+        requests: [...target.requests.slice(0, at), copy, ...target.requests.slice(at)],
+      }),
+      view: openView(copy.id),
     });
   }
   function add(items: Pick<ApiImport, 'collections' | 'environments'>) {
@@ -307,10 +321,17 @@ export function useStudio(
     setImports(reopen(data));
     setError('');
   }
-  function save(keepUndo: boolean) {
+  function save(keepUndo: boolean, workspaces = library.workspaces) {
     start(async () => {
-      const importUndo = keepUndo ? checkpoint(library.revision, imports[0]) : undefined;
-      const result = await call('api.save', { ...library, importUndo, undoUnavailable: undefined });
+      const importUndo = keepUndo
+        ? checkpoint(library.revision, imports[0], workspaces)
+        : undefined;
+      const result = await call('api.save', {
+        ...library,
+        workspaces,
+        importUndo,
+        undoUnavailable: undefined,
+      });
       if (!result.ok) {
         const details = result.error.details as { reason?: string } | undefined;
         setError(
@@ -322,9 +343,9 @@ export function useStudio(
       }
       if (!keepUndo) setImports(imports.slice(1));
       // Preserve draft identities used for exchange comparisons.
-      const saved = { ...result.data, workspaces: library.workspaces };
-      setSaved(saved);
-      setLibrary(saved);
+      const next = { ...result.data, workspaces: library.workspaces };
+      setSaved(workspaces === library.workspaces ? next : { ...result.data, workspaces });
+      setLibrary(next);
       setError('');
     });
   }
@@ -364,6 +385,7 @@ export function useStudio(
     },
     open: (row: ApiRequest) => update({ view: openView(row.id) }),
     close,
+    duplicateRequest,
     receive,
     add,
     migrate,
@@ -373,6 +395,11 @@ export function useStudio(
     create,
     edit,
     save: () => save(true),
+    /** Saves one request, environment or collection and leaves every other draft as it is. */
+    saveOne: (id: string) => {
+      const next = withItem(saved.workspaces, workspace, id);
+      if (next !== saved.workspaces) save(true, next);
+    },
     saveWithoutUndo: typeof error !== 'string' && !newer ? () => save(false) : undefined,
     reload,
     exchanges,

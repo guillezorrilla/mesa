@@ -9,15 +9,11 @@ import { useFixInCode } from './useFixInCode';
 /** The button that fixes an answer's finding in code, asking for the project when none is known. */
 export function FixInCode(props: Parameters<typeof useFixInCode>[0]) {
   const fix = useFixInCode(props);
-  const { turn, ask } = props;
-  // A proposal made in the project has its own start, and a started fix its own link.
-  const proposed = !ask.general && turn.kind !== 'ask' && turn.reply?.includes('```mesa-fix');
-  if (turn.fix || proposed) return null;
   return (
     <>
       <Button type="button" size="sm" className="col-span-full text-xs" onClick={fix.fix}>
         <CodeXml aria-hidden />
-        {fix.acting && !fix.choosing ? 'Starting...' : 'Fix in code'}
+        {fix.here ? 'Fix in code in this session' : 'Fix in code'}
       </Button>
       {!fix.choosing && <ErrorLine className="col-span-full">{fix.error}</ErrorLine>}
       {fix.choosing && <ProjectDialog {...fix} />}

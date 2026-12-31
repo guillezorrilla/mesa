@@ -3,7 +3,7 @@ import type { ApiPair } from '@mesa/core/browser';
 type Source = { name: string; variables: ApiPair[] };
 type Kind = 'collection' | 'environment';
 export type VariableScope = {
-  collection: Source;
+  collection: Source & { id: string };
   environment?: Source;
   change: (kind: Kind, variables: ApiPair[]) => void;
   jump: (kind: Kind) => void;

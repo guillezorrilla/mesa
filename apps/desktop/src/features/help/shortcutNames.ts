@@ -21,7 +21,8 @@ export const PROJECT = [
   ['Start session from the goal box', FIXED_SHORTCUTS.startSession],
 ] as const;
 export const FILE_AREA = [
-  ['Save the file', FIXED_SHORTCUTS.saveFile],
+  ['Save the file or API request', FIXED_SHORTCUTS.saveFile],
+  ['New API request', FIXED_SHORTCUTS.newRequest],
   ['Close the tab', FIXED_SHORTCUTS.closeTab],
   ['Go to the tab shown before', FIXED_SHORTCUTS.previousTab],
   ['Wrap long lines, or not', FIXED_SHORTCUTS.wrapLines],

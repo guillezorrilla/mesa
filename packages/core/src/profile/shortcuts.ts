@@ -35,6 +35,8 @@ export const FIXED_SHORTCUTS = {
   saveFile: 'Mod+S',
   closeTab: 'Mod+W',
   previousTab: 'Ctrl+Tab',
+  // In API Studio, whose tabs save and close with the two keys above.
+  newRequest: 'Mod+T',
   wrapLines: 'Alt+Z',
   nextView: 'Mod+Shift+V',
   findInText: 'Mod+F',

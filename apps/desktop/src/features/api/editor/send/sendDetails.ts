@@ -1,6 +1,6 @@
 import type { ApiAuthorization, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { effectiveVariables, needsValue } from '../variables/scope';
-import { isAuth } from './authorization';
+import { isAuth, queryKey } from './authorization';
 
 /** Values Mesa makes for each send, by the names Postman gives them. */
 const generated = new Set(['$guid', '$randomUUID', '$timestamp', '$isoTimestamp', '$randomInt']);
@@ -30,10 +30,14 @@ function missingNames(request: ApiRequest, variables: ApiPair[]) {
     }
   }
   // An unrelated environment default must never silently become a credential.
-  for (const header of request.headers.filter(isAuth)) {
-    for (const key of namesIn(header.value)) if (key) names.add(key);
-  }
+  for (const key of credentialNames(request)) names.add(key);
   return [...names];
+}
+
+/** The variables that carry a request's own token or key. */
+function credentialNames(request: ApiRequest) {
+  const rows = [...request.headers.filter(isAuth), queryKey(request)];
+  return rows.flatMap((row) => (row ? namesIn(row.value) : [])).filter((key) => !!key) as string[];
 }
 
 export function sendDetails(
@@ -52,5 +56,11 @@ export function sendDetails(
     typeof rule === 'string' && rule !== 'blocked' && rule !== 'none' ? rule : undefined;
   const effective =
     typeof rule === 'object' ? { ...request, headers: [...request.headers, rule] } : request;
-  return { inherited, scheme, names: missingNames(effective, variables) };
+  return {
+    inherited,
+    scheme,
+    names: missingNames(effective, variables),
+    /** Those of `names` the Authorization tab has a field for. */
+    secrets: credentialNames(effective),
+  };
 }

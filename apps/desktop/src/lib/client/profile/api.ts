@@ -28,6 +28,8 @@ import type {
   ApiRun,
   ApiRunReport,
   ApiSuggestion,
+  ApiToken,
+  ApiTokenAsk,
   ApiUpload,
 } from '@mesa/core/browser';
 import { type At, at, command, commandWithStdin } from '../spec';
@@ -166,6 +168,10 @@ export const apiCommands = {
   'api.cancelRun': commandWithStdin<{ runId: string }, { cancelled: boolean }>(
     () => ['api', 'cancel'],
     (data) => JSON.stringify(data),
+  ),
+  'api.token': commandWithStdin<ApiTokenAsk, ApiToken>(
+    () => ['api', 'token'],
+    (ask) => JSON.stringify(ask),
   ),
   'api.cancel': commandWithStdin<{ cancel: string }, { cancelled: boolean }>(
     () => ['api', 'send'],

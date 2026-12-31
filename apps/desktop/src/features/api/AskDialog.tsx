@@ -287,28 +287,33 @@ export function AskDialog(
             }
             moving={s.acting}
             onFile={(project, file) => leave(() => props.onFile(project, file))}
+            next={(proposed) =>
+              request &&
+              last && (
+                <FollowUpActions
+                  canEdit={s.canEditRequest}
+                  disabled={s.acting || s.waits || s.working}
+                  choose={(kind) => {
+                    if (s.general && kind !== 'request') props.addChat(kind);
+                    else change(() => ({ kind }));
+                    goal.current?.focus();
+                  }}
+                >
+                  {!last.fix && !proposed && (
+                    <FixInCode
+                      {...props}
+                      ask={s}
+                      conversation={active}
+                      onTurn={(patch) =>
+                        change((now) => changeTurn(now, active.session, last.id, patch))
+                      }
+                      onSession={openSession}
+                    />
+                  )}
+                </FollowUpActions>
+              )
+            }
           />
-        )}
-        {request && active && last?.reply && !s.earlierExchange && (
-          <FollowUpActions
-            canEdit={s.canEditRequest}
-            disabled={s.acting || s.waits || s.working}
-            choose={(kind) => {
-              if (s.general && kind !== 'request') props.addChat(kind);
-              else change(() => ({ kind }));
-              goal.current?.focus();
-            }}
-          >
-            <FixInCode
-              {...props}
-              key={last.id}
-              ask={s}
-              conversation={active}
-              turn={last}
-              onTurn={(patch) => change((now) => changeTurn(now, active.session, last.id, patch))}
-              onSession={openSession}
-            />
-          </FollowUpActions>
         )}
         {s.kind === 'tests' && s.preview && (
           <CoveragePanel

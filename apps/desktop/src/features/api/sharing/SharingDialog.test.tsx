@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
+  chooseAuth,
   click,
   envelope,
   failure,
@@ -282,7 +283,7 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
     document.querySelector<HTMLButtonElement>(`aside button[title="${request.name}"]`) ?? undefined,
   );
   expect(button('Send')?.disabled).toBe(true);
-  await click(radio('Bearer token'));
+  await chooseAuth('bearer');
   expect(button('Send')?.disabled).toBe(false);
   const open = vi.fn<(draft: SessionDraft) => void>();
   await renderWithMesa(

@@ -20,6 +20,7 @@ import { ContractDialog } from './contract/ContractDialog';
 import { BreadcrumbField } from './editor/BreadcrumbField';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
+import { useTypedStore } from './editor/send/useTypedAuth';
 import { ImportDialog, type SharedRequest } from './ImportDialog';
 import { ImportReceipt } from './import/ImportReceipt';
 import { type LocalDialog, LocalDialogs } from './local/LocalDialogs';
@@ -96,6 +97,7 @@ function Workbench({
     onDirtyChange?.(s.dirty);
   }, [s.dirty, onDirtyChange]);
   const backend = useBackendDraft(s, draft, clearDraft);
+  const typedStore = useTypedStore();
   const { workspace, collection, request, environment } = s;
   const investigationResponse = s.last?.response ?? s.last?.partial;
   const screen = useRef<HTMLDivElement>(null);
@@ -267,6 +269,7 @@ function Workbench({
                   client={request.client}
                   collection={collection}
                   variables={s.variables}
+                  typedStore={typedStore}
                   onChange={s.change}
                 />
               ) : (
@@ -296,6 +299,7 @@ function Workbench({
                   defaults={workspace.defaults}
                   setDefaults={s.setDefaults}
                   authorization={collection.authorization}
+                  typedStore={typedStore}
                   askResponse={ask}
                   source={s.source}
                   onSend={s.send}

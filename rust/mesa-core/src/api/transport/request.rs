@@ -38,6 +38,8 @@ pub(in crate::api) struct Resolved<'a> {
     pub(super) upload: Option<Upload>,
     pub(super) options: String,
     pub(in crate::api) private: Vec<String>,
+    /// The query pairs a signature added to `url`, which a redirect may bring back.
+    pub(super) signed: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
 }
 
@@ -180,6 +182,7 @@ impl<'a> Resolved<'a> {
             options: config,
             headers: fields,
             private,
+            signed: vec![],
         })
     }
 

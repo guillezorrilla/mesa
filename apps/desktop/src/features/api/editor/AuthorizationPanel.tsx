@@ -1,223 +1,184 @@
-import type { ApiAuthScheme, ApiPair, ApiRequest } from '@mesa/core/browser';
-import { useId, useState } from 'react';
-import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import type { ApiAuthorization, ApiAuthScheme, ApiPair, ApiRequest } from '@mesa/core/browser';
+import { CornerDownRight, LockOpen } from 'lucide-react';
+import { useId } from 'react';
+import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { Input } from '@/components/ui/input';
-import { SettingRow } from '@/features/settings/SettingRow';
-import { SettingSection } from '@/features/settings/SettingSection';
-import { isAuth, KEY_NOTE, namesAuthorization, schemeLabels } from './send/authorization';
+import { Notice } from '@/components/status/Notice';
+import { Muted } from '@/components/text/Muted';
+import { AuthFrame } from './AuthFrame';
+import type { AuthChoice } from './AuthTypeMenu';
+import { CredentialFields } from './CredentialFields';
+import { HeaderFields, type HeaderKind, readRow, startRow } from './HeaderFields';
+import { isAuth, schemeLabels } from './send/authorization';
+import { placements } from './send/schemes';
+import type { Typed } from './send/useTypedAuth';
+import { TokenForm } from './TokenForm';
 
-type Kind = 'none' | 'bearer' | 'encoded' | 'key' | 'signed';
-
-const start: Record<Exclude<Kind, 'none'>, Pick<ApiPair, 'key' | 'value' | 'description'>> = {
-  signed: { key: 'Authorization', value: '{{signedHeader}}', description: 'Signed authorization' },
-  bearer: { key: 'Authorization', value: 'Bearer {{token}}', description: '' },
-  encoded: { key: 'Authorization', value: 'Basic {{basicAuth}}', description: '' },
-  key: { key: 'X-API-Key', value: '{{apiKey}}', description: KEY_NOTE },
+const own = new Set<ApiAuthScheme>(['edgeGrid', 'asap', 'awsSigV4', 'ntlm']);
+const abouts: Record<string, string> = {
+  inherit: 'This request uses the authorization of its folder or collection.',
+  digest: 'Mesa answers the server’s challenge, so a send can take two requests.',
+  ntlm: 'Mesa answers the server’s challenge, so a send can take two requests.',
+  signed: 'For a value another tool has already signed.',
+  encoded: 'For a username and password that are already encoded.',
+  oauth2Pkce: 'For a loopback test provider that redirects at once, without a browser.',
 };
-const guides = {
-  signed: 'the complete precomputed Authorization header value, including its scheme',
-  bearer: 'the access token, including a JWT or OAuth 2 access token, without the word Bearer',
-  encoded: 'username:password already encoded as Base64, without the word Basic',
-  key: 'the API key',
-};
+const generated = 'The authorization data is generated when you send the request.';
 
-function read(row: ApiPair) {
-  const match = /^(?:(bearer|basic)\s+)?\{\{\s*([^{}\s][^{}]*)\}\}$/i.exec(row.value.trim());
-  if (!match?.[2] || (match[1] && !namesAuthorization(row))) return;
-  const scheme = match[1]?.toLowerCase();
-  const kind =
-    row.description === 'Signed authorization'
-      ? 'signed'
-      : scheme === 'basic'
-        ? 'encoded'
-        : scheme === 'bearer'
-          ? scheme
-          : 'key';
-  return { row, kind, variable: match[2].trim() } as const;
-}
-
-const bare = (text: string) => text.trim().replace(/^\{\{\s*|\s*\}\}$/g, '');
-// shortcut: the length limit stops most pasted secrets, not a short password; pick from the
-// defined variables once the panel is given them.
-const isVariable = (name: string) => /^[A-Za-z_][\w.-]{0,31}$/.test(name);
-const isHeader = (name: string) =>
-  /^[!#$%&'*+.^_`|~\w-]+$/.test(name) && !/^(host|content-length|transfer-encoding)$/i.test(name);
-
-function NameField({
-  id,
-  value,
-  clean,
-  valid,
-  problem,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  clean: (text: string) => string;
-  valid: (name: string) => boolean;
-  problem: string;
-  onChange: (name: string) => void;
-}) {
-  const [draft, edit] = useState<{ original: string; text: string }>();
-  const invalid = draft !== undefined && !valid(clean(draft.text));
-  return (
-    <div className="w-56 space-y-1">
-      <Input
-        id={id}
-        size="sm"
-        className="font-mono focus-visible:transition-none"
-        autoComplete="off"
-        spellCheck={false}
-        value={draft?.text ?? value}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? `${id}problem` : undefined}
-        onChange={(e) => {
-          const text = e.target.value;
-          const original = draft?.original ?? value;
-          edit({ original, text });
-          // Refused text may be a secret, so not even its start is kept.
-          onChange(valid(clean(text)) ? clean(text) : original);
-        }}
-        onBlur={() => edit(undefined)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          if (e.key === 'Escape' && draft) {
-            onChange(draft.original);
-            e.stopPropagation();
-            edit(undefined);
-          }
-        }}
-      />
-      {invalid && (
-        <ErrorLine id={`${id}problem`} className="text-xs">
-          {problem}
-        </ErrorLine>
-      )}
-    </div>
-  );
-}
-
-export function AuthorizationPanel({
-  headers,
-  auth,
-  headersOnly = false,
-  inherited,
-  onChange,
-}: {
+type Props = {
   headers: ApiPair[];
   auth?: ApiRequest['auth'];
   headersOnly?: boolean;
+  /** What the parent does, when the request can inherit. */
   inherited?: string;
-  onChange: (headers: ApiPair[], scheme?: ApiAuthScheme | 'inherit') => void;
-}) {
-  const id = useId();
-  const rows = headers.filter(isAuth);
-  const chosen = rows.length === 1 && rows[0] ? read(rows[0]) : undefined;
-  const custom = rows.length > 0 && !chosen;
+  rule?: ApiAuthorization[string];
+  /** The API key in the URL, where the request has one to change. */
+  query?: { key?: ApiPair };
+  /** The fields' values. Without it only the type is chosen here. */
+  typed?: Typed;
+  onChange: (headers: ApiPair[], scheme?: ApiAuthScheme | 'inherit', queryKey?: ApiPair) => void;
+};
 
-  function put(next?: ApiPair, scheme?: ApiAuthScheme | 'inherit') {
+export function AuthorizationPanel(props: Props) {
+  const { headers, auth, headersOnly = false, inherited, rule, query, typed, onChange } = props;
+  const id = useId();
+  const rows = [...headers.filter(isAuth), ...(query?.key ? [query.key] : [])];
+  const chosen = rows.length === 1 && rows[0] ? readRow(rows[0]) : undefined;
+  const custom = rows.length > 0 && !chosen;
+  const inQuery = !!query?.key;
+
+  function put(next?: ApiPair, scheme?: ApiAuthScheme | 'inherit', toQuery = false) {
     const others = headers.filter((row) => !isAuth(row));
     const at = headers.findIndex(isAuth);
-    if (next) others.splice(at < 0 ? others.length : at, 0, next);
-    onChange(others, scheme);
+    if (next && !toQuery) others.splice(at < 0 ? others.length : at, 0, next);
+    onChange(others, scheme, toQuery ? next : undefined);
   }
 
+  const schemes = Object.entries(schemeLabels) as [ApiAuthScheme, string][];
+  const offered = headersOnly
+    ? []
+    : schemes.filter(([kind]) => kind !== 'oauth2Pkce' || auth === kind);
+  const groups: AuthChoice[][] = [
+    inherited ? [['inherit', 'Inherit auth from parent']] : [],
+    [
+      ['key', 'API Key'],
+      ...offered.slice(0, 1),
+      ['bearer', 'Bearer Token'],
+      ...offered.slice(1).filter(([kind]) => !own.has(kind)),
+    ],
+    offered.filter(([kind]) => own.has(kind)),
+    [
+      ...(headersOnly || chosen?.kind === 'encoded'
+        ? [['encoded', 'Basic Auth (Base64)'] as const]
+        : []),
+      ['signed', 'Signed header'],
+      ['none', 'No Auth'],
+    ],
+  ];
+  const value = auth ?? (custom ? 'custom' : (chosen?.kind ?? 'none'));
+  const title =
+    groups.flat().find(([kind]) => kind === value)?.[1] ??
+    (value === 'custom' ? 'Custom' : 'Choose a type');
+  // A parent's rule is changed there, and its values are typed here.
+  const scheme =
+    auth === 'inherit'
+      ? typeof rule === 'string' && rule !== 'none'
+        ? rule
+        : undefined
+      : auth === 'blocked'
+        ? undefined
+        : auth;
+  const parent = auth === 'inherit' && typeof rule === 'object' ? readRow(rule) : undefined;
+  const header = auth === 'inherit' ? parent : auth ? undefined : chosen;
+  const spot = scheme && placements[scheme];
+  const place =
+    spot && typed?.credentials
+      ? {
+          url: spot.url,
+          on: !!typed.credentials.query,
+          change: (url: boolean) =>
+            typed.setCredentials({ ...typed.credentials, query: url ? spot.on : undefined }),
+        }
+      : value === 'key' && query && chosen
+        ? {
+            url: 'Query params',
+            on: inQuery,
+            change: (url: boolean) =>
+              put({ ...chosen.row, key: url ? 'api_key' : startRow.key.key }, undefined, url),
+          }
+        : undefined;
+  const asks = !!(scheme || header);
+  const bare = value === 'none' || (auth === 'inherit' && !(asks && typed));
   return (
-    <SettingSection
-      id={id}
-      title="Authorization"
-      description="Credentials are entered when you send and discarded afterwards."
-      note={
-        auth === 'awsSigV4'
-          ? 'Enter the AWS keys, region and service when you send. Include a session token for temporary keys.'
-          : auth === 'basic' || auth === 'digest' || auth === 'ntlm'
-            ? 'Enter a username and password when you send. Support depends on the installed curl.'
-            : chosen && (
-                <>
-                  Enter <code className="font-mono text-foreground">{chosen.variable}</code> when
-                  prompted. Use {guides[chosen.kind]}. The request saves only the variable's name,
-                  never its value.
-                </>
-              )
-      }
+    <AuthFrame
+      value={value}
+      title={title}
+      groups={groups}
+      place={place}
+      bare={bare}
+      about={abouts[value] ?? (value === 'none' || value === 'custom' ? undefined : generated)}
+      onChange={(kind) => {
+        if (kind === 'none') put();
+        else if (Object.hasOwn(startRow, kind)) put(startRow[kind as HeaderKind]);
+        else put(undefined, kind as ApiAuthScheme | 'inherit');
+      }}
     >
-      {(auth === 'oauth1' || auth === 'hawk' || auth === 'edgeGrid') && (
-        <p className="px-4 pt-3">Signing is available for requests without a body.</p>
+      {value === 'none' && (
+        <CenteredState
+          icon={LockOpen}
+          title="No Auth"
+          message="This request does not use any authorization."
+        />
       )}
+      {auth === 'inherit' &&
+        (bare ? (
+          <CenteredState icon={CornerDownRight} title={title} message={inherited} />
+        ) : (
+          <Muted>
+            {inherited}
+            {scheme && `: ${schemeLabels[scheme]}`}
+          </Muted>
+        ))}
       {auth === 'blocked' && (
         <ErrorLine>Imported authorization is unavailable. Choose a type before sending.</ErrorLine>
       )}
-      {auth === 'inherit' && <p className="px-4 pt-3">{inherited}</p>}
-      <SettingRow
-        title="Type"
-        description={
-          custom &&
-          'Custom authorization. Edit it in Headers or choose a type to replace all authorization headers.'
-        }
-      >
-        <SegmentedControl<Kind | 'custom' | 'inherit' | 'blocked' | ApiAuthScheme>
-          label="Authorization type"
-          className="w-fit max-w-full flex-wrap"
-          value={auth ?? (custom ? 'custom' : (chosen?.kind ?? 'none'))}
-          onChange={(kind) => {
-            if (kind === 'none') put();
-            else if (kind === 'key' || kind === 'signed' || kind === 'bearer' || kind === 'encoded')
-              put({ ...start[kind], enabled: true });
-            else if (kind !== 'custom' && kind !== 'blocked') put(undefined, kind);
-          }}
-          options={[
-            ...(inherited ? [['inherit', 'Inherit'] as const] : []),
-            ['none', 'No auth'],
-            ['bearer', 'Bearer token'],
-            ...(headersOnly ? [] : (Object.entries(schemeLabels) as [ApiAuthScheme, string][])),
-            ...(headersOnly || chosen?.kind === 'encoded'
-              ? [['encoded', 'Basic (Base64)'] as const]
-              : []),
-            ['key', 'API key'],
-            ['signed', 'Signed header'],
-          ]}
-        />
-      </SettingRow>
-      {chosen?.kind === 'key' && (
-        <SettingRow
-          title="Header name"
-          htmlFor={`${id}header`}
-          control={
-            <NameField
-              id={`${id}header`}
-              value={chosen.row.key}
-              clean={(text) => text.trim()}
-              valid={isHeader}
-              problem="Use a valid header name, such as X-API-Key."
-              onChange={(key) => put({ ...chosen.row, key, description: KEY_NOTE })}
-            />
-          }
+      {value === 'custom' && (
+        <p>
+          Custom authorization. Edit it in Headers or choose a type to replace all authorization
+          headers.
+        </p>
+      )}
+      {typed?.moved && asks && (
+        <Notice tone="warning" title={`The values you typed are for ${typed.moved}`}>
+          Type them again to use them with {typed.destination || 'the new address'}.
+        </Notice>
+      )}
+      {scheme && typed?.credentials && (
+        <CredentialFields
+          key={scheme}
+          idPrefix={id}
+          scheme={scheme}
+          credentials={typed.credentials}
+          change={typed.setCredentials}
         />
       )}
-      {chosen && (
-        <SettingRow
-          title="Variable name"
-          description={chosen.kind === 'encoded' && 'Holds the Base64 value'}
-          htmlFor={`${id}variable`}
-          control={
-            <NameField
-              key={chosen.kind}
-              id={`${id}variable`}
-              value={chosen.variable}
-              clean={bare}
-              valid={isVariable}
-              problem="Use a variable name up to 32 characters, starting with a letter or underscore."
-              onChange={(name) =>
-                put({
-                  ...chosen.row,
-                  value: `${chosen.kind === 'key' || chosen.kind === 'signed' ? '' : chosen.kind === 'encoded' ? 'Basic ' : 'Bearer '}{{${name}}}`,
-                })
-              }
-            />
-          }
+      {scheme === 'oauth2' && typed && <TokenForm id={id} typed={typed} />}
+      {header && !bare && (
+        <HeaderFields
+          id={id}
+          chosen={header}
+          query={inQuery}
+          typed={typed}
+          put={auth === 'inherit' ? undefined : (row) => put(row, undefined, inQuery)}
         />
       )}
-    </SettingSection>
+      {asks && !bare && (
+        <Muted size="xs">
+          {typed
+            ? 'Values stay in memory until you close API Studio and are never saved. Use {{name}} for a variable.'
+            : 'The values are typed on each request that uses this.'}
+        </Muted>
+      )}
+    </AuthFrame>
   );
 }

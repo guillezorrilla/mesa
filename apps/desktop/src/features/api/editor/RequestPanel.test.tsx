@@ -4,6 +4,7 @@ import { act, useState } from 'react';
 import { assert, expect, test } from 'vitest';
 import {
   attached,
+  authType,
   button,
   choose,
   click,
@@ -14,12 +15,12 @@ import {
   labelled,
   menuItems,
   press,
-  radio,
   renderWithMesa,
   tab,
 } from '@/lib/testing';
 import { fakePlatform } from '@/lib/testing/fakePlatform';
 import { RequestPanel } from './RequestPanel';
+import { useTypedStore } from './send/useTypedAuth';
 import type { VariableScope } from './variables/scope';
 
 const request: ApiRequest = {
@@ -43,7 +44,7 @@ const request: ApiRequest = {
 async function editor(
   initial = request,
   { collection, environment }: Pick<VariableScope, 'collection' | 'environment'> = {
-    collection: { name: 'Demo', variables: [] },
+    collection: { id: 'c', name: 'Demo', variables: [] },
   },
   fake = fakeBridge(),
   platform = fakePlatform(),
@@ -52,9 +53,11 @@ async function editor(
   function Editor() {
     const [presets, save] = useState<ApiPreset[]>([]);
     const [row, set] = useState(initial);
+    const typedStore = useTypedStore();
     return (
       <RequestPanel
         request={row}
+        typedStore={typedStore}
         presets={presets}
         savePreset={(preset) => save([...presets, preset])}
         variables={[...collection.variables, ...(environment?.variables ?? [])]}
@@ -77,7 +80,8 @@ async function editor(
 test('imported API keys stay editable and URL warnings use normalized variable names', async () => {
   const current = await editor();
   await click(tab('Authorization'));
-  expect(radio('API key')?.getAttribute('aria-checked')).toBe('true');
+  expect(authType()?.value).toBe('key');
+  await click(button('Advanced configuration'));
   await fill(document.querySelector<HTMLInputElement>('input[id$="variable"]'), 'shopKey');
   expect(current().headers).toEqual([{ ...request.headers[0], value: '{{shopKey}}' }]);
   await click(button('Send'));
@@ -94,12 +98,12 @@ test('imported API keys stay editable and URL warnings use normalized variable n
   });
   await click(tab('Authorization'));
   expect(document.body.textContent).toContain('Custom authorization');
-  expect(radio('No auth')?.getAttribute('aria-checked')).toBe('false');
+  expect(authType()?.value).toBe('custom');
 });
 
 test('blank overrides stay editable and require values at send time', async () => {
   const row = { key: 'token', value: 'default', enabled: true, description: '' };
-  const collection = { name: 'Fleet', variables: [row, { ...row, key: 'apiKey' }] };
+  const collection = { id: 'c', name: 'Fleet', variables: [row, { ...row, key: 'apiKey' }] };
   const environment = {
     name: 'Stage',
     variables: [
@@ -171,7 +175,7 @@ test('request editor composes and exports one draft without sending', async () =
       body: '{"id":9007199254740993,"id":{{order-id}}}',
       headers: [{ key: 'X-Trace', value: 'private', enabled: false, description: 'disabled' }],
     },
-    { collection: { name: 'Demo', variables: vars } },
+    { collection: { id: 'c', name: 'Demo', variables: vars } },
     fake,
     platform,
   );

@@ -16,7 +16,31 @@ import { useStartFix } from './useStartFix';
 const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What the person can do with an answer: correct the draft request, or start its fix or test task. */
-export function ProposalPanel(props: {
+export function ProposalPanel(props: Props) {
+  const { turn } = props;
+  const { fix } = turn;
+  return (
+    <>
+      <Proposal {...props} />
+      {fix && (
+        <div className="flex flex-wrap items-center gap-2">
+          {props.fixRow && <StateBadge state={props.fixRow.lastState.state} />}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="justify-self-start"
+            onClick={() => props.onSession(fix)}
+          >
+            {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+type Props = {
   fixRow?: TreeRow;
   conversation: Conversation;
   turn: Turn;
@@ -25,7 +49,9 @@ export function ProposalPanel(props: {
   onRequest: (request: ApiRequest) => void;
   onTurn: (patch: Partial<Turn>) => void;
   onSession: (id: string) => void;
-}) {
+};
+
+function Proposal(props: Props) {
   const { conversation, turn, request, read } = props;
   const general = conversation.project === GENERAL_PROJECT;
   if (turn.applied)
@@ -36,22 +62,8 @@ export function ProposalPanel(props: {
         The correction was applied. You have edited the request since.
       </p>
     );
-  const { fix } = turn;
-  if (fix)
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        {props.fixRow && <StateBadge state={props.fixRow.lastState.state} />}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="justify-self-start"
-          onClick={() => props.onSession(fix)}
-        >
-          {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
-        </Button>
-      </div>
-    );
+  // Once its session started, only a correction to the request is still open.
+  if (turn.fix && read?.data?.kind !== 'request') return null;
   if (read?.error) return <ErrorLine>{read.error}</ErrorLine>;
   if (!read) return null;
   const { data, confirm } = read;

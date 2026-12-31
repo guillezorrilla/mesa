@@ -148,6 +148,11 @@
       "example": "cat request.json | mesa api send --json"
     },
     {
+      "name": "api token",
+      "summary": "Get an OAuth 2 access token with an authorizationCode, clientCredentials, password or refreshToken grant from JSON on stdin. Nothing is kept",
+      "example": "cat grant.json | mesa api token --json"
+    },
+    {
       "name": "api handoff",
       "summary": "Preview a workspace handoff from a local Git repository, file and optional target revision on stdin",
       "example": "echo '{\"repository\":\"/work/fleet\",\"file\":\"fleet.mesa-api.json\",\"target\":\"HEAD\"}' | mesa api handoff --json"

@@ -186,7 +186,12 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
         attached.push(("project", text));
     }
     if let Some(answer) = &ask.answer {
-        attached.push(("answer", answer.clone()));
+        // Nobody can edit an answer, so a line that looks like a secret must not refuse it all.
+        let lines = answer.lines().map(|line| match secret_in(line.as_bytes()) {
+            Some(_) => "[A line that looked like a secret was left out]",
+            None => line,
+        });
+        attached.push(("answer", lines.collect::<Vec<_>>().join("\n")));
     }
     let clean = |text: &str| secret_in(text.as_bytes()).is_none();
     let clean_attachments = attached.iter().all(|(_, text)| clean(text));

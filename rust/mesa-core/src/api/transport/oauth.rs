@@ -3,7 +3,7 @@ use super::{
     Resolved,
     auth::{Credentials, valid},
     endpoint, parse,
-    provider::bearer,
+    sign::bearer,
 };
 use crate::api::{Auth, Response, Scheme, SendInput};
 use crate::shared::{
@@ -59,6 +59,56 @@ fn provider(raw: &str) -> Result<Url, &'static str> {
         return Err(LOCAL);
     }
     Ok(url)
+}
+
+/// One small exchange with a provider, whose answer stays in this process.
+pub(super) fn fetch(
+    url: &Url,
+    form: Option<String>,
+    options: String,
+    deadline: Instant,
+    stopped: &dyn Fn() -> bool,
+) -> Result<Response, &'static str> {
+    if stopped() {
+        return Err(CANCEL);
+    }
+    let left = deadline
+        .saturating_duration_since(Instant::now())
+        .as_millis() as u64;
+    if left == 0 {
+        return Err("OAuth 2 timed out before sending this hop.");
+    }
+    let request = Resolved {
+        url: url.clone(),
+        method: if form.is_some() { "POST" } else { "GET" },
+        body: form.unwrap_or_default(),
+        headers: vec![],
+        private: vec![],
+        signed: vec![],
+        upload: None,
+        options,
+    };
+    let mut command = Command::new(process::program(http::CURL));
+    command.env_clear().args(["-q", "-K", "-"]);
+    let result = process::capture_until(
+        &mut command,
+        left.div_ceil(1000),
+        Some(&request.curl_input(left)),
+        (REPLY_LIMIT + 1) as u64,
+        stopped,
+    );
+    if stopped() {
+        return Err(CANCEL);
+    }
+    let Some(process::Launched::Done(status, bytes, _)) = result else {
+        return Err(FAILED);
+    };
+    if !status.success() || bytes.len() > REPLY_LIMIT {
+        return Err(FAILED);
+    }
+    parse(&bytes, 0, None, false)
+        .map(|r| r.0)
+        .map_err(|_| FAILED)
 }
 
 impl<'a> Grant<'a> {
@@ -162,46 +212,7 @@ impl<'a> Grant<'a> {
     }
 
     fn request(&self, url: &Url, form: Option<String>) -> Result<Response, &'static str> {
-        if (self.stopped)() {
-            return Err(CANCEL);
-        }
-        let left = self
-            .deadline
-            .saturating_duration_since(Instant::now())
-            .as_millis() as u64;
-        if left == 0 {
-            return Err("OAuth 2 timed out before sending this hop.");
-        }
-        let request = Resolved {
-            url: url.clone(),
-            method: if form.is_some() { "POST" } else { "GET" },
-            body: form.unwrap_or_default(),
-            headers: vec![],
-            private: vec![],
-            upload: None,
-            options: String::new(),
-        };
-        let mut command = Command::new(process::program(http::CURL));
-        command.env_clear().args(["-q", "-K", "-"]);
-        let result = process::capture_until(
-            &mut command,
-            left.div_ceil(1000),
-            Some(&request.curl_input(left)),
-            (REPLY_LIMIT + 1) as u64,
-            self.stopped,
-        );
-        if (self.stopped)() {
-            return Err(CANCEL);
-        }
-        let Some(process::Launched::Done(status, bytes, _)) = result else {
-            return Err(FAILED);
-        };
-        if !status.success() || bytes.len() > REPLY_LIMIT {
-            return Err(FAILED);
-        }
-        parse(&bytes, 0, None, false)
-            .map(|r| r.0)
-            .map_err(|_| FAILED)
+        fetch(url, form, String::new(), self.deadline, self.stopped)
     }
 
     fn exchange(

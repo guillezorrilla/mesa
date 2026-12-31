@@ -1,5 +1,5 @@
 //! Only the scheme is saved. Credentials go directly to curl's stdin, outside template expansion.
-use super::Resolved;
+use super::{Resolved, sign};
 use crate::api::{Auth, Scheme};
 use crate::shared::net::http::quoted;
 use serde::Deserialize;
@@ -7,17 +7,11 @@ use serde::Deserialize;
 #[derive(Clone, Deserialize)]
 #[serde(untagged, deny_unknown_fields, rename_all_fields = "camelCase")]
 pub(crate) enum Credentials {
-    Jwt {
-        issuer: String,
-        audience: String,
-        signing_secret: String,
-    },
-    Asap {
-        issuer: String,
-        audience: String,
-        key_id: String,
-        private_key: String,
-    },
+    Jwt(sign::Jwt),
+    Asap(sign::Asap),
+    Oauth1(sign::Oauth1),
+    Hawk(sign::Hawk),
+    EdgeGrid(sign::EdgeGrid),
     Pkce {
         authorize_url: String,
         token_url: String,
@@ -25,25 +19,18 @@ pub(crate) enum Credentials {
     },
     Oauth2 {
         access_token: String,
-    },
-    Oauth1 {
-        consumer_key: String,
-        consumer_secret: String,
-        token: String,
-        token_secret: String,
-    },
-    Hawk {
-        hawk_id: String,
-        hawk_key: String,
-    },
-    EdgeGrid {
-        client_token: String,
-        client_secret: String,
-        access_token: String,
+        /// Bearer when absent.
+        header_prefix: Option<String>,
+        /// Send it as the access_token query parameter.
+        #[serde(default)]
+        query: bool,
     },
     Login {
         username: String,
         password: String,
+        /// NTLM only.
+        #[serde(default)]
+        domain: String,
     },
     Aws {
         access_key: String,
@@ -51,13 +38,18 @@ pub(crate) enum Credentials {
         region: String,
         service: String,
         session_token: Option<String>,
+        /// Sign the URL instead of adding headers.
+        #[serde(default)]
+        query: bool,
     },
 }
 
 impl Credentials {
     pub(super) fn login(&self) -> Option<(&str, &str)> {
         match self {
-            Self::Login { username, password } => Some((username, password)),
+            Self::Login {
+                username, password, ..
+            } => Some((username, password)),
             _ => None,
         }
     }
@@ -88,6 +80,7 @@ pub(super) fn apply(
             Err(invalid.into())
         };
     };
+    let account;
     let (user, password) = match (scheme, credentials.ok_or(invalid)?) {
         (
             Scheme::AwsSigV4,
@@ -97,12 +90,16 @@ pub(super) fn apply(
                 region,
                 service,
                 session_token,
+                query,
             },
         ) => {
             if !scope(region) || !scope(service) {
                 return Err(
                     "Enter an AWS region and service using letters, numbers and hyphens.".into(),
                 );
+            }
+            if *query {
+                return sign::apply(*scheme, credentials.ok_or(invalid)?, hop, verify_tls);
             }
             hop.options
                 .push_str(&format!("aws-sigv4 = \"aws:amz:{region}:{service}\"\n"));
@@ -118,16 +115,31 @@ pub(super) fn apply(
             }
             (access_key, secret_key)
         }
-        (method, Credentials::Login { username, password }) => {
+        (
+            method,
+            Credentials::Login {
+                username,
+                password,
+                domain,
+            },
+        ) => {
             hop.options.push_str(match method {
                 Scheme::Basic => "basic\n",
                 Scheme::Digest => "digest\n",
                 Scheme::Ntlm => "ntlm\n",
                 _ => return Err(invalid.into()),
             });
-            (username, password)
+            if domain.is_empty() {
+                (username, password)
+            } else if matches!(method, Scheme::Ntlm) && !domain.contains('\\') {
+                hop.private.push(username.clone());
+                account = format!("{domain}\\{username}");
+                (&account, password)
+            } else {
+                return Err("Only NTLM takes a domain, without a backslash.".into());
+            }
         }
-        (method, values) => return super::provider::apply(*method, values, hop, verify_tls),
+        (method, values) => return sign::apply(*method, values, hop, verify_tls),
     };
     if !valid(user) || user.contains(':') || !valid(password) {
         return Err(

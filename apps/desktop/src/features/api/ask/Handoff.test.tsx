@@ -24,11 +24,7 @@ const answer = 'The handler requires a note.';
 const other = 'Unrelated answer';
 
 let leave = () => {};
-function Draft(props: {
-  checkout?: string;
-  unlinked?: boolean;
-  onSession: (id: string) => void;
-}) {
+function Draft(props: { checkout?: string; unlinked?: boolean; onSession: (id: string) => void }) {
   const threads = useThreads(['draft']);
   const [left, setLeft] = useState(false);
   leave = () => setLeft(true);
@@ -226,10 +222,11 @@ test.each([
   expect(onSession).not.toHaveBeenCalled();
   await click(button(unlinked ? 'Start fix session' : 'Fix in code'));
   await attached();
-  expect(asks.at(-1)).toMatchObject({ project: true, ask: { kind: 'fix', answer } });
+  expect(asks.at(-1)).toMatchObject({ project: true, ask: { kind: 'fix' } });
+  expect(asks.at(-1)?.ask.answer).toContain(question);
+  expect(asks.at(-1)?.ask.answer).toContain(answer);
   const last = opened.at(-1)?.join(' ');
   expect(last).toContain('--worktree -- lantern-cove');
-  expect(last).toContain(question);
   expect(document.querySelectorAll('[role="tab"]')).toHaveLength(1);
   expect(onSession.mock.calls).toEqual([['mender']]);
 });

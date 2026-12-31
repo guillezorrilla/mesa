@@ -149,7 +149,7 @@ fn api_exchange_replay_providers() {
     for (scheme, credentials) in [
         (
             "jwt",
-            json!({"issuer":"invented-id","audience":"invented-app","signingSecret":SECRET}),
+            json!({"signingKey":SECRET,"payload":"{\"iss\":\"invented-id\"}"}),
         ),
         (
             "asap",
@@ -188,16 +188,6 @@ fn api_exchange_replay_providers() {
         assert_eq!(reply["data"]["body"], "[redacted]");
         assert_eq!(reply["data"]["headers"][0]["value"], "[redacted]");
         input["request"]["auth"] = json!(scheme);
-        if matches!(scheme, "oauth1" | "hawk" | "edgeGrid") {
-            input["request"]["body"] = json!("unsigned");
-            assert!(
-                send(&input)["error"]["message"]
-                    .as_str()
-                    .unwrap()
-                    .contains("without a body")
-            );
-            input["request"]["body"] = json!("");
-        }
         if scheme == "oauth2" {
             input["connection"]["origin"] = json!("https://127.0.0.1:1");
             input["request"]["url"] = json!("https://127.0.0.1:1/oauth2");
@@ -220,4 +210,191 @@ fn api_exchange_replay_providers() {
         input["connection"]["credentials"] = serde_json::Value::Null;
         assert_eq!(send(&input)["ok"], false);
     }
+}
+
+/// What each option changes on the wire, as a server would check it.
+#[test]
+fn api_authorization_options_reach_the_request() {
+    let live = Live::new();
+    let origin = crate::common::http::serve(&live, |request| {
+        let auth = request.header("authorization").unwrap_or_default();
+        let target = request.line.split(' ').nth(1)?.to_owned();
+        let body = String::from_utf8(request.body.clone()).ok()?;
+        let form = |text: &str, key: &str| {
+            let mut pairs = text.split(['&', '?']);
+            pairs.any(|pair| pair.starts_with(&format!("{key}=")))
+        };
+        let ok = match target.split('?').next()? {
+            "/jwt" => {
+                let token = target.split_once("jwt=")?.1;
+                let head = BASE64URL_NOPAD
+                    .decode(token.split('.').next()?.as_bytes())
+                    .ok()?;
+                let head: serde_json::Value = serde_json::from_slice(&head).ok()?;
+                auth.is_empty() && head["alg"] == "HS512" && head["kid"] == "k1"
+            }
+            "/oauth1" => {
+                auth.is_empty() && body.starts_with("a=1&") && form(&body, "oauth_signature")
+            }
+            "/oauth2" => auth == "Token invented-access",
+            "/oauth2-url" => auth.is_empty() && form(&target, "access_token"),
+            "/hawk" => auth.contains(r#"hash=""#) && auth.contains(r#"app="reef""#),
+            // The redirect keeps the query, and the next hop is signed again.
+            "/moved" => {
+                let query = target.split_once('?')?.1;
+                let location = format!("Location: /signed?{query}\r\n");
+                return Some((307, location, vec![]));
+            }
+            "/signed" => target.matches("oauth_signature=").count() == 1 && form(&target, "x"),
+            "/aws" => auth.is_empty() && form(&target, "X-Amz-Signature") && form(&target, "x"),
+            _ => false,
+        };
+        Some((
+            if ok { 200 } else { 403 },
+            String::new(),
+            b"localhost 1.0".to_vec(),
+        ))
+    });
+    crate::common::http::exchange_curl(&live);
+    let form = json!([{"key":"Content-Type","value":"application/x-www-form-urlencoded",
+        "enabled":true,"description":""}]);
+    for (scheme, path, body, credentials) in [
+        (
+            "jwt",
+            "jwt",
+            "",
+            json!({"algorithm":"HS512","signingKey":SECRET,"payload":"{}",
+                "headers":"{\"kid\":\"k1\"}","query":"jwt"}),
+        ),
+        (
+            "oauth1",
+            "oauth1",
+            "a=1",
+            json!({"consumerKey":"invented-id","consumerSecret":SECRET,
+                "signatureMethod":"HMAC-SHA256","query":true}),
+        ),
+        (
+            "oauth1",
+            "moved?x=1",
+            "",
+            json!({"consumerKey":"invented-id","consumerSecret":SECRET,"query":true}),
+        ),
+        (
+            "oauth2",
+            "oauth2",
+            "",
+            json!({"accessToken":"invented-access","headerPrefix":"Token"}),
+        ),
+        (
+            "oauth2",
+            "oauth2-url",
+            "",
+            json!({"accessToken":"invented-access","query":true}),
+        ),
+        (
+            "hawk",
+            "hawk",
+            "a=1",
+            json!({"hawkId":"invented-id","hawkKey":SECRET,"app":"reef","payloadHash":true}),
+        ),
+        (
+            "awsSigV4",
+            "aws?x=1",
+            "",
+            json!({"accessKey":"invented-id","secretKey":SECRET,"region":"us-east-1",
+                "service":"execute-api","query":true}),
+        ),
+    ] {
+        let input = json!({
+            "request":{"id":"r","name":"Check","folder":"","description":"","method":"POST",
+                "url":format!("{origin}/{path}"),"headers":form,"body":body,"auth":scheme,
+                "settings":{"timeoutMs":5000,"followRedirects":true,"maxRedirects":1,
+                    "verifyTls":true,"httpVersion":"Auto"}},
+            "variables":[], "connection":{"origin":origin,"credentials":credentials}
+        });
+        let (_, out, _) = live.run(&["api", "send", "--json"], &input.to_string(), &[]);
+        let reply: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(reply["data"]["status"], 200, "{path}: {out}");
+        assert_eq!(reply["data"]["body"], "localhost 1.0", "{path}");
+        assert!(!out.contains(SECRET), "{path}");
+    }
+}
+
+/// The browser comes back with a code, which Mesa trades for a token without keeping either.
+#[test]
+fn api_token_signs_in_and_reports_a_refusal() {
+    let live = Live::new();
+    let origin = crate::common::http::serve(&live, |request| {
+        let body = String::from_utf8(request.body.clone()).ok()?;
+        let has = |pair: &str| body.split('&').any(|own| own == pair);
+        let good = has("grant_type=authorization_code")
+            && has("code=invented-code")
+            && body.contains("code_verifier=")
+            && has("client_id=reef");
+        let basic = request
+            .header("authorization")
+            .is_some_and(|a| a.starts_with("Basic "));
+        let (status, answer) = if good {
+            (
+                200,
+                json!({"access_token":"invented-access","token_type":"bearer","expires_in":"60"}),
+            )
+        } else if basic && has("grant_type=client_credentials") && has("scope=read") {
+            (
+                200,
+                json!({"access_token":"invented-client","token_type":"bearer","error":null}),
+            )
+        } else {
+            (
+                400,
+                json!({"error":"invalid_grant","error_description":"Wrong password"}),
+            )
+        };
+        Some((status, String::new(), answer.to_string().into_bytes()))
+    });
+    crate::common::http::exchange_curl(&live);
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let free = port.local_addr().unwrap().port();
+    drop(port);
+    let back = format!("http://127.0.0.1:{free}/callback");
+    // Stands in for the browser: the provider sends it straight back with the state it was given.
+    live.tool(
+        "open",
+        &format!(
+            r#"state=${{1#*state=}}; state=${{state%%&*}}
+/usr/bin/curl -s --max-time 1 --noproxy '*' "{back}?code=invented-code&state=$state" >/dev/null || true"#
+        ),
+    );
+    let ask = |input: serde_json::Value| {
+        let (_, out, _) = live.run(&["api", "token", "--json"], &input.to_string(), &[]);
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let token = format!("{origin}/token");
+    let signed = ask(
+        json!({"grant":"authorizationCode","authorizeUrl":format!("{origin}/authorize"),
+        "tokenUrl":token,"clientId":"reef","callback":back,"pkce":true}),
+    );
+    assert_eq!(signed["data"]["accessToken"], "invented-access", "{signed}");
+    assert_eq!(signed["data"]["expiresIn"], 60);
+    let client = ask(
+        json!({"grant":"clientCredentials","tokenUrl":token,"clientId":"reef",
+        "clientSecret":SECRET,"scope":"read"}),
+    );
+    assert_eq!(client["data"]["accessToken"], "invented-client", "{client}");
+    let refused = ask(
+        json!({"grant":"password","tokenUrl":token,"clientId":"reef",
+        "username":"kelp","password":"no"}),
+    );
+    let said = refused["error"]["message"].as_str().unwrap();
+    assert_eq!(said, "The provider refused: invalid_grant. Wrong password");
+    let plain = ask(
+        json!({"grant":"clientCredentials","tokenUrl":"http://example.invalid/token",
+        "clientId":"reef"}),
+    );
+    assert!(
+        plain["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("HTTPS")
+    );
 }

@@ -2081,8 +2081,10 @@ fn api_investigate_retest() {
             .to_string()
             .contains("Choose the project")
     );
-    fix["answer"] = json!(format!("Use AKIA{}", "IOSFODNN7EXAMPLQ"));
-    assert!(ask(&project, fix).to_string().contains("holds a secret"));
+    fix["answer"] = json!(format!("Cause.\nUse AKIA{}", "IOSFODNN7EXAMPLQ"));
+    let masked = ask(&project, fix)["data"]["prompt"].to_string();
+    assert!(masked.contains("Cause.") && masked.contains("was left out"));
+    assert!(!masked.contains("AKIA"), "{masked}");
 
     // A plain question and a coverage question need no proposal format.
     let plain = ask(&[], json!({"kind":"ask","question":"What is a 422?"}));

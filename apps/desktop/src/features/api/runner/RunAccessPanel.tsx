@@ -26,7 +26,9 @@ export function RunAccessPanel({ access: a }: { access: RunAccess }) {
           The selected requests use different sign-in methods. Run each method on its own.
         </ErrorLine>
       )}
-      {a.credentials && <CredentialFields credentials={a.credentials} change={a.setCredentials} />}
+      {a.scheme && a.credentials && (
+        <CredentialFields scheme={a.scheme} credentials={a.credentials} change={a.setCredentials} />
+      )}
       {a.names.map((name, i) => (
         <Label
           key={name}
