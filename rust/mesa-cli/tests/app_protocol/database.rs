@@ -77,13 +77,12 @@ fn api_protocol_postgres_reads_in_a_read_only_transaction() {
                 b'S' => ready.clone(),
                 b'C' => message(b'3', b""),
                 b'Q' => {
-                    let rows = if said.starts_with("DECLARE") {
+                    let rows = if said.starts_with("SELECT") {
                         [
-                            message(b'C', b"DECLARE CURSOR\0"),
                             columns(&["name", "token"]),
                             row(&["Kelp", "invented-row"]),
                             row(&["Buoy", "invented-row"]),
-                            message(b'C', b"FETCH 2\0"),
+                            message(b'C', b"SELECT 2\0"),
                         ]
                         .concat()
                     } else {
@@ -102,7 +101,7 @@ fn api_protocol_postgres_reads_in_a_read_only_transaction() {
     let mut draft = input(
         &format!("{origin}/fleet"),
         json!({"kind":"Data","limit":1}),
-        "SELECT name, token FROM ship;",
+        "SELECT name, token FROM ship; -- all",
     );
     draft["request"]["auth"] = json!("basic");
     draft["connection"] = json!({"origin":origin,
@@ -116,8 +115,7 @@ fn api_protocol_postgres_reads_in_a_read_only_transaction() {
         server.join().unwrap(),
         [
             "BEGIN READ ONLY; SELECT 1",
-            "DECLARE mesa NO SCROLL CURSOR FOR SELECT name, token FROM ship; FETCH 2 FROM mesa",
-            "ROLLBACK"
+            "SELECT name, token FROM ship; -- all"
         ]
     );
 }

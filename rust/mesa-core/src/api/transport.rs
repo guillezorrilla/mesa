@@ -8,7 +8,7 @@ mod request;
 mod upload;
 
 pub(crate) use connection::Connection;
-pub(super) use connection::{Cookie, certificate_path, path_matches};
+pub(super) use connection::{certificate_path, path_matches};
 pub use exchange::Exchange;
 use exchange::{Hop, Timing};
 pub(super) use exchange::{recheck, scrub};
@@ -186,8 +186,15 @@ fn exchange(
                 unknown(reason)
             }
         })?;
+        let cookies = if settings.cookies {
+            super::kept::jar::carried(&send.connection, &exchange.set_cookies, &hop.url)
+        } else {
+            vec![]
+        };
+        hop.private
+            .extend(cookies.iter().map(|(_, value)| value.clone()));
         let mut response =
-            execute(&hop, started, send, stopped, &mut exchange).map_err(|reason| {
+            execute(&hop, started, send, cookies, stopped, &mut exchange).map_err(|reason| {
                 if first && (reason == OFFLINE || reason == TLS) {
                     format!("{reason} Nothing was sent.")
                 } else {
@@ -195,7 +202,7 @@ fn exchange(
                 }
             })?;
         hop.options.truncate(options);
-        if send.jar.is_some() {
+        if settings.cookies {
             let set = response.headers.iter().filter(|h| h.key == "set-cookie");
             let set = set.map(|h| (hop.url.clone(), h.value.clone()));
             exchange.set_cookies.extend(set);
@@ -237,6 +244,7 @@ fn execute(
     hop: &Resolved<'_>,
     started: Instant,
     send: &super::SendInput,
+    cookies: Vec<(String, String)>,
     stopped: &dyn Fn() -> bool,
     exchange: &mut Exchange,
 ) -> Result<Response, String> {
@@ -252,26 +260,12 @@ fn execute(
         // curl flushes the header dump before the body, even if killed before write-out.
         input.push_str("dump-header = \"/dev/stderr\"\n");
     }
-    let mut cookies = vec![];
-    if exchange.settings.cookies {
-        let mut values = vec![];
-        let fresh = crate::api::jar::fresh(&exchange.set_cookies, &hop.url);
-        for row in send.connection.cookies_for(hop.url.path()) {
-            if !fresh.iter().any(|(key, _)| *key == row.key) {
-                cookies.push(row.key.clone());
-                values.push(format!("{}={}", row.key, row.value));
-            }
-        }
-        for (key, value) in fresh {
-            cookies.push(key.clone());
-            values.push(format!("{key}={value}"));
-        }
-        if !values.is_empty() {
-            input.push_str(&format!(
-                "header = {}\n",
-                http::quoted(&format!("Cookie: {}", values.join("; ")))
-            ));
-        }
+    if !cookies.is_empty() {
+        let values: Vec<String> = cookies.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        input.push_str(&format!(
+            "header = {}\n",
+            http::quoted(&format!("Cookie: {}", values.join("; ")))
+        ));
     }
     if stopped() {
         return Err(CANCELLED.into());
@@ -352,7 +346,7 @@ fn execute(
         method: hop.method.into(),
         status: response.status,
         timing,
-        cookies,
+        cookies: cookies.into_iter().map(|(key, _)| key).collect(),
         protocol: match protocol {
             b"HTTP/1.0" => "HTTP/1.0",
             b"HTTP/1.1" => "HTTP/1.1",

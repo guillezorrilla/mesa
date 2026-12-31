@@ -23,7 +23,7 @@ HTTP result. Reconcile an uncertain write with the server before another Send.
 
 ## Kept cookies and certificates
 
-`mesa api jar --json` reads `{"workspace":"<id>","action":"list"}` on stdin. The other actions are `removeCookie`, `clearCookies` and `setCertificates`. It names each cookie and never shows a value. `mesa api send` uses the jar when the envelope has `"jar":"<workspace id>"` and the request's settings ask for cookies or a certificate. Request values win over kept ones. The jar is `api-jar.json` in the profile, sealed with the profile's key. If it cannot be written, the response still returns with `cookiesNotKept`.
+`mesa api jar --json` reads `{"workspace":"<id>","action":"list"}` on stdin. The other actions are `removeCookie`, `clearCookies` and `setCertificates`. It names each cookie and never shows a value. `mesa api send` uses the jar when the envelope has `"jar":"<workspace id>"` and the request's settings ask for cookies or a certificate. Request values win over kept ones. Of two kept cookies with one name, the one with the closest path is sent, and cookies past 8 KiB stay out. A cookie the server deletes on the way is not sent to the redirect target. A collection run has cookies of its own instead (ADR-0064). The jar is `api-jar.json` in the profile, sealed with the profile's key. If it cannot be written, the response still returns with `cookiesNotKept`.
 
 ## Filter a response
 

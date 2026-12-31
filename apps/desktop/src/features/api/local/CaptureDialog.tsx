@@ -33,7 +33,12 @@ export function CaptureDialog({
       name: `Captured from ${new URL(setup.origin).host}`,
       description: '',
       variables: [],
-      requests,
+      // The same calls can be added again later, as other requests.
+      requests: requests.map((request) => ({
+        ...request,
+        id: crypto.randomUUID(),
+        examples: request.examples?.map((item) => ({ ...item, id: crypto.randomUUID() })),
+      })),
     });
     close();
   }

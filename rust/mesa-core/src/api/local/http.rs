@@ -1,11 +1,11 @@
 //! One HTTP/1.1 message on a connection that closes after it.
 use crate::api::Pair;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 const HEAD: u64 = 64 << 10;
-pub(super) const BODY: u64 = 4 << 20;
+const BODY: u64 = 4 << 20;
 
 pub(super) struct Asked {
     pub method: String,
@@ -55,13 +55,13 @@ pub(super) fn head(reader: &mut impl BufRead) -> Option<(String, Vec<Pair>)> {
     }
 }
 
-pub(super) fn chunked(headers: &[Pair]) -> bool {
+fn chunked(headers: &[Pair]) -> bool {
     headers
         .iter()
         .any(|h| h.key == "transfer-encoding" && h.value.eq_ignore_ascii_case("chunked"))
 }
 
-pub(super) fn dechunk(reader: &mut impl BufRead) -> Option<Vec<u8>> {
+fn dechunk(reader: &mut impl BufRead) -> Option<Vec<u8>> {
     let mut body = vec![];
     loop {
         let mut size = String::new();
@@ -82,6 +82,29 @@ pub(super) fn dechunk(reader: &mut impl BufRead) -> Option<Vec<u8>> {
     }
 }
 
+/// The body after `headers`. Without a length it is empty, or with `open` all until the end.
+pub(super) fn body(reader: &mut impl BufRead, headers: &[Pair], open: bool) -> Option<Vec<u8>> {
+    if chunked(headers) {
+        return dechunk(reader);
+    }
+    let mut body = vec![];
+    let size: u64 = match headers.iter().find(|h| h.key == "content-length") {
+        Some(length) => length.value.parse().ok()?,
+        None if open => {
+            let read = reader.take(BODY + 1).read_to_end(&mut body);
+            // A peer that ends TLS without a notice has still sent its answer.
+            let ended = read.map_or_else(|e| e.kind() == ErrorKind::UnexpectedEof, |_| true);
+            return (ended && body.len() as u64 <= BODY).then_some(body);
+        }
+        None => 0,
+    };
+    if size > BODY {
+        return None;
+    }
+    reader.take(size).read_to_end(&mut body).ok()?;
+    (body.len() as u64 == size).then_some(body)
+}
+
 pub(super) fn read(stream: &TcpStream) -> Option<Asked> {
     let limit = Some(Duration::from_secs(10));
     stream.set_nonblocking(false).ok()?;
@@ -91,18 +114,7 @@ pub(super) fn read(stream: &TcpStream) -> Option<Asked> {
     let (first, headers) = head(&mut reader)?;
     let mut words = first.split(' ');
     let (method, target) = (words.next()?.to_owned(), words.next()?.to_owned());
-    let length = headers.iter().find(|h| h.key == "content-length");
-    let body = if chunked(&headers) {
-        dechunk(&mut reader)?
-    } else {
-        let size = length.map_or(Some(0), |h| h.value.parse().ok())?;
-        if size > BODY {
-            return None;
-        }
-        let mut body = vec![];
-        reader.take(size).read_to_end(&mut body).ok()?;
-        (body.len() as u64 == size).then_some(body)?
-    };
+    let body = body(&mut reader, &headers, false)?;
     Some(Asked {
         method,
         target,
@@ -111,7 +123,8 @@ pub(super) fn read(stream: &TcpStream) -> Option<Asked> {
     })
 }
 
-pub(super) fn reply(mut stream: &TcpStream, status: u16, headers: &[(&str, &str)], body: &[u8]) {
+/// An answer without a body, as to HEAD. Its length, if any, is one of `headers`.
+pub(super) fn reply_head(mut stream: &TcpStream, status: u16, headers: &[(&str, &str)]) {
     let mut head = format!(
         "HTTP/1.1 {status} {}\r\n",
         crate::api::guidance::reason(status)
@@ -119,11 +132,14 @@ pub(super) fn reply(mut stream: &TcpStream, status: u16, headers: &[(&str, &str)
     for (key, value) in headers {
         head.push_str(&format!("{key}: {value}\r\n"));
     }
-    head.push_str(&format!(
-        "Content-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    ));
-    let _ = stream
-        .write_all(head.as_bytes())
-        .and_then(|_| stream.write_all(body));
+    head.push_str("Connection: close\r\n\r\n");
+    let _ = stream.write_all(head.as_bytes());
+}
+
+pub(super) fn reply(mut stream: &TcpStream, status: u16, headers: &[(&str, &str)], body: &[u8]) {
+    let length = body.len().to_string();
+    let mut headers = headers.to_vec();
+    headers.push(("Content-Length", &length));
+    reply_head(stream, status, &headers);
+    let _ = stream.write_all(body);
 }

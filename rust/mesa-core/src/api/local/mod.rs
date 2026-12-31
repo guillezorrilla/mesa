@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
-const LINE: u64 = 16 << 20;
+const LINE: u64 = 64 << 20;
 
 /// What answers a connection. It may say what happened.
 trait Server: Send + Sync + 'static {
@@ -61,7 +61,7 @@ fn run<S: Server>(
     line(json!({"type":"ready"}))?;
     let begun = read_line()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| "Send the setup as one JSON line.".to_owned())
+        .ok_or_else(|| "Send the setup as one JSON line of up to 64 MiB.".to_owned())
         .and_then(start)
         .and_then(|(server, port)| Ok((server, listen(port)?)));
     let (server, (listener, port)) = match begun {

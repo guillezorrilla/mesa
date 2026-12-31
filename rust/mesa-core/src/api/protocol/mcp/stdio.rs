@@ -1,6 +1,6 @@
 //! An MCP server Mesa starts for one send. The person confirms the exact command line first, and
 //! the process ends with the send.
-use super::Resolved;
+use crate::api::transport::Resolved;
 use crate::shared::process;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -18,7 +18,7 @@ pub(super) struct Server {
 }
 
 /// The words of `stdio:<command>`, without a shell. A variable could add words, so none may appear.
-pub(super) fn words(url: &str) -> Result<Vec<String>, String> {
+pub(in crate::api::protocol) fn words(url: &str) -> Result<Vec<String>, String> {
     let line = url.trim().strip_prefix("stdio:").unwrap_or_default();
     if line.contains("{{") {
         return Err("Write the command without variables. Pass values as environment rows.".into());

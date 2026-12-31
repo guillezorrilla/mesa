@@ -27,9 +27,9 @@ import {
   tableQuery,
 } from './client';
 import { EventPanel } from './EventPanel';
+import { ProtocolFields } from './fields/ProtocolFields';
 import { LiveMessage } from './LiveMessage';
 import { LoginSection } from './LoginSection';
-import { ProtocolFields } from './ProtocolFields';
 import { ProtocolSettings } from './ProtocolSettings';
 import { SchemaPanel } from './SchemaPanel';
 import { type Purpose, useProtocol } from './useProtocol';

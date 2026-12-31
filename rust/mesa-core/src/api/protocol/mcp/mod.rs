@@ -1,9 +1,13 @@
 //! MCP over streamable HTTP or stdio: one session, one request, then the session ends.
-use super::{Emit, Resolved, sse, stdio::Server, wire};
+mod stdio;
+
+use super::{Emit, Resolved, sse, wire};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::time::{Duration, Instant};
+use stdio::Server;
+pub(super) use stdio::words;
 
 const VERSION: &str = "2025-06-18";
 const METHODS: [&str; 7] = [

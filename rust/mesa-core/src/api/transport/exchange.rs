@@ -135,17 +135,20 @@ fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'sta
     Ok(move |text: &str| private.iter().any(|v| text.contains(v)) || credential_text(text))
 }
 
-// Protocol messages can be objects or JSON embedded in text frames.
-pub(in crate::api) fn scrub(private: Vec<String>) -> Result<impl Fn(&mut Value), &'static str> {
+/// Protocol messages can be objects or JSON embedded in text frames. `prose` is text that may only
+/// look like JSON, such as a model's reply, and stays when it does not parse.
+pub(in crate::api) fn scrub(
+    private: Vec<String>,
+) -> Result<impl Fn(&mut Value, bool), &'static str> {
     let hidden = private_text(private)?;
-    Ok(move |value: &mut Value| scrub_value(value, &hidden))
+    Ok(move |value: &mut Value, prose: bool| scrub_value(value, prose, &hidden))
 }
 
-fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
+fn scrub_value(value: &mut Value, prose: bool, hidden: &impl Fn(&str) -> bool) {
     match value {
         Value::Array(list) => {
             for child in list {
-                scrub_value(child, hidden);
+                scrub_value(child, prose, hidden);
             }
         }
         Value::Object(fields) => {
@@ -157,7 +160,7 @@ fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
                 if sensitive(key) {
                     *child = Value::String(MASK.into());
                 } else {
-                    scrub_value(child, hidden);
+                    scrub_value(child, prose, hidden);
                 }
             }
         }
@@ -167,6 +170,7 @@ fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
             match redaction::scrub(text, hidden) {
                 Ok(Some(safe)) => *text = safe,
                 Ok(None) => {}
+                Err(()) if prose => {}
                 Err(()) => *text = MASK.into(),
             }
         }

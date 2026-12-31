@@ -31,7 +31,9 @@ export function useRunAccess(
   const supplied = new Set([
     'previous',
     ...selected.flatMap(({ runnerHooks: h }) =>
-      [h?.input, h?.output, ...(h?.saves ?? [])].flatMap((b) => (b ? [b.name] : [])),
+      [h?.input, h?.output, ...(h?.saves ?? []), ...(h?.sets ?? [])].flatMap((b) =>
+        b ? [b.name] : [],
+      ),
     ),
   ]);
   const names = [...new Set(details.flatMap((d) => d.names))].filter((n) => !supplied.has(n));

@@ -58,6 +58,11 @@ fn api_jar_keeps_cookies_for_the_host_that_set_them() {
     let mut input = draft(&format!("{base}/in"), json!({"cookies":true}));
     input["connection"] = json!({"origin":base});
     input["jar"] = json!("west");
+    let file = live.home.join(".mesa/default/api-jar.json");
+    let mut off = input.clone();
+    off["request"]["settings"]["cookies"] = json!(false);
+    assert_eq!(send(&live, &off)["data"]["body"], "none");
+    assert!(!file.exists());
     let first = send(&live, &input);
     assert_eq!(first["data"]["status"], 200, "{first}");
     assert_eq!(first["data"]["body"], "kept");
@@ -68,15 +73,13 @@ fn api_jar_keeps_cookies_for_the_host_that_set_them() {
     let mut other = input.clone();
     other["jar"] = json!("east");
     assert_eq!(send(&live, &other)["data"]["body"], "none");
-    let mut off = input.clone();
-    off["request"]["settings"]["cookies"] = json!(false);
+    off["request"]["url"] = input["request"]["url"].clone();
     assert_eq!(send(&live, &off)["data"]["body"], "none");
 
     let listed = jar(&live, json!({"workspace":"west","action":"list"}));
     let cookies = listed["data"]["cookies"].as_array().unwrap();
     assert_eq!(cookies.len(), 2, "{listed}");
     assert!(!listed.to_string().contains("invented-kept"));
-    let file = live.home.join(".mesa/default/api-jar.json");
     assert!(
         !std::fs::read_to_string(file)
             .unwrap()
@@ -90,6 +93,48 @@ fn api_jar_keeps_cookies_for_the_host_that_set_them() {
     assert_eq!(send(&live, &input)["data"]["body"], "none");
     let clear = json!({"workspace":"west","action":"clearCookies"});
     assert_eq!(jar(&live, clear)["data"]["cookies"], json!([]));
+}
+
+#[test]
+fn api_run_keeps_its_own_cookies_between_steps() {
+    let live = Live::new();
+    let base = http::serve(&live, |req| {
+        let signed = req.header("cookie") == Some("dock=invented-kept");
+        Some(match req.line.as_str() {
+            "GET /in HTTP/1.1" => (
+                200,
+                "Set-Cookie: dock=invented-kept; Path=/\r\n".into(),
+                "{}".into(),
+            ),
+            _ if signed && req.header("x-csrf-token") == Some("made") => {
+                (200, String::new(), "{}".into())
+            }
+            _ => (401, String::new(), "{}".into()),
+        })
+    });
+    loopback_curl(&live);
+    let step = |id: &str, more: Value| {
+        let mut request = draft(&format!("{base}/{id}"), json!({"cookies":true}))["request"].take();
+        request["id"] = json!(id);
+        for (key, value) in more.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        request
+    };
+    // What a script made goes in any header, and a note in an example is not a value to supply.
+    let later = json!({
+        "headers":[{"key":"X-CSRF-Token","value":"{{ref}}","enabled":true,"description":""}],
+        "runnerHooks":{"sets":[{"name":"ref","value":"made"}]},
+        "examples":[{"id":"e","name":"Old","method":"GET","url":"{{elsewhere}}","status":200}]
+    });
+    let plan = json!({"connection":{"origin":base},
+        "collection":{"id":"c","name":"Dock","description":"","variables":[],
+            "requests":[step("in", json!({})), step("orders", later)]}});
+    let run = live.said(&["api", "run", "--json"], &plan.to_string(), &[]);
+    assert_eq!(run["data"]["state"], "passed", "{run}");
+    assert_eq!(run["data"]["steps"][1]["status"], 200, "{run}");
+    // The profile's jar is not part of a run.
+    assert!(!live.home.join(".mesa/default/api-jar.json").exists());
 }
 
 #[test]

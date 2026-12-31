@@ -1,20 +1,21 @@
 //! What a workspace keeps between sends: cookies a server set, and where a site's certificates are.
 //! Sealed in one file per profile. A listing names a cookie and never shows its value.
-use super::{Response, sealed::Use, transport};
+use super::sealed::Use;
+use crate::api::{Response, SendInput, model, transport};
 use crate::cli::output::Failure;
 use crate::shared::state::{Change, change_json, now_ms, read_json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use transport::{Cookie, certificate_path};
+use transport::{Connection, certificate_path, path_matches};
 use url::Url;
 
 const MOST: usize = 128;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Kept {
+pub(in crate::api) struct Kept {
     /// The one host that set it. A wider Domain is not followed, so no other site gets it.
     host: String,
     key: String,
@@ -45,7 +46,7 @@ struct Jar {
 type Jars = BTreeMap<String, Jar>;
 
 /// The jars of one profile, on disk.
-pub(super) struct Store {
+pub(in crate::api) struct Store {
     pub file: PathBuf,
     pub profile: String,
 }
@@ -104,7 +105,11 @@ fn http_date(text: &str) -> Option<i64> {
     const MONTHS: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
     let month = MONTHS.find(month.get(..3)?)? as i64 / 3 + 1;
     let year: i64 = year.parse().ok()?;
-    let year = if year < 100 { year + 2000 } else { year };
+    let year = match year {
+        0..70 => year + 2000,
+        70..100 => year + 1900,
+        _ => year,
+    };
     let mut clock = time.split(':').map(str::parse::<i64>);
     let mut part = || clock.next()?.ok();
     let seconds = part()? * 3600 + part()? * 60 + part()?;
@@ -149,14 +154,39 @@ fn parsed(line: &str, url: &Url) -> Option<Kept> {
     if let Some(seconds) = age {
         kept.expires = Some(now_ms().saturating_add(seconds.saturating_mul(1000)));
     }
-    (super::model::token(&kept.key) && !(kept.secure && url.scheme() != "https")).then_some(kept)
+    (model::token(&kept.key)
+        && !kept.value.chars().any(char::is_control)
+        && !(kept.secure && url.scheme() != "https"))
+        .then_some(kept)
+}
+
+fn read_lines(set: &[(Url, String)]) -> Vec<Kept> {
+    set.iter()
+        .filter_map(|(url, line)| parsed(line, url))
+        .collect()
+}
+
+fn put(cookies: &mut Vec<Kept>, set: Vec<Kept>) {
+    for cookie in set {
+        cookies.retain(|c| (&c.host, &c.key, &c.path) != (&cookie.host, &cookie.key, &cookie.path));
+        cookies.push(cookie);
+    }
+    let now = now_ms();
+    cookies.retain(|c| c.expires.is_none_or(|at| at > now));
+}
+
+/// Add what a response set to the cookies a run holds in memory.
+pub(in crate::api) fn gather(cookies: &mut Vec<Kept>, response: &Response) {
+    if let Some(exchange) = &response.exchange {
+        put(cookies, read_lines(&exchange.set_cookies));
+    }
 }
 
 /// Add what this workspace keeps for the request's origin. What the send supplies itself wins.
-pub(super) fn fill(
+pub(in crate::api) fn fill(
     store: &Store,
     workspace: &str,
-    send: &mut super::SendInput,
+    send: &mut SendInput,
 ) -> Result<(), Failure> {
     let mut variables = send.variables.clone();
     variables.extend_from_slice(&send.once);
@@ -172,61 +202,62 @@ pub(super) fn fill(
             .certificates(kept.private_ca.as_ref(), kept.client_cert.as_ref());
     }
     if send.request.settings.cookies {
-        let now = now_ms();
-        for cookie in jar.cookies {
-            if Some(cookie.host.as_str()) == url.host_str()
-                && (!cookie.secure || url.scheme() == "https")
-                && cookie.expires.is_none_or(|at| at > now)
-                && !send.connection.cookies.iter().any(|c| c.key == cookie.key)
-            {
-                send.connection.cookies.push(Cookie {
-                    key: cookie.key,
-                    value: cookie.value,
-                    path: cookie.path,
-                    enabled: true,
-                });
-            }
-        }
+        send.connection.kept = jar.cookies;
     }
     Ok(())
 }
 
-/// The cookies this exchange was given so far, for its next request to the same site.
-pub(super) fn fresh(set: &[(Url, String)], url: &Url) -> Vec<(String, String)> {
-    let mut found: Vec<Kept> = vec![];
-    for cookie in set.iter().filter_map(|(from, line)| parsed(line, from)) {
-        found.retain(|c| c.key != cookie.key);
-        found.push(cookie);
+/// The cookies one request of an exchange carries: what the send supplies, then what is kept, both
+/// as the server has changed them on the way. Kept ones that do not fit stay out.
+pub(in crate::api) fn carried(
+    connection: &Connection,
+    set: &[(Url, String)],
+    url: &Url,
+) -> Vec<(String, String)> {
+    let set = read_lines(set);
+    let here = |c: &Kept| path_matches(&c.path, url.path());
+    let mut found: Vec<(String, String)> = connection
+        .cookies_for(url.path())
+        .filter(|row| !set.iter().any(|c| c.key == row.key && here(c)))
+        .map(|row| (row.key.clone(), row.value.clone()))
+        .collect();
+    let mut kept = connection.kept.clone();
+    put(&mut kept, set);
+    kept.retain(|c| {
+        Some(c.host.as_str()) == url.host_str() && (!c.secure || url.scheme() == "https") && here(c)
+    });
+    // The closest path wins, then the newest.
+    kept.reverse();
+    kept.sort_by_key(|c| std::cmp::Reverse(c.path.len()));
+    let mut size: usize = found
+        .iter()
+        .map(|(key, value)| key.len() + value.len())
+        .sum();
+    for c in kept {
+        let next = size + c.key.len() + c.value.len();
+        if next <= 8192 && found.len() < MOST && !found.iter().any(|(key, _)| *key == c.key) {
+            size = next;
+            found.push((c.key, c.value));
+        }
     }
     found
-        .into_iter()
-        .filter(|c| {
-            c.expires.is_none_or(|at| at > now_ms()) && transport::path_matches(&c.path, url.path())
-        })
-        .map(|c| (c.key, c.value))
-        .collect()
 }
 
 /// Keep what the server set on the way.
-pub(super) fn keep(store: &Store, workspace: &str, response: &Response) -> Result<(), Failure> {
-    let set: Vec<Kept> = response
-        .exchange
-        .iter()
-        .flat_map(|x| &x.set_cookies)
-        .filter_map(|(url, line)| parsed(line, url))
-        .collect();
+pub(in crate::api) fn keep(
+    store: &Store,
+    workspace: &str,
+    response: &Response,
+) -> Result<(), Failure> {
+    let Some(exchange) = &response.exchange else {
+        return Ok(());
+    };
+    let set = read_lines(&exchange.set_cookies);
     if set.is_empty() {
         return Ok(());
     }
     change(store, workspace, |jar| {
-        let now = now_ms();
-        for cookie in set {
-            jar.cookies.retain(|c| {
-                (&c.host, &c.key, &c.path) != (&cookie.host, &cookie.key, &cookie.path)
-            });
-            jar.cookies.push(cookie);
-        }
-        jar.cookies.retain(|c| c.expires.is_none_or(|at| at > now));
+        put(&mut jar.cookies, set);
         // The oldest go first, as in a browser.
         let extra = jar.cookies.len().saturating_sub(MOST);
         jar.cookies.drain(..extra);
@@ -265,7 +296,7 @@ enum Action {
     },
 }
 
-pub(super) fn command(store: &Store, source: &str) -> Result<(Value, String), Failure> {
+pub(in crate::api) fn command(store: &Store, source: &str) -> Result<(Value, String), Failure> {
     const INVALID: &str = "Pipe a workspace and an action (list, removeCookie, clearCookies or setCertificates) as JSON on stdin.";
     let Input { workspace, action } =
         serde_json::from_str(source).map_err(|_| Failure::usage(INVALID))?;
@@ -360,8 +391,40 @@ mod tests {
             http_date("Thu, 29-Feb-24 00:00:00 GMT"),
             Some(1_709_164_800_000)
         );
+        // Two digits from 70 are the last century, as a sign-out writes them.
+        assert_eq!(http_date("Thu, 01-Jan-70 00:00:01 GMT"), Some(1000));
         let plain = Url::parse("http://shop.example/").unwrap();
         assert!(parsed("sid=1; Secure", &plain).is_none());
         assert!(parsed("no value", &url).is_none());
+    }
+
+    #[test]
+    fn a_request_carries_the_closest_cookie_that_still_stands() {
+        let at = |path: &str| Url::parse(&format!("https://shop.example{path}")).unwrap();
+        let mut connection = Connection::default();
+        let big = "x".repeat(5000);
+        let lines = [
+            "sid=admin; Path=/admin".to_owned(),
+            "sid=all; Path=/".to_owned(),
+            format!("one={big}; Path=/"),
+            format!("two={big}; Path=/"),
+        ];
+        put(
+            &mut connection.kept,
+            lines
+                .iter()
+                .filter_map(|line| parsed(line, &at("/")))
+                .collect(),
+        );
+        let sid = |set: &[(Url, String)], path: &str| {
+            let found = carried(&connection, set, &at(path));
+            let sid = found.iter().find(|(key, _)| key == "sid");
+            (sid.map(|(_, value)| value.clone()), found.len())
+        };
+        // Both big ones are too much for one request.
+        assert_eq!(sid(&[], "/orders"), (Some("all".into()), 2));
+        assert_eq!(sid(&[], "/admin/x").0, Some("admin".into()));
+        let gone = [(at("/logout"), "sid=; Max-Age=0; Path=/".to_owned())];
+        assert_eq!(sid(&gone, "/login"), (None, 1));
     }
 }

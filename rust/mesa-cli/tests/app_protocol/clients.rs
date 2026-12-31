@@ -141,6 +141,14 @@ fn api_protocol_data_reads_one_confirmed_file() {
         ]),
         "{rows}"
     );
+    let odd = ask(
+        &url,
+        "SELECT '{a,b}' AS tags, x'0102' AS raw",
+        json!({"write":true}),
+    );
+    let event = &odd["data"]["events"][0];
+    assert_eq!(event["rows"], json!([["{a,b}", "[2 bytes]"]]), "{odd}");
+    assert_eq!(event["changed"], Value::Null);
     let cut = ask(&url, "SELECT id FROM ship", json!({"limit":1}));
     assert_eq!(cut["data"]["events"][0]["truncated"], true);
     let refused = |result: Value, why: &str| {

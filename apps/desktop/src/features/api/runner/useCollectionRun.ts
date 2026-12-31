@@ -88,7 +88,8 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
     setError('');
     const plan: ApiRun = {
       runId,
-      collection: { ...collection, requests },
+      // Saved examples are never sent, and can be larger than a run may be.
+      collection: { ...collection, requests: requests.map((r) => ({ ...r, examples: undefined })) },
       folder,
       bail,
       timeoutMs,

@@ -2,7 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-use super::{Workspace, WorkspaceView, sealed::Use, store};
+use super::sealed::Use;
+use crate::api::{Workspace, WorkspaceView, store};
 use crate::cli::output::Failure;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -68,7 +69,7 @@ fn validate(checkpoint: &Checkpoint, workspaces: &[Workspace]) -> Result<(), Fai
     store::validate_workspaces(&draft)
 }
 
-pub(super) fn seal(
+pub(in crate::api) fn seal(
     profile: &str,
     checkpoint: &mut Checkpoint,
     revision: u64,
@@ -87,7 +88,7 @@ pub(super) fn seal(
     Use::ImportUndo.seal(profile, &revision.to_be_bytes(), bytes)
 }
 
-pub(super) fn open(
+pub(in crate::api) fn open(
     profile: &str,
     sealed: &str,
     revision: u64,

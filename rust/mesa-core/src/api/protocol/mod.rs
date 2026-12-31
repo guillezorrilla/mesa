@@ -12,7 +12,6 @@ mod peer;
 mod soap;
 mod socket_io;
 mod sse;
-mod stdio;
 mod timed_socket;
 mod websocket;
 mod wire;
@@ -205,7 +204,7 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         request.body.clear();
     }
     let command = if matches!(client, Client::Mcp(_)) && request.url.trim().starts_with("stdio:") {
-        Some(stdio::words(&request.url)?)
+        Some(mcp::words(&request.url)?)
     } else {
         None
     };
@@ -357,11 +356,17 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     }
     let scrub = super::transport::scrub(private)?;
     let emit = &mut |mut event: Value| {
+        let prose = matches!(event["type"].as_str(), Some("delta" | "ai" | "rows"));
         for (key, value) in event.as_object_mut().unwrap() {
-            if !matches!(key.as_str(), "type" | "direction")
+            if key == "methods" {
+                // Its messages hold defaults only. Masking one would send the mask.
+                for method in value.as_array_mut().into_iter().flatten() {
+                    scrub(&mut method["name"], prose);
+                }
+            } else if !matches!(key.as_str(), "type" | "direction")
                 && (key == "data" || !value.is_number())
             {
-                scrub(value);
+                scrub(value, prose);
             }
         }
         emit(event)

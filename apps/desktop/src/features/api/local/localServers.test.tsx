@@ -161,11 +161,16 @@ test('a capture passes the approved origin on and keeps its calls as a collectio
   // The time ran out by itself.
   await s.push({ type: 'end', ok: true });
   await click(button('Add 1 to a new collection'));
+  await click(button('Capture traffic'));
+  await click(button('Add 1 to a new collection'));
   await click(button('Save all'));
-  expect(s.saved().workspaces[0]?.collections[1]).toMatchObject({
-    name: 'Captured from api.example',
-    requests: [{ id: 'x' }],
-  });
+  // The same call twice is two requests, as a library with a repeated ID cannot be saved.
+  const added = s.saved().workspaces[0]?.collections.slice(1) ?? [];
+  expect(added.map((c) => [c.name, c.requests[0]?.name])).toEqual([
+    ['Captured from api.example', 'POST /ships'],
+    ['Captured from api.example', 'POST /ships'],
+  ]);
+  expect(new Set(added.map((c) => c.requests[0]?.id)).size).toBe(2);
 });
 
 test('kept cookies are listed without a value, and a kept certificate needs no path at send', async () => {

@@ -15,6 +15,9 @@ pub(crate) struct Connection {
     unix_socket: Option<String>,
     #[serde(default)]
     pub cookies: Vec<Cookie>,
+    /// From the workspace's jar or the run's own. Never part of the input.
+    #[serde(skip)]
+    pub(in crate::api) kept: Vec<crate::api::kept::jar::Kept>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -167,7 +170,7 @@ impl Connection {
         Ok(())
     }
 
-    pub(super) fn cookies_for(&self, path: &str) -> impl Iterator<Item = &Cookie> {
+    pub(in crate::api) fn cookies_for(&self, path: &str) -> impl Iterator<Item = &Cookie> {
         self.cookies
             .iter()
             .filter(move |row| row.enabled && path_matches(&row.path, path))

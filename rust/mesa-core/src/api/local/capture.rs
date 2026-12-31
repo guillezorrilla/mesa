@@ -2,10 +2,10 @@
 //! anything for another origin is refused.
 use super::{Server, http};
 use crate::api::protocol::connect;
-use crate::api::{Example, MASK, Pair, Request, Settings, import, store};
+use crate::api::{Example, MASK, Pair, Request, Settings, example, import, store};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::io::{BufReader, Cursor, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 use url::Url;
@@ -27,6 +27,37 @@ pub(super) struct Capture {
 }
 
 const FAILED: &str = "The approved origin did not answer.";
+const CUT: &str = "The answer was cut short or is over 4 MiB, so it was not passed on.";
+
+struct Answer {
+    status: u16,
+    headers: Vec<Pair>,
+    /// None when this kind of answer has none, whatever its headers say.
+    body: Option<Vec<u8>>,
+}
+
+impl Answer {
+    fn read(method: &str, reader: &mut impl BufRead) -> Result<Self, &'static str> {
+        loop {
+            let (first, headers) = http::head(reader).ok_or(FAILED)?;
+            let status = first.split(' ').nth(1).and_then(|s| s.parse().ok());
+            let status: u16 = status.filter(|s| *s != 101).ok_or(FAILED)?;
+            if status < 200 {
+                continue;
+            }
+            let body = if method == "HEAD" || matches!(status, 204 | 304) {
+                None
+            } else {
+                Some(http::body(reader, &headers, true).ok_or(CUT)?)
+            };
+            return Ok(Self {
+                status,
+                headers,
+                body,
+            });
+        }
+    }
+}
 
 fn text(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
@@ -65,20 +96,11 @@ fn named(headers: &[Pair]) -> Vec<Pair> {
 }
 
 fn public(url: &Url) -> String {
-    let mut shown = url[..url::Position::AfterPath].to_owned();
-    for (i, part) in url.query().unwrap_or_default().split('&').enumerate() {
-        if part.is_empty() {
-            continue;
-        }
-        let (key, value) = part.split_once('=').unwrap_or((part, ""));
-        shown.push(if i == 0 { '?' } else { '&' });
-        if store::sensitive(key) || crate::api::credential_text(value) {
-            shown.push_str(&format!("{key}={{{{{key}}}}}"));
-        } else {
-            shown.push_str(part);
-        }
+    let address = &url[..url::Position::AfterPath];
+    match url.query() {
+        Some(query) if !query.is_empty() => format!("{address}?{}", example::named_pairs(query)),
+        _ => address.to_owned(),
     }
-    shown
 }
 
 impl Capture {
@@ -124,7 +146,7 @@ impl Capture {
         url.ok().filter(|url| url.origin() == self.origin.origin())
     }
 
-    fn pass(&self, asked: &http::Asked, url: &Url) -> Result<Vec<u8>, String> {
+    fn pass(&self, asked: &http::Asked, url: &Url) -> Result<Answer, String> {
         let mut upstream = connect(url, self.ca.as_deref(), Duration::from_secs(60), FAILED)?;
         let authority = &url[url::Position::BeforeHost..url::Position::AfterPort];
         let mut head = format!(
@@ -153,14 +175,7 @@ impl Capture {
             .and_then(|_| upstream.write_all(&asked.body))
             .and_then(|_| upstream.flush())
             .map_err(|_| FAILED)?;
-        let mut reader = BufReader::new(upstream);
-        let mut answer = vec![];
-        // A peer that ends TLS without a notice has still sent its answer.
-        let _ = reader
-            .by_ref()
-            .take(http::BODY + (64 << 10))
-            .read_to_end(&mut answer);
-        Ok(answer)
+        Ok(Answer::read(&asked.method, &mut BufReader::new(upstream))?)
     }
 }
 
@@ -181,47 +196,48 @@ impl Server for Capture {
             http::reply(&stream, 403, &[], b"");
             return Some(json!({"type":"outside","method":asked.method}));
         };
-        let answer = self.pass(&asked, &url);
-        let parsed = answer.as_ref().ok().and_then(|bytes| {
-            let mut reader = Cursor::new(&bytes[..]);
-            let (first, headers) = http::head(&mut reader)?;
-            let status: u16 = first.split(' ').nth(1)?.parse().ok()?;
-            let body = if http::chunked(&headers) {
-                http::dechunk(&mut reader)?
-            } else {
-                bytes[reader.position() as usize..].to_vec()
-            };
-            Some((status, headers, body))
-        });
-        let Some((status, mut headers, body)) = parsed else {
-            http::reply(&stream, 502, &[], b"");
-            let reason = answer.err().unwrap_or_else(|| FAILED.into());
-            return Some(json!({"type":"failed","method":asked.method,"reason":reason}));
+        let answer = match self.pass(&asked, &url) {
+            Ok(answer) => answer,
+            Err(reason) => {
+                http::reply(&stream, 502, &[], b"");
+                return Some(json!({"type":"failed","method":asked.method,"reason":reason}));
+            }
         };
-        headers.retain(|h| {
+        let sent: Vec<(&str, &str)> = answer
+            .headers
+            .iter()
+            .map(|h| (h.key.as_str(), h.value.as_str()))
+            .filter(|(key, _)| match *key {
+                "content-length" => answer.body.is_none(),
+                "transfer-encoding" | "connection" | "keep-alive" => false,
+                _ => true,
+            })
+            .collect();
+        match &answer.body {
+            Some(body) => http::reply(&stream, answer.status, &sent, body),
+            None => http::reply_head(&stream, answer.status, &sent),
+        }
+        self.kept(asked, &url, answer)
+    }
+}
+
+impl Capture {
+    fn kept(&self, asked: http::Asked, url: &Url, answer: Answer) -> Option<Value> {
+        let Answer {
+            status,
+            headers: mut response_headers,
+            body,
+        } = answer;
+        response_headers.retain(|h| {
             !matches!(
                 h.key.as_str(),
                 "content-length" | "transfer-encoding" | "connection" | "keep-alive"
             )
         });
-        let sent: Vec<(&str, &str)> = headers
-            .iter()
-            .map(|h| (h.key.as_str(), h.value.as_str()))
-            .collect();
-        http::reply(&stream, status, &sent, &body);
-        self.kept(asked, &url, status, headers, &body)
-    }
-}
-
-impl Capture {
-    fn kept(
-        &self,
-        asked: http::Asked,
-        url: &Url,
-        status: u16,
-        response_headers: Vec<Pair>,
-        body: &[u8],
-    ) -> Option<Value> {
+        // Fields of a multipart body cannot be told apart from its files.
+        let parts = asked
+            .header("content-type")
+            .is_some_and(|media| media.to_ascii_lowercase().starts_with("multipart/"));
         let name = format!("{} {}", asked.method, url.path());
         let headers = named(&asked.headers);
         let example = Example {
@@ -230,10 +246,14 @@ impl Capture {
             method: asked.method.clone(),
             url: public(url),
             headers: headers.clone(),
-            body: text(&asked.body),
+            body: if parts {
+                MASK.into()
+            } else {
+                text(&asked.body)
+            },
             status,
             response_headers,
-            response_body: text(body),
+            response_body: text(body.as_deref().unwrap_or_default()),
         }
         .masked();
         let request = Request {
@@ -261,5 +281,31 @@ impl Capture {
             runner_hooks: Default::default(),
         };
         Some(json!({"type":"exchange","status":status,"request":request}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_is_whole_or_refused() {
+        let read = |method: &str, text: &str| {
+            Answer::read(method, &mut text.as_bytes()).map(|answer| answer.body)
+        };
+        let sized = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n";
+        let chunked = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+        assert_eq!(
+            read("GET", &format!("{sized}Kelp")),
+            Ok(Some(b"Kelp".to_vec()))
+        );
+        assert_eq!(read("GET", &format!("{sized}Kel")), Err(CUT));
+        assert_eq!(read("GET", &format!("{chunked}4\r\nKe")), Err(CUT));
+        // These have no body, whatever their headers say.
+        assert_eq!(read("HEAD", sized), Ok(None));
+        assert_eq!(read("HEAD", chunked), Ok(None));
+        let open = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.0 200 OK\r\n\r\nBuoy";
+        assert_eq!(read("GET", open), Ok(Some(b"Buoy".to_vec())));
+        assert_eq!(read("GET", ""), Err(FAILED));
     }
 }

@@ -17,6 +17,7 @@ struct Held {
     value: Option<String>,
     /// Only the server that gave a private value may see it again.
     private: bool,
+    /// Empty for what no server gave, such as a value the request's own step makes.
     origin: String,
 }
 
@@ -35,6 +36,7 @@ fn fields(request: &Request) -> String {
     request.description.clear();
     request.name.clear();
     request.body_draft = None;
+    request.examples.clear();
     request.params.clear();
     serde_json::to_string(&request).unwrap_or_default()
 }
@@ -206,6 +208,7 @@ impl Captures {
         let text = fields(request);
         let mut once = vec![];
         let mut only = None;
+        let mut made = false;
         let mut names: Vec<String> = mapped.iter().map(|v| v.key.clone()).collect();
         variables.extend(mapped);
         for held in self.0.iter().filter(|held| uses(&text, &held.name)) {
@@ -214,7 +217,9 @@ impl Captures {
             names.push(held.name.clone());
             if held.private || signs(request, &variables, &held.name) {
                 let origin = &held.origin;
-                if only.replace(origin).is_some_and(|other| other != origin) {
+                if origin.is_empty() {
+                    made = true;
+                } else if only.replace(origin).is_some_and(|other| other != origin) {
                     return Err("Captured values belong to different origins.");
                 }
                 once.push(pair);
@@ -243,7 +248,7 @@ impl Captures {
             let supplied = access.once.iter().filter(|v| uses(&text, v.key.trim()));
             once.splice(0..0, supplied.cloned());
             access.connection.clone()
-        } else if only.is_some() {
+        } else if only.is_some() || made {
             transport::Connection::to(actual.clone())
         } else {
             Default::default()

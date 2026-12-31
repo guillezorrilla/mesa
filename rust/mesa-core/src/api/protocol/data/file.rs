@@ -149,5 +149,6 @@ fn read(db: &Connection, ask: &Ask<'_>) -> rusqlite::Result<Value> {
         }
     }
     drop(found);
-    Ok(rows.event(ask.write.then(|| db.total_changes() - before)))
+    let changed = db.total_changes() - before;
+    Ok(rows.event((ask.write && (width == 0 || changed > 0)).then_some(changed)))
 }

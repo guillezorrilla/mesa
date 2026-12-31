@@ -4,6 +4,7 @@ use crate::api::{protocol::peer::Peer, transport::TLS};
 use serde_json::{Value, json};
 use tokio_postgres::{Client, Config, NoTls, SimpleQueryMessage, error::SqlState};
 use tokio_postgres_rustls::MakeRustlsConnect;
+use tokio_stream::StreamExt;
 use url::Url;
 
 fn refused(error: tokio_postgres::Error) -> String {
@@ -107,23 +108,23 @@ async fn read(client: &Client, ask: &Ask<'_>) -> Result<Value, String> {
     let columns = prepared.columns().iter().map(|c| c.name().into()).collect();
     let mut rows = Rows::new(columns, ask.limit);
     let mut changed = None;
-    let sql = if ask.write || prepared.columns().is_empty() {
-        ask.sql.to_owned()
-    } else {
-        // The cursor bounds what the server sends. It takes only a query, as a read should be.
-        format!(
-            "DECLARE mesa NO SCROLL CURSOR FOR {}; FETCH {} FROM mesa",
-            ask.sql.trim_end_matches(';'),
-            ask.limit + 1
-        )
-    };
-    for message in client.simple_query(&sql).await.map_err(refused)? {
-        match message {
+    let messages = client.simple_query_raw(ask.sql).await.map_err(refused)?;
+    let mut messages = std::pin::pin!(messages);
+    while let Some(message) = messages.next().await {
+        match message.map_err(refused)? {
             SimpleQueryMessage::Row(row) => {
                 let cells = (0..row.len()).map(|i| json!(row.get(i)));
-                rows.push(cells.collect());
+                if !rows.push(cells.collect()) && !ask.write {
+                    // Leaving closes the connection, which ends the transaction and the reading.
+                    return Ok(rows.event(None));
+                }
             }
-            SimpleQueryMessage::CommandComplete(count) if ask.write => changed = Some(count),
+            // A statement that returns rows shows them. Its count is not only of changes.
+            SimpleQueryMessage::CommandComplete(count)
+                if ask.write && prepared.columns().is_empty() =>
+            {
+                changed = Some(count);
+            }
             _ => {}
         }
     }

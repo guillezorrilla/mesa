@@ -1,5 +1,5 @@
 import type { ApiProtocol } from '@mesa/core/browser';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,6 +17,8 @@ const methods = {
   'prompts/get': '{"name": "", "arguments": {}}',
 };
 
+const words = (text: string) => text.split(/\s+/).filter(Boolean);
+
 export function McpFields({
   client,
   body,
@@ -27,6 +29,8 @@ export function McpFields({
   onChange: (client: Mcp, body: string) => void;
 }) {
   const id = useId();
+  const [typed, setTyped] = useState('');
+  const tools = (client.tools ?? []).join(' ');
   const starters: string[] = Object.values(methods);
   return (
     <>
@@ -70,10 +74,12 @@ export function McpFields({
           autoComplete="off"
           spellCheck={false}
           placeholder="All tools"
-          value={(client.tools ?? []).join(' ')}
+          // The spaces between names are only here, while they are typed.
+          value={words(typed).join(' ') === tools ? typed : tools}
           onChange={(e) => {
-            const names = e.target.value.trimStart();
-            onChange({ ...client, tools: names ? names.split(/\s/) : undefined }, body);
+            const names = words(e.target.value);
+            setTyped(e.target.value);
+            onChange({ ...client, tools: names.length ? names : undefined }, body);
           }}
         />
         <span className="text-muted-foreground">

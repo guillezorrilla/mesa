@@ -36,9 +36,40 @@ fn mask(headers: Vec<Pair>, body: String) -> (Vec<Pair>, String) {
     (masked.headers, masked.body)
 }
 
+/// A query or form whose private values are variables.
+pub(super) fn named_pairs(text: &str) -> String {
+    let named = |part: &str| {
+        let (key, value) = part.split_once('=').unwrap_or((part, ""));
+        let (name, plain) = url::form_urlencoded::parse(part.as_bytes()).next()?;
+        let private = !value.is_empty()
+            && value != MASK
+            && !store::placeholder(value)
+            && (store::sensitive(&name) || super::credential_text(&plain));
+        private.then(|| format!("{key}={{{{{name}}}}}"))
+    };
+    let parts: Vec<String> = text
+        .split('&')
+        .map(|part| named(part).unwrap_or_else(|| part.into()))
+        .collect();
+    parts.join("&")
+}
+
+fn form(headers: &[Pair], body: String) -> String {
+    const FORM: &str = "application/x-www-form-urlencoded";
+    let is_form = headers.iter().any(|h| {
+        h.key.eq_ignore_ascii_case("content-type")
+            && h.value
+                .get(..FORM.len())
+                .is_some_and(|media| media.eq_ignore_ascii_case(FORM))
+    });
+    if is_form { named_pairs(&body) } else { body }
+}
+
 impl Example {
     /// As it may be stored.
     pub(super) fn masked(mut self) -> Self {
+        self.body = form(&self.headers, self.body);
+        self.response_body = form(&self.response_headers, self.response_body);
         (self.headers, self.body) = mask(self.headers, self.body);
         (self.response_headers, self.response_body) =
             mask(self.response_headers, self.response_body);
@@ -73,13 +104,15 @@ impl Example {
                 && !store::placeholder(&row.value)
         };
         let known = self.clone().masked();
+        let (_, response) = mask(self.response_headers.clone(), self.response_body.clone());
         if self
             .headers
             .iter()
             .chain(&self.response_headers)
             .any(private)
             || known.body != self.body
-            || known.response_body != self.response_body
+            // A sent response is masked before the app can save it, which leaves a form as it is.
+            || response != self.response_body && known.response_body != self.response_body
         {
             return Err("Mask credentials before saving an example.");
         }
@@ -98,4 +131,20 @@ pub(super) fn valid(examples: &[Example]) -> Result<(), String> {
     examples
         .iter()
         .try_for_each(|example| example.validate().map_err(Into::into))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named_pairs;
+
+    #[test]
+    fn a_form_keeps_its_private_values_as_variables() {
+        let form = "grant_type=client_credentials&client%5Fsecret=invented%20one&&password={{pwd}}";
+        let named = named_pairs(form);
+        assert_eq!(
+            named,
+            "grant_type=client_credentials&client%5Fsecret={{client_secret}}&&password={{pwd}}"
+        );
+        assert_eq!(named_pairs(&named), named);
+    }
 }

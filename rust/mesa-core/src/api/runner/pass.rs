@@ -4,7 +4,7 @@ use super::{
     dataset::{self, Dataset},
     step,
 };
-use crate::api::{Pair, Request};
+use crate::api::{Pair, Request, kept::jar};
 use crate::cli::output::Failure;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -88,6 +88,8 @@ impl Pass {
         each: &mut dyn FnMut(Value),
     ) -> &'static str {
         let mut held = Captures::default();
+        // Each pass starts without cookies and forgets its own, so a run repeats.
+        let mut cookies = vec![];
         let mut state = "passed";
         for (row, data) in &self.rows {
             let mut inputs = self.variables.clone();
@@ -112,8 +114,15 @@ impl Pass {
                 });
                 held.renew(request);
                 let (response, origin) = match ready {
-                    Ok((input, origin)) => {
-                        (step::send(&input, &|| stop_reason().is_some()), origin)
+                    Ok((mut input, origin)) => {
+                        if request.settings.cookies {
+                            input.connection.kept = cookies.clone();
+                        }
+                        let received = step::send(&input, &|| stop_reason().is_some());
+                        if let Ok((response, _)) = &received {
+                            jar::gather(&mut cookies, response);
+                        }
+                        (received, origin)
                     }
                     Err(reason) => (Err(reason.into()), String::new()),
                 };
