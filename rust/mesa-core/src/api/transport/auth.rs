@@ -54,6 +54,15 @@ pub(crate) enum Credentials {
     },
 }
 
+impl Credentials {
+    pub(super) fn login(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Login { username, password } => Some((username, password)),
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn valid(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 8192 && !value.chars().any(char::is_control)
 }

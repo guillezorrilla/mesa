@@ -1,10 +1,11 @@
-//! Anonymous MQTT 3.1.1. Subscribe before publishing, never replay after a disconnect.
-use super::{Emit, Resolved, messages::Messages};
+//! MQTT 3.1.1, anonymous or with a login. Subscribe before publishing, never replay after a disconnect.
+use super::{Emit, Resolved, messages::Messages, peer::Peer};
 use rumqttc::{
     Client, Event, Incoming, MqttOptions, Outgoing, QoS, RecvTimeoutError, SubscribeReasonCode,
+    TlsConfiguration, Transport,
 };
 use serde_json::json;
-use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn poll_wait(remaining: Duration, watch_input: bool, publishing: bool) -> Duration {
@@ -29,7 +30,7 @@ pub struct Config {
 
 pub(super) fn send(
     request: Resolved<'_>,
-    addr: SocketAddr,
+    peer: &Peer<'_>,
     timeout: u64,
     config: &Config,
     follow: bool,
@@ -41,14 +42,22 @@ pub(super) fn send(
     let qos = match config.qos.unwrap_or(0) {
         0 => QoS::AtMostOnce,
         1 => QoS::AtLeastOnce,
-        _ => return Err("Choose MQTT QoS 0 or 1.".into()),
+        2 => QoS::ExactlyOnce,
+        _ => return Err("Choose MQTT QoS 0, 1 or 2.".into()),
     };
     let retain = config.retain.unwrap_or(false);
     if topic.trim().is_empty() || topic.len() > 65535 || topic.contains(['#', '+', '\0']) {
         return Err("Enter one MQTT topic without wildcards.".into());
     }
     let id = crate::shared::state::uuid().ok_or(FAILED)?;
-    let mut options = MqttOptions::new(id, addr.ip().to_string(), addr.port());
+    let mut options = MqttOptions::new(id, &peer.host, peer.port);
+    if let Some((user, password)) = peer.login {
+        options.set_credentials(user, password);
+    }
+    if peer.tls {
+        let config = TlsConfiguration::Rustls(Arc::new(peer.config()?));
+        options.set_transport(Transport::tls_with_config(config));
+    }
     options.set_max_packet_size(4 << 20, 2 << 20);
     let (client, mut connection) = Client::new(options, 4);
     client.try_subscribe(topic, qos).map_err(|_| FAILED)?;
@@ -89,7 +98,9 @@ pub(super) fn send(
                     return Err("The broker refused the MQTT subscription.".into());
                 }
                 subscribed = true;
-                emit(json!({"type":"connected","pendingAck":publishing && config.qos == Some(1)}))?;
+                emit(
+                    json!({"type":"connected","pendingAck":publishing && config.qos.unwrap_or(0) > 0}),
+                )?;
             }
             Event::Outgoing(Outgoing::Publish(id)) => {
                 let text = pending.take().ok_or(FAILED)?;
@@ -101,9 +112,13 @@ pub(super) fn send(
                 published = true;
                 awaiting = (id != 0).then_some((id, sequence));
             }
-            Event::Incoming(Incoming::PubAck(ack)) => {
+            // QoS 1 ends with PUBACK, QoS 2 with PUBCOMP.
+            Event::Incoming(
+                Incoming::PubAck(rumqttc::PubAck { pkid })
+                | Incoming::PubComp(rumqttc::PubComp { pkid }),
+            ) => {
                 let (id, sequence) = awaiting.take().ok_or(FAILED)?;
-                if id != ack.pkid {
+                if id != pkid {
                     return Err(FAILED.into());
                 }
                 emit(json!({"type":"puback","messageSequence":sequence}))?;

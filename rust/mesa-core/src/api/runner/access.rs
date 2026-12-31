@@ -260,6 +260,7 @@ impl Captures {
                 connection,
                 files: vec![],
                 attempt: None,
+                describe: false,
             },
             actual,
         ))

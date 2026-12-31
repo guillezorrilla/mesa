@@ -1,8 +1,11 @@
 //! An invented library and disposable loopback peers, including a stalled request.
 mod brokers;
+mod clients;
 mod completion;
+mod database;
 mod mcp;
 mod peers;
+mod secure;
 mod streams;
 use crate::common::{Live, http};
 use serde_json::{Value, json};
@@ -231,7 +234,7 @@ fn api_protocol_clients() {
         send(&request)["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("loopback")
+            .contains("Use TLS")
     );
     assert_eq!(call("list", &Value::Null), saved);
 

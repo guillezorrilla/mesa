@@ -31,6 +31,12 @@ tungstenite = "=0.30.0"
 # Disposable local gRPC Health service in the protocol case.
 tonic = "0.14.11"
 tonic-health = "0.14"
+tonic-reflection = "0.14"
+# Certificates and a TLS front for the same local peers.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The invented database a data request reads.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 tonic-prost = "0.14"
 tokio = { version = "1", features = ["rt", "net", "sync"] }
 tokio-stream = { version = "0.1", features = ["net"] }

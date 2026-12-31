@@ -1,6 +1,6 @@
 //! Connection material belongs to one confirmed origin, never to the saved definition.
 use super::{Resolved, endpoint};
-use crate::api::{Settings, model::token};
+use crate::api::{Settings, model::token, protocol::Access};
 use crate::shared::net::http::quoted;
 use serde::Deserialize;
 
@@ -26,6 +26,14 @@ pub(crate) struct Cookie {
     pub enabled: bool,
 }
 
+/// The file curl or a client reads itself. Mesa never keeps its content.
+pub(in crate::api) fn certificate_path(path: &str) -> Result<&str, &'static str> {
+    if !path.starts_with('/') || path.contains([':', '\\']) || path.chars().any(char::is_control) {
+        return Err("Use verified HTTPS and an absolute certificate path for this send.");
+    }
+    Ok(path)
+}
+
 impl Connection {
     /// Confirms where private values may go, and supplies nothing else.
     pub(in crate::api) fn to(origin: String) -> Self {
@@ -35,19 +43,23 @@ impl Connection {
         }
     }
 
-    pub(in crate::api) fn protocol_origin(&self) -> Result<Option<&str>, &'static str> {
-        if self.credentials.is_some()
+    pub(in crate::api) fn protocol_access(&self) -> Result<Access<'_>, &'static str> {
+        let login = self.credentials.as_ref().map(|c| c.login());
+        if matches!(login, Some(None))
             || self.proxy.is_some()
-            || self.private_ca.is_some()
             || self.client_cert.is_some()
             || self.unix_socket.is_some()
             || !self.cookies.is_empty()
         {
             return Err(
-                "Use an HTTP request for per-send credentials, cookies or connection settings.",
+                "Use an HTTP request for cookies, a proxy, a client certificate or a signed sign-in.",
             );
         }
-        Ok(self.origin.as_deref())
+        Ok(Access {
+            origin: self.origin.as_deref(),
+            login: login.flatten(),
+            ca: self.private_ca.as_deref(),
+        })
     }
 
     pub(super) fn apply(
@@ -95,14 +107,10 @@ impl Connection {
             }
             let invalid = "Use verified HTTPS and an absolute certificate path for this send.";
             let path = path.as_deref().ok_or(invalid)?;
-            if !settings.verify_tls
-                || hop.url.scheme() != "https"
-                || !path.starts_with('/')
-                || path.contains([':', '\\'])
-                || path.chars().any(char::is_control)
-            {
+            if !settings.verify_tls || hop.url.scheme() != "https" {
                 return Err(invalid.into());
             }
+            let path = certificate_path(path)?;
             config.push_str(&format!("{option} = {}\n", quoted(path)));
         }
         if settings.unix_socket {

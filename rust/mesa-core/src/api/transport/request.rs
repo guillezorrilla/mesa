@@ -1,7 +1,7 @@
 //! Resolve templates once and serialize each hop as curl configuration on stdin.
 use super::upload::{Selection, Upload};
 use super::{MAX_HEADERS, MAX_RESPONSE, Pair, Request, endpoint};
-use crate::api::{Mode, model::token, protocol::Client};
+use crate::api::{Mode, model::token};
 use crate::shared::net::http;
 use std::collections::HashMap;
 use url::Url;
@@ -57,18 +57,13 @@ impl<'a> Resolved<'a> {
     ) -> Result<Self, String> {
         let vars = bindings(variables.iter());
         let raw = expand(&request.url, &vars, MAX_HEADERS, Field::Url)?;
-        let scheme = match request.client {
-            Some(Client::WebSocket { .. } | Client::SocketIo { .. }) => Some("ws"),
-            Some(Client::Kafka(_)) => Some("kafka"),
-            Some(Client::Mqtt(_)) => Some("mqtt"),
-            _ => None,
-        };
-        let url = if let Some(scheme) = scheme {
+        let schemes = request.client.as_ref().map_or(&[][..], |c| c.schemes(&raw));
+        let url = if !schemes.is_empty() {
             Url::parse(&raw)
                 .ok()
                 .filter(|url| {
-                    url.scheme() == scheme
-                        && url.has_host()
+                    schemes.contains(&url.scheme())
+                        && (url.has_host() || matches!(url.scheme(), "stdio" | "sqlite" | "csv"))
                         && url.username().is_empty()
                         && url.password().is_none()
                         && url.fragment().is_none()
@@ -76,7 +71,10 @@ impl<'a> Resolved<'a> {
                         && !raw.contains('\\')
                 })
                 .ok_or_else(|| {
-                    format!("Use {scheme}:// with a loopback IP and no credentials or fragment.")
+                    format!(
+                        "Use {}: with an address and no credentials or fragment.",
+                        schemes.join(": or ")
+                    )
                 })?
         } else {
             endpoint(&raw, None)?
@@ -185,7 +183,14 @@ impl<'a> Resolved<'a> {
         })
     }
 
-    // GraphQL adds variables after the request template has been expanded.
+    /// Verify the peer against this CA alone.
+    pub fn trust(&mut self, path: &str) -> Result<(), String> {
+        let path = super::certificate_path(path)?;
+        self.options
+            .push_str(&format!("cacert = {}\n", http::quoted(path)));
+        Ok(())
+    }
+
     /// A header this client adds itself, from a value the peer gave.
     pub fn header(&mut self, key: &str, value: &str) -> Result<(), String> {
         if value.len() > 1024 || !value.bytes().all(|b| (0x20..0x7f).contains(&b)) {
@@ -198,6 +203,7 @@ impl<'a> Resolved<'a> {
         Ok(())
     }
 
+    // GraphQL adds variables after the request template has been expanded.
     pub fn set_json_body(&mut self, body: String) {
         super::exchange::redaction::credentials(&body, &mut self.private);
         self.body = body;

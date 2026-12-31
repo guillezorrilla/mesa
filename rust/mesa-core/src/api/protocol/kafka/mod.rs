@@ -3,12 +3,11 @@
 mod records;
 mod schema;
 
-use super::timed_socket::TimedSocket;
+use super::peer::{Peer, Stream};
 use super::{Emit, Resolved};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io::{Read, Write};
-use std::net::SocketAddr;
 use std::time::Duration;
 
 const BAD: &str = "Invalid or unsupported Kafka response.";
@@ -51,12 +50,8 @@ impl Config {
     }
     fn packet(&self, body: &str, timeout: u64, offset: i64) -> Vec<u8> {
         let produce = self.operation == Operation::Produce;
-        let mut out = Vec::new();
-        let (key, version) = if produce { (0i16, 3i16) } else { (1, 4) };
-        out.extend(key.to_be_bytes());
-        out.extend(version.to_be_bytes());
-        out.extend(1i32.to_be_bytes()); // correlation
-        out.extend(b"\0\x04mesa");
+        let (key, version) = if produce { (0, 3) } else { (1, 4) };
+        let mut out = header(key, version);
         if produce {
             out.extend((-1i16).to_be_bytes()); // no transaction
             out.extend(1i16.to_be_bytes()); // leader ack
@@ -126,7 +121,7 @@ impl Config {
     pub(super) fn send(
         &self,
         request: Resolved<'_>,
-        addr: SocketAddr,
+        peer: &Peer<'_>,
         timeout: u64,
         emit: &mut Emit<'_>,
     ) -> Result<(), String> {
@@ -156,8 +151,10 @@ impl Config {
             0
         };
         let mut packet = self.packet(&request.body, timeout, offset);
-        let mut socket =
-            TimedSocket::connect(addr, Duration::from_millis(timeout)).map_err(|_| FAILED)?;
+        let mut socket = peer.connect(Duration::from_millis(timeout), FAILED)?;
+        if let Some((user, password)) = peer.login {
+            sign_in(&mut socket, user, password)?;
+        }
         emit(json!({"type":"connected"}))?;
         let mut sequence = 0;
         let mut bytes = 0;
@@ -203,7 +200,39 @@ impl Config {
     }
 }
 
-fn exchange(socket: &mut TimedSocket, packet: &[u8]) -> Result<Vec<u8>, String> {
+fn header(key: i16, version: i16) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend(key.to_be_bytes());
+    out.extend(version.to_be_bytes());
+    out.extend(1i32.to_be_bytes()); // correlation
+    out.extend(b"\0\x04mesa");
+    out
+}
+
+/// SASL/PLAIN: SaslHandshake v1, then SaslAuthenticate v0.
+fn sign_in(socket: &mut Stream, user: &str, password: &str) -> Result<(), String> {
+    const REFUSED: &str = "The Kafka broker refused this sign-in. Nothing was read or written.";
+    if user.contains('\0') || password.contains('\0') {
+        return Err("A Kafka sign-in cannot contain NUL.".into());
+    }
+    let mut hello = header(17, 1);
+    hello.extend(b"\0\x05PLAIN");
+    let mut login = header(36, 0);
+    let token = format!("\0{user}\0{password}");
+    login.extend((token.len() as i32).to_be_bytes());
+    login.extend(token.as_bytes());
+    for packet in [hello, login] {
+        let reply = exchange(socket, &packet).map_err(|_| REFUSED)?;
+        let mut reply = &reply[..];
+        take(&mut reply, 4)?;
+        if i16::from_be_bytes(number(&mut reply)?) != 0 {
+            return Err(REFUSED.into());
+        }
+    }
+    Ok(())
+}
+
+fn exchange(socket: &mut Stream, packet: &[u8]) -> Result<Vec<u8>, String> {
     let mut size = [0; 4];
     socket
         .write_all(&(packet.len() as i32).to_be_bytes())

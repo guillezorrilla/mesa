@@ -1,6 +1,6 @@
 use crate::common::Live;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::process::Stdio;
 use std::time::Duration;
@@ -112,7 +112,7 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
         invalid["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("loopback")
+            .contains("Use TLS")
     );
 }
 
@@ -226,18 +226,18 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
     peer.join().unwrap();
 }
 
+/// An MQTT packet. All in these fixtures have a single-byte remaining length.
+pub(super) fn packet(tcp: &mut impl Read, kind: u8) -> Vec<u8> {
+    let mut header = [0; 2];
+    tcp.read_exact(&mut header).unwrap();
+    assert_eq!(header[0], kind);
+    assert!(header[1] < 128);
+    let mut data = vec![0; header[1] as usize];
+    tcp.read_exact(&mut data).unwrap();
+    data
+}
+
 pub(super) fn mqtt(live: &Live, mut input: Value) {
-    use std::io::Read;
-    // All packets in this fixture have a single-byte remaining length.
-    fn packet(tcp: &mut impl Read, kind: u8) -> Vec<u8> {
-        let mut header = [0; 2];
-        tcp.read_exact(&mut header).unwrap();
-        assert_eq!(header[0], kind);
-        assert!(header[1] < 128);
-        let mut data = vec![0; header[1] as usize];
-        tcp.read_exact(&mut data).unwrap();
-        data
-    }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let request = &mut input["request"];
     request["url"] = json!(format!("mqtt://{}", listener.local_addr().unwrap()));

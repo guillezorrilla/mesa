@@ -1,16 +1,15 @@
 //! One local socket per invocation. Only an explicit follow accepts more sends.
-use super::timed_socket::TimedSocket;
+use super::peer::{Peer, Stream};
 use super::{Emit, Resolved};
 use super::{messages::Messages, socket_io};
 use serde_json::json;
 use std::io::ErrorKind;
-use std::net::SocketAddr;
 
 use std::time::{Duration, Instant};
 use tungstenite::client::{IntoClientRequest, client_with_config};
-use tungstenite::http::HeaderName;
+use tungstenite::http::{HeaderName, HeaderValue};
 use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{Error, Message};
+use tungstenite::{Error, Message, WebSocket};
 
 #[derive(Clone, Copy)]
 pub(super) enum Mode<'a> {
@@ -19,25 +18,21 @@ pub(super) enum Mode<'a> {
     Event(&'a str),
 }
 
-const FAILED: &str = "WebSocket connection failed. Check the peer and timeout.";
-pub(super) fn send(
-    mut request: Resolved<'_>,
-    addr: SocketAddr,
-    timeout: u64,
-    expected: &str,
-    mode: Mode<'_>,
-    follow: bool,
-    emit: &mut Emit<'_>,
-) -> Result<(), String> {
-    if let Mode::Event(name) = mode {
-        socket_io::prepare(&mut request.url, name)?;
-    }
+pub(super) const FAILED: &str = "WebSocket connection failed. Check the peer and timeout.";
+
+/// An open socket, with the request's own headers on its handshake.
+pub(super) fn open(
+    request: &Resolved<'_>,
+    peer: &Peer<'_>,
+    limit: Duration,
+    protocol: Option<&'static str>,
+) -> Result<WebSocket<Stream>, String> {
     let mut upgrade = request
         .url
         .as_str()
         .into_client_request()
         .map_err(|_| FAILED)?;
-    for (key, value) in request.headers {
+    for (key, value) in &request.headers {
         let key = HeaderName::from_bytes(key.as_bytes()).map_err(|_| FAILED)?;
         if matches!(key.as_str(), "upgrade" | "connection")
             || key.as_str().starts_with("sec-websocket-")
@@ -48,18 +43,39 @@ pub(super) fn send(
             .headers_mut()
             .append(key, value.parse().map_err(|_| "Invalid WebSocket header.")?);
     }
-    let limit = Duration::from_millis(timeout);
-    let start = Instant::now();
-    let tcp = TimedSocket::connect(addr, limit).map_err(|_| FAILED)?;
+    if let Some(name) = protocol {
+        upgrade
+            .headers_mut()
+            .insert("sec-websocket-protocol", HeaderValue::from_static(name));
+    }
     let config = WebSocketConfig::default()
         .max_frame_size(Some(4 << 20))
         .max_message_size(Some(4 << 20));
-    let (mut socket, _) = client_with_config(upgrade, tcp, Some(config))
-        .map_err(|_| "WebSocket upgrade failed. Check the URL and authorization.")?;
+    let stream = peer.connect(limit, FAILED)?;
+    client_with_config(upgrade, stream, Some(config))
+        .map(|(socket, _)| socket)
+        .map_err(|_| "WebSocket upgrade failed. Check the URL and authorization.".into())
+}
+
+pub(super) fn send(
+    mut request: Resolved<'_>,
+    peer: &Peer<'_>,
+    timeout: u64,
+    expected: &str,
+    mode: Mode<'_>,
+    follow: bool,
+    emit: &mut Emit<'_>,
+) -> Result<(), String> {
+    if let Mode::Event(name) = mode {
+        socket_io::prepare(&mut request.url, name)?;
+    }
+    let limit = Duration::from_millis(timeout);
+    let start = Instant::now();
+    let mut socket = open(&request, peer, limit, None)?;
     if matches!(mode, Mode::Event(_)) {
         socket_io::join(&mut socket)?;
     }
-    socket.get_mut().polling = true;
+    socket.get_mut().poll();
     emit(json!({"type":"connected"}))?;
     let mut messages = Messages::new(request.body, expected, follow);
     while start.elapsed() < limit {

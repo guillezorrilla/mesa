@@ -1,5 +1,6 @@
-//! MCP over streamable HTTP: one session, one request, then the session ends.
-use super::{Emit, Resolved, sse, wire};
+//! MCP over streamable HTTP or stdio: one session, one request, then the session ends.
+use super::{Emit, Resolved, sse, stdio::Server, wire};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::time::{Duration, Instant};
@@ -18,13 +19,51 @@ const INVALID: &str = "Expected a JSON-RPC answer from an MCP server.";
 /// Ends the event stream once the answer is in. Never shown.
 const ANSWERED: &str = "answered";
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    method: String,
+    /// The toolset: the only tools this request may list or call. Empty allows all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<String>,
+}
+
+/// Whether `text` is the answer to `id`. A notice on the way is shown.
+fn accept(
+    text: &str,
+    id: &Value,
+    answer: &mut Option<Value>,
+    emit: &mut Emit<'_>,
+) -> Result<bool, String> {
+    let message: Value = serde_json::from_str(text).map_err(|_| INVALID)?;
+    if message.get("id") == Some(id) && message.get("method").is_none() {
+        *answer = Some(message);
+        return Ok(true);
+    }
+    if message["method"].is_string() {
+        emit(
+            json!({"type":"mcp","method":message["method"],"result":message["params"],"notice":true}),
+        )?;
+    }
+    Ok(false)
+}
+
 /// The answer to request `id`, and the session the server opened.
 fn post(
     request: &mut Resolved<'_>,
+    server: Option<&mut Server>,
     deadline: Instant,
     message: &Value,
     emit: &mut Emit<'_>,
 ) -> Result<(Option<Value>, Option<String>), String> {
+    if let Some(server) = server {
+        server.write(message)?;
+        let mut answer = None;
+        if let Some(id) = message.get("id") {
+            server.read(deadline, |line| accept(line, id, &mut answer, emit))?;
+        }
+        return Ok((answer, None));
+    }
     request.body = message.to_string();
     let id = message.get("id").cloned();
     let left = deadline.saturating_duration_since(Instant::now());
@@ -46,19 +85,7 @@ fn post(
         if reply.status != 200 {
             return Err(format!("HTTP {} from the MCP server.", reply.status));
         }
-        let mut take = |text: &str| -> Result<bool, String> {
-            let message: Value = serde_json::from_str(text).map_err(|_| INVALID)?;
-            if message.get("id") == Some(id) && message.get("method").is_none() {
-                answer = Some(message);
-                return Ok(true);
-            }
-            if message["method"].is_string() {
-                emit(
-                    json!({"type":"mcp","method":message["method"],"result":message["params"],"notice":true}),
-                )?;
-            }
-            Ok(false)
-        };
+        let mut take = |text: &str| accept(text, id, &mut answer, emit);
         if reply.mime.eq_ignore_ascii_case("text/event-stream") {
             let read = sse::read(&mut reply.body, "", "", None, &mut |event| {
                 if take(event["data"].as_str().unwrap_or_default())? {
@@ -102,19 +129,39 @@ fn show(method: &str, answer: Option<Value>, emit: &mut Emit<'_>) -> Result<bool
     Ok(!failed)
 }
 
-pub(super) fn validate(method: &str) -> Result<(), String> {
-    if METHODS.contains(&method) {
-        return Ok(());
+impl Config {
+    pub(super) fn validate(&self) -> Result<(), String> {
+        if METHODS.contains(&self.method.as_str()) {
+            return Ok(());
+        }
+        Err(format!("Choose an MCP method: {}.", METHODS.join(", ")))
     }
-    Err(format!("Choose an MCP method: {}.", METHODS.join(", ")))
+
+    /// Keep the toolset's tools of a listing, and name those the server lacks.
+    fn chosen(&self, answer: &mut Option<Value>) -> Vec<&str> {
+        let Some(listed) = answer
+            .as_mut()
+            .and_then(|a| a["result"]["tools"].as_array_mut())
+        else {
+            return vec![];
+        };
+        let missing = self.tools.iter().map(String::as_str);
+        let missing = missing
+            .filter(|name| !listed.iter().any(|tool| tool["name"] == **name))
+            .collect();
+        listed.retain(|tool| self.tools.iter().any(|name| tool["name"] == **name));
+        missing
+    }
 }
 
 pub(super) fn send(
     mut request: Resolved<'_>,
+    command: Option<&[String]>,
     timeout: u64,
-    method: &str,
+    config: &Config,
     emit: &mut Emit<'_>,
 ) -> Result<(), String> {
+    let method = config.method.as_str();
     let params = match request.body.trim() {
         "" => json!({}),
         text => serde_json::from_str(text)
@@ -122,6 +169,15 @@ pub(super) fn send(
             .filter(Value::is_object)
             .ok_or("Enter a JSON object for the MCP parameters.")?,
     };
+    if method == "tools/call"
+        && !config.tools.is_empty()
+        && !config.tools.iter().any(|name| params["name"] == **name)
+    {
+        return Err("This tool is not in the request's toolset. Nothing was sent.".into());
+    }
+    let mut server = command
+        .map(|words| Server::start(words, &request))
+        .transpose()?;
     let mut count = 0;
     let emit = &mut |mut event: Value| {
         count += 1;
@@ -132,7 +188,7 @@ pub(super) fn send(
     let hello = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
         "protocolVersion":VERSION, "capabilities":{},
         "clientInfo":{"name":"mesa","version":env!("CARGO_PKG_VERSION")}}});
-    let (answer, session) = post(&mut request, deadline, &hello, emit)?;
+    let (answer, session) = post(&mut request, server.as_mut(), deadline, &hello, emit)?;
     let agreed = answer
         .as_ref()
         .and_then(|a| a["result"]["protocolVersion"].as_str())
@@ -141,16 +197,30 @@ pub(super) fn send(
     if !show("initialize", answer, emit)? {
         return Err("The MCP server refused to start a session.".into());
     }
-    request.header("MCP-Protocol-Version", &agreed)?;
+    if server.is_none() {
+        request.header("MCP-Protocol-Version", &agreed)?;
+    }
     if let Some(session) = &session {
         request.header("Mcp-Session-Id", session)?;
     }
     let result = (|| {
         let ready = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
-        post(&mut request, deadline, &ready, emit)?;
+        post(&mut request, server.as_mut(), deadline, &ready, emit)?;
         let ask = json!({"jsonrpc":"2.0","id":2,"method":method,"params":params});
-        let (answer, _) = post(&mut request, deadline, &ask, emit)?;
-        show(method, answer, emit)
+        let (mut answer, _) = post(&mut request, server.as_mut(), deadline, &ask, emit)?;
+        let missing = if method == "tools/list" && !config.tools.is_empty() {
+            config.chosen(&mut answer)
+        } else {
+            vec![]
+        };
+        show(method, answer, emit)?;
+        if !missing.is_empty() {
+            return Err(format!(
+                "The server does not offer these tools of the toolset: {}.",
+                missing.join(", ")
+            ));
+        }
+        Ok(())
     })();
     if session.is_some() {
         // A server may refuse this. The session then ends by its own rules.
@@ -160,5 +230,5 @@ pub(super) fn send(
             wire::reply(reader).map(|_| sse::End::Complete)
         });
     }
-    result.map(|_| ())
+    result
 }

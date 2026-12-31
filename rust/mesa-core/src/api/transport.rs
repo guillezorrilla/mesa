@@ -8,6 +8,7 @@ mod request;
 mod upload;
 
 pub(crate) use connection::Connection;
+pub(super) use connection::certificate_path;
 pub use exchange::Exchange;
 use exchange::{Hop, Timing};
 pub(super) use exchange::{recheck, scrub};
@@ -49,6 +50,7 @@ pub(super) fn send_until(
         authorization: Default::default(),
         files: vec![],
         attempt: None,
+        describe: false,
     };
     send_complete(&input, stopped, &mut |_| {})
 }

@@ -61,6 +61,9 @@ struct SendInput {
     #[serde(default)]
     files: Vec<transport::Selection>,
     attempt: Option<String>,
+    /// Read what a protocol client's peer offers instead of sending the request.
+    #[serde(default)]
+    describe: bool,
 }
 
 #[derive(Deserialize)]
@@ -354,7 +357,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let mut send: SendInput = serde_json::from_str(&raw).map_err(|_| {
                 Failure::usage("Pipe JSON containing request and variables on stdin.")
             })?;
-            if send.request.client.is_some() {
+            if send.request.client.is_some() || send.describe {
                 return Err(Failure::usage("Use mesa api protocol for this request."));
             }
             send.request.prepare_send(&send.authorization)?;
