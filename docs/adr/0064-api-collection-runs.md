@@ -17,7 +17,7 @@ Rust checks every selected request before starting curl. A blocked request stops
 | --- | --- |
 | Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
 | HTTP application tests | CSV, JSON or NDJSON rows, scalar captures, bail, cancellation, time limit, repeated steps |
-| Pre-request hooks | One dataset column mapped to a variable, and up to 32 literal or generated values (a UUID, the time) for this run |
+| Pre-request hooks | One dataset column mapped to a variable, and up to 16 literal or generated values (a UUID, the time) for this run |
 | Post-response hooks | Up to 32 assertions, named scalar captures, one status view and bounded completion waits |
 | Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
 | Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |

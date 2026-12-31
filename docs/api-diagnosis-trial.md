@@ -11,11 +11,14 @@ Someone who will not take part, the keeper, prepares eight failures on an invent
 3. The environment is wrong: another port, an old revision or an unset variable.
 4. The evidence is not enough. The right answer is to say so and name the next check.
 
+Number the cases `1a` to `4b`: the kind, then which of the two.
+
 For each case the keeper writes down, before any session, the root cause in one sentence, the file and line or the setting, and what does not count. Seal it with `shasum -a 256 answers.md` and note the hash in the results.
 
 ## Sessions
 
 - Each participant solves four cases by hand and four with Ask AI, never the same case twice. Pair the cases by kind, and swap which half is assisted between participants. Alternate which condition comes first.
+- [assignments.csv](examples/diagnosis-trial/assignments.csv) already does this for eight participants. Use its rows from the first participant on. Six are enough to report; eight balance the order too.
 - By hand means the editor, terminal, logs and API Studio without Ask AI or another agent. Assisted means the same tools plus Ask AI. Fix the agent and model for the whole trial.
 - Start the clock when the failed response is on screen. Stop when the participant states a root cause. Stop at 15 minutes and count the case as unsolved.
 - The keeper resets the service and the checkout between cases, and does not help.
@@ -34,8 +37,10 @@ The keeper scores the written answers without knowing the condition.
 | Secrets | Hits for the invented credential in prompts and exports |
 | Cost | Tokens or price of the assisted sessions, as the provider reports them |
 
-Record one row per case: participant number, case, kind, condition, order, the measures, Mesa version, agent and model.
+Record one row per case in a copy of [results.csv](examples/diagnosis-trial/results.csv), kept outside the repository: participant number, case, kind, condition, order, the measures, Mesa version, agent and model.
 
 ## Reading the result
 
 Compare the median time and the share of correct answers within each participant, and give the number of participants and cases beside both. Assisted diagnosis is better only if its median is lower, its share correct is not lower, and there were no secrets and no unapproved actions. With fewer than six participants, report the numbers and claim nothing.
+
+`python3 docs/examples/diagnosis-trial/summary.py results.csv` applies these rules and prints what may be claimed.
