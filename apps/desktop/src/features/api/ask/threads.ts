@@ -68,7 +68,8 @@ const empty: Thread = {
 };
 export type Change = (change: (thread: Thread) => Partial<Thread>) => void;
 
-type Chats = { selected: number; tabs: Thread[] };
+/** `closed` still says what its sessions read. */
+type Chats = { selected: number; tabs: Thread[]; closed?: Thread[] };
 type RequestChats = { environments: Record<string, Chats>; defaults: Thread };
 function fresh({ project, location, runsWith, detached }: Thread, kind: Mode = 'ask'): Thread {
   return { ...empty, kind, project, location, runsWith, detached };
@@ -113,12 +114,16 @@ export function useThreads(
       const tabs = chats.tabs.filter((_, i) => i !== index);
       if (!tabs.length) return chats;
       const before = index < chats.selected ? 1 : 0;
-      return { tabs, selected: Math.min(chats.selected - before, tabs.length - 1) };
+      return {
+        tabs,
+        selected: Math.min(chats.selected - before, tabs.length - 1),
+        closed: [...(chats.closed ?? []), ...chats.tabs.filter((_, i) => i === index)],
+      };
     });
   const readBy = (session?: string) => {
     const parts = new Set<ApiAttachment['kind']>();
     for (const [env, chats] of Object.entries(byEnvironment)) {
-      for (const tab of chats.tabs) {
+      for (const tab of [...chats.tabs, ...(chats.closed ?? [])]) {
         const chat = tab.conversations.find((each) => each.session === session);
         for (const turn of chat?.turns ?? []) {
           for (const { kind } of turn.attachments) {

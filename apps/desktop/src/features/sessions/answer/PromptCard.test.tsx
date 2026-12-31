@@ -199,10 +199,8 @@ test('a session not waiting shows no card and reads nothing', async () => {
 
 test('an edit to allow shows its lines, and says what they leave out', async () => {
   const edit = {
-    added: 3,
-    removed: 1,
     hunk: [' crew = 0', '-if not crew:', '+if crew is None:'],
-    all: true,
+    notes: ['Replaces every match in the file.', 'Changed lines not shown: 2.'],
   };
   const { bridge } = fakeBridge({
     prompt: () => envelope({ ...permission, tool: 'Edit', summary: '/w/ships.py', edit }),

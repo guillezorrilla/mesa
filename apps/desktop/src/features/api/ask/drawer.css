@@ -1,6 +1,7 @@
 /* Hallmark: Studio-6-Agent, Mesa theme and control sizes.
-   Keep the editor mounted while the conversation takes the right column. */
-[data-api-studio]:has(> .api-ask-drawer) {
+   Keep the editor mounted while the conversation takes the right column. The screen says when it
+   does: WebKit kept a `:has()` layout after the drawer had closed. */
+[data-api-studio][data-asking] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   /* Header, optional import receipt and error, then the work area. */
@@ -10,7 +11,7 @@
     grid-column: 1 / -1;
   }
 
-  > :has(+ .api-ask-drawer) {
+  > [data-work] {
     grid-area: 4 / 1;
     min-width: 0;
   }
@@ -21,8 +22,8 @@
 }
 
 @container studio (width < 58rem) {
-  [data-api-studio]:has(> .api-ask-drawer) {
-    > :has(+ .api-ask-drawer) {
+  [data-api-studio][data-asking] {
+    > [data-work] {
       display: none;
     }
 

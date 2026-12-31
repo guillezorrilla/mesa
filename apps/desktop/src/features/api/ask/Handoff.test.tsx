@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { act, useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
   click,
+  deferred,
   envelope,
   fakeBridge,
   managedRow,
@@ -20,8 +22,12 @@ const question = 'Why was the order refused?';
 const answer = 'The handler requires a note.';
 const other = 'Unrelated answer';
 
+let leave = () => {};
 function Draft(props: { checkout?: string; onSession: (id: string) => void }) {
   const threads = useThreads(['draft']);
+  const [left, setLeft] = useState(false);
+  leave = () => setLeft(true);
+  if (left) return null;
   return (
     <AskDialog
       {...threads}
@@ -113,8 +119,12 @@ test('a held checkout uses its session, matching the submitted turn before handi
   expect(onSession.mock.calls).toEqual([['reef']]);
 });
 
-test('a fix session opens as soon as it starts, in the mode sessions start in', async () => {
+test.each([
+  ['opens as soon as it starts, in the mode sessions start in', false],
+  ['takes nobody to it once they left Ask AI', true],
+])('a fix session %s', async (_, leaves) => {
   const opened: string[][] = [];
+  const pending = deferred();
   const { bridge } = fakeBridge({
     'api investigate': (_, input) =>
       envelope({
@@ -125,7 +135,7 @@ test('a fix session opens as soon as it starts, in the mode sessions start in', 
       }),
     open: (args) => {
       opened.push([...args]);
-      return envelope({ id: opened.length === 1 ? 'reef' : 'mender' });
+      return opened.length === 1 ? envelope({ id: 'reef' }) : pending.promise;
     },
     chat: () =>
       envelope({
@@ -145,9 +155,11 @@ test('a fix session opens as soon as it starts, in the mode sessions start in', 
   await attached();
   expect(onSession).not.toHaveBeenCalled();
   await click(button('Start fix session'));
+  if (leaves) await act(async () => leave());
+  await act(async () => pending.resolve(envelope({ id: 'mender' })));
   await attached();
   expect(opened).toHaveLength(2);
   expect(opened[1]?.join(' ')).toContain('Make note optional');
   expect(opened[1]?.join(' ')).not.toContain('mode');
-  expect(onSession.mock.calls).toEqual([['mender']]);
+  expect(onSession.mock.calls).toEqual(leaves ? [] : [['mender']]);
 });

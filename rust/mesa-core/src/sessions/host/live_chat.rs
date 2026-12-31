@@ -790,17 +790,41 @@ mod tests {
                 .unwrap()
                 .unwrap()
         };
-        let edit = json!({"file_path": "/w/a.py", "old_string": "x\ny", "new_string": "x\nz", "replace_all": true});
-        let prompt = asked("Edit", edit);
+        let notes = |tool: &str, input: Value| asked(tool, input)["edit"]["notes"].clone();
+        let edit = json!({"file_path": "/w/a.py", "old_string": "x\ny", "new_string": "x\nz"});
+        let prompt = asked("Edit", edit.clone());
         assert_eq!(prompt["summary"], "/w/a.py");
         assert_eq!(
             prompt["edit"],
-            json!({"added": 1, "removed": 1, "hunk": [" x", "-y", "+z"], "all": true})
+            json!({"hunk": [" x", "-y", "+z"], "notes": []})
         );
-        assert!(
-            asked("Bash", json!({"command": "ls"}))
-                .get("edit")
-                .is_none()
+        let mut every = edit;
+        every["replace_all"] = json!(true);
+        let several = json!({"file_path": "/w/a.py", "edits": [every.clone()]});
+        assert_eq!(
+            notes("Edit", every),
+            json!(["Replaces every match in the file."])
         );
+        assert_eq!(
+            notes("MultiEdit", several),
+            json!(["Some of these replace every match in the file."])
+        );
+        let long = json!({"file_path": "/w/a.py", "content": "x\n".repeat(2004)});
+        assert_eq!(
+            notes("Write", long),
+            json!([
+                "This becomes the whole file. Anything already in it is replaced.",
+                "Changed lines not shown: 5."
+            ])
+        );
+        for (tool, input) in [
+            ("Bash", json!({"command": "ls"})),
+            (
+                "NotebookEdit",
+                json!({"notebook_path": "/w/a.ipynb", "new_source": ""}),
+            ),
+        ] {
+            assert!(asked(tool, input).get("edit").is_none());
+        }
     }
 }

@@ -6,6 +6,7 @@ import { MenuRow } from '@/components/controls/MenuRow';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import { useKeptEdge } from '@/components/layout/useKeptEdge';
 import { FoldGroup } from '@/components/lists/FoldGroup';
+import { cn } from '@/lib/utils';
 import type { Studio } from './useStudio';
 
 /** The library's environments, held at its foot: they open upwards, as tall as the person sets. */
@@ -32,7 +33,8 @@ export function EnvironmentList({
   });
   return (
     <div
-      className="relative shrink-0 border-t"
+      // Open, it gives way before the collections above do.
+      className={cn('relative border-t', !disclosure.open && 'shrink-0')}
       style={disclosure.open ? { height: width, maxHeight: maxWidth, minHeight: 80 } : undefined}
     >
       {disclosure.open && <ResizeHandle {...handle} />}

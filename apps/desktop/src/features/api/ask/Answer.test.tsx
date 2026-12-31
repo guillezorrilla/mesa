@@ -431,6 +431,33 @@ test('investigate retest warns when a new conversation returns to the session ho
   await attached();
   expect(text()).not.toContain('already read what you removed');
   expect(prompts).toHaveLength(1);
+  // Closing the chat that sent it does not make the session forget.
+  await click(radio('Source checkout'));
+  await click(labelled('Close Chat 1'));
+  await attached();
+  expect(text()).toContain('already read what you removed');
+});
+
+test('beside a conversation, only the Ask AI sessions still going are listed', async () => {
+  const { bridge } = fixture(['Add a note.']);
+  await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
+  await attached();
+  await fill(goal(), 'Why?');
+  await click(button('Start session'));
+  const closed = (state: 'idle' | 'waiting-permission') =>
+    act(async () =>
+      show([
+        managedRow('reef'),
+        managedRow('dock', {
+          apiAsk: true,
+          lastState: { state, confidence: 1, at: '2026-09-25T12:00:00.000Z', source: 'hook' },
+        }),
+      ]),
+    );
+  await closed('idle');
+  expect(text()).not.toContain('Other Ask AI conversations');
+  await closed('waiting-permission');
+  expect(text()).toContain('Other Ask AI conversations');
 });
 
 test('chat tabs keep one draft on A and three independent chats on B across another send', async () => {

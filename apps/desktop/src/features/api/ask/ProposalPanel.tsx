@@ -1,7 +1,7 @@
 import type { TreeRow } from '@mesa/core';
 import { type ApiProposal, type ApiRequest, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Notice } from '@/components/status/Notice';
 import { warningOf } from '@/components/status/Toast';
@@ -164,6 +164,13 @@ function FixTask(props: {
   const { act, acting } = useAct();
   const tests = turn.kind === 'tests';
   const [task, setTask] = useState(props.task);
+  // Gone once the person closed or left this chat: the session then starts without taking them to it.
+  const panel = useRef<HTMLElement>(null);
+  const started = (id: string) => {
+    const here = !!panel.current;
+    props.onTurn({ fix: id });
+    if (here) props.onSession(id);
+  };
   const [error, setError] = useState<string>();
   const start = () =>
     act(async () => {
@@ -177,8 +184,7 @@ function FixTask(props: {
           setError(sent.error.message);
           return undefined;
         }
-        props.onTurn({ fix: conversation.session });
-        props.onSession(conversation.session);
+        started(conversation.session);
         return warningOf(sent.data);
       }
       const opened = await call('sessions.open', {
@@ -192,12 +198,12 @@ function FixTask(props: {
         setError(opened.error.message);
         return undefined;
       }
-      props.onTurn({ fix: opened.data.id });
-      props.onSession(opened.data.id);
+      started(opened.data.id);
       return warningOf(opened.data);
     });
   return (
     <section
+      ref={panel}
       aria-label={tests ? 'Test task' : 'Fix task'}
       className="grid gap-2 rounded-lg border bg-panel p-3"
     >

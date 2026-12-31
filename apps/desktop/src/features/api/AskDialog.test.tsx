@@ -239,7 +239,9 @@ test('investigate retest keeps the removed project out, the conversation with it
   await attached();
   expect(labelled('Remove project')).toBeUndefined();
   await fill(goal(), 'Which field is wrong?');
+  expect(document.querySelector('[data-asking] > [data-work] ~ .api-ask-drawer')).not.toBeNull();
   await click(button('Close'));
+  expect(document.querySelector('[data-asking]')).toBeNull();
   await row('Add buoy');
   await click(button('Ask AI'));
   await attached();

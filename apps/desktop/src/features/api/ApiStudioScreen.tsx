@@ -134,6 +134,7 @@ function Workbench({
     <div
       ref={screen}
       data-api-studio=""
+      data-asking={asking || undefined}
       inert={s.pending}
       className="@container/studio flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
@@ -166,7 +167,7 @@ function Workbench({
           s.error
         )}
       </ErrorLine>
-      <div className="flex min-h-0 flex-1">
+      <div data-work="" className="flex min-h-0 flex-1">
         {/* The runner dialog must survive responsive sidebar changes. */}
         <StudioLibrary
           key={workspace.id}

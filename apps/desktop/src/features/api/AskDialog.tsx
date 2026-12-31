@@ -1,4 +1,10 @@
-import { type ApiAskKind, type ApiRequest, sessionTitle } from '@mesa/core/browser';
+import {
+  type ApiAskKind,
+  type ApiRequest,
+  inTurn,
+  sessionTitle,
+  WAITING_STATES,
+} from '@mesa/core/browser';
 import {
   FlaskConical,
   type LucideIcon,
@@ -72,8 +78,13 @@ export function AskDialog(
   const openSession = (id: string) => leave(() => props.onSession(id));
   const earlier = thread.conversations.filter((each) => each !== s.active);
   // In-memory exchanges disappear on restart. Keep their sessions reachable here.
+  // Beside a conversation, only the ones still going, as a closed chat's may be.
   const others = props.sessions.filter(
-    (row) => row.managed && row.apiAsk && !props.sessionsHere.has(row.id),
+    (row) =>
+      row.managed &&
+      row.apiAsk &&
+      !props.sessionsHere.has(row.id) &&
+      (!active || inTurn(row) || WAITING_STATES.has(row.lastState.state)),
   );
   const goal = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -213,7 +224,7 @@ export function AskDialog(
             </ul>
           </FoldGroup>
         )}
-        {!active && others.length > 0 && (
+        {others.length > 0 && (
           <FoldGroup name="Other Ask AI conversations" count={others.length} folded>
             <ul className="grid gap-2">
               {others.map((row) => (

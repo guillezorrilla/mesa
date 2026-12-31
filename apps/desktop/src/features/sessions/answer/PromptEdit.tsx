@@ -10,16 +10,17 @@ const CHANGES =
 
 /** The change a permission prompt asks for, and what its lines do not show. */
 export function PromptEdit({ edit }: { edit: Edit }) {
-  const shown = edit.hunk.filter((line) => !line.startsWith(' ')).length;
-  const cut = edit.added + edit.removed - shown;
   return (
     <>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a long change scrolls with the keys too. */}
-      <section aria-label="Changes" tabIndex={0} className={CHANGES}>
-        <EditPreview lines={edit.hunk} />
-      </section>
-      {edit.all && <Muted>Replaces every match in the file.</Muted>}
-      {cut > 0 && <Muted>Changed lines not shown: {cut}.</Muted>}
+      {edit.hunk.length > 0 && (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a long change scrolls with the keys too.
+        <section aria-label="Changes" tabIndex={0} className={CHANGES}>
+          <EditPreview lines={edit.hunk} />
+        </section>
+      )}
+      {edit.notes.map((note) => (
+        <Muted key={note}>{note}</Muted>
+      ))}
     </>
   );
 }

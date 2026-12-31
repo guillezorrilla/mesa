@@ -362,17 +362,39 @@ fn prompt_of(id: &str, w: &Waiting, agent: &str) -> Value {
     {
         p.insert("plan".into(), json!(plan));
     }
-    if let Some(input) = w.input.as_object()
-        && let Some(Some((added, removed, hunk))) = turns::edit_of(&w.tool, input)
-    {
-        let all = input.get("replace_all") == Some(&Value::Bool(true));
-        p.insert(
-            "edit".into(),
-            json!({"added": added, "removed": removed, "hunk": hunk, "all": all}),
-        );
+    if let Some(edit) = edit_shown(&w.tool, &w.input) {
+        p.insert("edit".into(), edit);
     }
     p.insert("options".into(), json!(options));
     Value::Object(p)
+}
+
+/// The lines a permission to edit a file changes, and `notes` on what they do not show. None for a
+/// notebook's cell, whose lines alone do not say which cell or what is done to it.
+fn edit_shown(tool: &str, input: &Value) -> Option<Value> {
+    if tool == "NotebookEdit" {
+        return None;
+    }
+    let (added, removed, hunk) = turns::edit_of(tool, input.as_object()?)??;
+    let all = |edit: &Value| edit["replace_all"] == true;
+    let mut notes = Vec::new();
+    if tool == "Write" {
+        notes.push("This becomes the whole file. Anything already in it is replaced.".to_owned());
+    }
+    if all(input) {
+        notes.push("Replaces every match in the file.".to_owned());
+    }
+    if input["edits"].as_array().is_some_and(|e| e.iter().any(all)) {
+        notes.push("Some of these replace every match in the file.".to_owned());
+    }
+    let shown = hunk.iter().filter(|l| !l.starts_with(' ')).count();
+    if added + removed > shown {
+        notes.push(format!(
+            "Changed lines not shown: {}.",
+            added + removed - shown
+        ));
+    }
+    Some(json!({"hunk": hunk, "notes": notes}))
 }
 
 /// `journalPrompt`: the prompt journal `lines` say session `id`'s agent waits on.

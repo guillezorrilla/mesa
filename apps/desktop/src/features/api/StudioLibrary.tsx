@@ -95,7 +95,7 @@ export function StudioLibrary({
         <StudioHistory studio={s} query={historyFilter.trim().toLowerCase()} />
       )}
       {visible && !history && (
-        <div className="flex-1 space-y-3 overflow-auto px-2 pb-2">
+        <div className="min-h-24 flex-[1_0_0] space-y-3 overflow-auto px-2 pb-2">
           <FoldGroup
             className="px-1"
             name="Collections"
