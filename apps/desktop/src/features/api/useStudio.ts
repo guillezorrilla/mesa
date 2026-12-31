@@ -343,7 +343,11 @@ export function useStudio(
       }
       if (!keepUndo) setImports(imports.slice(1));
       // Preserve draft identities used for exchange comparisons.
-      const next = { ...result.data, workspaces: library.workspaces };
+      const next = {
+        ...result.data,
+        workspaces: library.workspaces,
+        secretsUnavailable: library.secretsUnavailable,
+      };
       setSaved(workspaces === library.workspaces ? next : { ...result.data, workspaces });
       setLibrary(next);
       setError('');
@@ -416,7 +420,9 @@ export function useStudio(
           : error ||
             (library.undoUnavailable
               ? 'Import undo could not be unlocked. Reload to retry. Saving will discard the checkpoint.'
-              : ''),
+              : library.secretsUnavailable
+                ? 'Saved secret values could not be unlocked, so their variables are blank. Reload to retry.'
+                : ''),
     pending,
     busy: exchanges.busy,
     dirty,

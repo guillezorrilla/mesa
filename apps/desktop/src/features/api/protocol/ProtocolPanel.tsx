@@ -16,8 +16,10 @@ import { DescriptionField } from '../editor/DescriptionField';
 import { PairTable } from '../editor/PairTable';
 import { SendDialog } from '../editor/SendDialog';
 import { sendDetails } from '../editor/send/sendDetails';
-import { type TypedStore, useTypedAuth } from '../editor/send/useTypedAuth';
+import { useTypedAuth } from '../editor/send/useTypedAuth';
+import type { TypedStore } from '../editor/send/useTypedStore';
 import { UrlField } from '../editor/UrlField';
+import { VariableFields } from '../editor/variables/VariableFields';
 import type { Offer } from './Catalog';
 import {
   acceptsMessages,
@@ -73,7 +75,7 @@ export function ProtocolPanel({
       ? inherited
       : undefined;
   const signed = login && scheme === 'basic';
-  const typed = useTypedAuth(typedStore, [collection.id, request.id], request, variables, {
+  const typed = useTypedAuth(typedStore, [request.id], request, variables, {
     scheme: signed ? scheme : undefined,
     secrets,
   });
@@ -151,7 +153,10 @@ export function ProtocolPanel({
       </ErrorLine>
     );
   return (
-    <div className="@container/protocol flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+    <VariableFields
+      variables={variables}
+      className="@container/protocol flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+    >
       <form
         className="flex shrink-0 flex-col gap-2 px-5 pb-2 @sm/protocol:flex-row"
         onSubmit={(e) => {
@@ -309,11 +314,11 @@ export function ProtocolPanel({
           variables={variables}
           names={names}
           scheme={signed ? scheme : undefined}
-          typed={typed.held}
+          typed={typed}
           send={(extra, connection) => submit(prompt, extra, connection)}
           close={() => setPrompt(undefined)}
         />
       )}
-    </div>
+    </VariableFields>
   );
 }

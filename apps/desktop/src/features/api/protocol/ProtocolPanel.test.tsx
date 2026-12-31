@@ -22,7 +22,7 @@ import {
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
-import { useTypedStore } from '../editor/send/useTypedAuth';
+import { useTypedStore } from '../editor/send/useTypedStore';
 import { initialSettings } from '../editor/settings';
 import { ProtocolPanel } from './ProtocolPanel';
 

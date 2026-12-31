@@ -30,10 +30,12 @@ import { SettingsPanel } from './SettingsPanel';
 import { SnippetPanel } from './SnippetPanel';
 import { queryKey, withoutQueryKey } from './send/authorization';
 import { sendDetails } from './send/sendDetails';
-import { type TypedStore, useTypedAuth } from './send/useTypedAuth';
+import { useTypedAuth } from './send/useTypedAuth';
+import type { TypedStore } from './send/useTypedStore';
 import { TestsPanel } from './TestsPanel';
 import { UrlField } from './UrlField';
 import type { VariableScope } from './variables/scope';
+import { VariableFields } from './variables/VariableFields';
 
 export function RequestPanel({
   request,
@@ -70,7 +72,7 @@ export function RequestPanel({
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;
   authorization?: ApiAuthorization;
-  /** Where the credentials typed here are held while Studio is open. */
+  /** Where the credentials typed here are kept. */
   typedStore: TypedStore;
   repository?: Repository;
   busy: boolean;
@@ -90,8 +92,8 @@ export function RequestPanel({
   const { inherited, names, scheme, secrets } = sendDetails(request, variables, authorization);
   // Requests that inherit one rule share what was typed for it.
   const owner =
-    request.auth === 'inherit' ? ['rule', scope.collection.id, inherited?.[0] ?? ''] : [request.id];
-  const typed = useTypedAuth(typedStore, [jar ?? '', ...owner], request, variables, {
+    request.auth === 'inherit' ? [scope.collection.id, inherited?.[0] ?? ''] : [request.id];
+  const typed = useTypedAuth(typedStore, owner, request, variables, {
     scheme,
     secrets,
   });
@@ -133,7 +135,7 @@ export function RequestPanel({
     busy || needsAuth || !!problem || !request.url.trim() || exchanges?.available === false;
   const changeUrl = (url: string) => onChange(withUrl(request, url));
   return (
-    <div className="@container flex min-h-0 flex-1 flex-wrap">
+    <VariableFields variables={variables} className="@container flex min-h-0 flex-1 flex-wrap">
       <div
         className={
           expanded
@@ -198,7 +200,7 @@ export function RequestPanel({
             scheme={scheme}
             picks={uploads.picks}
             jar={jar}
-            typed={typed.held}
+            typed={typed}
             send={(once, connection) => {
               void submit({
                 once,
@@ -324,6 +326,6 @@ export function RequestPanel({
           }}
         />
       )}
-    </div>
+    </VariableFields>
   );
 }

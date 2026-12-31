@@ -1,7 +1,6 @@
 import type { ApiAuthScheme, ApiConnection, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCommandWhen } from '@/lib/calls/useCommand';
 import { addressHint, confirmation } from '../protocol/client';
@@ -11,7 +10,8 @@ import { CredentialFields } from './CredentialFields';
 import { schemeLabels } from './send/authorization';
 import { CookieFields } from './send/CookieFields';
 import { useSendValues } from './send/useSendValues';
-import type { TypedAuth } from './send/useTypedAuth';
+import type { Typed } from './send/useTypedAuth';
+import { VariableInput } from './variables/VariableInput';
 
 export function SendDialog({
   request,
@@ -31,8 +31,8 @@ export function SendDialog({
   picks?: Uploads['picks'];
   /** The workspace whose kept certificates may stand in for a path. */
   jar?: string;
-  /** What the Authorization tab already holds for this destination. */
-  typed?: Pick<TypedAuth, 'credentials' | 'values'>;
+  /** What the Authorization tab holds, and where a confirmed sign-in is kept. */
+  typed: Typed;
   close: () => void;
   send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
@@ -45,6 +45,7 @@ export function SendDialog({
   const {
     destination,
     urlNames,
+    inputs,
     extra,
     once,
     unknown,
@@ -74,7 +75,9 @@ export function SendDialog({
       description={
         client && !names.length && !scheme
           ? confirmation(client, request.url)
-          : 'These values are used once. They are never added to the saved request.'
+          : typed.keeps
+            ? 'Authorization is saved encrypted for this address. Other values are used once.'
+            : 'These values are used once. They are never added to the saved request.'
       }
       submit={{
         testId: 'api-send-now',
@@ -83,6 +86,7 @@ export function SendDialog({
       }}
       onSubmit={() => {
         close();
+        typed.remember(destination, credentials, inputs);
         send(once, { ...material, origin: destination, cookies, credentials: complete });
       }}
       onCancel={close}
@@ -112,12 +116,10 @@ export function SendDialog({
         {names.map((name, i) => (
           <Label htmlFor={`api-once-${i}`} className="grid gap-1 break-all text-sm" key={name}>
             {name}
-            <Input
+            <VariableInput
               id={`api-once-${i}`}
-              type="password"
-              autoComplete="new-password"
+              secret
               required
-              spellCheck={false}
               value={extra[i]?.value ?? ''}
               onChange={(e) => setValue(name, e.target.value)}
             />

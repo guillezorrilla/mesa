@@ -242,9 +242,7 @@ test('file selections belong to one send and cannot follow a changed form row', 
   await click(labelled('binary'));
   await pick('Binary body');
   await click(button('Send'));
-  expect(button('Send request')?.disabled).toBe(true);
-  await fill('credential-username', 'invented-user');
-  await fill('credential-password', 'invented-password');
+  // The sign-in is kept for its address. The file and the once value are not.
   await click(button('Send request'));
   expect(attempts).toHaveLength(2);
   const form = JSON.parse(attempts[0] ?? '');

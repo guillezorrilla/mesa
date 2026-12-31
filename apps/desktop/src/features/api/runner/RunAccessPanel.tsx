@@ -4,11 +4,13 @@ import { Label } from '@/components/ui/label';
 import { ConnectionFields } from '../editor/ConnectionFields';
 import { CredentialFields } from '../editor/CredentialFields';
 import { CookieFields } from '../editor/send/CookieFields';
+import { VariableFields } from '../editor/variables/VariableFields';
+import { VariableInput } from '../editor/variables/VariableInput';
 import type { RunAccess } from './useRunAccess';
 
 export function RunAccessPanel({ access: a }: { access: RunAccess }) {
   return (
-    <div className="grid gap-4">
+    <VariableFields variables={a.variables} className="grid gap-4">
       <Label htmlFor="api-run-origin" className="grid gap-1 text-sm">
         Private values go only to
         <Input
@@ -36,11 +38,9 @@ export function RunAccessPanel({ access: a }: { access: RunAccess }) {
           className="grid gap-1 wrap-anywhere text-sm"
         >
           {name}
-          <Input
+          <VariableInput
             id={`api-run-once-${i}`}
-            type="password"
-            autoComplete="new-password"
-            spellCheck={false}
+            secret
             value={a.values[name] ?? ''}
             onChange={(e) => a.setValue(name, e.target.value)}
           />
@@ -52,6 +52,6 @@ export function RunAccessPanel({ access: a }: { access: RunAccess }) {
         Used for this run and never saved or reported. Leave a value blank when a data column
         supplies it.
       </p>
-    </div>
+    </VariableFields>
   );
 }

@@ -27,6 +27,7 @@ import type {
   ApiResponse,
   ApiRun,
   ApiRunReport,
+  ApiSecrets,
   ApiSuggestion,
   ApiToken,
   ApiTokenAsk,
@@ -54,7 +55,12 @@ export const apiCommands = {
     () => ['api', 'automation'],
     (action) => JSON.stringify(action),
   ),
-  'api.list': command<ApiLibrary>('api', 'list'),
+  'api.list': command<ApiLibrary>('api', 'list', '--secrets'),
+  /** Null forgets one. */
+  'api.secrets': commandWithStdin<{ workspace: string; set?: ApiSecrets['auth'] }, ApiSecrets>(
+    () => ['api', 'secrets'],
+    (input) => JSON.stringify(input),
+  ),
   'api.draft': commandWithStdin<
     At & { changes: GitChange[]; branch?: string; known?: string; owners?: ApiDraft['owners'] },
     ApiDraft | { unchanged: true }
@@ -76,8 +82,9 @@ export const apiCommands = {
       JSON.stringify({ resolve: { mine, incoming, baseline, accepted } }),
   ),
   'api.save': commandWithStdin<ApiLibrary, ApiLibrary>(
-    () => ['api', 'save'],
-    (library) => JSON.stringify(library),
+    // Saving blanks over values that could not be read would lose them.
+    ({ secretsUnavailable }) => ['api', 'save', ...(secretsUnavailable ? [] : ['--secrets'])],
+    (library) => JSON.stringify({ ...library, secretsUnavailable: undefined }),
   ),
   'api.schema': commandWithStdin<string, ApiQuery[]>(
     () => ['api', 'schema'],

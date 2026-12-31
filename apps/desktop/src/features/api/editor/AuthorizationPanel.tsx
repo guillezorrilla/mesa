@@ -172,10 +172,11 @@ export function AuthorizationPanel(props: Props) {
           put={auth === 'inherit' ? undefined : (row) => put(row, undefined, inQuery)}
         />
       )}
+      <ErrorLine className="text-xs">{asks && typed?.error}</ErrorLine>
       {asks && !bare && (
         <Muted size="xs">
           {typed
-            ? 'Values stay in memory until you close API Studio and are never saved. Use {{name}} for a variable.'
+            ? 'Values are saved encrypted on this Mac, apart from the request, and go to one address only. Type {{ to use a variable.'
             : 'The values are typed on each request that uses this.'}
         </Muted>
       )}

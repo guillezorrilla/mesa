@@ -96,11 +96,23 @@
     {
       "name": "api list",
       "summary": "List this profile's API Studio workspaces and return the library with --json",
+      "flags": {
+        "secrets": {
+          "type": "boolean",
+          "description": "Fill in the secret variables a person saved. Refused to an agent"
+        }
+      },
       "example": "mesa api list --json"
     },
     {
       "name": "api save",
       "summary": "Save API Studio library JSON from stdin if its revision is current",
+      "flags": {
+        "secrets": {
+          "type": "boolean",
+          "description": "Save the credentials in variables too, encrypted and outside the library. Refused to an agent"
+        }
+      },
       "example": "cat library.json | mesa api save --json"
     },
     {
@@ -187,6 +199,11 @@
       "name": "api jar",
       "summary": "List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value",
       "example": "echo '{\"workspace\":\"west\",\"action\":\"list\"}' | mesa api jar --json"
+    },
+    {
+      "name": "api secrets",
+      "summary": "Read or set the credentials a person saved in one workspace's Authorization, from JSON on stdin. Refused to an agent",
+      "example": "echo '{\"workspace\":\"west\"}' | mesa api secrets --json"
     },
     {
       "name": "api mock",

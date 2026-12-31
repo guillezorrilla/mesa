@@ -7,13 +7,13 @@ import type {
   ApiRequest,
 } from '@mesa/core/browser';
 import { useState } from 'react';
-import { needsValue } from '../variables/scope';
+import { needsValue, referenceIn } from '../variables/scope';
 import { connectionFields } from './connectionFields';
 import { destinationFor } from './destination';
 import { fillAll, fillText } from './fillText';
 import { initialCredentials, readyCredentials } from './schemes';
 import { namesIn } from './sendDetails';
-import type { TypedAuth } from './useTypedAuth';
+import type { TypedAuth } from './useTypedStore';
 
 /** What one send is given: its values, credentials and connection, dropped when the destination moves. */
 export function useSendValues(
@@ -31,7 +31,14 @@ export function useSendValues(
   const [cookies, setCookies] = useState<ApiCookie[]>([]);
   const [material, setMaterial] = useState<Partial<ApiConnection>>({});
   const fields = connectionFields([request]);
-  const [inputs, setInputs] = useState<Record<string, string>>(typed?.values ?? {});
+  // A header's own variable without a value is asked for, not shown as an unknown one.
+  const [inputs, setInputs] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(typed?.values ?? {}).filter(
+        ([name, value]) => referenceIn(value) !== name || fillText(value, variables) !== undefined,
+      ),
+    ),
+  );
   const extra = names.map((key) => ({
     key,
     value: Object.hasOwn(inputs, key) ? (inputs[key] ?? '') : '',
@@ -87,6 +94,7 @@ export function useSendValues(
   return {
     destination,
     urlNames,
+    inputs,
     extra,
     once,
     unknown,

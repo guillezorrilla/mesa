@@ -12,6 +12,9 @@ pub struct Library {
     pub sealed_undo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo_unavailable: Option<bool>,
+    /// The saved secret values could not be read, so their variables are blank.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secrets_unavailable: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_workspace: Option<String>,
     pub workspaces: Vec<Workspace>,

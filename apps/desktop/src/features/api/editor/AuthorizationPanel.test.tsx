@@ -11,11 +11,12 @@ import {
   envelope,
   fakeBridge,
   fill,
+  press,
   renderWithMesa,
   tab,
 } from '@/lib/testing';
 import { RequestPanel } from './RequestPanel';
-import { useTypedStore } from './send/useTypedAuth';
+import { useTypedStore } from './send/useTypedStore';
 import { initialSettings } from './settings';
 
 const start: ApiRequest = {
@@ -30,22 +31,23 @@ const start: ApiRequest = {
   settings: initialSettings,
 };
 const key = { key: 'shopKey', value: 'from-variable', enabled: true, description: '' };
+const named = { ...key, key: 'shopToken', value: 'invented-token' };
 
-async function editor(replies: Parameters<typeof fakeBridge>[0] = {}) {
+async function editor(replies: Parameters<typeof fakeBridge>[0] = {}, workspace?: string) {
   const sent: { once?: unknown; connection?: { origin: string; credentials?: object } }[] = [];
   let current = start;
   let change!: (next: ApiRequest) => void;
   const { bridge, calls } = fakeBridge(replies);
   function Editor() {
     const [request, set] = useState(start);
-    const typedStore = useTypedStore();
+    const typedStore = useTypedStore(workspace);
     current = request;
     change = set;
     return (
       <RequestPanel
         request={request}
         typedStore={typedStore}
-        variables={[key]}
+        variables={[key, named]}
         scope={{
           collection: { id: 'c', name: 'Fleet', variables: [key] },
           change: () => {},
@@ -71,7 +73,7 @@ const field = (name: string) =>
   document.querySelector<HTMLInputElement>(`[aria-label="Authorization"] [id$="${name}"]`);
 const asking = () => !!document.querySelector('[role="dialog"]');
 
-test('a typed token is sent without a question, never saved, and never follows the URL', async () => {
+test('a typed token is sent without a question, stays out of the request, and never follows the URL', async () => {
   const s = await editor();
   expect(document.body.textContent).toContain('This request does not use any authorization.');
   await chooseAuth('bearer');
@@ -202,4 +204,95 @@ test('a new OAuth 2 token fills the access token, and a refusal is shown', async
     headerPrefix: 'Token',
   });
   expect(JSON.stringify(s.calls)).not.toContain('invented');
+});
+
+test('two braces in a masked token list the variables, and the picked one is saved in the request', async () => {
+  const s = await editor();
+  await chooseAuth('bearer');
+  const token = field('value');
+  await fill(token, 'abc');
+  expect(token?.type).toBe('password');
+  await fill(token, '{{');
+  expect(token?.type).toBe('text');
+  const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+  expect(options()).toEqual(['shopKey••••••••', 'shopToken••••••••']);
+  await fill(token, '{{tok');
+  expect(options()).toHaveLength(1);
+  await press(token, 'Enter');
+  expect(options()).toEqual([]);
+  expect(token?.value).toBe('{{shopToken}}');
+  expect(s.current().headers[0]?.value).toBe('Bearer {{shopToken}}');
+  await click(button('Send'));
+  expect(asking()).toBe(false);
+  expect(s.sent.at(-1)?.once).toMatchObject([{ key: 'shopToken', value: 'invented-token' }]);
+  // Another address keeps the variable. A person confirms it there once.
+  await s.move('https://two.invalid/ships');
+  expect(field('value')?.value).toBe('{{shopToken}}');
+  await click(button('Send'));
+  expect(asking()).toBe(true);
+  await click(button('Send request'));
+  await click(button('Send'));
+  expect(asking()).toBe(false);
+  expect(s.sent.at(-1)?.connection?.origin).toBe('https://two.invalid');
+});
+
+test('typed authorization is saved apart from the request and read back', async () => {
+  let kept: Record<string, Record<string, unknown>> = {};
+  const secrets = (_: string[], input?: string) => {
+    const { set } = JSON.parse(input ?? '{}');
+    kept = { ...kept, ...set };
+    return envelope({ auth: kept });
+  };
+  const s = await editor({ 'api secrets': secrets }, 'w');
+  await chooseAuth('bearer');
+  await fill(field('value'), 'invented-token');
+  await act(() => new Promise((done) => setTimeout(done, 700)));
+  expect(Object.values(kept.r ?? {})).toMatchObject([
+    { origin: 'https://one.invalid', values: { token: 'invented-token' } },
+  ]);
+  expect(JSON.stringify(s.calls)).not.toContain('invented');
+  document.body.replaceChildren();
+  await editor({ 'api secrets': secrets }, 'w');
+  await chooseAuth('bearer');
+  expect(field('value')?.value).toBe('invented-token');
+});
+
+test('a token typed without an address goes to the first one only, and a failed save is tried again', async () => {
+  let locked = true;
+  let kept: Record<string, Record<string, unknown>> = {};
+  const s = await editor(
+    {
+      'api secrets': (_, input) => {
+        const { set } = JSON.parse(input ?? '{}');
+        if (set && locked)
+          return { ok: false, error: { code: 'internal', message: 'The Keychain is locked.' } };
+        kept = { ...kept, ...set };
+        return envelope({ auth: {} });
+      },
+      'api token': () =>
+        envelope({ accessToken: 'invented-new', refreshToken: null, expiresIn: null }),
+    },
+    'w',
+  );
+  const settled = () => act(() => new Promise((done) => setTimeout(done, 700)));
+  await s.move('');
+  await chooseAuth('oauth2');
+  await fill(field('accessToken'), 'invented-old');
+  await choose(field('token-grant') ?? undefined, 'clientCredentials');
+  await fill(field('token-tokenUrl'), 'https://id.invalid/token');
+  await fill(field('token-clientId'), 'reef');
+  await fill(field('token-clientSecret'), 'invented-secret');
+  await settled();
+  expect(document.body.textContent).toContain('Not saved. The Keychain is locked.');
+  await s.move(start.url);
+  await click(button('Get new access token'));
+  expect(field('accessToken')?.value).toBe('invented-new');
+  await s.move('https://two.invalid/ships');
+  expect(field('accessToken')?.value).toBe('');
+  locked = false;
+  await settled();
+  expect(document.body.textContent).not.toContain('Not saved');
+  const saved = Object.values(kept.r ?? {});
+  expect(saved).toContainEqual(expect.objectContaining({ origin: 'https://one.invalid' }));
+  expect(JSON.stringify(saved)).not.toContain('invented-old');
 });

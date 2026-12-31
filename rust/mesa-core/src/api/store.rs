@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::kept::{sealed::Store, secrets};
 use super::{EncodedPair, Library, Pair, Preset, Request, Workspace};
 use crate::cli::output::Failure;
 use crate::shared::state::{Change, change_json, read_json};
@@ -127,14 +128,22 @@ fn header_credentials(rows: &[Pair]) -> Result<(), Failure> {
     Ok(())
 }
 
-fn variables(rows: &[Pair], names: &HashSet<String>) -> Result<(), Failure> {
-    for row in rows {
-        credentials(
-            sensitive(&row.key) || names.contains(row.key.trim()),
-            &row.value,
-        )?;
-    }
-    Ok(())
+/// Whether a variable holds a credential: by its own name, or because a request sends it as one.
+fn private(row: &Pair, names: &HashSet<String>) -> bool {
+    sensitive(&row.key) || names.contains(row.key.trim())
+}
+
+/// The variables that hold a credential, by the ID of their collection or environment.
+pub(super) fn private_variables(
+    workspaces: &[Workspace],
+) -> Result<HashSet<(String, String)>, Failure> {
+    let mut found = HashSet::new();
+    visit(workspaces, &mut |owner, rows, names| {
+        let rows = rows.iter().filter(|row| private(row, names));
+        found.extend(rows.map(|row| (owner.to_owned(), row.key.trim().to_owned())));
+        Ok(())
+    })?;
+    Ok(found)
 }
 
 fn validate_view(workspace: &Workspace) -> Result<(), Failure> {
@@ -186,6 +195,16 @@ fn validate(library: &Library) -> Result<(), Failure> {
 }
 
 pub(super) fn validate_workspaces(workspaces: &[Workspace]) -> Result<(), Failure> {
+    visit(workspaces, &mut |_, rows, names| {
+        rows.iter()
+            .try_for_each(|row| credentials(private(row, names), &row.value))
+    })
+}
+
+type Variables<'a> = dyn FnMut(&str, &[Pair], &HashSet<String>) -> Result<(), Failure> + 'a;
+
+/// Checks everything but the variables, which `variables` gets with the names sent as credentials.
+fn visit(workspaces: &[Workspace], variables: &mut Variables) -> Result<(), Failure> {
     let mut ids = HashSet::new();
     let mut check = |id: &str, name: &str| {
         if id.trim().is_empty() || !ids.insert(id.to_owned()) {
@@ -287,12 +306,16 @@ pub(super) fn validate_workspaces(workspaces: &[Workspace]) -> Result<(), Failur
                     return Err(Failure::usage("Remove credentials from the request URL."));
                 }
             }
-            variables(&collection.variables, &names)?;
+            variables(&collection.id, &collection.variables, &names)?;
             environment_secrets.extend(names);
         }
         for environment in &workspace.environments {
             check(&environment.id, &environment.name)?;
-            variables(&environment.variables, &environment_secrets)?;
+            variables(
+                &environment.id,
+                &environment.variables,
+                &environment_secrets,
+            )?;
         }
     }
     Ok(())
@@ -304,7 +327,10 @@ fn decode(value: Option<&Value>) -> Result<Library, Failure> {
     };
     let library = Library::deserialize(value)
         .map_err(|_| Failure::new("invalid_config", "Cannot read the API Studio library."))?;
-    if library.import_undo.is_some() || library.undo_unavailable.is_some() {
+    if library.import_undo.is_some()
+        || library.undo_unavailable.is_some()
+        || library.secrets_unavailable.is_some()
+    {
         return Err(Failure::new(
             "invalid_config",
             "Invalid API Studio recovery data.",
@@ -331,12 +357,26 @@ pub(super) fn reopen(path: &Path, profile: &str) -> Result<Library, Failure> {
     Ok(library)
 }
 
-pub(super) fn save(path: &Path, mut library: Library, profile: &str) -> Result<Library, Failure> {
-    if library.sealed_undo.is_some() || library.undo_unavailable.is_some() {
+/// With `secrets`, credentials in variables go there and never into the library's own file.
+pub(super) fn save(
+    path: &Path,
+    mut library: Library,
+    profile: &str,
+    secrets: Option<&Store>,
+) -> Result<Library, Failure> {
+    if library.sealed_undo.is_some()
+        || library.undo_unavailable.is_some()
+        || library.secrets_unavailable.is_some()
+    {
         return Err(Failure::usage("Reload the library before saving."));
     }
+    let taken = match secrets {
+        Some(store) => Some((store, secrets::take(store, &mut library)?)),
+        None => None,
+    };
     validate(&library)?;
-    change_json(path, |current| {
+    let mut gone = None;
+    let saved = change_json(path, |current| {
         let old = match decode(current) {
             Ok(old) => old,
             Err(error) => return Change::Fail(error),
@@ -363,12 +403,24 @@ pub(super) fn save(path: &Path, mut library: Library, profile: &str) -> Result<L
                 Err(error) => return Change::Fail(error),
             }
         }
+        if let Some((store, taken)) = &taken {
+            match secrets::keep(store, taken, &old.workspaces, &library) {
+                Ok(left) => gone = left,
+                Err(error) => return Change::Fail(error),
+            }
+        }
         let disk = json!(library);
         library.sealed_undo = None;
         library.import_undo = undo;
         Change::Next(disk, library)
     })
-    .ok_or_else(|| Failure::internal("Cannot update the API library. Check the file and retry."))?
+    .ok_or_else(|| {
+        Failure::internal("Cannot update the API library. Check the file and retry.")
+    })??;
+    if let (Some((store, taken)), Some(gone)) = (taken, gone) {
+        secrets::settle(store, taken, &gone);
+    }
+    Ok(saved)
 }
 
 #[cfg(test)]

@@ -23,7 +23,11 @@ HTTP result. Reconcile an uncertain write with the server before another Send.
 
 ## Authorization values
 
-The Authorization tab holds what you type in memory, for the origin the request resolved to when you typed it. Send uses it without asking. If the environment or the URL then leads elsewhere, the values are not sent and the tab says which address they are for. They end when API Studio closes, and nothing in the library, an export or the response history holds them. `{{name}}` in a field takes that variable's value at the send.
+The Authorization tab saves what you type for the origin the request resolved to when you typed it, and Send uses it without asking. If the environment or the URL then leads elsewhere, typed secrets are not sent and the tab says which address they are for. Variables you named come along, and you confirm them once for the new address.
+
+Type `{{` in the URL, parameters, headers, body, authorization or a protocol client's fields to list the variables. A masked field shows a variable's name and hides everything else. A name without a value is marked in red. In a token or API key field, the variable you pick is written into the request.
+
+A variable that holds a credential, by its name or because a request sends it as one, keeps its value too. These values and the typed ones are in `api-secrets.json` in the profile, encrypted with a key in your Keychain. The library file has the variables blank, and no export, share or response history holds the values. `mesa api list --secrets` and `mesa api save --secrets` read and write them with the library, and `mesa api secrets --json` reads `{"workspace":"<id>"}` on stdin and returns what was typed in Authorization, or changes it with `"set"`. All three refuse an agent. Without `--secrets`, a save refuses a credential in a variable and leaves the kept ones as they are.
 
 `mesa api token --json` reads a grant on stdin and prints the token without keeping it:
 

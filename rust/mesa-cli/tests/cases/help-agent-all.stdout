@@ -77,15 +77,19 @@ Example: `mesa agents welcome antigravity`
 
 ## api
 
-### `mesa api list`
+### `mesa api list [--secrets]`
 
 List this profile's API Studio workspaces and return the library with --json
 
+- `--secrets`: Fill in the secret variables a person saved. Refused to an agent
+
 Example: `mesa api list --json`
 
-### `mesa api save`
+### `mesa api save [--secrets]`
 
 Save API Studio library JSON from stdin if its revision is current
+
+- `--secrets`: Save the credentials in variables too, encrypted and outside the library. Refused to an agent
 
 Example: `cat library.json | mesa api save --json`
 
@@ -176,6 +180,12 @@ Example: `echo '{"query":"$.ships[0].id","body":"{}"}' | mesa api filter --json`
 List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value
 
 Example: `echo '{"workspace":"west","action":"list"}' | mesa api jar --json`
+
+### `mesa api secrets`
+
+Read or set the credentials a person saved in one workspace's Authorization, from JSON on stdin. Refused to an agent
+
+Example: `echo '{"workspace":"west"}' | mesa api secrets --json`
 
 ### `mesa api mock`
 

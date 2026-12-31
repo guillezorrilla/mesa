@@ -4,6 +4,8 @@ export type ApiLibrary = {
   activeWorkspace?: string;
   workspaces: ApiWorkspace[];
   undoUnavailable?: boolean;
+  /** The saved secret values could not be read, so their variables are blank. */
+  secretsUnavailable?: boolean;
   importUndo?: {
     revision: number;
     counts: string;
@@ -254,6 +256,8 @@ export type ApiExample = {
   responseHeaders?: ApiPair[];
   responseBody?: string;
 };
+/** What was typed in Authorization, by the ID of its request or collection, then by the app's key. */
+export type ApiSecrets = { auth: Record<string, Record<string, unknown>> };
 /** What a workspace keeps between sends. A cookie's value is never shown. */
 export type ApiJar = {
   cookies: { host: string; key: string; path: string; secure: boolean; expires: number | null }[];

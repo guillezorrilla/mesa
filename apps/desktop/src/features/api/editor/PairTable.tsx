@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/table';
 import { UploadField } from './body/UploadField';
 import type { Uploads } from './body/useUploads';
+import { VariableInput } from './variables/VariableInput';
 
 type Row = ApiPair & { file?: boolean };
 const blank: Row = { key: '', value: '', description: '', enabled: true };
@@ -127,52 +128,63 @@ export function PairTable({
                   )}
                 </TableCell>
 
-                {columns.map((field) => (
-                  <TableCell key={field} className="p-0 [&+td:not(:last-child)]:border-l">
-                    {files && field === 'key' && (
-                      <NativeSelect
-                        size="sm"
-                        aria-label={`Field type ${i + 1}`}
-                        value={row.file ? 'file' : 'text'}
-                        onChange={(e) => update({ file: e.target.value === 'file', value: '' })}
-                      >
-                        <option value="text">Text</option>
-                        <option value="file">File</option>
-                      </NativeSelect>
-                    )}
-                    {files && field === 'value' && row.file ? (
-                      <div className="p-2">
-                        <UploadField
-                          label={`File ${i + 1}`}
-                          disabled={!row.enabled}
-                          name={row.value}
-                          file={files.find((pick) => pick.index === i)?.file}
-                          choose={(file) => update({ value: file.name }, file)}
+                {columns.map((field) => {
+                  const common = {
+                    'aria-label': `${fields[field]} ${i + 1}`,
+                    placeholder: fields[field],
+                    value: row[field],
+                    onChange: (e: { target: { value: string } }) =>
+                      update({ [field]: e.target.value }),
+                    className:
+                      'h-9 rounded-none border-0 px-2 shadow-none focus-visible:ring-2 focus-visible:ring-inset md:text-[13px] dark:bg-transparent',
+                  };
+                  return (
+                    <TableCell key={field} className="p-0 [&+td:not(:last-child)]:border-l">
+                      {files && field === 'key' && (
+                        <NativeSelect
+                          size="sm"
+                          aria-label={`Field type ${i + 1}`}
+                          value={row.file ? 'file' : 'text'}
+                          onChange={(e) => update({ file: e.target.value === 'file', value: '' })}
+                        >
+                          <option value="text">Text</option>
+                          <option value="file">File</option>
+                        </NativeSelect>
+                      )}
+                      {files && field === 'value' && row.file ? (
+                        <div className="p-2">
+                          <UploadField
+                            label={`File ${i + 1}`}
+                            disabled={!row.enabled}
+                            name={row.value}
+                            file={files.find((pick) => pick.index === i)?.file}
+                            choose={(file) => update({ value: file.name }, file)}
+                          />
+                        </div>
+                      ) : maskValues || field === 'description' ? (
+                        <Input
+                          {...common}
+                          type={maskValues && field === 'value' && !visible ? 'password' : 'text'}
+                          autoComplete="off"
+                          spellCheck={false}
                         />
-                      </div>
-                    ) : (
-                      <Input
-                        list={
-                          headers
-                            ? field === 'key'
-                              ? `${id}names`
-                              : field === 'value' && /^(content-type|accept)$/i.test(row.key)
-                                ? `${id}types`
-                                : undefined
-                            : undefined
-                        }
-                        type={maskValues && field === 'value' && !visible ? 'password' : 'text'}
-                        autoComplete="off"
-                        spellCheck={false}
-                        aria-label={`${fields[field]} ${i + 1}`}
-                        placeholder={fields[field]}
-                        value={row[field]}
-                        onChange={(e) => update({ [field]: e.target.value })}
-                        className="h-9 rounded-none border-0 px-2 shadow-none focus-visible:ring-2 focus-visible:ring-inset md:text-[13px] dark:bg-transparent"
-                      />
-                    )}
-                  </TableCell>
-                ))}
+                      ) : (
+                        <VariableInput
+                          {...common}
+                          list={
+                            !headers
+                              ? undefined
+                              : field === 'key'
+                                ? `${id}names`
+                                : /^(content-type|accept)$/i.test(row.key)
+                                  ? `${id}types`
+                                  : undefined
+                          }
+                        />
+                      )}
+                    </TableCell>
+                  );
+                })}
                 <TableCell className="p-0 text-center">
                   {existing && (
                     <IconButton

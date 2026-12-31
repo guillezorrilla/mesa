@@ -1,13 +1,13 @@
 import type { ApiPair } from '@mesa/core/browser';
 import { useState } from 'react';
-import { FoldGroup } from '@/components/lists/FoldGroup';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { AuthRow } from './AuthFrame';
-import { SecretInput } from './SecretInput';
 import { KEY_NOTE, namesAuthorization } from './send/authorization';
 import type { Typed } from './send/useTypedAuth';
+import { referenceIn } from './variables/scope';
+import { VariableInput } from './variables/VariableInput';
 
 export type HeaderKind = 'bearer' | 'encoded' | 'key' | 'signed';
 
@@ -47,7 +47,7 @@ export function readRow(row: ApiPair) {
 
 const bare = (text: string) => text.trim().replace(/^\{\{\s*|\s*\}\}$/g, '');
 // shortcut: the length limit stops most pasted secrets, not a short password; pick from the
-// defined variables once the panel is given them.
+// defined variables when one is saved by mistake.
 const isVariable = (name: string) => /^[A-Za-z_][\w.-]{0,31}$/.test(name);
 const isHeader = (name: string) =>
   /^[!#$%&'*+.^_`|~\w-]+$/.test(name) && !/^(host|content-length|transfer-encoding)$/i.test(name);
@@ -108,7 +108,7 @@ function NameField({
   );
 }
 
-/** A token or key: its value for now, and the header and variable that are saved. */
+/** A token or key: a value kept for this Mac, or a variable the request is saved with. */
 export function HeaderFields({
   id,
   chosen,
@@ -126,8 +126,8 @@ export function HeaderFields({
   const { row, kind, variable } = chosen;
   const [label, placeholder] = valueLabels[kind];
   const prefix = { bearer: 'Bearer ', encoded: 'Basic ', key: '', signed: '' }[kind];
-  const name = put && (
-    <div className="grid gap-4 pt-2">
+  const name = put && !typed && (
+    <>
       <AuthRow title="Variable name" htmlFor={`${id}variable`}>
         <NameField
           key={kind}
@@ -139,10 +139,8 @@ export function HeaderFields({
           onChange={(next) => put({ ...row, value: `${prefix}{{${next}}}` })}
         />
       </AuthRow>
-      <Muted size="xs">
-        The request is saved with {`{{${variable}}}`} in place of the value, which is never saved.
-      </Muted>
-    </div>
+      <Muted size="xs">Requests that use this are saved with {`{{${variable}}}`}.</Muted>
+    </>
   );
   return (
     <>
@@ -162,25 +160,25 @@ export function HeaderFields({
           />
         </AuthRow>
       )}
-      {typed ? (
-        <>
-          <AuthRow title={label} htmlFor={`${id}value`}>
-            <SecretInput
-              id={`${id}value`}
-              size="sm"
-              placeholder={placeholder}
-              value={typed.values[variable] ?? ''}
-              onChange={(event) => typed.setValue(variable, event.target.value)}
-            />
-          </AuthRow>
-          {name && (
-            <FoldGroup name="Advanced configuration" folded>
-              {name}
-            </FoldGroup>
-          )}
-        </>
-      ) : (
-        name
+      {name}
+      {typed && (
+        <AuthRow title={label} htmlFor={`${id}value`}>
+          <VariableInput
+            id={`${id}value`}
+            size="sm"
+            secret
+            placeholder={placeholder}
+            value={typed.values[variable] ?? ''}
+            onChange={(event) => {
+              const text = event.target.value;
+              // A variable named here is part of the request, as if written in Headers.
+              const named = put ? referenceIn(text) : undefined;
+              if (put && named && named !== variable)
+                put({ ...row, value: `${prefix}{{${named}}}` });
+              typed.setValue(named ?? variable, text, variable);
+            }}
+          />
+        </AuthRow>
       )}
     </>
   );

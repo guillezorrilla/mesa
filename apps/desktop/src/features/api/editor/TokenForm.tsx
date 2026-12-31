@@ -3,12 +3,11 @@ import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { AuthRow } from './AuthFrame';
-import { SecretInput } from './SecretInput';
 import type { Typed } from './send/useTypedAuth';
 import { useNewToken } from './useNewToken';
+import { VariableInput } from './variables/VariableInput';
 
 type Grant = Exclude<ApiTokenAsk['grant'], 'refreshToken'> | 'pkce';
 const grants: [Grant, string][] = [
@@ -89,17 +88,7 @@ export function TokenForm({ typed, id }: { typed: Typed; id: string }) {
       </AuthRow>
       {rows.map(([key, label, placeholder, secret]) => (
         <AuthRow key={key} title={label} htmlFor={`${id}token-${key}`}>
-          {secret ? (
-            <SecretInput {...field(key)} placeholder={placeholder} />
-          ) : (
-            <Input
-              {...field(key)}
-              placeholder={placeholder}
-              autoComplete="off"
-              spellCheck={false}
-              className="focus-visible:transition-none"
-            />
-          )}
+          <VariableInput {...field(key)} secret={secret} placeholder={placeholder} />
         </AuthRow>
       ))}
       <AuthRow title="Client Authentication" htmlFor={`${id}token-client`}>

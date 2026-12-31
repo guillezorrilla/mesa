@@ -9,6 +9,10 @@ export type VariableScope = {
   jump: (kind: Kind) => void;
 };
 
+/** The variable a text names and nothing else, as in `{{token}}`. */
+export const referenceIn = (text: string) =>
+  /^\{\{([^{}]+)\}\}$/.exec(text.trim())?.[1]?.trim() || undefined;
+
 export function needsValue(value?: string) {
   return !value?.trim();
 }

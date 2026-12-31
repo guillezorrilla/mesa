@@ -16,7 +16,7 @@ import {
   renderWithMesa,
   tab,
 } from '@/lib/testing';
-import { useTypedStore } from '../editor/send/useTypedAuth';
+import { useTypedStore } from '../editor/send/useTypedStore';
 import { initialSettings } from '../editor/settings';
 import { tableQuery } from './client';
 import { ProtocolPanel } from './ProtocolPanel';

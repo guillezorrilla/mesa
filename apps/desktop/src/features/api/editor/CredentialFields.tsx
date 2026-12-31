@@ -5,8 +5,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { AuthRow } from './AuthFrame';
-import { SecretInput } from './SecretInput';
 import { type CredentialField, type Credentials, shownFields } from './send/schemes';
+import { VariableInput } from './variables/VariableInput';
 
 /** What one scheme signs with, its rarer options folded. */
 export function CredentialFields({
@@ -105,15 +105,8 @@ function CredentialInput({
         />
       );
     case 'text':
-      return (
-        <Input
-          {...common}
-          autoComplete="off"
-          spellCheck={false}
-          className="focus-visible:transition-none"
-        />
-      );
+      return <VariableInput {...common} />;
     default:
-      return <SecretInput {...common} />;
+      return <VariableInput {...common} secret />;
   }
 }

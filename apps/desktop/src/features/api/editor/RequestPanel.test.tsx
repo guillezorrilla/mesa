@@ -20,7 +20,7 @@ import {
 } from '@/lib/testing';
 import { fakePlatform } from '@/lib/testing/fakePlatform';
 import { RequestPanel } from './RequestPanel';
-import { useTypedStore } from './send/useTypedAuth';
+import { useTypedStore } from './send/useTypedStore';
 import type { VariableScope } from './variables/scope';
 
 const request: ApiRequest = {
@@ -81,8 +81,7 @@ test('imported API keys stay editable and URL warnings use normalized variable n
   const current = await editor();
   await click(tab('Authorization'));
   expect(authType()?.value).toBe('key');
-  await click(button('Advanced configuration'));
-  await fill(document.querySelector<HTMLInputElement>('input[id$="variable"]'), 'shopKey');
+  await fill(document.querySelector<HTMLInputElement>('input[id$="value"]'), '{{shopKey}}');
   expect(current().headers).toEqual([{ ...request.headers[0], value: '{{shopKey}}' }]);
   await click(button('Send'));
   const labels = [...document.querySelectorAll('[role="dialog"] label')].map(

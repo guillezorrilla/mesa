@@ -446,3 +446,112 @@ fn api_capture_passes_one_origin_and_masks_what_it_shows() {
         assert_eq!(next(), json!({"type":"outside","method":"GET"}));
     });
 }
+
+/// A person's save keeps a credential in a variable, and no file or agent sees it.
+#[test]
+fn api_secrets_are_saved_sealed_and_for_a_person_only() {
+    let live = Live::new();
+    live.local_network();
+    let row =
+        |key: &str, value: &str| json!({"key":key,"value":value,"enabled":true,"description":""});
+    let mut request = draft("{{base}}/ships", json!({}))["request"].clone();
+    // The header makes an ordinary name a credential.
+    request["headers"] = json!([row("Authorization", "Bearer {{harbor}}")]);
+    let library = json!({"revision":0,"workspaces":[{"id":"w","name":"West",
+        "collections":[{"id":"c","name":"Ships","description":"","requests":[request],
+            "variables":[row("harbor", "invented-one"), row("base", "http://127.0.0.1:1")]}],
+        "environments":[{"id":"e","name":"Stage",
+            "variables":[row("harbor", ""), row("harbor", "invented-two"), row("ref", "{{base}}")]}]}]});
+    let plain = ["api", "save", "--json"];
+    let (code, out, _) = live.run(&plain, &library.to_string(), &[]);
+    assert_eq!(code, Some(2), "{out}");
+    let person = ["api", "save", "--json", "--secrets"];
+    let agent = [("MESA_SESSION_ID", "s1")];
+    let (code, out, _) = live.run(&person, &library.to_string(), &agent);
+    assert_ne!(code, Some(0), "{out}");
+    let saved = live.said(&person, &library.to_string(), &[]);
+    assert_eq!(saved["data"]["revision"], 1, "{saved}");
+
+    let value = |library: &Value, at: &str| library["data"]["workspaces"][0].pointer(at).cloned();
+    let blank = live.said(&["api", "list", "--json"], "", &[]);
+    assert_eq!(
+        value(&blank, "/collections/0/variables/0/value"),
+        Some(json!(""))
+    );
+    assert_eq!(
+        value(&blank, "/collections/0/variables/1/value"),
+        Some(json!("http://127.0.0.1:1"))
+    );
+    let full = live.said(&["api", "list", "--json", "--secrets"], "", &[]);
+    assert_eq!(
+        value(&full, "/collections/0/variables/0/value"),
+        Some(json!("invented-one"))
+    );
+    assert_eq!(
+        value(&full, "/environments/0/variables/0/value"),
+        Some(json!(""))
+    );
+    assert_eq!(
+        value(&full, "/environments/0/variables/1/value"),
+        Some(json!("invented-two"))
+    );
+    let seen = live.said(&["api", "list", "--json", "--secrets"], "", &agent);
+    assert_eq!(seen["data"]["secretsUnavailable"], true);
+    assert!(!seen.to_string().contains("invented"));
+
+    let secrets = ["api", "secrets", "--json"];
+    let set = json!({"workspace":"w","set":{"r":{"basic":{"password":"invented-three"}}}});
+    live.said(&secrets, &set.to_string(), &[]);
+    let read = json!({"workspace":"w"}).to_string();
+    let kept = live.said(&secrets, &read, &[]);
+    assert_eq!(
+        kept["data"]["auth"]["r"]["basic"]["password"],
+        "invented-three"
+    );
+    assert_ne!(live.run(&secrets, &read, &agent).0, Some(0));
+    assert!(crate::common::holding(&live.home, "invented-").is_empty());
+
+    // An agent's save leaves the values, and a person's removal of the request ends its own.
+    let mut next = blank["data"].clone();
+    live.said(&plain, &next.to_string(), &[]);
+    next = live.said(&["api", "list", "--json", "--secrets"], "", &[])["data"].clone();
+    assert_eq!(
+        next["workspaces"][0]["collections"][0]["variables"][0]["value"],
+        "invented-one"
+    );
+    next["workspaces"][0]["collections"][0]["requests"] = json!([]);
+    live.said(&person, &next.to_string(), &[]);
+    assert_eq!(live.said(&secrets, &read, &[])["data"]["auth"], json!({}));
+    // Nothing sends it now, and it is still no plain text. Cleared, it is gone.
+    assert!(crate::common::holding(&live.home, "invented-").is_empty());
+    let first = "/workspaces/0/collections/0/variables/0/value";
+    let list = ["api", "list", "--json", "--secrets"];
+    next = live.said(&list, "", &[])["data"].clone();
+    assert_eq!(next.pointer(first), Some(&json!("invented-one")));
+
+    // An import's undo keeps its own values, so a later edit is told from the import.
+    *next.pointer_mut(first).unwrap() = json!("");
+    let revision = next["revision"].clone();
+    let snapshot = |value: &str| {
+        json!({"id":"w","name":"West","collections":[],"environments":[
+        {"id":"e2","name":"Import","variables":[row("apiToken", value)]}]})
+    };
+    let mut before = snapshot("");
+    before["environments"] = json!([]);
+    next["workspaces"][0]["environments"]
+        .as_array_mut()
+        .unwrap()
+        .push(snapshot("invented-new")["environments"][0].clone());
+    next["importUndo"] = json!({"revision":revision,"counts":"1 environment",
+        "destinations":[{"before":before,"draft":snapshot("")}]});
+    live.said(&person, &next.to_string(), &[]);
+    let full = live.said(&list, "", &[])["data"].clone();
+    assert_eq!(full.pointer(first), Some(&json!("")));
+    let at = "environments/1/variables/0/value";
+    assert_eq!(
+        full.pointer(&format!("/workspaces/0/{at}")),
+        Some(&json!("invented-new"))
+    );
+    let draft = "/importUndo/destinations/0/draft/environments/0/variables/0/value";
+    assert_eq!(full.pointer(draft), Some(&json!("")));
+}
