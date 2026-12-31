@@ -187,7 +187,7 @@ Example: `echo '{"origin":"http://127.0.0.1:3000","minutes":10}' | mesa api capt
 
 Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields
 
-Example: `cat collection.json | mesa api browser-test > app.spec.ts`
+Example: `cat collection.json | mesa api browser-test`
 
 ### `mesa api check [--project <string>] [--checkout <string>]`
 

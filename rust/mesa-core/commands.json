@@ -196,7 +196,7 @@
     {
       "name": "api browser-test",
       "summary": "Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields",
-      "example": "cat collection.json | mesa api browser-test > app.spec.ts"
+      "example": "cat collection.json | mesa api browser-test"
     },
     {
       "name": "api check",
