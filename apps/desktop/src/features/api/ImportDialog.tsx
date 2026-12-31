@@ -47,7 +47,6 @@ export function ImportDialog({
     destinationFor,
     assign,
     pending,
-    progress,
     error,
     disabled,
     inspect,
@@ -101,7 +100,7 @@ export function ImportDialog({
               : `Preview what will be added to ${workspace.name}.`
             : selection.mode === 'migration'
               ? 'Preview your export locally, then assign files to workspaces.'
-              : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
+              : `Preview a Mesa handoff, OpenAPI, cURL or an export from another API tool in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}
@@ -116,12 +115,7 @@ export function ImportDialog({
       }
       submit={{
         testId: 'api-import-submit',
-        label:
-          pending && first
-            ? 'Checking revision...'
-            : pending
-              ? `Reading ${progress} of ${selection.files.length || 1}...`
-              : label,
+        label: pending && first ? 'Checking revision...' : pending ? 'Reading...' : label,
         disabled,
         variant: replace ? 'destructive' : 'default',
       }}

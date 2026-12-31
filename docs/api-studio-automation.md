@@ -28,7 +28,8 @@ Set a branch to `steps` to go on to further calls, each answered by its own temp
 - An example answers only its exact method and path, and two examples cannot share both. Anything else gets HTTP 404, counts as unmatched, is listed in the Mock tab and fails the run. Queries, headers and bodies are not matched.
 - Saving an example keeps field names that read as identifiers, booleans and whole numbers up to six digits. It keeps one-word text only in `status`, `state`, `type`, `kind`, `result` or `phase`. Fields that name a credential and all other text become `[redacted]`, and other numbers become 0. Paths are saved as typed, so use invented ones.
 - `map` is the JSON pointer of one scalar. It goes to the next call as `{value}` in its path, and as `{"value": ...}` in a POST body. The first call gets the check's mapped boolean. A value that is not a plain path segment stops the flow before sending.
-- A status under 400 with the mapped value equal to `equals` takes `onTrue`. Empty `equals` accepts any value. Every other answer takes `onFalse`. No response and unmatched calls always fail. Calls run once, in order, without retries or loops, and the last one must pass or fail.
+- A status under 400 with the mapped value equal to `equals` takes `onTrue`. Empty `equals` accepts any value. Every other answer takes `onFalse`. No response and unmatched calls always fail. Calls run in order, and the last one must not go on to a next.
+- A branch of `again` repeats its call with the value it just mapped, for example to read the next page, or with the same one while the answer has none. To wait for a state, leave `{value}` out of the path. `repeat` on the call sets how often, from 1 to 20 (10 when left out). A loop still asking after that fails the run. No loop goes back to an earlier call.
 
 ## Runs, agents and webhooks
 

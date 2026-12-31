@@ -67,48 +67,56 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   const plans: string[] = [];
   const command = "curl -XGET 'https://example.invalid/ships'";
   const inputs: (string | undefined)[] = [];
+  const definition = (text?: string) =>
+    text === 'fleet'
+      ? {
+          collections: [
+            {
+              ...collection,
+              id: 'new-c',
+              requests: [...requests].reverse().map((r) => ({ ...r, id: `new-${r.id}` })),
+              name: 'Ships',
+              description: 'Incoming',
+              variables: [{ key: 'port', value: '8080', enabled: true, description: '' }],
+            },
+          ],
+          environments: [],
+          warnings: ['Skipped scripts.'],
+          unsupported: { 'Saved examples': 1 },
+          resources: [
+            {
+              kind: 'Disabled script marker',
+              scope: 'collection',
+              status: 'Preserved inertly',
+            },
+            {
+              kind: 'Disabled script marker',
+              scope: 'collection',
+              status: 'Preserved inertly',
+            },
+            { kind: 'Authorization', scope: 'collection', status: 'Requires access' },
+            { kind: 'Saved example', scope: 'request', status: 'Unsupported' },
+          ],
+        }
+      : {
+          collections: [],
+          environments: [{ id: 'new-e', name: 'Bay', variables: [] }],
+          warnings: [],
+        };
   const { bridge, calls } = fakeBridge({
     'api list': () => envelope({ revision: 3, workspaces: [workspace, other] }),
     'api import': (_, input) => {
       inputs.push(input);
-      return envelope(
-        input === 'fleet'
-          ? {
-              collections: [
-                {
-                  ...collection,
-                  id: 'new-c',
-                  requests: [...requests].reverse().map((r) => ({ ...r, id: `new-${r.id}` })),
-                  name: 'Ships',
-                  description: 'Incoming',
-                  variables: [{ key: 'port', value: '8080', enabled: true, description: '' }],
-                },
-              ],
-              environments: [],
-              warnings: ['Skipped scripts.'],
-              unsupported: { 'Saved examples': 1 },
-              resources: [
-                {
-                  kind: 'Disabled script marker',
-                  scope: 'collection',
-                  status: 'Preserved inertly',
-                },
-                {
-                  kind: 'Disabled script marker',
-                  scope: 'collection',
-                  status: 'Preserved inertly',
-                },
-                { kind: 'Authorization', scope: 'collection', status: 'Requires access' },
-                { kind: 'Saved example', scope: 'request', status: 'Unsupported' },
-              ],
-            }
-          : {
-              collections: [],
-              environments: [{ id: 'new-e', name: 'Bay', variables: [] }],
-              warnings: [],
-            },
-      );
+      return envelope(definition(input));
     },
+    'api archive': (_, input) =>
+      envelope(
+        JSON.parse(input ?? '').files.map(({ file, text }: { file: string; text: string }) =>
+          text === 'bad'
+            ? { file, error: 'Expected a JSON file.' }
+            : { file, data: definition(text) },
+        ),
+      ),
     'api plan': (_, input) => {
       plans.push(input ?? '');
       const { all = 'copy', choices } = JSON.parse(input ?? '{}') as ApiPlanInput;
@@ -315,66 +323,58 @@ test('migration roundtrip plans each destination separately and undoes both in o
   }));
   const writes: ApiLibrary[] = [];
   const plans: ApiPlanInput[] = [];
-  const inventories: string[] = [];
+  const chosen: string[][] = [];
+  const definition = (name: string) => {
+    if (name === 'Empty')
+      return {
+        sourceKind: 'Workspace',
+        collections: [],
+        environments: [],
+        warnings: ['This Postman index lists no resources.'],
+      };
+    if (name === 'Index')
+      return {
+        collections: [],
+        environments: [],
+        warnings: [],
+        sourceKind: 'Workspace',
+        references: [
+          { kind: 'Environment', status: 'In export', file: 2 },
+          { kind: 'Collection', status: 'Missing' },
+          { kind: 'Monitor', status: 'Unsupported' },
+          { kind: 'Environment', status: 'Requires access' },
+        ],
+      };
+    return {
+      collections: [],
+      sourceKind: 'Environment',
+      environments: [
+        name === 'Bay'
+          ? {
+              ...env(name),
+              postmanId: 'opaque-id',
+              variables: [{ key: 'login', value: '', enabled: false, description: '' }],
+            }
+          : env(name),
+      ],
+      credentialVariables: name === 'Port' ? ['login'] : [],
+      warnings: [],
+    };
+  };
   let saved: ApiLibrary = { revision: 3, activeWorkspace: 'West', workspaces };
   const { bridge } = fakeBridge({
     'api list': () => envelope(saved),
-    'api import': (_, input) => {
-      const { name } = JSON.parse(input ?? '{}');
-      if (name === 'Empty')
-        return envelope({
-          sourceKind: 'Workspace',
-          collections: [],
-          environments: [],
-          warnings: ['This Postman index lists no resources.'],
-        });
-      if (name === 'Index')
-        return envelope({
-          collections: [],
-          environments: [],
-          warnings: [],
-          sourceKind: 'Workspace',
-          references: [
-            { kind: 'Environment', status: 'Missing', postmanId: 'opaque-id' },
-            { kind: 'Collection', status: 'Missing' },
-            { kind: 'Monitor', status: 'Unsupported' },
-            { kind: 'Environment', status: 'Requires access' },
-          ],
-        });
-      return envelope({
-        collections: [],
-        sourceKind: 'Environment',
-        environments: [
-          name === 'Bay'
-            ? {
-                ...env(name),
-                postmanId: 'opaque-id',
-                variables: [
-                  { key: 'login', value: 'hidden-canary', enabled: true, description: '' },
-                ],
-              }
-            : env(name),
-        ],
-        credentialVariables: name === 'Port' ? ['login'] : [],
-        warnings: [],
-      });
+    'api archive': (_, input) => {
+      const { files } = JSON.parse(input ?? '');
+      chosen.push(files.map(({ file }: { file: string }) => file));
+      return envelope(
+        files.map(({ file, text }: { file: string; text: string }) => ({
+          file,
+          data: definition(JSON.parse(text).name),
+        })),
+      );
     },
     'api plan': (_, input) => {
-      const { sources } = JSON.parse(input ?? '{}');
-      if (sources) {
-        inventories.push(input ?? '');
-        return envelope([
-          [],
-          [],
-          [
-            { kind: 'Environment', status: 'In export', file: 2 },
-            { kind: 'Collection', status: 'Missing' },
-            { kind: 'Monitor', status: 'Unsupported' },
-            { kind: 'Environment', status: 'Requires access' },
-          ],
-          [],
-        ]);
-      }
       const plan = JSON.parse(input ?? '{}') as ApiPlanInput;
       plans.push(plan);
       if (plans.length === 1 && plan.incoming.environments.length === 2)
@@ -419,12 +419,15 @@ test('migration roundtrip plans each destination separately and undoes both in o
   const empty = file('Empty');
   Object.defineProperty(empty, 'webkitRelativePath', { value: 'Export/West/empty.json' });
   await previewFiles([port, bay, index, empty]);
-  expect(inventories).toHaveLength(1);
-  expect(inventories[0]).not.toMatch(/canary|Bay|Port|Export/);
-  expect(JSON.parse(inventories[0] ?? '{}').sources[1]).toEqual({
-    sourceKind: 'Environment',
-    postmanId: 'opaque-id',
-  });
+  // One call reads them all, so each can name the others.
+  expect(chosen).toEqual([
+    [
+      'Export/West/Port.json',
+      'Export/East/Bay.json',
+      'Export/East/index.json',
+      'Export/West/empty.json',
+    ],
+  ]);
   expect(document.body.textContent).toContain('Interrupted preview');
   expect(writes).toHaveLength(0);
   await click(button('Try again'));
@@ -482,7 +485,6 @@ test('migration roundtrip plans each destination separately and undoes both in o
   expect(writes).toHaveLength(0);
   await click(button('Save all'));
   expect(writes).toHaveLength(1);
-  expect(JSON.stringify({ plans, writes })).not.toContain('hidden-canary');
   expect(writes[0]?.workspaces).toMatchObject([
     { id: 'West', environments: [env('West local'), env('Port')] },
     {

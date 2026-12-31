@@ -67,7 +67,7 @@ pub(crate) enum Launched {
 }
 
 /// Refuses a program the Managed config keeps Mesa from running (profile/managed/rules.rs).
-fn allowed(command: &Command) -> std::io::Result<()> {
+pub(crate) fn allowed(command: &Command) -> std::io::Result<()> {
     let words = std::iter::once(command.get_program()).chain(command.get_args());
     let words: Vec<_> = words.map(|word| word.to_string_lossy()).collect();
     let words: Vec<&str> = words.iter().map(|word| &**word).collect();

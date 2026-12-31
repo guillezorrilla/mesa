@@ -373,6 +373,32 @@ printf 'mapping'"#,
     assert_eq!(run["steps"][1]["value"], "paid");
     assert_eq!(kept(&paid), 2);
 
+    // A call can ask again, as often as its limit allows.
+    let mut waits = orders.clone();
+    waits["flow"]["steps"][1]["equals"] = json!("shipped");
+    waits["flow"]["steps"][1]["path"] = json!("/orders/42");
+    waits["flow"]["steps"][1]["onFalse"] = json!("again");
+    waits["flow"]["steps"][1]["repeat"] = json!(21);
+    assert_eq!(call(11, waits.clone())["error"]["code"], "usage");
+    waits["flow"]["steps"][1]["repeat"] = json!(2);
+    assert_eq!(call(11, waits)["ok"], true);
+    let waited = act(11, "run");
+    let run = &waited["monitor"]["history"][0];
+    assert_eq!(run["passed"], false, "{waited}");
+    assert_eq!(run["steps"].as_array().unwrap().len(), 4);
+    assert_eq!(run["steps"][3]["branch"], "again");
+    assert_eq!(run["steps"][3]["input"], "paid");
+    // The value it asks with stays until an answer gives another.
+    let mut pending = orders.clone();
+    pending["flow"]["steps"][1]["map"] = json!("/later");
+    pending["flow"]["steps"][1]["onFalse"] = json!("again");
+    pending["flow"]["steps"][1]["repeat"] = json!(1);
+    assert_eq!(call(11, pending)["ok"], true);
+    let run = &act(11, "run")["monitor"]["history"][0];
+    assert_eq!(run["steps"][2]["path"], "/orders/42", "{run}");
+    assert_eq!(call(11, orders.clone())["ok"], true);
+    act(11, "run");
+
     let mut moved = orders.clone();
     moved["examples"][1]["path"] = json!("/orders/43");
     assert_eq!(call(11, moved)["ok"], true);

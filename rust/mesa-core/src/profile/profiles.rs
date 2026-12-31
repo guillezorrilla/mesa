@@ -8,6 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{Value, json};
 
+use crate::api::kept::sealed;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, fail, say_data, usage_error};
 
@@ -303,7 +304,7 @@ fn kill_server(json: bool, name: &str) -> Result<(), ExitCode> {
     }
 }
 
-/// `KEY_PROVIDERS`, `SOURCE_IDS`, Slack's tokens, then the shares: every Keychain item a profile's name is in.
+/// `KEY_PROVIDERS`, `SOURCE_IDS`, Slack's tokens, the shares, then API Studio's keys: every Keychain item a profile's name is in.
 fn items(name: &str) -> Vec<(String, &'static str)> {
     let keys = crate::profile::keyed::keys_service(name);
     let sources = format!("mesa.{name}.sources");
@@ -327,6 +328,7 @@ fn items(name: &str) -> Vec<(String, &'static str)> {
             (shares, crate::sessions::share::bucket::keys::ACCOUNT),
         ])
         .chain(crate::company::ACCOUNTS.map(|account| (crate::company::service(name), account)))
+        .chain(sealed::ACCOUNTS.map(|account| (sealed::service(name), account)))
         .collect()
 }
 
@@ -354,6 +356,7 @@ pub(crate) fn signed_in(name: &str) -> Result<Vec<String>, String> {
     let others = [
         crate::sessions::share::kept::service(name),
         crate::company::service(name),
+        sealed::service(name),
     ];
     let mut found: Vec<String> = Vec::new();
     for (service, account) in items(name)
@@ -418,6 +421,7 @@ fn copy_secrets(from: &str, to: &str) -> Result<(), String> {
         crate::slack::tokens::write(to, &tokens).map_err(|f| f.message)?;
     }
     crate::company::copy(from, to)?;
+    sealed::copy(from, to)?;
     crate::sessions::share::kept::copy(from, to)
 }
 

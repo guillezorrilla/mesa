@@ -6,6 +6,8 @@ import {
   CircleCheck,
   Maximize2,
   Minimize2,
+  Pin,
+  PinOff,
   Sparkles,
 } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -25,6 +27,7 @@ export function ResponseHeader({
   ask,
   showTests,
   openTab,
+  example,
 }: {
   result?: ApiResponse;
   busy: boolean;
@@ -33,6 +36,8 @@ export function ResponseHeader({
   expand: (value: boolean) => void;
   ask?: (kind: 'ask' | 'investigate') => void;
   exchanges?: Exchanges;
+  /** Keeps this response with the request. `problem` says why it cannot. */
+  example?: { saved: boolean; problem?: string; save: () => void };
   showTests: () => void;
   openTab: (tab: 'Authorization' | 'Body' | 'Settings') => void;
 }) {
@@ -89,15 +94,22 @@ export function ResponseHeader({
         <div className="ml-auto flex items-center gap-2">
           {result && exchanges?.last && (
             <IconButton
-              label={exchanges.last.pinned ? 'Remove saved example' : 'Save as example'}
-              icon={exchanges.last.pinned ? BookmarkCheck : Bookmark}
+              label={exchanges.last.pinned ? 'Unpin response' : 'Pin response to compare'}
+              icon={exchanges.last.pinned ? PinOff : Pin}
               disabled={!exchanges.canPin}
               onClick={() => {
                 if (exchanges.last) exchanges.pin(exchanges.last);
               }}
             />
           )}
-
+          {result && example && (
+            <IconButton
+              label={example.problem ?? 'Save as example'}
+              icon={example.saved ? BookmarkCheck : Bookmark}
+              disabled={!!example.problem}
+              onClick={example.save}
+            />
+          )}
           {ask && (result || (error && !busy)) && (
             <Button
               size="sm"
@@ -146,7 +158,7 @@ export function ResponseHeader({
         (exchanges.stale || exchanges.last.pinned || exchanges.entries[0] !== exchanges.last) && (
           <p className="px-5 pt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {exchanges.entries[0] !== exchanges.last && 'Earlier response / '}
-            {exchanges.last.pinned && 'Pinned example / '}
+            {exchanges.last.pinned && 'Pinned response / '}
             {exchanges.last.environment} / {exchanges.last.method}
             {exchanges.stale && ' / Draft or settings changed'}
           </p>

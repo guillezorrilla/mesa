@@ -1,5 +1,8 @@
-//! Query starters from a local introspection response. Never fetch a schema.
+//! Query starters from an introspection response, pasted or asked for with `INTROSPECTION`.
 use serde_json::{Value, json};
+
+/// Only what the starters read. Seven levels reach a required list of required items in a list.
+pub(super) const INTROSPECTION: &str = "query IntrospectionQuery { __schema { queryType { name } mutationType { name } subscriptionType { name } types { kind name fields(includeDeprecated: true) { name args { name type { ...T } } type { ...T } } } } } fragment T on __Type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } }";
 
 const INVALID: &str = "Paste GraphQL introspection JSON with __schema, queryType and types.";
 

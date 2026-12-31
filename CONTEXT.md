@@ -1260,6 +1260,8 @@ Not: rewrite, migration (a migration is the whole move, made of ports).
 
 A [contract review](docs/api-handoff.md) compares a local OpenAPI specification with a pinned Git commit. A Native Git v3 collection is a folder of request YAML files and optional definitions. The review snapshot binds the compared sources and collection to the checkout or selected revision.
 
+A **saved example** in API Studio is a masked response kept with its request. The **mock server** answers calls on This Mac with the saved examples of a workspace. **Capture** passes calls to one approved origin and shows them as requests. The **jar** holds the cookies and certificate paths a workspace keeps between sends, sealed for the profile (ADR-0066). A **pinned response** is kept only while the studio is open, to compare with.
+
 **Local automation** in API Studio checks a temporary loopback mock on This Mac. The profile has one monitor. Its history shows the calls, mapped values, outcome and local failure or recovery notice of each kept run, 50 at most. The open dialog and an already installed Mesa scheduler share the same due time. After sleep, only the latest due check runs and the others count as missed.
 
 A **local flow** is the monitor's saved check, boolean mapping, two branches and up to eight further calls. Each call is answered by a sanitized mock example, maps one value and goes on, passes or fails.

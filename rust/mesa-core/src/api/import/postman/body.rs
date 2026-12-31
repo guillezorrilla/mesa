@@ -28,7 +28,7 @@ fn draft(mode: Mode, format: Format) -> BodyDraft {
 }
 
 /// Encode a field and leave its {{variables}} readable.
-fn field(mut text: &str) -> String {
+pub(in super::super) fn field(mut text: &str) -> String {
     let encode = |text: &str| {
         url::form_urlencoded::byte_serialize(text.as_bytes())
             .collect::<String>()

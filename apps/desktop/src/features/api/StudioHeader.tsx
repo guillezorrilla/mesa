@@ -1,13 +1,16 @@
 import {
   AppWindow,
+  Cookie,
   Ellipsis,
   FileOutput,
   Layers,
   PanelLeft,
   PanelTopOpen,
   Plus,
+  Radio,
   RefreshCw,
   Save,
+  Server,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -27,10 +30,20 @@ import { moveAmong } from '@/lib/keyboard/moveAmong';
 import { cn } from '@/lib/utils';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import { useSelectedInView } from '@/lib/window/useSelectedInView';
+import type { LocalDialog } from './local/LocalDialogs';
+import { RunningServers } from './local/RunningServers';
 import { RequestTab } from './RequestTab';
 import type { NewKind, Studio } from './useStudio';
 import type { StudioWindow } from './window/useStudioWindow';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
+
+/** What works only with the files and ports of this Mac. */
+const local = [
+  ['sharing', FileOutput, 'Handoff'],
+  ['mock', Server, 'Mock server'],
+  ['capture', Radio, 'Capture traffic'],
+  ['jar', Cookie, 'Cookies and certificates'],
+] as const;
 
 type Actions = { studio: Studio; create: (kind: NewKind) => void };
 
@@ -45,7 +58,7 @@ export function StudioHeader({
 }: Actions & {
   machine: string | undefined;
   newProtocol: () => void;
-  setDialog: (kind: 'import' | 'sharing' | 'reload') => void;
+  setDialog: (kind: 'import' | 'sharing' | 'reload' | LocalDialog) => void;
   ask: () => void;
   studioWindow?: StudioWindow;
 }) {
@@ -53,6 +66,12 @@ export function StudioHeader({
   const openingRequest = useRef(false);
   const apart = !!studioWindow?.side;
   const tools = useId();
+  const more = useRef<HTMLButtonElement>(null);
+  /** From its button, as a dialog gives the keyboard back to what had it and a menu row is gone. */
+  const openFromTools = (kind: Parameters<typeof setDialog>[0]) => {
+    more.current?.focus();
+    setDialog(kind);
+  };
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 @max-[54rem]/studio:gap-1 @max-[54rem]/studio:px-2">
       <div className="mr-1 flex items-center gap-2 border-r pr-3">
@@ -113,6 +132,7 @@ export function StudioHeader({
         >
           {machine ?? 'This Mac'}
         </span>
+        {!machine && <RunningServers open={setDialog} />}
         {s.busy && !s.exchanges.sending && (
           <Button
             size="sm"
@@ -152,6 +172,7 @@ export function StudioHeader({
           </Button>
         )}
         <IconButton
+          ref={more}
           icon={Ellipsis}
           label="More API tools"
           className="active:bg-picked"
@@ -160,23 +181,25 @@ export function StudioHeader({
         <div
           id={tools}
           popover="auto"
-          className="m-auto w-44 rounded-md border bg-popover p-1 whitespace-normal text-popover-foreground shadow-lg [position-area:bottom_span-left] supports-[position-area:bottom]:inset-auto supports-[position-area:bottom]:m-0"
+          className="m-auto w-56 rounded-md border bg-popover p-1 whitespace-normal text-popover-foreground shadow-lg [position-area:bottom_span-left] supports-[position-area:bottom]:inset-auto supports-[position-area:bottom]:m-0"
         >
-          {!machine && (
-            <MenuRow
-              popoverTarget={tools}
-              popoverTargetAction="hide"
-              onClick={() => setDialog('sharing')}
-            >
-              <FileOutput /> Handoff
-            </MenuRow>
-          )}
+          {!machine &&
+            local.map(([kind, Icon, name]) => (
+              <MenuRow
+                key={kind}
+                popoverTarget={tools}
+                popoverTargetAction="hide"
+                onClick={() => openFromTools(kind)}
+              >
+                <Icon /> {name}
+              </MenuRow>
+            ))}
           <MenuRow
             aria-label="Reload library"
             popoverTarget={tools}
             popoverTargetAction="hide"
             disabled={s.busy}
-            onClick={() => (s.dirty ? setDialog('reload') : s.reload())}
+            onClick={() => (s.dirty ? openFromTools('reload') : s.reload())}
           >
             <RefreshCw /> Reload library
           </MenuRow>

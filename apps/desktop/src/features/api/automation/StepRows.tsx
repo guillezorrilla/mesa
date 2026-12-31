@@ -125,11 +125,28 @@ export function StepRows({
                         }
                       >
                         {i < steps.length - 1 && <option value="next">Call {i + 2}</option>}
+                        <option value="again">Call {i + 1} again</option>
                         <option value="pass">Pass</option>
                         <option value="fail">Fail</option>
                       </NativeSelect>
                     </Label>
                   ))}
+                  {[row.onTrue, row.onFalse].includes('again') && (
+                    <Label className="grid gap-1 text-xs">
+                      Repeats at most
+                      <Input
+                        size="sm"
+                        type="number"
+                        min={1}
+                        max={20}
+                        required
+                        aria-label={`Call ${i + 1} repeats`}
+                        disabled={disabled}
+                        value={row.repeat ?? 10}
+                        onChange={(e) => change(row.id, { repeat: Number(e.target.value) })}
+                      />
+                    </Label>
+                  )}
                 </div>
               </div>
             </li>

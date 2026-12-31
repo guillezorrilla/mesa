@@ -6,7 +6,7 @@ export type ApiRun = {
   folder: string;
   order: string[];
   captures: Record<string, string>;
-  dataset?: { format: 'csv' | 'json' | 'ndjson'; text: string };
+  dataset?: { format: 'csv' | 'json' | 'ndjson' | 'xlsx'; text: string };
   /** Private values for `connection.origin` only, never saved or reported. */
   once?: ApiPair[];
   connection?: ApiConnection;
@@ -61,6 +61,8 @@ export type ApiRunReport = {
     bytes?: number;
     outcomes: { label: string; passed: boolean }[];
     passed: boolean;
-    error?: 'request' | 'capture' | 'cancelled' | 'timeout';
+    /** Not sent, as a rule left it out or went past it. */
+    skipped?: boolean;
+    error?: 'request' | 'capture' | 'cancelled' | 'timeout' | 'condition' | 'limit';
   }[];
 };

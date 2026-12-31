@@ -2,7 +2,7 @@
 import type { TreeRow } from '@mesa/core';
 import type { ApiAttachment, ApiRequest } from '@mesa/core/browser';
 import { act, useState } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
@@ -200,6 +200,23 @@ function fixture(answers: string[], elsewhere?: number) {
     hold: (until: Promise<unknown>) => (held = until),
   };
 }
+
+test('a new answer scrolls into view, once', async () => {
+  const { bridge } = fixture(['A note is required.']);
+  const into = vi.fn();
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(into);
+  await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
+  await attached();
+  await fill(goal(), 'Why?');
+  await click(button('Start session'));
+  await attached();
+  expect(into).not.toHaveBeenCalled();
+  await seen('idle', ['A note is required.', 1]);
+  await seen('idle', ['A note is required.', 1]);
+  expect(text()).toContain('A note is required.');
+  expect(into).toHaveBeenCalledOnce();
+  vi.restoreAllMocks();
+});
 
 test('investigate retest takes no paused or stopped answer, and sends its context again', async () => {
   const { bridge, prompts, calls } = fixture(

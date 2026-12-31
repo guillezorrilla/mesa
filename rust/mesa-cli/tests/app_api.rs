@@ -697,14 +697,51 @@ fn api_migration_roundtrip() {
     draft["requests"][0]["url"] = json!("https://example.invalid/canary?canary=canary");
     draft["requests"][0]["body"] = json!("canary");
     let template = call("export", &draft.to_string());
-    for (field, value) in [
-        ("client", json!({"kind":"WebSocket","expected":""})),
-        ("requiresScript", json!(true)),
-        ("runnerHooks", json!({"waitMs": 5})),
+    let mut client = draft.clone();
+    client["requests"][0]["client"] = json!({"kind":"WebSocket","expected":""});
+    assert_eq!(call("export", &client.to_string())["ok"], false);
+    // What Postman cannot get is named, and the request waits for it there and here.
+    for (field, value, left) in [
+        (
+            "requiresScript",
+            json!(true),
+            "checks (1), scripts or run rules",
+        ),
+        (
+            "runnerHooks",
+            json!({"waitMs": 5}),
+            "checks (1), scripts or run rules",
+        ),
+        (
+            "runnerHooks",
+            json!({"output":{"name":"canary","source":"canary"}}),
+            "checks (1), captures (1)",
+        ),
     ] {
-        let mut unsafe_template = draft.clone();
-        unsafe_template["requests"][0][field] = value;
-        assert_eq!(call("export", &unsafe_template.to_string())["ok"], false);
+        let mut guarded = draft.clone();
+        guarded["requests"][0][field] = value;
+        guarded["requests"][0]["checks"] = json!([
+            {"kind":"status","value":201},
+            {"kind":"bodyContains","value":"canary"}
+        ]);
+        let exported = call("export", &guarded.to_string())["data"].clone();
+        assert!(!exported.to_string().contains("canary"), "{exported}");
+        let item = if exported["item"][0]["item"].is_array() {
+            &exported["item"][0]["item"][0]
+        } else {
+            &exported["item"][0]
+        };
+        assert_eq!(
+            item["request"]["description"],
+            format!("Not copied: {left}.")
+        );
+        assert_eq!(
+            item["event"][1]["script"]["exec"][0],
+            "pm.test('Check 1', () => { pm.response.to.have.status(201); });"
+        );
+        let back = call("import", &exported.to_string());
+        let request = &back["data"]["collections"][0]["requests"][0];
+        assert_eq!(request["runnerHooks"]["blocked"], "script", "{request}");
     }
     let imported = call("import", &template["data"].to_string());
     assert_eq!(

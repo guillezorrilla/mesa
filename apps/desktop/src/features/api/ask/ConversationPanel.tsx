@@ -7,6 +7,7 @@ import {
   projectLabel,
 } from '@mesa/core/browser';
 import { Square } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { TextLink } from '@/components/controls/TextLink';
 import { AgentMark } from '@/components/figures/AgentMark';
 import { FoldGroup } from '@/components/lists/FoldGroup';
@@ -107,6 +108,10 @@ function TurnView({
     turn.applied ? undefined : props.request,
   );
   const proposal = read?.data?.kind;
+  const answered = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (last && answer) answered.current?.scrollIntoView?.({ block: 'start' });
+  }, [last, answer]);
   const rendered =
     !turn.applied && !turn.fix && (proposal === 'request' || (proposal === 'fix' && !general));
   return (
@@ -137,7 +142,7 @@ function TurnView({
         </FoldGroup>
       </FoldGroup>
       {agent && (
-        <div className="mt-2 flex items-center gap-2 font-medium">
+        <div ref={answered} className="mt-2 flex items-center gap-2 font-medium">
           <AgentMark agent={agent} />
           {AGENT_LABELS[agent]}
         </div>

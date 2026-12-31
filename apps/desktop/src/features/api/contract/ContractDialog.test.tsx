@@ -29,10 +29,10 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
     comparison: { missing: ['POST /ships'], unmatched: 0 },
     html: '<h1>Fleet API reference</h1>',
     docs: `# Fleet API reference${operations.map((route) => `\n\n## \`${route}\`\n`).join('')}`,
-    cli: 'curl https://example.invalid/ships',
+    cli: '#!/usr/bin/env node\nGET /ships example.invalid',
     templates: { 'POST /ships': '{{baseUrl}}/ships' },
     sources: { 'POST /ships': 'routes.json' },
-    sdk: 'export const requests = {}',
+    sdk: 'export function createClient() {}',
     exported: null,
     draft: null,
   };
@@ -153,8 +153,8 @@ test('contract drift reviews local edits, rejects stale exports and keeps worksp
   await click(button('Export HTML'));
   expect(inputs.at(-1)).toMatchObject({ action: 'exportHtml', snapshot: 'revision-two' });
   expect(document.body.textContent).toContain('/profile/reference.html');
-  await click(button('curl'));
-  expect(document.querySelector('[aria-label="curl examples"]')?.textContent).toContain(
+  await click(button('Command line'));
+  expect(document.querySelector('[aria-label="Command line for Node"]')?.textContent).toContain(
     'example.invalid',
   );
   await click(button('Change source'));

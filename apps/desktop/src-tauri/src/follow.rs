@@ -349,9 +349,19 @@ pub fn code_sign_in_open(
 
 /// Local API Studio requests use the same line channel. Never replay a send.
 #[tauri::command]
-pub fn api_protocol_open(app: AppHandle, follows: State<'_, Follows>) -> String {
-    let args = ["api", "protocol", "--follow", "--json"];
-    one_shot(app, &follows, args.map(String::from).to_vec())
+pub fn api_follow_open(
+    app: AppHandle,
+    follows: State<'_, Follows>,
+    command: String,
+) -> Result<String, String> {
+    let args: &[&str] = match command.as_str() {
+        "protocol" => &["api", "protocol", "--follow", "--json"],
+        "mock" => &["api", "mock"],
+        "capture" => &["api", "capture"],
+        _ => return Err("Not a local API command.".to_owned()),
+    };
+    let args = args.iter().copied().map(String::from).collect();
+    Ok(one_shot(app, &follows, args))
 }
 
 /// A failed sign-in or request is the person's to start again.

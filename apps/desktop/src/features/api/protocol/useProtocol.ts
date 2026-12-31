@@ -11,14 +11,26 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 type Line = ApiEvent | { type: 'ready' } | { type: 'end'; ok: boolean; reason?: string };
 type Run = {
   opening: Promise<string>;
-  qos1: boolean;
+  purpose: Purpose;
+  acknowledged: boolean;
   closing?: boolean;
   id?: string;
   unsubscribe?: () => void;
 };
 const lost = 'Lost the local connection. Check the peer before sending again.';
 
-export function useProtocol(confirmOrigin: () => void) {
+export type Purpose = 'send' | 'describe';
+
+/** A streamed reply is one event that grows, until the whole reply takes its place. */
+function added(events: ApiEvent[], event: ApiEvent): ApiEvent[] {
+  const last = events.at(-1);
+  if (last?.type !== 'delta' || (event.type !== 'delta' && event.type !== 'ai'))
+    return [...events, event];
+  const next = event.type === 'delta' ? { ...event, text: last.text + event.text } : event;
+  return [...events.slice(0, -1), next];
+}
+
+export function useProtocol(confirmOrigin: (purpose: Purpose) => void) {
   const { follow } = usePlatform();
   const current = useRef<Run | undefined>(undefined);
   const [events, setEvents] = useState<ApiEvent[]>([]);
@@ -38,7 +50,7 @@ export function useProtocol(confirmOrigin: () => void) {
       current.current = undefined;
       setState(ok ? next : 'Failed');
       setError(ok ? reason : 'Could not confirm disconnection.');
-      if (ok && next === 'Ready') confirmOrigin();
+      if (ok && next === 'Ready') confirmOrigin(run.purpose);
     }
     // A cancel during startup must also wait for the eventual process to close.
     void run.opening
@@ -63,7 +75,7 @@ export function useProtocol(confirmOrigin: () => void) {
   async function message(message: string) {
     const run = current.current;
     if (!run?.id || run.closing || pendingAck) return;
-    if (run.qos1) setPendingAck(true);
+    if (run.acknowledged) setPendingAck(true);
     try {
       await follow.write(run.id, JSON.stringify({ message }));
     } catch {
@@ -77,11 +89,13 @@ export function useProtocol(confirmOrigin: () => void) {
     once: ApiPair[],
     authorization?: ApiAuthorization,
     connection?: ApiConnection,
+    purpose: Purpose = 'send',
   ) {
     if (current.current) return;
     const run: Run = {
-      opening: Promise.resolve().then(() => follow.protocol()),
-      qos1: request.client?.kind === 'MQTT' && request.client.qos === 1,
+      opening: Promise.resolve().then(() => follow.api('protocol')),
+      purpose,
+      acknowledged: request.client?.kind === 'MQTT' && !!request.client.qos,
     };
     setPendingAck(false);
     current.current = run;
@@ -107,9 +121,19 @@ export function useProtocol(confirmOrigin: () => void) {
         if (line.type === 'ready') {
           if (submitted) return;
           submitted = true;
-          if (run.qos1 && request.body) setPendingAck(true);
+          if (run.acknowledged && request.body) setPendingAck(true);
           void follow
-            .write(id, JSON.stringify({ request, variables, once, authorization, connection }))
+            .write(
+              id,
+              JSON.stringify({
+                request,
+                variables,
+                once,
+                authorization,
+                connection,
+                describe: purpose === 'describe',
+              }),
+            )
             .catch(fail);
         } else if (line.type === 'end') {
           // The CLI emits connected before publishing. A lost stream can miss that event.
@@ -124,7 +148,8 @@ export function useProtocol(confirmOrigin: () => void) {
             if (line.pendingAck !== undefined) setPendingAck(line.pendingAck);
           }
           if (line.type === 'puback') setPendingAck(false);
-          setEvents((previous) => [...previous, line]);
+          const event = line;
+          setEvents((previous) => added(previous, event));
         }
       });
       if (current.current !== run || run.closing) return unsubscribe();

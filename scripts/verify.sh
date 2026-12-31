@@ -46,6 +46,8 @@ if run rust-lint; then
   CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_LTO=off \
     cargo build --quiet --release --package mesa-cli --manifest-path rust/Cargo.toml
   sh scripts/release/no-test-names.sh rust/target/release/mesa
+  # The documented recipe for a person's own CI, as written, with the mesa built above (ADR-0064).
+  sh docs/examples/api-ci/run.sh "$PWD/rust/target/release/mesa"
 fi
 part=1/1
 case $stage in

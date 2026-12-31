@@ -1,8 +1,10 @@
 //! Turn one Postman assertion into one editable check. What it cannot say exactly, it refuses.
+mod expect;
+
 use super::cursor::Cursor;
-use super::scope::Scope;
+use super::scope::{Scope, child};
 use crate::api::Unsupported::{self, Script};
-use crate::api::{Check, JsonType};
+use crate::api::{Check, Relation};
 
 enum Subject {
     Code,
@@ -10,6 +12,7 @@ enum Subject {
     Text,
     Header(String),
     Json(String),
+    Length(String),
 }
 
 /// What Postman calls these statuses. `ok` is exactly 200.
@@ -34,6 +37,21 @@ fn checked(check: Check) -> Result<Check, Unsupported> {
     Ok(check)
 }
 
+const PHRASES: [(&str, u16); 12] = [
+    ("OK", 200),
+    ("Created", 201),
+    ("Accepted", 202),
+    ("No Content", 204),
+    ("Bad Request", 400),
+    ("Unauthorized", 401),
+    ("Forbidden", 403),
+    ("Not Found", 404),
+    ("Conflict", 409),
+    ("Unprocessable Entity", 422),
+    ("Too Many Requests", 429),
+    ("Internal Server Error", 500),
+];
+
 fn header(name: &str, equals: &str) -> Result<Check, Unsupported> {
     checked(Check::Header {
         name: name.into(),
@@ -48,6 +66,20 @@ fn within(limit: u16, strict: bool) -> Result<Check, Unsupported> {
     ))
 }
 
+fn compare(
+    pointer: String,
+    length: bool,
+    relation: Relation,
+    c: &mut Cursor<'_>,
+) -> Result<Check, Unsupported> {
+    checked(Check::JsonCompare {
+        pointer,
+        length,
+        relation,
+        than: c.literal()?.parse().map_err(|_| Script)?,
+    })
+}
+
 fn equals(subject: Subject, c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
     match subject {
         Subject::Code => checked(Check::Status(c.number()?)),
@@ -59,6 +91,7 @@ fn equals(subject: Subject, c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
             pointer,
             equals: c.literal()?,
         }),
+        Subject::Length(pointer) => compare(pointer, true, Relation::Equal, c),
         Subject::Time | Subject::Text => Err(Script),
     }
 }
@@ -79,13 +112,21 @@ fn subject(c: &mut Cursor<'_>, scope: &Scope) -> Result<Subject, Unsupported> {
             c.need(")")?;
             Subject::Header(name)
         } else {
-            Subject::Json(scope.json(c)?)
+            let pointer = scope.json(c)?;
+            if c.eat(".length") {
+                Subject::Length(pointer)
+            } else {
+                Subject::Json(pointer)
+            }
         },
     )
 }
 
 /// `tests['name'] = subject === literal`, as older collections write it.
 pub(super) fn legacy(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupported> {
+    if let Some(check) = validated(c, scope)? {
+        return Ok(check);
+    }
     let subject = subject(c, scope)?;
     if matches!(subject, Subject::Time) {
         c.need("<")?;
@@ -96,8 +137,75 @@ pub(super) fn legacy(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsuppo
     equals(subject, c)
 }
 
-pub(super) fn read(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupported> {
-    if c.eat("pm.response.to.be.") {
+/// One comparison of an `if`, and whether it is turned around.
+pub(super) fn condition(c: &mut Cursor<'_>, scope: &Scope) -> Result<(Check, bool), Unsupported> {
+    let subject = subject(c, scope)?;
+    // A status is always a number, so loose equality means the same.
+    let code = matches!(subject, Subject::Code);
+    if c.eat("===") || code && c.eat("==") {
+        return Ok((equals(subject, c)?, false));
+    }
+    if c.eat("!==") || code && c.eat("!=") {
+        return Ok((equals(subject, c)?, true));
+    }
+    let relation = [
+        ("<=", Relation::AtMost),
+        (">=", Relation::AtLeast),
+        ("<", Relation::Below),
+        (">", Relation::Above),
+    ]
+    .into_iter()
+    .find_map(|(sign, relation)| c.eat(sign).then_some(relation))
+    .ok_or(Script)?;
+    let check = match subject {
+        Subject::Json(pointer) => compare(pointer, false, relation, c)?,
+        Subject::Length(pointer) => compare(pointer, true, relation, c)?,
+        Subject::Code => {
+            let limit = c.number()?;
+            let class = limit / 100;
+            let classes = match relation {
+                Relation::Below if limit % 100 == 0 => 1..class.min(6),
+                Relation::AtLeast if limit % 100 == 0 => class.max(1)..6,
+                _ => return Err(Script),
+            };
+            let listed: Vec<String> = classes.map(|n| format!("{n}xx")).collect();
+            checked(Check::StatusIn(listed.join(", ")))?
+        }
+        _ => return Err(Script),
+    };
+    Ok((check, false))
+}
+
+/// A comparison has no opposite here, as text is neither above nor below a number.
+fn negated(check: Check) -> Result<Check, Unsupported> {
+    checked(Check::Not(Box::new(check)))
+}
+
+pub(super) fn read(c: &mut Cursor<'_>, scope: &Scope) -> Result<Vec<Check>, Unsupported> {
+    if c.eat("pm.response.to.not.") || c.eat("pm.response.not.to.") {
+        return Ok(vec![negated(response(c, scope)?)?]);
+    }
+    if c.eat("pm.response.to.") {
+        return Ok(vec![response(c, scope)?]);
+    }
+    expect::expected(c, scope)
+}
+
+/// `tv4.validate(body, schema)`.
+fn validated(c: &mut Cursor<'_>, scope: &Scope) -> Result<Option<Check>, Unsupported> {
+    if !scope.calls(c, "tv4", ".validate") {
+        return Ok(None);
+    }
+    c.need("(")?;
+    let pointer = scope.json(c)?;
+    c.need(",")?;
+    let schema = scope.schema(c)?;
+    c.need(")")?;
+    checked(Check::JsonSchema { pointer, schema }).map(Some)
+}
+
+fn response(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupported> {
+    if c.eat("be.") {
         let name = c.name()?;
         let (_, status) = NAMED.iter().find(|(n, _)| *n == name).ok_or(Script)?;
         return checked(match status.parse() {
@@ -105,109 +213,36 @@ pub(super) fn read(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupport
             Err(_) => Check::StatusIn((*status).into()),
         });
     }
-    if c.eat("pm.response.to.have.") {
-        let status = c.word(&["status", "header"]).ok_or(Script)? == "status";
-        c.need("(")?;
-        let check = if status {
-            checked(Check::Status(c.number()?))?
-        } else {
+    c.need("have.")?;
+    let what = c
+        .word(&["status", "header", "jsonBody", "jsonSchema"])
+        .ok_or(Script)?;
+    c.need("(")?;
+    let check = match what {
+        "status" if c.0.trim_start().starts_with(['\'', '"', '`']) => {
+            // A name means its code, as HTTP/2 sends no name at all.
+            let name = c.quoted()?;
+            let (_, code) = PHRASES.iter().find(|(p, _)| *p == name).ok_or(Script)?;
+            checked(Check::Status(*code))?
+        }
+        "status" => checked(Check::Status(c.number()?))?,
+        "header" => {
             let name = c.quoted()?;
             let value = if c.eat(",") { c.quoted()? } else { "" };
             header(name, value)?
-        };
-        c.need(")")?;
-        return Ok(check);
-    }
-    c.need("pm.expect")?;
-    c.need("(")?;
-    let subject = subject(c, scope)?;
-    c.need(")")?;
-    c.need(".")?;
-    c.need("to.")?;
-    if c.eat("not.be.undefined") {
-        let Subject::Json(pointer) = subject else {
-            return Err(Script);
-        };
-        return checked(Check::JsonPointer(pointer));
-    }
-    let be = c.eat("be.");
-    if be && let Some(equals) = c.word(&["true", "false", "null"]) {
-        let Subject::Json(pointer) = subject else {
-            return Err(Script);
-        };
-        return checked(Check::JsonEquals {
-            pointer,
-            equals: equals.into(),
-        });
-    }
-    let _ = !be && c.eat("deep.");
-    let method = c
-        .word(&[
-            "equal",
-            "equals",
-            "eql",
-            "eq",
-            "oneOf",
-            "a",
-            "an",
-            "below",
-            "lessThan",
-            "at.most",
-            "have.property",
-            "include",
-            "includes",
-            "contain",
-            "contains",
-        ])
-        .ok_or(Script)?;
-    c.need("(")?;
-    let check = match (method, subject) {
-        ("equal" | "equals" | "eql" | "eq", subject) => equals(subject, c)?,
-        ("oneOf", Subject::Code) if be => {
-            c.need("[")?;
-            let mut codes = vec![c.number()?.to_string()];
-            while c.eat(",") {
-                codes.push(c.number()?.to_string());
+        }
+        "jsonSchema" => checked(Check::JsonSchema {
+            pointer: String::new(),
+            schema: scope.schema(c)?,
+        })?,
+        _ => {
+            let path = c.quoted()?;
+            if path.contains('[') {
+                return Err(Script);
             }
-            c.need("]")?;
-            checked(Check::StatusIn(codes.join(", ")))?
+            let mut keys = path.split('.');
+            expect::property(keys.try_fold(String::new(), |at, key| child(&at, key))?, c)?
         }
-        ("a" | "an", Subject::Json(pointer)) if be => {
-            let r#type = match c.quoted()? {
-                "object" => JsonType::Object,
-                "array" => JsonType::Array,
-                "string" => JsonType::String,
-                "number" => JsonType::Number,
-                "boolean" => JsonType::Boolean,
-                "null" => JsonType::Null,
-                _ => return Err(Script),
-            };
-            checked(Check::JsonType { pointer, r#type })?
-        }
-        ("below" | "lessThan" | "at.most", Subject::Time) if be => {
-            within(c.number()?, method != "at.most")?
-        }
-        ("have.property", Subject::Json(pointer)) if !be => {
-            let pointer = super::scope::child(&pointer, c.quoted()?)?;
-            checked(if c.eat(",") {
-                Check::JsonEquals {
-                    pointer,
-                    equals: c.literal()?,
-                }
-            } else {
-                Check::JsonPointer(pointer)
-            })?
-        }
-        ("include" | "includes" | "contain" | "contains", Subject::Text) if !be => {
-            checked(Check::BodyContains(c.quoted()?.into()))?
-        }
-        ("include" | "includes" | "contain" | "contains", Subject::Json(pointer)) if !be => {
-            checked(Check::JsonContains {
-                pointer,
-                contains: c.literal()?,
-            })?
-        }
-        _ => return Err(Script),
     };
     c.need(")")?;
     Ok(check)

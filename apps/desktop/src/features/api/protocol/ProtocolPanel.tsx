@@ -10,21 +10,29 @@ import { useState } from 'react';
 import { TabLine } from '@/components/controls/TabLine';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { SettingSection } from '@/features/settings/SettingSection';
 import { usePlace } from '@/lib/place/usePlace';
 import { AuthorizationPanel } from '../editor/AuthorizationPanel';
 import { DescriptionField } from '../editor/DescriptionField';
 import { PairTable } from '../editor/PairTable';
 import { SendDialog } from '../editor/SendDialog';
 import { sendDetails } from '../editor/send/sendDetails';
-import { TimeoutRow } from '../editor/TimeoutRow';
 import { UrlField } from '../editor/UrlField';
-import { acceptsMessages, protocolScheme } from './client';
+import type { Offer } from './Catalog';
+import {
+  acceptsMessages,
+  addressHint,
+  canDescribe,
+  isProgram,
+  signsIn,
+  tableQuery,
+} from './client';
 import { EventPanel } from './EventPanel';
-import { ProtocolFields } from './ProtocolFields';
+import { ProtocolFields } from './fields/ProtocolFields';
+import { LiveMessage } from './LiveMessage';
+import { LoginSection } from './LoginSection';
+import { ProtocolSettings } from './ProtocolSettings';
 import { SchemaPanel } from './SchemaPanel';
-import { useProtocol } from './useProtocol';
+import { type Purpose, useProtocol } from './useProtocol';
 
 export function ProtocolPanel({
   request,
@@ -41,11 +49,12 @@ export function ProtocolPanel({
 }) {
   const remote = usePlace().machine;
   const [tab, setTab] = useState('request');
-  const [prompt, setPrompt] = useState(false);
-  const run = useProtocol(() => setPrompt(true));
+  const [prompt, setPrompt] = useState<Purpose>();
+  const run = useProtocol(setPrompt);
   const socket = acceptsMessages(client);
-  const protocol = protocolScheme(client);
-  const broker = client.kind === 'MQTT' || client.kind === 'Kafka';
+  const headless = client.kind === 'MQTT' || client.kind === 'Kafka' || client.kind === 'Data';
+  const login = signsIn(client, request.url);
+  const program = isProgram(client, request.url);
   const streaming = client.kind === 'SSE' || socket;
   const stopping = run.state === 'Stopping';
   const busy = run.state === 'Running' || stopping;
@@ -56,11 +65,14 @@ export function ProtocolPanel({
     inherited && (typeof inherited[1] !== 'string' || inherited[1] === 'none')
       ? inherited
       : undefined;
+  const signed = login && scheme === 'basic';
   const needsAuth =
-    !!scheme || request.auth === 'blocked' || (request.auth === 'inherit' && !supported);
+    (!!scheme && !signed) ||
+    request.auth === 'blocked' ||
+    (request.auth === 'inherit' && !supported);
   const problem =
-    broker && (request.auth || request.headers.some((h) => h.enabled))
-      ? 'This broker requires No auth and no enabled headers.'
+    headless && ((request.auth && !signed) || request.headers.some((h) => h.enabled))
+      ? 'Remove the headers and choose No auth, or a username and password.'
       : needsAuth
         ? 'Choose a header in Authorization or select No auth.'
         : request.bodyDraft?.mode === 'binary' || request.bodyDraft?.mode === 'form-data'
@@ -68,13 +80,36 @@ export function ProtocolPanel({
           : request.runnerHooks || request.requiresScript
             ? 'This protocol client cannot run request scripts or hooks.'
             : undefined;
-  const submit = (extra: ApiPair[] = [], connection?: ApiConnection) =>
-    void run.send(outgoing, variables, extra, collection.authorization, connection);
+  const submit = (purpose: Purpose, extra: ApiPair[] = [], connection?: ApiConnection) =>
+    void run.send(outgoing, variables, extra, collection.authorization, connection, purpose);
+  const start = (purpose: Purpose) => {
+    if (busy || disabled) return;
+    if (names.length || signed || request.settings.privateCa) setPrompt(purpose);
+    else submit(purpose);
+  };
   const disabled = !!problem || !request.url.trim();
   const update = (next: ApiProtocol) => onChange({ ...request, client: next });
   const headers = (headers: ApiPair[]) => onChange({ ...request, headers });
   const last = run.events.at(-1);
+  function use(offer: Offer) {
+    if ('schema' in offer && client.kind === 'GraphQL') {
+      update({ ...client, schema: offer.schema });
+      setTab('schema');
+    } else if ('rpc' in offer && client.kind === 'gRPC') {
+      onChange({
+        ...request,
+        client: { ...client, method: offer.rpc.name },
+        body: JSON.stringify(offer.rpc.input),
+      });
+      setTab('request');
+    } else if ('table' in offer) {
+      onChange({ ...request, body: tableQuery(request.url, offer.table) });
+      setTab('request');
+    }
+  }
   const label = {
+    AI: 'Prompt',
+    Data: 'Query',
     GraphQL: 'Operation',
     MCP: 'Call',
     SOAP: 'Envelope',
@@ -90,11 +125,12 @@ export function ProtocolPanel({
     ['request', label[client.kind]],
   ];
   if (client.kind === 'GraphQL') tabs.push(['schema', 'Schema']);
-  if (!broker || request.auth || request.headers.length || tab === 'auth' || tab === 'headers')
-    tabs.push(
-      ['auth', 'Authorization'],
-      ['headers', client.kind === 'gRPC' ? 'Metadata' : 'Headers'],
-    );
+  if (!headless || login || request.auth || tab === 'auth') tabs.push(['auth', 'Authorization']);
+  if (!headless || request.headers.length || tab === 'headers')
+    tabs.push([
+      'headers',
+      client.kind === 'gRPC' ? 'Metadata' : program ? 'Environment' : 'Headers',
+    ]);
   tabs.push(['settings', 'Settings']);
 
   if (remote)
@@ -109,9 +145,7 @@ export function ProtocolPanel({
         className="flex shrink-0 flex-col gap-2 px-5 pb-2 @sm/protocol:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (busy || disabled) return;
-          if (names.length) setPrompt(true);
-          else submit();
+          start('send');
         }}
       >
         <div
@@ -143,14 +177,26 @@ export function ProtocolPanel({
             {client.kind === 'Kafka' ? client.operation : streaming ? 'Connect' : 'Send'}
           </Button>
         )}
+        {canDescribe(client) && !busy && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-11 rounded-lg"
+            disabled={disabled}
+            onClick={() => start('describe')}
+          >
+            {client.kind === 'Data'
+              ? 'List tables'
+              : client.kind === 'gRPC'
+                ? 'List methods'
+                : 'Read schema'}
+          </Button>
+        )}
       </form>
       <div className="px-5 pb-2 text-xs text-muted-foreground">
-        {protocol
-          ? `Use ${protocol}// with a loopback IP.`
-          : client.kind === 'gRPC'
-            ? 'Use an HTTP origin with a loopback IP.'
-            : 'Loopback IPs only on this Mac.'}{' '}
-        No redirects. Timeout {request.settings.timeoutMs / 1000} s.
+        {addressHint(client)} Another machine is confirmed before each send. Timeout{' '}
+        {request.settings.timeoutMs / 1000} s.
       </div>
       {problem && <ErrorLine className="px-5">{problem}</ErrorLine>}
       <TabLine
@@ -167,7 +213,13 @@ export function ProtocolPanel({
         inert={busy}
         className="@container/fields min-h-44 flex-1 space-y-3 overflow-auto px-5 py-3 text-[13px]"
       >
-        {tab === 'auth' && (
+        {tab === 'auth' && headless && (
+          <LoginSection
+            auth={request.auth}
+            onChange={(auth) => onChange({ ...request, headers: [], auth })}
+          />
+        )}
+        {tab === 'auth' && !headless && (
           <AuthorizationPanel
             headersOnly
             headers={request.headers}
@@ -212,64 +264,39 @@ export function ProtocolPanel({
           />
         )}
         {tab === 'settings' && (
-          <SettingSection
-            id="protocol"
-            title="Connection"
-            description=""
-            note="Redirects, proxies, certificates and cookies apply to HTTP requests only."
-          >
-            <TimeoutRow
-              settings={request.settings}
-              description={
-                streaming
-                  ? 'Covers connecting and the whole session. Mesa disconnects when it runs out.'
-                  : 'Covers connecting and the whole reply.'
-              }
-              onChange={(settings) => onChange({ ...request, settings })}
-            />
-          </SettingSection>
+          <ProtocolSettings
+            settings={request.settings}
+            program={program}
+            streaming={streaming}
+            onChange={(settings) => onChange({ ...request, settings })}
+          />
         )}
         {tab === 'request' && (
           <ProtocolFields client={client} request={request} onChange={onChange} last={last} />
         )}
       </div>
       {socket && run.state === 'Running' && run.connected && (
-        <form
-          className="flex flex-col gap-2 px-5 pb-3 @sm/protocol:flex-row"
-          action={async (form) => {
-            await run.message(String(form.get('message')));
-          }}
-        >
-          <Input
-            aria-label="Live message"
-            name="message"
-            placeholder={
-              client.kind === 'WebSocket' && client.binary
-                ? 'Send padded base64'
-                : 'Send text without saving it'
-            }
-            autoComplete="off"
-            spellCheck={false}
-            required
-          />
-          <Button type="submit" disabled={run.pendingAck}>
-            Send message
-          </Button>
-        </form>
+        <LiveMessage
+          binary={client.kind === 'WebSocket' && !!client.binary}
+          pending={run.pendingAck}
+          send={run.message}
+        />
       )}
       <EventPanel
         events={run.events}
         state={run.state}
         error={run.error}
         pendingAck={run.pendingAck}
+        use={use}
       />
       {prompt && !problem && (
         <SendDialog
           request={request}
           variables={variables}
           names={names}
-          send={submit}
-          close={() => setPrompt(false)}
+          scheme={signed ? scheme : undefined}
+          send={(extra, connection) => submit(prompt, extra, connection)}
+          close={() => setPrompt(undefined)}
         />
       )}
     </div>

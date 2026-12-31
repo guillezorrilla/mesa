@@ -1,4 +1,4 @@
-import { BookmarkCheck, ChevronDown, History, Trash2 } from 'lucide-react';
+import { ChevronDown, History, Pin, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Button } from '@/components/ui/button';
@@ -36,7 +36,7 @@ export function ExchangeMenu({ exchanges: s }: { exchanges: Exchanges }) {
               onSelect={() => s.select(row.id)}
             >
               #{s.entries.length - i} {row.method} {row.response?.status ?? 'Failed'}{' '}
-              {row.pinned && <BookmarkCheck />}
+              {row.pinned && <Pin />}
               <span className="ml-auto min-w-0 pl-4 text-muted-foreground">
                 {row.environment}
                 {row.response ? ` / ${row.response.elapsedMs} ms` : ''}
@@ -55,7 +55,7 @@ export function ExchangeMenu({ exchanges: s }: { exchanges: Exchanges }) {
       {confirm && (
         <ActionDialog
           title="Clear all history?"
-          description="Remove every response and pinned example in this open studio, across all workspaces."
+          description="Remove every response, pinned ones too, in this open studio, across all workspaces."
           testId="clear-history"
           onCancel={() => show(false)}
           onSubmit={() => {

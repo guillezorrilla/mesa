@@ -1,5 +1,6 @@
 //! Review pinned local contracts before generation or a guarded checkout edit.
 mod artifacts;
+mod client;
 mod drift;
 mod edit;
 mod expect;
@@ -20,6 +21,7 @@ use crate::profile::{config, context};
 use crate::shared::{hash::sha256, state::create_atomic};
 pub(super) use expect::{Promise, Target, expect, operation, same_path};
 use snapshot::Snapshot;
+pub(super) use snapshot::target;
 
 #[derive(Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -269,7 +271,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
         Action::Export => Some(export(call, &docs, "md")?),
         Action::ExportHtml => Some(export(call, &html, "html")?),
         Action::ExportSdk => Some(export(call, &sdk, "mjs")?),
-        Action::ExportCli => Some(export(call, &cli, "sh")?),
+        Action::ExportCli => Some(export(call, &cli, "mjs")?),
         _ => None,
     };
     let text = match &exported {

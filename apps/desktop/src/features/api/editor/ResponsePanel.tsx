@@ -1,5 +1,5 @@
 import type { ApiResponse } from '@mesa/core/browser';
-import { Copy, Download, Search, SendHorizontal } from 'lucide-react';
+import { Copy, Download, ListFilter, Search, SendHorizontal } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { TabLine } from '@/components/controls/TabLine';
@@ -14,6 +14,7 @@ import { prettyJson } from './prettyJson';
 import { Frames, Preview } from './response/BodyPreview';
 import { ExchangePanel } from './response/ExchangePanel';
 import { HeaderList } from './response/HeaderList';
+import { ResponseFilter } from './response/ResponseFilter';
 import { ResponseHeader } from './response/ResponseHeader';
 import { ResponseSearch } from './response/ResponseSearch';
 import { TransportNotice } from './response/TransportNotice';
@@ -45,6 +46,7 @@ export function ResponsePanel({
   const tab = tabs.some(([name]) => name === selected) ? selected : 'Body';
   const pretty = !partial && result && prettyJson(result.body);
   const [find, search] = useState(false);
+  const [filtering, filter] = useState(false);
   const stream = result?.headers.find(
     (h) => h.key === 'content-type' && /event-stream|ndjson|json-seq/i.test(h.value),
   )?.value;
@@ -59,6 +61,7 @@ export function ResponsePanel({
       ? pretty
       : result?.body;
   function openSearch() {
+    filter(false);
     setTab('Body');
     if (partial) setMode('Raw');
     else if (mode !== 'Raw') setMode('Pretty');
@@ -124,6 +127,17 @@ export function ResponsePanel({
             </>
           )}
           {(headers || tab === 'Body') && <span className="grow" />}
+          {tab === 'Body' && body && !partial && (
+            <IconButton
+              label="Filter response"
+              icon={ListFilter}
+              active={filtering}
+              onClick={() => {
+                search(false);
+                filter(!filtering);
+              }}
+            />
+          )}
           {tab === 'Body' && body && !find && (
             <IconButton label="Find in response" icon={Search} onClick={openSearch} />
           )}
@@ -176,6 +190,12 @@ export function ResponsePanel({
           <ExchangePanel tab={tab} result={result} exchanges={exchanges} />
         ) : result.exchange?.binary ? (
           <CenteredState message="Binary response. Body withheld from history and export." />
+        ) : body && result && filtering && !partial ? (
+          <ResponseFilter
+            key={exchanges?.last?.id}
+            body={result.body}
+            close={() => filter(false)}
+          />
         ) : body ? (
           mode === 'Preview' && pretty ? (
             <Preview text={pretty} />

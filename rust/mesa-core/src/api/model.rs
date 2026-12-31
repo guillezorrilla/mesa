@@ -7,7 +7,7 @@ use serde_json::Value;
 pub struct Library {
     pub revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub import_undo: Option<super::recovery::Checkpoint>,
+    pub import_undo: Option<super::kept::recovery::Checkpoint>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sealed_undo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -151,13 +151,15 @@ pub struct Request {
     pub auth: Option<Auth>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<Check>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<super::Example>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_script: bool,
     #[serde(default, skip_serializing_if = "super::RunnerHooks::empty")]
     pub runner_hooks: super::RunnerHooks,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     tag = "kind",
@@ -176,6 +178,10 @@ pub enum Check {
         name: String,
         equals: String,
     },
+    HeaderContains {
+        name: String,
+        contains: String,
+    },
     JsonType {
         pointer: String,
         r#type: JsonType,
@@ -190,6 +196,74 @@ pub enum Check {
         pointer: String,
         equals: String,
     },
+    /// A number, or with `length` the size of a list or text.
+    JsonCompare {
+        pointer: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        length: bool,
+        relation: Relation,
+        than: f64,
+    },
+    /// Text that a JavaScript pattern finds something in.
+    JsonMatches {
+        pointer: String,
+        pattern: String,
+        #[serde(
+            default,
+            rename = "ignoreCase",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        ignore_case: bool,
+    },
+    HeaderMatches {
+        name: String,
+        pattern: String,
+        #[serde(
+            default,
+            rename = "ignoreCase",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        ignore_case: bool,
+    },
+    /// `schema` is the JSON text of a JSON Schema.
+    JsonSchema {
+        pointer: String,
+        schema: String,
+    },
+    /// Passes when the inner check, read from the same response, does not.
+    Not(Box<Check>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Relation {
+    Above,
+    AtLeast,
+    Below,
+    AtMost,
+    Equal,
+}
+
+impl Relation {
+    pub(super) fn holds(self, value: f64, than: f64) -> bool {
+        match self {
+            Self::Above => value > than,
+            Self::AtLeast => value >= than,
+            Self::Below => value < than,
+            Self::AtMost => value <= than,
+            Self::Equal => value == than,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Above => "above",
+            Self::AtLeast => "at least",
+            Self::Below => "below",
+            Self::AtMost => "at most",
+            Self::Equal => "exactly",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -340,7 +414,7 @@ impl Default for Settings {
 pub(super) fn openapi_method(method: &str) -> bool {
     matches!(
         method,
-        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace" | "query"
     )
 }
 
@@ -387,6 +461,7 @@ pub(super) fn valid_checks(checks: &[Check]) -> Result<(), String> {
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
         valid_checks(&self.checks)?;
+        super::example::validate(&self.examples)?;
         if !self.runner_hooks.valid() {
             return Err("Invalid runner mapping or completion delay.".into());
         }

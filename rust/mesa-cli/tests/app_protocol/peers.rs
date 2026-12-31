@@ -1,6 +1,6 @@
 use crate::common::Live;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::process::Stdio;
 use std::time::Duration;
@@ -13,13 +13,29 @@ pub(super) fn follow(
     input: Value,
     check: impl FnOnce(&dyn Fn() -> Value, &mut std::process::ChildStdin),
 ) {
-    let mut child = live
-        .command(&["api", "protocol", "--follow", "--json"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let out = child.stdout.take().unwrap();
+    started(
+        live,
+        &["api", "protocol", "--follow", "--json"],
+        input,
+        check,
+    );
+}
+
+/// A command that reads its setup after `ready` and prints JSON lines until it is stopped.
+pub(super) fn started(
+    live: &Live,
+    args: &[&str],
+    input: Value,
+    check: impl FnOnce(&dyn Fn() -> Value, &mut std::process::ChildStdin),
+) {
+    let mut child = Running(
+        live.command(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let out = child.0.stdout.take().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(out).lines() {
@@ -34,11 +50,21 @@ pub(super) fn follow(
         serde_json::from_str::<Value>(&line).unwrap()
     };
     assert_eq!(next()["type"], "ready");
-    let stdin = child.stdin.as_mut().unwrap();
+    let stdin = child.0.stdin.as_mut().unwrap();
     writeln!(stdin, "{input}").unwrap();
     check(&next, stdin);
-    child.kill().unwrap();
-    assert!(!child.wait().unwrap().success());
+    child.0.kill().unwrap();
+    assert!(!child.0.wait().unwrap().success());
+}
+
+/// Also stopped when a check fails, as it would run on.
+struct Running(std::process::Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 pub(super) fn websocket(live: &Live, mut input: Value) {
@@ -112,7 +138,7 @@ pub(super) fn websocket(live: &Live, mut input: Value) {
         invalid["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("loopback")
+            .contains("Use TLS")
     );
 }
 
@@ -226,18 +252,18 @@ pub(super) fn grpc(live: &Live, mut input: Value) {
     peer.join().unwrap();
 }
 
+/// An MQTT packet. All in these fixtures have a single-byte remaining length.
+pub(super) fn packet(tcp: &mut impl Read, kind: u8) -> Vec<u8> {
+    let mut header = [0; 2];
+    tcp.read_exact(&mut header).unwrap();
+    assert_eq!(header[0], kind);
+    assert!(header[1] < 128);
+    let mut data = vec![0; header[1] as usize];
+    tcp.read_exact(&mut data).unwrap();
+    data
+}
+
 pub(super) fn mqtt(live: &Live, mut input: Value) {
-    use std::io::Read;
-    // All packets in this fixture have a single-byte remaining length.
-    fn packet(tcp: &mut impl Read, kind: u8) -> Vec<u8> {
-        let mut header = [0; 2];
-        tcp.read_exact(&mut header).unwrap();
-        assert_eq!(header[0], kind);
-        assert!(header[1] < 128);
-        let mut data = vec![0; header[1] as usize];
-        tcp.read_exact(&mut data).unwrap();
-        data
-    }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let request = &mut input["request"];
     request["url"] = json!(format!("mqtt://{}", listener.local_addr().unwrap()));

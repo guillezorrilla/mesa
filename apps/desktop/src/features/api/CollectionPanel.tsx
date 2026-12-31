@@ -7,6 +7,7 @@ import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
 import { usePostmanExport } from './import/usePostmanExport';
+import { useBrowserTest } from './local/useBrowserTest';
 import { requestFolders } from './requestFolders';
 import { CollectionRunner } from './runner/CollectionRunDialog';
 import { canShareTemplates } from './sharing/useSharing';
@@ -22,6 +23,7 @@ export function CollectionPanel({
   const [folder, setFolder] = useState('');
   const { acting, template } = usePostmanExport();
   const c = s.collection;
+  const browserTest = useBrowserTest(c);
   if (!c) return null;
   const canExport = canShareTemplates(c);
   const rule =
@@ -51,6 +53,17 @@ export function CollectionPanel({
           >
             Copy Postman v2.1 template
           </Button>
+          {browserTest && (
+            <Button
+              size="sm"
+              variant="outline"
+              title="Open the captured pages in Playwright and expect the same API calls. Mesa does not run the file."
+              disabled={browserTest.acting}
+              onClick={() => void browserTest.write()}
+            >
+              Save browser test
+            </Button>
+          )}
           <CollectionRunner collection={c} environment={s.active} disabled={s.busy} />
         </div>
         <TabLine

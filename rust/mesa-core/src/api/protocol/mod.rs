@@ -1,10 +1,14 @@
-//! One explicit local exchange. The desktop follows the same events the CLI collects.
+//! One explicit exchange. The desktop follows the same events the CLI collects.
+mod ai;
+mod data;
 mod graphql;
+mod graphql_socket;
 mod grpc;
 mod kafka;
 mod mcp;
 mod messages;
 mod mqtt;
+mod peer;
 mod soap;
 mod socket_io;
 mod sse;
@@ -20,6 +24,8 @@ use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
 };
+use peer::Peer;
+pub(super) use peer::{Access, connect};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
@@ -28,6 +34,9 @@ use std::process::ExitCode;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Client {
+    #[serde(rename = "AI")]
+    Ai(ai::Config),
+    Data(data::Config),
     Kafka(kafka::Config),
     #[serde(rename = "Socket.IO")]
     SocketIo {
@@ -56,9 +65,7 @@ pub enum Client {
         variables: String,
     },
     #[serde(rename = "MCP")]
-    Mcp {
-        method: String,
-    },
+    Mcp(mcp::Config),
     #[serde(rename = "SOAP")]
     Soap {
         action: String,
@@ -70,6 +77,23 @@ pub enum Client {
         last_event_id: String,
         event_name: String,
     },
+}
+
+impl Client {
+    /// The URL schemes this client takes, or none for plain HTTP.
+    pub(super) fn schemes(&self, url: &str) -> &'static [&'static str] {
+        match self {
+            Self::WebSocket { .. } | Self::SocketIo { .. } => &["ws", "wss"],
+            Self::Kafka(_) => &["kafka", "kafkas"],
+            Self::Mqtt(_) => &["mqtt", "mqtts"],
+            Self::Data(_) => &["sqlite", "csv", "postgres"],
+            Self::GraphQL {
+                stream: Some(true), ..
+            } if url.starts_with("ws") => &["ws", "wss"],
+            Self::Mcp(_) if url.starts_with("stdio:") => &["stdio"],
+            _ => &[],
+        }
+    }
 }
 
 pub(super) fn schema(call: &Call, source: &str) -> Result<ExitCode, Failure> {
@@ -144,6 +168,7 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         connection,
         once,
         files,
+        describe,
         ..
     } = serde_json::from_str(source)
         .map_err(|_| "Pipe JSON containing a client request and variables.")?;
@@ -157,10 +182,32 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     {
         return Err("Use an HTTP request for file or multipart uploads.".into());
     }
-    let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
+    let mut client = request.client.clone().ok_or("Choose a protocol client.")?;
+    if describe {
+        client = match client {
+            Client::GraphQL { .. } => {
+                request.body = graphql::INTROSPECTION.into();
+                Client::GraphQL {
+                    schema: String::new(),
+                    operation_name: "IntrospectionQuery".into(),
+                    stream: None,
+                    variables: "{}".into(),
+                }
+            }
+            Client::Grpc { .. } | Client::Data(_) => client,
+            _ => return Err("This client has no schema to read.".into()),
+        };
+        request.client = Some(client.clone());
+    }
+    let client = &client;
     if matches!(client, Client::Kafka(config) if config.consuming()) {
         request.body.clear();
     }
+    let command = if matches!(client, Client::Mcp(_)) && request.url.trim().starts_with("stdio:") {
+        Some(mcp::words(&request.url)?)
+    } else {
+        None
+    };
     let mut header = |key: &str, value: &str| {
         request.headers.push(Pair {
             key: key.into(),
@@ -174,7 +221,12 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         | Client::SocketIo { .. }
         | Client::Kafka(_)
         | Client::Mqtt(_)
+        | Client::Data(_)
         | Client::Grpc { .. } => {}
+        // A handshake has no media type.
+        Client::GraphQL {
+            stream: Some(true), ..
+        } if request.url.starts_with("ws") => {}
         Client::GraphQL { schema, stream, .. } => {
             if !schema.trim().is_empty() {
                 graphql::queries(schema)?;
@@ -189,10 +241,18 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
                 },
             );
         }
-        Client::Mcp { method } => {
-            mcp::validate(method)?;
+        Client::Ai(config) => {
             header("Content-Type", "application/json");
-            header("Accept", "application/json, text/event-stream");
+            if config.provider == ai::Provider::Anthropic {
+                header("anthropic-version", "2023-06-01");
+            }
+        }
+        Client::Mcp(config) => {
+            config.validate()?;
+            if command.is_none() {
+                header("Content-Type", "application/json");
+                header("Accept", "application/json, text/event-stream");
+            }
         }
         Client::Soap { action, version } => {
             if action.contains(['"', '\\']) || action.contains("{{") {
@@ -227,6 +287,7 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
             | Client::WebSocket { .. }
             | Client::SocketIo { .. }
             | Client::Kafka(_)
+            | Client::Data(_)
             | Client::Mqtt(_)
     ) {
         "GET"
@@ -239,11 +300,18 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     request
         .prepare_send(&authorization)
         .map_err(|err| err.message)?;
-    if matches!(request.auth, Some(super::Auth::Curl(_))) {
-        return Err("Use header authorization for protocol clients.".into());
+    let access = connection.protocol_access()?;
+    match (&request.auth, access.login) {
+        (Some(super::Auth::Curl(super::Scheme::Basic)), Some(_))
+            if matches!(client, Client::Kafka(_) | Client::Mqtt(_) | Client::Data(_)) => {}
+        (Some(super::Auth::Curl(super::Scheme::Basic)), None) => {
+            return Err("Supply the username and password for this send.".into());
+        }
+        (Some(super::Auth::Curl(_)), _) | (_, Some(_)) => {
+            return Err("Use header authorization for this protocol client.".into());
+        }
+        _ => {}
     }
-    let origin = connection.protocol_origin()?;
-    let client = request.client.as_ref().ok_or("Choose a protocol client.")?;
     let mut resolved = Resolved::new(&request, &variables, &[])?;
     match client {
         Client::GraphQL {
@@ -253,6 +321,10 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         } => {
             let body = graphql::payload(&resolved.body, operation_name, variables)?;
             resolved.set_json_body(body);
+        }
+        Client::Ai(config) => {
+            // Not scanned for credential names: `max_tokens` is no secret.
+            resolved.body = config.payload(&resolved.body, resolved.url.host_str())?;
         }
         Client::Soap { version, .. } => {
             soap::fault(&resolved.body, *version)?;
@@ -265,7 +337,8 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     private.extend(
         once.iter()
             .chain(variables.iter().filter(|v| super::sensitive(&v.key)))
-            .map(|v| v.value.clone()),
+            .map(|v| v.value.clone())
+            .chain(access.login.map(|(_, password)| password.to_owned())),
     );
     // A peer may echo a binary body as a text frame.
     if confirm
@@ -283,21 +356,38 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
     }
     let scrub = super::transport::scrub(private)?;
     let emit = &mut |mut event: Value| {
+        let prose = matches!(event["type"].as_str(), Some("delta" | "ai" | "rows"));
         for (key, value) in event.as_object_mut().unwrap() {
-            if !matches!(key.as_str(), "type" | "direction")
+            if key == "methods" {
+                // Its messages hold defaults only. Masking one would send the mask.
+                for method in value.as_array_mut().into_iter().flatten() {
+                    scrub(&mut method["name"], prose);
+                }
+            } else if !matches!(key.as_str(), "type" | "direction")
                 && (key == "data" || !value.is_number())
             {
-                scrub(value);
+                scrub(value, prose);
             }
         }
         emit(event)
     };
     let timeout = request.settings.timeout_ms;
-    let addr = wire::validate(&resolved, origin, confirm)?;
+    if let Client::Data(config) = client {
+        return config.send(resolved, access, confirm, describe, timeout, emit);
+    }
+    if let (Client::Mcp(config), Some(words)) = (client, &command) {
+        // Starting a program is confirmed each time, as it is written and as it will run.
+        if access.origin != Some(request.url.trim()) {
+            return Err(CONFIRM_ORIGIN.into());
+        }
+        crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;
+        return mcp::send(resolved, Some(words), timeout, config, emit);
+    }
+    let peer = Peer::check(&mut resolved, access, confirm)?;
     match client {
         Client::WebSocket { expected, binary } => websocket::send(
             resolved,
-            addr,
+            &peer,
             timeout,
             expected,
             if *binary == Some(true) {
@@ -310,21 +400,33 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
         ),
         Client::SocketIo { event, expected } => websocket::send(
             resolved,
-            addr,
+            &peer,
             timeout,
             expected,
             websocket::Mode::Event(event),
             follow,
             emit,
         ),
-        Client::Kafka(config) => config.send(resolved, addr, timeout, emit),
-        Client::Mqtt(config) => mqtt::send(resolved, addr, timeout, config, follow, emit),
+        Client::Kafka(config) => config.send(resolved, &peer, timeout, emit),
+        Client::Mqtt(config) => mqtt::send(resolved, &peer, timeout, config, follow, emit),
         Client::Grpc {
             schema,
             method,
             expected,
-        } => grpc::send(resolved, timeout, schema, method, expected, emit),
-        Client::Mcp { method } => mcp::send(resolved, timeout, method, emit),
+        } => {
+            let asked = grpc::Call {
+                schema,
+                method,
+                expected,
+                describe,
+            };
+            grpc::send(resolved, &peer, timeout, asked, emit)
+        }
+        Client::Mcp(config) => mcp::send(resolved, None, timeout, config, emit),
+        Client::Ai(config) => config.send(resolved, timeout, emit),
+        Client::GraphQL { .. } if matches!(resolved.url.scheme(), "ws" | "wss") => {
+            graphql_socket::send(resolved, &peer, timeout, emit)
+        }
         _ => wire::send(resolved, timeout, client, emit),
     }
 }

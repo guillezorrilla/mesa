@@ -21,6 +21,8 @@ struct Step {
     status: Option<u16>,
     elapsed_ms: Option<u64>,
     passed: bool,
+    #[serde(default)]
+    skipped: bool,
     error: Option<String>,
     outcomes: Vec<Outcome>,
 }
@@ -59,7 +61,8 @@ impl Step {
 }
 
 fn junit(report: &Report) -> String {
-    let skipped = report.planned.saturating_sub(report.steps.len());
+    let left = report.planned.saturating_sub(report.steps.len());
+    let skipped = left + report.steps.iter().filter(|s| s.skipped).count();
     let time: u64 = report.steps.iter().filter_map(|s| s.elapsed_ms).sum();
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n<testsuite name=\"Mesa API run\" tests=\"{}\" failures=\"{}\" errors=\"0\" skipped=\"{skipped}\" time=\"{}.{:03}\">\n",
@@ -79,7 +82,9 @@ fn junit(report: &Report) -> String {
             ms % 1000
         )
         .unwrap();
-        if step.passed {
+        if step.skipped {
+            out.push_str("><skipped/></testcase>\n");
+        } else if step.passed {
             out.push_str("/>\n");
         } else {
             writeln!(
@@ -91,7 +96,7 @@ fn junit(report: &Report) -> String {
         }
     }
     // A run that stopped early must not read as a shorter run that finished.
-    for n in 0..skipped {
+    for n in 0..left {
         writeln!(
             out,
             "<testcase classname=\"Not run\" name=\"Step {}\"><skipped/></testcase>",
@@ -112,7 +117,9 @@ fn html(report: &Report) -> String {
         state = escaped(&report.state)
     );
     for step in &report.steps {
-        let result = if step.passed {
+        let result = if step.skipped {
+            "Skipped by a rule".into()
+        } else if step.passed {
             format!("Passed, {} checks", step.outcomes.len())
         } else {
             format!("Failed. {}", escaped(&step.problems()))
@@ -140,7 +147,8 @@ pub(in crate::api) fn render(format: &str, input: &str) -> Result<String, Failur
             "A load run has no steps to list. Read its figures from the JSON report.",
         ));
     }
-    if report.planned > 1000 || report.steps.len() > report.planned {
+    // Up to 1000 sends, and for each row the requests its rules passed over.
+    if report.planned > 2001 || report.steps.len() > report.planned {
         return Err(Failure::usage("Use a report of up to 1000 steps."));
     }
     match format {

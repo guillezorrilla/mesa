@@ -166,7 +166,7 @@ pub fn run() {
             terminal::clipboard_write,
             downloads::download_save,
             follow::follow_open,
-            follow::api_protocol_open,
+            follow::api_follow_open,
             follow::sign_in_open,
             follow::code_sign_in_open,
             follow::follow_ready,

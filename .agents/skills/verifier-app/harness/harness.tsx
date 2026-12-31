@@ -20,28 +20,30 @@ const bridge = (machine?: string): Bridge => async (own, stdin) => {
 // The Rust follow (follow.rs) as a streamed request to the harness's `/__follow`.
 const follows = new Map<string, { abort: AbortController; listeners: Set<(line: string) => void> }>();
 let nextFollow = 0;
-const follow: Platform['follow'] = {
-  open: async (sessionId, count) => {
-    const id = `f${++nextFollow}-${Date.now()}`;
-    const entry = { abort: new AbortController(), listeners: new Set<(line: string) => void>() };
-    follows.set(id, entry);
-    void fetch(`/__follow?session=${sessionId}&count=${count}&key=${id}`, {
-      signal: entry.abort.signal,
+function start(query: string) {
+  const id = `f${++nextFollow}-${Date.now()}`;
+  const entry = { abort: new AbortController(), listeners: new Set<(line: string) => void>() };
+  follows.set(id, entry);
+  void fetch(`/__follow?${query}&key=${id}`, {
+    signal: entry.abort.signal,
+  })
+    .then(async (res) => {
+      const reader = res.body?.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = '';
+      for (;;) {
+        const { value, done } = (await reader?.read()) ?? { done: true };
+        if (done) break;
+        const lines = (rest + value).split('\n');
+        rest = lines.pop() ?? '';
+        for (const line of lines) if (line.trim()) for (const l of entry.listeners) l(line);
+      }
     })
-      .then(async (res) => {
-        const reader = res.body?.pipeThrough(new TextDecoderStream()).getReader();
-        let rest = '';
-        for (;;) {
-          const { value, done } = (await reader?.read()) ?? { done: true };
-          if (done) break;
-          const lines = (rest + value).split('\n');
-          rest = lines.pop() ?? '';
-          for (const line of lines) if (line.trim()) for (const l of entry.listeners) l(line);
-        }
-      })
-      .catch(() => undefined);
-    return id;
-  },
+    .catch(() => undefined);
+  return id;
+}
+const follow: Platform['follow'] = {
+  open: async (sessionId, count) => start(`session=${sessionId}&count=${count}`),
+  api: async (command) => start(`api=${command}`),
   onLine: async (id, listener) => {
     follows.get(id)?.listeners.add(listener);
     return () => follows.get(id)?.listeners.delete(listener);

@@ -1,50 +1,13 @@
-//! No proxies, name lookups or redirects. The follow owns curl in its process group.
+//! No proxies or redirects. The follow owns curl in its process group.
 use super::{Client, Emit, Resolved, graphql, soap, sse};
+use crate::api::transport::TLS;
 use crate::shared::{net::http, process};
 use serde_json::json;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, SocketAddr};
 use std::process::{ChildStdout, Command, Stdio};
 
 const LIMIT: u64 = 4 << 20;
-const FAILED: &str = "Local request failed. Check the peer and request timeout.";
-
-pub(super) fn validate(
-    request: &Resolved<'_>,
-    origin: Option<&str>,
-    confirm: bool,
-) -> Result<SocketAddr, String> {
-    let url = &request.url;
-    let ip = url
-        .host_str()
-        .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
-        .filter(IpAddr::is_loopback)
-        .ok_or("Use a loopback IP address such as 127.0.0.1 or [::1].")?;
-    let broker = matches!(url.scheme(), "mqtt" | "kafka");
-    if broker
-        && (!matches!(url.path(), "" | "/") || url.query().is_some() || !request.headers.is_empty())
-    {
-        return Err("Use an anonymous broker without a path, query or headers.".into());
-    }
-    let port = url
-        .port_or_known_default()
-        .unwrap_or(if url.scheme() == "kafka" { 9092 } else { 1883 });
-    if confirm || origin.is_some() {
-        let actual = if broker {
-            url[..url::Position::BeforePath].to_owned()
-        } else {
-            url.origin().ascii_serialization()
-        };
-        if origin != Some(actual.as_str()) {
-            return Err(super::CONFIRM_ORIGIN.into());
-        }
-    }
-    if request.body.len() > 1 << 20 {
-        return Err("Use a request up to 1 MiB.".into());
-    }
-    crate::profile::managed::current().map_err(|_| "Check the managed configuration.")?;
-    Ok(SocketAddr::new(ip, port))
-}
+const FAILED: &str = "Request failed. Check the peer and the request timeout.";
 
 pub(super) fn send(
     request: Resolved<'_>,
@@ -78,12 +41,19 @@ pub(super) fn exchange(
         read(BufReader::new(curl.stdout.take().ok_or(FAILED)?))
     };
     let result = run();
-    if !matches!(result, Ok(sse::End::Eof)) {
+    // Without an answer curl is ending by itself, and its status says why.
+    let unanswered = matches!(&result, Err(reason) if reason == FAILED);
+    if !unanswered && !matches!(result, Ok(sse::End::Eof)) {
         let _ = curl.kill();
     }
     let status = curl.wait().map_err(|_| FAILED)?;
-    if matches!(result?, sse::End::Eof) && !status.success() {
-        return Err(FAILED.into());
+    if unanswered || matches!(result?, sse::End::Eof) && !status.success() {
+        return Err(match status.code() {
+            Some(28) => "Request timed out.",
+            Some(35 | 51 | 58 | 60 | 77) => TLS,
+            _ => FAILED,
+        }
+        .into());
     }
     Ok(())
 }
@@ -102,6 +72,9 @@ pub(super) fn reply<R: BufRead>(reader: R) -> Result<Reply<R>, String> {
         let mut bytes = vec![];
         loop {
             if head.read_until(b'\n', &mut bytes).map_err(|_| FAILED)? == 0 {
+                if bytes.is_empty() && head.limit() == 128 << 10 {
+                    return Err(FAILED.into());
+                }
                 return Err("Missing or oversized response headers.".into());
             }
             if bytes.ends_with(b"\r\n\r\n") {

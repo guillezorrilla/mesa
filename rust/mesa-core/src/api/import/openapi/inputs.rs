@@ -5,7 +5,7 @@ use crate::api::{Auth, Check, Pair, model::token, sensitive, store::API_KEY_NOTE
 use serde_json::json;
 use std::collections::HashSet;
 
-fn header(key: &str, value: &str) -> Pair {
+pub(in crate::api::import) fn header(key: &str, value: &str) -> Pair {
     Pair {
         key: key.into(),
         value: value.into(),
@@ -25,7 +25,11 @@ pub(super) fn prepare(
     let mut parameters = HashSet::new();
     for node in [op, item] {
         for param in node["parameters"].as_array().into_iter().flatten() {
-            let name = text(&param["name"]);
+            let place = text(&param["in"]);
+            let mut name = text(&param["name"]);
+            if place == "path" {
+                name = name.strip_suffix('+').unwrap_or(name);
+            }
             if name.is_empty()
                 || !name
                     .bytes()
@@ -34,12 +38,17 @@ pub(super) fn prepare(
                 warn(warnings, "Skipped unsupported or referenced parameters.");
                 continue;
             }
-            let input = format!("{{{{{name}}}}}");
-            if !parameters.insert((text(&param["in"]), name)) {
+            let mut input = format!("{{{{{name}}}}}");
+            if !parameters.insert((place, name)) {
                 continue;
             }
-            match text(&param["in"]) {
-                "path" => (),
+            match place {
+                "path" => {
+                    let greedy = format!("{{{{{name}+}}}}");
+                    if request.url.contains(&greedy) {
+                        input = greedy;
+                    }
+                }
                 "query" if param["required"] == true => {
                     request
                         .url
@@ -226,6 +235,14 @@ fn sample(schema: &Value, depth: usize) -> Option<Value> {
         "array" => Some(json!([sample(&schema["items"], depth + 1)?])),
         _ => None,
     }
+}
+
+/// A message of this shape: its own example, or one made from the schema. Never a credential.
+pub(in crate::api::import) fn invented(example: Option<&Value>, schema: &Value) -> Option<Value> {
+    example
+        .filter(|v| !contains_credentials(v) && !has_password(schema))
+        .cloned()
+        .or_else(|| sample(schema, 0))
 }
 
 /// Fills the body and says how far it is a guess.

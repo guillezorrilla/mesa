@@ -17,6 +17,7 @@ mod app_api_postman;
 mod app_api_providers;
 mod app_api_runner;
 mod app_api_sharing;
+mod app_api_tools;
 mod app_archive;
 mod app_audit;
 mod app_audit_events;

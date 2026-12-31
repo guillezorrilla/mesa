@@ -13,8 +13,13 @@ pub(super) struct Operation {
     pub origin: (String, String),
     pub responses: BTreeSet<String>,
     pub example: Option<String>,
-    required: BTreeSet<(String, String)>,
-    body: bool,
+    pub id: Option<String>,
+    /// Where each parameter goes, and its name.
+    pub required: BTreeSet<(String, String)>,
+    pub optional: BTreeSet<(String, String)>,
+    pub body: bool,
+    /// The media type of the body when it is not plain JSON.
+    pub media: Option<String>,
     fields: BTreeSet<String>,
     shapes: Shapes,
 }
@@ -29,6 +34,7 @@ fn route(path: &str) -> bool {
             let name = part
                 .strip_prefix('{')
                 .and_then(|s| s.strip_suffix('}'))
+                .map(|s| s.strip_suffix('+').unwrap_or(s))
                 .unwrap_or(part);
             (!name.is_empty() || part.is_empty())
                 && name.len() <= 64
@@ -69,9 +75,11 @@ fn parameters(
         let (_, param, _) = snapshot.resolve(file, row)?;
         let key = (name(&param["in"])?, name(&param["name"])?);
         if param["required"] == true || key.0 == "path" {
+            op.optional.remove(&key);
             op.required.insert(key);
         } else {
             op.required.remove(&key);
+            op.optional.insert(key);
         }
     }
     Ok(())
@@ -90,6 +98,18 @@ fn sample(kind: &str) -> Value {
 }
 
 // Only allOf unconditionally adds constraints. Do not descend into optional properties.
+/// The first type listed when plain JSON is not one of them.
+fn media(content: &Value) -> Option<String> {
+    let content = content.as_object()?;
+    if content.contains_key("application/json") {
+        return None;
+    }
+    let part = |b: u8| b.is_ascii_alphanumeric() || b"/.+-".contains(&b);
+    let first = content.keys().next()?.split(';').next()?.trim();
+    (first.len() <= 100 && first.contains('/') && first.bytes().all(part))
+        .then(|| first.to_ascii_lowercase())
+}
+
 fn body_example(
     snapshot: &Snapshot,
     file: &str,
@@ -216,6 +236,7 @@ pub(super) fn operations(
             }
             let mut op = Operation {
                 origin: (source.clone(), pointer.clone()),
+                id: node["operationId"].as_str().map(str::to_owned),
                 ..Default::default()
             };
             parameters(snapshot, &source, item, &mut op)?;
@@ -223,6 +244,7 @@ pub(super) fn operations(
             if let Some(body) = node.get("requestBody") {
                 let (origin, body, _) = snapshot.resolve(&file, body)?;
                 op.body = body["required"] == true;
+                op.media = media(&body["content"]);
                 if let Some(media) = body["content"].get("application/json") {
                     op.example = Some(body_example(
                         snapshot,

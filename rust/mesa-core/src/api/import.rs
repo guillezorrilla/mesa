@@ -1,20 +1,24 @@
-//! Read definitions into a detached preview. No script evaluation or reference resolution.
+//! Read definitions into a detached preview. No script runs, and only files chosen together are linked.
 use super::{Collection, Environment, Import, Pair, Request, Settings};
 use crate::decisions::guardrail::patterns::secret_in;
 use crate::shared::{formats::yaml, state};
 use serde_json::Value;
 
-pub(super) mod archive;
+mod archive;
+pub(super) mod batch;
 mod curl;
 mod events;
 pub(super) mod index;
+mod linked;
 pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
+mod specs;
 #[cfg(test)]
 mod tests;
+mod tools;
 
-const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, or an OpenAPI 2.0 or 3 document in JSON or YAML.";
+const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, an OpenAPI, RAML, Smithy or AsyncAPI definition, or an export from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI or JMeter.";
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
@@ -51,7 +55,12 @@ pub(super) fn document(input: &str) -> Result<(Value, bool), String> {
 }
 
 pub fn parse(input: &str) -> Result<Import, String> {
-    let mut preview = definition(input)?;
+    read_in(input, "", &linked::Files::default())
+}
+
+/// One file of an import, which can name the others.
+fn read_in(input: &str, file: &str, files: &linked::Files) -> Result<Import, String> {
+    let mut preview = definition(input, file, files)?;
     for collection in &mut preview.collections {
         let mut names: std::collections::HashSet<String> =
             super::store::credential_names(&collection.requests)
@@ -82,7 +91,7 @@ pub fn parse(input: &str) -> Result<Import, String> {
     Ok(preview)
 }
 
-fn definition(input: &str) -> Result<Import, String> {
+fn definition(input: &str, file: &str, files: &linked::Files) -> Result<Import, String> {
     let source = input.trim_start_matches('\u{feff}').trim_start();
     if source.split_ascii_whitespace().next() == Some("curl") {
         if input.len() > SOURCE_LIMIT {
@@ -90,7 +99,21 @@ fn definition(input: &str) -> Result<Import, String> {
         }
         return curl::parse(source);
     }
+    let mut preview = Import::default();
+    if source.starts_with('<') {
+        tools::read_xml(source, &mut preview)?;
+        return Ok(preview);
+    }
+    if let Some(read) = specs::read(source, file, files, &mut preview) {
+        return read.map(|()| preview);
+    }
     let (doc, is_json) = document(input)?;
+    if let Some(read) = specs::read_parsed(&doc, file, files, &mut preview) {
+        return read.map(|()| preview);
+    }
+    if let Some(read) = tools::read(&doc, &mut preview) {
+        return read.map(|()| preview);
+    }
     if is_json && let Some(handoff) = super::sharing::preview(&doc) {
         return handoff;
     }
@@ -102,10 +125,12 @@ fn definition(input: &str) -> Result<Import, String> {
     } else {
         &doc
     };
-    let mut preview = Import::default();
     let warnings = &mut preview.warnings;
     if doc.get("openapi").is_some() || doc.get("swagger").is_some() {
-        preview.collections.push(openapi::import(doc, warnings)?);
+        let joined = files.joined(doc, file);
+        preview
+            .collections
+            .push(openapi::import(&joined, warnings)?);
     } else if is_json && doc["info"].is_object() && doc["item"].is_array() {
         if let Some(schema) = doc["info"].get("schema")
             && !["/v2.0.", "/v2.1."]

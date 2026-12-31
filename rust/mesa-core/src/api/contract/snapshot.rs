@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 const BAD_REF: &str =
     "A local reference is invalid or unresolved. Check its file and JSON pointer.";
 
-fn target<'a>(from: &str, reference: &'a str) -> Result<(String, &'a str), Failure> {
+pub(in crate::api) fn target<'a>(
+    from: &str,
+    reference: &'a str,
+) -> Result<(String, &'a str), Failure> {
     let (file, pointer) = reference.split_once('#').unwrap_or((reference, ""));
     if file.len() > 4096 || pointer.len() > 4096 {
         return Err(Failure::usage(INVALID));

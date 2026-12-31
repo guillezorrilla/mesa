@@ -21,6 +21,9 @@ pub struct Exchange {
     /// What ended an incomplete response. The failure's message carries it.
     #[serde(skip)]
     pub interrupted: Option<&'static str>,
+    /// Whole Set-Cookie lines with who sent them, for the workspace's jar alone.
+    #[serde(skip)]
+    pub set_cookies: Vec<(url::Url, String)>,
     pub settings: Settings,
     pub secure: bool,
     pub input_bytes: usize,
@@ -94,6 +97,7 @@ impl Exchange {
             binary: false,
             incomplete: false,
             interrupted: None,
+            set_cookies: vec![],
             secure: hop.url.scheme() == "https",
             settings: settings.clone(),
             input_bytes: hop
@@ -114,13 +118,16 @@ pub(in crate::api) fn recheck(
     checks::suggest(tests, response, contract)
 }
 
+/// 64 of the send's own, beside every cookie a jar can supply.
+const PRIVATE: usize = 64 + crate::api::kept::jar::MOST;
+
 // Prepare both forms once per exchange, including for a long-lived stream.
 fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'static str> {
     private.retain(|v| !v.is_empty() && v != MASK);
     private.sort_unstable();
     private.dedup();
-    if private.len() > 64 {
-        return Err("Use at most 64 private values.");
+    if private.len() > PRIVATE {
+        return Err("Use at most 192 private values.");
     }
     for index in 0..private.len() {
         let encoded = crate::shared::net::http::form_encode(&private[index]);
@@ -131,17 +138,20 @@ fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'sta
     Ok(move |text: &str| private.iter().any(|v| text.contains(v)) || credential_text(text))
 }
 
-// Protocol messages can be objects or JSON embedded in text frames.
-pub(in crate::api) fn scrub(private: Vec<String>) -> Result<impl Fn(&mut Value), &'static str> {
+/// Protocol messages can be objects or JSON embedded in text frames. `prose` is text that may only
+/// look like JSON, such as a model's reply, and stays when it does not parse.
+pub(in crate::api) fn scrub(
+    private: Vec<String>,
+) -> Result<impl Fn(&mut Value, bool), &'static str> {
     let hidden = private_text(private)?;
-    Ok(move |value: &mut Value| scrub_value(value, &hidden))
+    Ok(move |value: &mut Value, prose: bool| scrub_value(value, prose, &hidden))
 }
 
-fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
+fn scrub_value(value: &mut Value, prose: bool, hidden: &impl Fn(&str) -> bool) {
     match value {
         Value::Array(list) => {
             for child in list {
-                scrub_value(child, hidden);
+                scrub_value(child, prose, hidden);
             }
         }
         Value::Object(fields) => {
@@ -153,7 +163,7 @@ fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
                 if sensitive(key) {
                     *child = Value::String(MASK.into());
                 } else {
-                    scrub_value(child, hidden);
+                    scrub_value(child, prose, hidden);
                 }
             }
         }
@@ -163,6 +173,7 @@ fn scrub_value(value: &mut Value, hidden: &impl Fn(&str) -> bool) {
             match redaction::scrub(text, hidden) {
                 Ok(Some(safe)) => *text = safe,
                 Ok(None) => {}
+                Err(()) if prose => {}
                 Err(()) => *text = MASK.into(),
             }
         }
@@ -260,11 +271,23 @@ fn project(
     if changed {
         checks::protect_display(tests, response, &mut outcomes);
     }
-    for (check, outcome) in tests.iter().zip(&mut outcomes) {
+    for (mut check, outcome) in tests.iter().zip(&mut outcomes) {
+        while let Check::Not(inner) = check {
+            check = inner;
+        }
         if let Check::Header { equals, .. }
         | Check::JsonEquals { equals, .. }
         | Check::JsonContains {
             contains: equals, ..
+        }
+        | Check::HeaderContains {
+            contains: equals, ..
+        }
+        | Check::HeaderMatches {
+            pattern: equals, ..
+        }
+        | Check::JsonMatches {
+            pattern: equals, ..
         }
         | Check::BodyContains(equals) = check
             && unsafe_text(equals)

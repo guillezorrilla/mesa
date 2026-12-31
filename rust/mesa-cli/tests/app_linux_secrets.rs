@@ -181,8 +181,26 @@ fn a_renamed_profile_keeps_its_key() {
     assert_eq!(said["ok"], true, "{said}");
     let kept = || common::systemd::units(&live, ".mesa/secrets");
     assert_eq!(kept(), ["mesa-reef-decisions@typesafe"]);
+    // The jar opens only with the key that sealed it.
+    live.write("ca.pem", "invented");
+    let ca = live.home.join("ca.pem").display().to_string();
+    let origin = "https://harbor.example";
+    let jar = |profile: &str, input: Value| {
+        let args = ["--profile", profile, "api", "jar", "--json"];
+        live.said(&args, &input.to_string(), &[])
+    };
+    let set = json!({"workspace":"w","action":"setCertificates","origin":origin,"privateCa":ca});
+    assert_eq!(jar("reef", set)["ok"], true);
     live.json(&["profile", "rename", "reef", "cove", "--json"], &[]);
-    assert_eq!(kept(), ["mesa-cove-decisions@typesafe"]);
+    assert_eq!(
+        kept(),
+        ["mesa-cove-decisions@typesafe", "mesa.cove.api@jar"]
+    );
+    let listed = jar("cove", json!({"workspace":"w","action":"list"}));
+    assert_eq!(
+        listed["data"]["certificates"][0]["origin"], origin,
+        "{listed}"
+    );
 }
 
 #[test]

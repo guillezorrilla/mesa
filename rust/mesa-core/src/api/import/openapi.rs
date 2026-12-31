@@ -2,6 +2,8 @@ use super::{Budget, Collection, Request, Settings, Value, address, id, text, war
 
 mod inputs;
 mod normal;
+pub(super) use inputs::{header, invented};
+pub(super) use normal::followed;
 
 /// Import a file someone chose. Its own references are followed, no other file or host is read.
 pub(super) fn import(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
@@ -42,6 +44,9 @@ pub(in crate::api) fn collection(
                 warnings,
                 "Skipped OpenAPI references. No references are resolved.",
             );
+        }
+        if item.get("additionalOperations").is_some() {
+            warn(warnings, "Skipped OpenAPI operations with custom methods.");
         }
         for (method, op) in operations {
             if !super::super::model::openapi_method(method) {
@@ -105,6 +110,7 @@ pub(in crate::api) fn collection(
                 auth: None,
                 checks: vec![],
                 params: vec![],
+                examples: vec![],
                 body_draft: None,
                 requires_script: false,
                 runner_hooks: Default::default(),

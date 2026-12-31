@@ -174,6 +174,7 @@ export function AskDialog(
                     disabled={s.acting}
                     onClick={() => change(() => ({ kind: 'investigate' }))}
                   >
+                    <Search className="text-state-working" />
                     Investigate response
                   </Button>
                 )}

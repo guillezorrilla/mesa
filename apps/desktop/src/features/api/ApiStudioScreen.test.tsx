@@ -126,7 +126,7 @@ test('the last HTTP result follows the request back to its folder without saving
     expect(field.getAttribute('autocorrect')).toBe('off');
   }
   await click(document.querySelector<HTMLElement>('button[type="submit"]') ?? undefined);
-  expect(sent).toEqual({ request, variables: [], attempt: expect.any(String) });
+  expect(sent).toEqual({ request, variables: [], attempt: expect.any(String), jar: 'w' });
   expect(document.querySelector('[aria-label="Response"]')?.textContent).toContain('422');
   await click(
     [...document.querySelectorAll('aside button')].find((b) => b.textContent === 'Harbor') as

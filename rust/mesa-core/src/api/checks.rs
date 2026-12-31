@@ -1,7 +1,9 @@
 //! Evaluate saved expectations against the final response. No scripts or shell commands.
 mod evidence;
+pub(super) mod pattern;
 mod suggest;
 
+use super::schema::Schema;
 use super::{Check, JsonType, MASK, Outcome, Response, credential_text, sensitive};
 use serde_json::Value;
 
@@ -9,10 +11,67 @@ pub(super) use evidence::{Source, protect_display};
 pub(super) use suggest::suggest;
 
 const SHOWN: usize = 200;
+/// From here on a double no longer holds every whole number.
+const EXACT: f64 = 9_007_199_254_740_992.0;
 
 impl Check {
+    /// The field this reads, when it reads one.
+    fn pointer(&self) -> Option<&str> {
+        match self {
+            Self::JsonPointer(pointer)
+            | Self::JsonType { pointer, .. }
+            | Self::JsonEquals { pointer, .. }
+            | Self::JsonContains { pointer, .. }
+            | Self::JsonMatches { pointer, .. }
+            | Self::JsonSchema { pointer, .. }
+            | Self::JsonCompare { pointer, .. } => Some(pointer),
+            Self::Not(inner) => inner.pointer(),
+            _ => None,
+        }
+    }
+
+    /// Whether a script could compare this at all. Reading through a missing value throws there, and
+    /// text or a rounded number would compare by other rules.
+    pub(super) fn comparable(&self, response: &Response) -> bool {
+        let Some(p) = self.pointer() else {
+            return true;
+        };
+        let Ok(body) = serde_json::from_str::<Value>(&response.body) else {
+            return false;
+        };
+        let parent = p.rsplit_once('/').map_or(p, |(parent, _)| parent);
+        let Some(value) = body.pointer(p) else {
+            return !matches!(self, Self::JsonCompare { .. })
+                && body
+                    .pointer(parent)
+                    .is_some_and(|v| v.is_object() || v.is_array());
+        };
+        !imprecise(value)
+            && match self {
+                Self::JsonCompare { length: true, .. } => value.is_array() || value.is_string(),
+                Self::JsonCompare { .. } => value.is_number(),
+                _ => true,
+            }
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         match self {
+            Self::Not(inner) => match **inner {
+                Self::Not(_) | Self::WithinMs(_) | Self::JsonCompare { .. } => {
+                    Err("Turn around the comparison itself instead.".into())
+                }
+                Self::JsonSchema { .. } => Err("A schema check cannot be turned around.".into()),
+                _ => inner.validate(),
+            },
+            Self::JsonCompare {
+                pointer: p, than, ..
+            } => {
+                pointer(p)?;
+                if than.abs() >= EXACT || !than.is_finite() {
+                    return Err("Compare with a number below 9007199254740992.".into());
+                }
+                Ok(())
+            }
             Self::Status(n) if !(100..=599).contains(n) => {
                 Err("Expected status must be 100 to 599.".into())
             }
@@ -35,6 +94,49 @@ impl Check {
                 if !equals.is_empty() && (sensitive(name) || credential_text(equals)) =>
             {
                 Err("Leave the value of a private header empty to check that it is present.".into())
+            }
+            Self::HeaderContains { name, contains } => {
+                if !super::model::token(name) {
+                    return Err("Enter a valid header name.".into());
+                }
+                if contains.is_empty() || contains.len() > 512 {
+                    return Err("Enter up to 512 bytes of text to find in the header.".into());
+                }
+                if sensitive(name) || credential_text(contains) {
+                    return Err("Check only that a private header is present.".into());
+                }
+                Ok(())
+            }
+            Self::HeaderMatches {
+                name,
+                pattern: text,
+                ignore_case,
+            } => {
+                if !super::model::token(name) {
+                    return Err("Enter a valid header name.".into());
+                }
+                if sensitive(name) || credential_text(text) {
+                    return Err("Check only that a private header is present.".into());
+                }
+                pattern::compiled(text, *ignore_case).map(|_| ())
+            }
+            Self::JsonMatches {
+                pointer: p,
+                pattern: text,
+                ignore_case,
+            } => {
+                pointer(p)?;
+                if private(p, &Value::Null) || credential_text(text) {
+                    return Err("Check the type of a private field instead of its value.".into());
+                }
+                pattern::compiled(text, *ignore_case).map(|_| ())
+            }
+            Self::JsonSchema { pointer: p, schema } => {
+                pointer(p)?;
+                if credential_text(schema) {
+                    return Err("Leave credentials out of the schema.".into());
+                }
+                Schema::read(schema).map(|_| ())
             }
             Self::JsonPointer(p) if p.is_empty() => {
                 Err("Enter a JSON pointer such as /data/0/id.".into())
@@ -75,6 +177,14 @@ impl Check {
     }
 }
 
+fn headers<'a>(response: &'a Response, name: &str) -> impl Iterator<Item = &'a str> {
+    let named = response
+        .headers
+        .iter()
+        .filter(move |h| h.key.eq_ignore_ascii_case(name));
+    named.map(|h| h.value.as_str())
+}
+
 /// As Postman's `include`: part of a string, or an equal item of an array.
 fn includes(value: &Value, part: &Value) -> bool {
     match (value, part) {
@@ -113,15 +223,7 @@ fn pointer(p: &str) -> Result<(), String> {
 fn response_json(checks: &[Check], response: &Response) -> Option<Value> {
     checks
         .iter()
-        .any(|c| {
-            matches!(
-                c,
-                Check::JsonPointer(_)
-                    | Check::JsonType { .. }
-                    | Check::JsonEquals { .. }
-                    | Check::JsonContains { .. }
-            )
-        })
+        .any(|check| check.pointer().is_some())
         .then(|| serde_json::from_str::<Value>(&response.body).ok())
         .flatten()
 }
@@ -144,6 +246,69 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
     let field = |p: &str| json.and_then(|body| body.pointer(p));
     let absent = |p: &str| json.map_or("The body is not JSON".into(), |body| missing(body, p));
     let (label, expected, actual, passed) = match check {
+        Check::Not(inner) => {
+            let found = outcome(inner, response, json);
+            // `include` throws on a header that is not there, so its opposite fails as well.
+            let named = match &**inner {
+                Check::HeaderContains { name, .. } | Check::HeaderMatches { name, .. } => {
+                    headers(response, name).next().is_some()
+                }
+                _ => true,
+            };
+            let known = named
+                && inner.pointer().is_none_or(|p| {
+                    let within = p.rsplit_once('/').map_or(p, |(parent, _)| parent);
+                    let value = field(p);
+                    // Reading through a missing value fails, and only text and lists hold other values.
+                    field(within).is_some_and(|v| p.is_empty() || v.is_object() || v.is_array())
+                        && !value.is_some_and(imprecise)
+                        && (!matches!(**inner, Check::JsonContains { .. })
+                            || value.is_some_and(|v| v.is_string() || v.is_array()))
+                        && (!matches!(**inner, Check::JsonMatches { .. })
+                            || value.is_some_and(Value::is_string))
+                });
+            (
+                format!("Not: {}", found.label),
+                format!("Not {}", found.expected),
+                if known {
+                    found.actual
+                } else {
+                    "Nothing to compare".into()
+                },
+                known && !found.passed,
+            )
+        }
+        Check::JsonCompare {
+            pointer: p,
+            length,
+            relation,
+            than,
+        } => {
+            let size = |value: &Value| match value {
+                Value::Array(items) if *length => Some(items.len() as f64),
+                Value::Object(fields) if *length => fields.get("length")?.as_f64(),
+                // As JavaScript counts it.
+                Value::String(text) if *length => Some(text.encode_utf16().count() as f64),
+                Value::Number(n) if !length => n.as_f64().filter(|n| n.abs() < EXACT),
+                _ => None,
+            };
+            let what = if *length { " length" } else { "" };
+            (
+                format!("{}{what} is {} {than}", place(p), relation.name()),
+                format!("{} {than}", relation.name()),
+                match field(p) {
+                    None => absent(p),
+                    Some(v) if *length => size(v).map_or_else(
+                        || format!("{} has no length", JsonType::of(v).name()),
+                        |size| size.to_string(),
+                    ),
+                    Some(v) => shown(p, v),
+                },
+                field(p)
+                    .and_then(size)
+                    .is_some_and(|value| relation.holds(value, *than)),
+            )
+        }
         Check::Status(code) => (
             format!("Status equals {code}"),
             code.to_string(),
@@ -174,12 +339,7 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
             response.elapsed_ms <= u64::from(*ms),
         ),
         Check::Header { name, equals } => {
-            let values: Vec<&str> = response
-                .headers
-                .iter()
-                .filter(|h| h.key.eq_ignore_ascii_case(name))
-                .map(|h| h.value.as_str())
-                .collect();
+            let values: Vec<&str> = headers(response, name).collect();
             let any = equals.is_empty();
             (
                 if any {
@@ -204,6 +364,67 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
                 } else {
                     values.contains(&equals.trim())
                 },
+            )
+        }
+        Check::HeaderContains { name, contains } => {
+            let values: Vec<&str> = headers(response, name).collect();
+            (
+                format!("Header {name} contains {contains}"),
+                clip(contains),
+                if values.is_empty() {
+                    "Missing".into()
+                } else {
+                    clip(&values.join(", "))
+                },
+                values.iter().any(|value| value.contains(contains)),
+            )
+        }
+        Check::HeaderMatches {
+            name,
+            pattern: text,
+            ignore_case,
+        } => {
+            let values: Vec<&str> = headers(response, name).collect();
+            let written = written(text, *ignore_case);
+            (
+                format!("Header {name} matches {}", clip(&written)),
+                clip(&written),
+                if values.is_empty() {
+                    "Missing".into()
+                } else {
+                    clip(&values.join(", "))
+                },
+                pattern::compiled(text, *ignore_case)
+                    .is_ok_and(|pattern| values.iter().any(|v| pattern::finds(&pattern, v))),
+            )
+        }
+        Check::JsonMatches {
+            pointer: p,
+            pattern: text,
+            ignore_case,
+        } => {
+            let written = written(text, *ignore_case);
+            (
+                format!("{} matches {}", place(p), clip(&written)),
+                clip(&written),
+                field(p).map_or_else(|| absent(p), |v| shown(p, v)),
+                field(p).and_then(Value::as_str).is_some_and(|value| {
+                    pattern::compiled(text, *ignore_case)
+                        .is_ok_and(|pattern| pattern::finds(&pattern, value))
+                }),
+            )
+        }
+        Check::JsonSchema { pointer: p, schema } => {
+            let fault = match (field(p), Schema::read(schema)) {
+                (None, _) => Some(absent(p)),
+                (_, Err(reason)) => Some(reason),
+                (Some(value), Ok(schema)) => schema.fault(value, ""),
+            };
+            (
+                format!("{} matches the schema", place(p)),
+                "The schema".into(),
+                clip(fault.as_deref().unwrap_or("Matches")),
+                fault.is_none(),
             )
         }
         Check::JsonPointer(p) => (
@@ -254,6 +475,11 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
     }
 }
 
+/// A pattern as JavaScript writes it.
+fn written(pattern: &str, ignore_case: bool) -> String {
+    format!("/{pattern}/{}", if ignore_case { "i" } else { "" })
+}
+
 fn place(pointer: &str) -> &str {
     if pointer.is_empty() { "Body" } else { pointer }
 }
@@ -278,9 +504,7 @@ fn shown(pointer: &str, value: &Value) -> String {
 // serde_json keeps i64 and u64 intact, but silently falls back to f64 outside that range.
 pub(super) fn imprecise(value: &Value) -> bool {
     match value {
-        Value::Number(n) if n.is_f64() => n
-            .as_f64()
-            .is_some_and(|n| n.abs() >= 9_007_199_254_740_992.0),
+        Value::Number(n) if n.is_f64() => n.as_f64().is_some_and(|n| n.abs() >= EXACT),
         Value::Object(fields) => fields.values().any(imprecise),
         Value::Array(items) => items.iter().any(imprecise),
         _ => false,

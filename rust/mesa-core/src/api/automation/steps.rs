@@ -51,6 +51,8 @@ impl Reply {
 #[serde(rename_all = "camelCase")]
 pub(super) enum StepBranch {
     Next,
+    /// Make this call again with the value it just mapped.
+    Again,
     Pass,
     Fail,
 }
@@ -66,6 +68,17 @@ pub(super) struct Step {
     equals: String,
     on_true: StepBranch,
     on_false: StepBranch,
+    /// How often `again` may repeat this call before the run fails.
+    #[serde(default = "times", skip_serializing_if = "is_times")]
+    repeat: u8,
+}
+
+fn times() -> u8 {
+    10
+}
+
+fn is_times(repeat: &u8) -> bool {
+    *repeat == times()
 }
 
 /// What one call sent and got back.
@@ -164,6 +177,9 @@ pub(super) fn validate(examples: &[Reply], steps: &[Step]) -> Result<(), Failure
         }
     }
     for step in steps {
+        if !(1..=20).contains(&step.repeat) {
+            return refuse("Repeat a flow call from 1 to 20 times.");
+        }
         if !path(&step.path, true) || !path(&step.map, false) || step.equals.len() > 64 {
             return refuse(
                 "Give each flow call a path such as /orders/{value}, a JSON path such as /status and at most 64 characters to compare.",
@@ -229,7 +245,8 @@ impl Step {
     }
 }
 
-/// Each call gets the value the one before it mapped. No answer or no matching example fails.
+/// Each call gets the value the one before it mapped. No answer, no matching example or a loop
+/// that reaches its limit fails.
 pub(super) fn run(
     steps: &[Step],
     examples: &[Reply],
@@ -239,15 +256,25 @@ pub(super) fn run(
     let mut calls = Vec::new();
     let mut input = first;
     for step in steps {
-        if running.is_some_and(Named::cancelled) {
-            break;
-        }
-        let taken = step.take(input, examples, running);
-        let branch = taken.branch;
-        input = taken.value.clone().unwrap_or_default();
-        calls.push(taken);
-        if branch != Some(StepBranch::Next) {
-            return (calls, branch == Some(StepBranch::Pass));
+        let mut repeats = 0;
+        loop {
+            if running.is_some_and(Named::cancelled) {
+                return (calls, false);
+            }
+            let taken = step.take(input.clone(), examples, running);
+            let branch = taken.branch;
+            // A loop often ends on a missing value, such as the page after the last one.
+            input = match &taken.value {
+                Some(value) => value.clone(),
+                None if repeats > 0 || branch == Some(StepBranch::Again) => input,
+                None => String::new(),
+            };
+            calls.push(taken);
+            match branch {
+                Some(StepBranch::Next) => break,
+                Some(StepBranch::Again) if repeats < step.repeat => repeats += 1,
+                _ => return (calls, branch == Some(StepBranch::Pass)),
+            }
         }
     }
     (calls, false)

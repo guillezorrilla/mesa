@@ -281,6 +281,8 @@ test('automation run builds mapped calls, shows each value and unmatched traffic
   await click(button('Add call'));
   await fill(labelled('Call 2 path') as HTMLInputElement, '/orders/{value}');
   await fill(labelled('Call 2 expected value') as HTMLInputElement, 'paid');
+  await choose(labelled('Call 2 mismatch'), 'again');
+  await fill(labelled('Call 2 repeats') as HTMLInputElement, '3');
   await click(button('Save settings'));
   expect(actions.at(-1)).toMatchObject({
     action: 'configure',
@@ -302,7 +304,8 @@ test('automation run builds mapped calls, shows each value and unmatched traffic
           map: '/status',
           equals: 'paid',
           onTrue: 'pass',
-          onFalse: 'fail',
+          onFalse: 'again',
+          repeat: 3,
         },
       ],
     },

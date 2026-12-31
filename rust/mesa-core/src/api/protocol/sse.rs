@@ -15,6 +15,22 @@ pub(super) fn read(
     stop_on: Option<&str>,
     emit: &mut Emit<'_>,
 ) -> Result<End, String> {
+    events(input, expected, initial, stop_on, 500, emit)
+}
+
+/// For a reply cut into many small events. The byte limit of the body still holds.
+pub(super) fn unbounded(input: impl BufRead, emit: &mut Emit<'_>) -> Result<End, String> {
+    events(input, "", "", None, usize::MAX, emit)
+}
+
+fn events(
+    input: impl BufRead,
+    expected: &str,
+    initial: &str,
+    stop_on: Option<&str>,
+    most: usize,
+    emit: &mut Emit<'_>,
+) -> Result<End, String> {
     let mut id = initial.to_owned();
     let mut retry = None;
     let mut name = String::new();
@@ -53,7 +69,7 @@ pub(super) fn read(
                     "name":event,"id":id,"retryMs":retry,
                     "data":data,"matches":expected.is_empty() || event==expected}),
                 )?;
-                if count == 500 {
+                if count == most {
                     return Err("Stopped after 500 events. Resume with the last event ID.".into());
                 }
                 data.clear();

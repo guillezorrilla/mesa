@@ -11,8 +11,11 @@ import type {
   ApiContractInput,
   ApiContractReview,
   ApiDraft,
+  ApiFiltered,
   ApiImport,
   ApiImportMember,
+  ApiJar,
+  ApiJarAction,
   ApiLibrary,
   ApiOutcome,
   ApiPair,
@@ -82,20 +85,17 @@ export const apiCommands = {
     () => ['api', 'import'],
     (source) => source,
   ),
-  'api.archive': commandWithStdin<string, ApiImportMember[]>(
+  /** A ZIP as base64, or files that may name one another. */
+  'api.archive': commandWithStdin<
+    { zip: string } | { files: { file: string; text: string }[] },
+    ApiImportMember[]
+  >(
     () => ['api', 'archive'],
-    (encoded) => `base64:${encoded}`,
+    (input) => ('zip' in input ? `base64:${input.zip}` : JSON.stringify(input)),
   ),
   'api.export': commandWithStdin<ApiCollection, object>(
     () => ['api', 'export'],
     (collection) => JSON.stringify(collection),
-  ),
-  'api.reconcile': commandWithStdin<
-    (Pick<ApiImport, 'sourceKind' | 'references'> & { postmanId?: string })[],
-    NonNullable<ApiImport['references']>[]
-  >(
-    () => ['api', 'plan'],
-    (sources) => JSON.stringify({ sources }),
   ),
   'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
     () => ['api', 'plan'],
@@ -171,8 +171,25 @@ export const apiCommands = {
     () => ['api', 'send'],
     JSON.stringify,
   ),
+  'api.filter': commandWithStdin<{ query: string; body: string }, ApiFiltered>(
+    () => ['api', 'filter'],
+    (input) => JSON.stringify(input),
+  ),
+  'api.browserTest': commandWithStdin<
+    ApiCollection,
+    { code: string; pages: number; calls: number }
+  >(
+    () => ['api', 'browser-test'],
+    (collection) => JSON.stringify(collection),
+  ),
+  'api.jar': commandWithStdin<ApiJarAction, ApiJar>(
+    () => ['api', 'jar'],
+    (action) => JSON.stringify(action),
+  ),
   'api.send': commandWithStdin<
     {
+      /** The workspace whose kept cookies and certificates this send may use. */
+      jar?: string;
       request: ApiRequest;
       variables: ApiPair[];
       authorization?: ApiAuthorization;

@@ -104,6 +104,17 @@ fn trimmed(paths: &Value) -> Value {
     paths
 }
 
+/// A part of `doc` with its own references followed, and whether some could not be.
+pub(in crate::api::import) fn followed(doc: &Value, part: &Value) -> (Value, bool) {
+    let mut resolver = Resolver {
+        doc,
+        bytes: 0,
+        skipped: false,
+    };
+    let value = resolver.resolve(part, &mut vec![]);
+    (value, resolver.skipped)
+}
+
 pub(super) fn normalize(doc: &Value, warnings: &mut Vec<String>) -> Value {
     let mut resolver = Resolver {
         doc,

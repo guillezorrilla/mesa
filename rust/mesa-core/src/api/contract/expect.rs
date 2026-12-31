@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::snapshot::Snapshot;
 use crate::api::investigate::{parameter, parts};
 use crate::api::model::openapi_method;
-use crate::api::{Check, JsonType, Response, import::openapi};
+use crate::api::{Check, JsonType, Response, import::openapi, route::aligned};
 use crate::cli::output::Failure;
 
 const LIMIT: usize = 40;
@@ -43,12 +43,10 @@ pub(super) fn json(media_type: &str) -> bool {
 }
 
 pub(in crate::api) fn same_path(pattern: &str, actual: &str) -> bool {
-    let mut parts = actual.trim_end_matches('/').split('/');
-    pattern.split('/').all(|part| {
-        parts
-            .next()
-            .is_some_and(|v| v == part || (!v.is_empty() && parameter(part)))
-    }) && parts.next().is_none()
+    aligned(pattern, actual.trim_end_matches('/')).is_some_and(|parts| {
+        let fits = |(part, v): &(&str, &str)| v == part || (!v.is_empty() && parameter(part));
+        parts.iter().all(fits)
+    })
 }
 
 /// The operation that answers `path`, an exact route before one with parameters.

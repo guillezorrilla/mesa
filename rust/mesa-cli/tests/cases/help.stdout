@@ -13,7 +13,7 @@ Commands:
   api list                                        List this profile's API Studio workspaces and return the library with --json
   api save                                        Save API Studio library JSON from stdin if its revision is current
   api import                                      Preview a definition from stdin without saving it or sending requests
-  api archive                                     Preview a Postman ZIP on stdin in memory without sending or saving
+  api archive                                     Preview a ZIP on stdin, or files that name one another, without sending or saving
   api export                                      Print a sanitized Postman v2.1 template from one API Studio collection on stdin
   api plan                                        Plan copy, skip or replace from workspace and incoming inventories on stdin without saving
   api draft <project>                             Prepare unsent requests from OpenAPI files and route declarations in a project checkout
@@ -22,9 +22,14 @@ Commands:
   api handoff                                     Preview a workspace handoff from a local Git repository, file and optional target revision on stdin
   api share                                       Preview a sanitized handoff from workspace ID, revision and author. Repeat with reviewed data and destination to create a new checkout file
   api schema                                      List operation templates from local GraphQL introspection JSON on stdin
-  api protocol                                    Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin
+  api protocol                                    Run a GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, MCP, AI model or data request from request and variables JSON on stdin. Set describe to list what the server offers
+  api filter                                      Read part of a JSON or XML body with a JSONPath or XPath query from query and body JSON on stdin
+  api jar                                         List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value
+  api mock                                        Answer on 127.0.0.1 with the saved examples of the requests on stdin, or your own handler command, until stopped. Later lines set a condition or reset it
+  api capture                                     Pass requests from 127.0.0.1 to the one approved origin on stdin for some minutes and print each as a masked API request
+  api browser-test                                Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields
   api check                                       Test a captured response against checks JSON from stdin and suggest more checks, without sending a request
-  api run                                         Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
+  api run                                         Run a collection from stdin in order, with optional folder, dataset (csv, json, ndjson or xlsx), variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
   api report <format>                             Print the data of a finished run on stdin as a junit or html file, without names or payloads
   api cancel                                      Stop a collection run, local check, webhook capture or diagnosis by its runId on stdin
   api snippet                                     Print a redacted client template from request, variables and optional language on stdin without sending it

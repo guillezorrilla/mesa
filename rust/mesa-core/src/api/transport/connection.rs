@@ -1,6 +1,6 @@
 //! Connection material belongs to one confirmed origin, never to the saved definition.
 use super::{Resolved, endpoint};
-use crate::api::{Settings, model::token};
+use crate::api::{Settings, model::token, protocol::Access};
 use crate::shared::net::http::quoted;
 use serde::Deserialize;
 
@@ -15,6 +15,9 @@ pub(crate) struct Connection {
     unix_socket: Option<String>,
     #[serde(default)]
     pub cookies: Vec<Cookie>,
+    /// From the workspace's jar or the run's own. Never part of the input.
+    #[serde(skip)]
+    pub(in crate::api) kept: Vec<crate::api::kept::jar::Kept>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -26,6 +29,20 @@ pub(crate) struct Cookie {
     pub enabled: bool,
 }
 
+/// Whether a cookie set for `prefix` goes with a request to `path`.
+pub(in crate::api) fn path_matches(prefix: &str, path: &str) -> bool {
+    path.strip_prefix(prefix)
+        .is_some_and(|rest| rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/'))
+}
+
+/// The file curl or a client reads itself. Mesa never keeps its content.
+pub(in crate::api) fn certificate_path(path: &str) -> Result<&str, &'static str> {
+    if !path.starts_with('/') || path.contains([':', '\\']) || path.chars().any(char::is_control) {
+        return Err("Use verified HTTPS and an absolute certificate path for this send.");
+    }
+    Ok(path)
+}
+
 impl Connection {
     /// Confirms where private values may go, and supplies nothing else.
     pub(in crate::api) fn to(origin: String) -> Self {
@@ -35,19 +52,29 @@ impl Connection {
         }
     }
 
-    pub(in crate::api) fn protocol_origin(&self) -> Result<Option<&str>, &'static str> {
-        if self.credentials.is_some()
+    /// Paths a workspace keeps for this origin, where this send names none.
+    pub(in crate::api) fn certificates(&mut self, ca: Option<&String>, cert: Option<&String>) {
+        self.private_ca = self.private_ca.take().or_else(|| ca.cloned());
+        self.client_cert = self.client_cert.take().or_else(|| cert.cloned());
+    }
+
+    pub(in crate::api) fn protocol_access(&self) -> Result<Access<'_>, &'static str> {
+        let login = self.credentials.as_ref().map(|c| c.login());
+        if matches!(login, Some(None))
             || self.proxy.is_some()
-            || self.private_ca.is_some()
             || self.client_cert.is_some()
             || self.unix_socket.is_some()
             || !self.cookies.is_empty()
         {
             return Err(
-                "Use an HTTP request for per-send credentials, cookies or connection settings.",
+                "Use an HTTP request for cookies, a proxy, a client certificate or a signed sign-in.",
             );
         }
-        Ok(self.origin.as_deref())
+        Ok(Access {
+            origin: self.origin.as_deref(),
+            login: login.flatten(),
+            ca: self.private_ca.as_deref(),
+        })
     }
 
     pub(super) fn apply(
@@ -95,14 +122,10 @@ impl Connection {
             }
             let invalid = "Use verified HTTPS and an absolute certificate path for this send.";
             let path = path.as_deref().ok_or(invalid)?;
-            if !settings.verify_tls
-                || hop.url.scheme() != "https"
-                || !path.starts_with('/')
-                || path.contains([':', '\\'])
-                || path.chars().any(char::is_control)
-            {
+            if !settings.verify_tls || hop.url.scheme() != "https" {
                 return Err(invalid.into());
             }
+            let path = certificate_path(path)?;
             config.push_str(&format!("{option} = {}\n", quoted(path)));
         }
         if settings.unix_socket {
@@ -147,13 +170,9 @@ impl Connection {
         Ok(())
     }
 
-    pub(super) fn cookies_for(&self, path: &str) -> impl Iterator<Item = &Cookie> {
-        self.cookies.iter().filter(move |row| {
-            let prefix = &row.path;
-            row.enabled
-                && path.strip_prefix(prefix).is_some_and(|rest| {
-                    rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/')
-                })
-        })
+    pub(in crate::api) fn cookies_for(&self, path: &str) -> impl Iterator<Item = &Cookie> {
+        self.cookies
+            .iter()
+            .filter(move |row| row.enabled && path_matches(&row.path, path))
     }
 }

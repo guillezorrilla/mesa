@@ -88,8 +88,8 @@ export function fakeFollows(answer?: (argv: string[]) => unknown) {
   const exits = new Map<string, () => void>();
   let next = 0;
   const host: ChatFollowHost = {
-    protocol: async () => {
-      calls.push(['protocol']);
+    api: async (command) => {
+      calls.push([command]);
       return `f${++next}`;
     },
     open: async (sessionId, count) => {

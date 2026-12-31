@@ -3,6 +3,8 @@ import { ActionDialog } from '@/components/layout/ActionDialog';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useCommandWhen } from '@/lib/calls/useCommand';
+import { addressHint, confirmation } from '../protocol/client';
 import type { Uploads } from './body/useUploads';
 import { ConnectionFields } from './ConnectionFields';
 import { CredentialFields } from './CredentialFields';
@@ -16,6 +18,7 @@ export function SendDialog({
   names,
   scheme,
   picks = [],
+  jar = '',
   close,
   send,
 }: {
@@ -24,13 +27,19 @@ export function SendDialog({
   names: string[];
   scheme?: ApiAuthScheme;
   picks?: Uploads['picks'];
+  /** The workspace whose kept certificates may stand in for a path. */
+  jar?: string;
   close: () => void;
   send: (extra: ApiPair[], connection: ApiConnection) => void;
 }) {
-  const confirmOrigin = request.client && !names.length;
+  const { client, settings } = request;
+  const kept = useCommandWhen(
+    !!jar && !client && !!(settings.privateCa || settings.clientCert),
+    'api.jar',
+    { workspace: jar, action: 'list' },
+  );
   const {
     destination,
-    protocol,
     urlNames,
     extra,
     setValue,
@@ -41,22 +50,23 @@ export function SendDialog({
     fields,
     material,
     setMaterial,
+    has,
     ready,
-  } = useSendValues(request, variables, names, scheme);
+  } = useSendValues(request, variables, names, scheme, kept.data?.certificates);
   return (
     <ActionDialog
       title={
         scheme
           ? `${schemeLabels[scheme]} for this send`
-          : confirmOrigin
+          : client && !names.length
             ? 'Confirm destination'
             : 'Values for this send'
       }
       testId="api-send-once"
       kept
       description={
-        confirmOrigin
-          ? 'This request includes credentials. Confirm the destination before sending.'
+        client && !names.length && !scheme
+          ? confirmation(client, request.url)
           : 'These values are used once. They are never added to the saved request.'
       }
       submit={{
@@ -74,9 +84,7 @@ export function SendDialog({
         <div className="break-all font-mono text-sm">
           {request.client?.kind ?? request.method}{' '}
           {destination ||
-            (protocol
-              ? `Enter a ${protocol}// destination`
-              : 'Enter a valid HTTP or HTTPS destination')}
+            (client ? addressHint(client) : 'Enter a valid HTTP or HTTPS destination')}
         </div>
         {scheme === 'oauth2Pkce' && (
           <p className="text-sm text-muted-foreground">
@@ -111,11 +119,11 @@ export function SendDialog({
             )}
           </Label>
         ))}
-        <ConnectionFields fields={fields} material={material} change={setMaterial} />
-        {!request.client && request.settings.cookies && (
+        <ConnectionFields fields={fields} material={material} change={setMaterial} kept={has} />
+        {!request.client && settings.cookies && (
           <CookieFields cookies={cookies} change={setCookies} />
         )}
-        {!request.client && !request.settings.verifyTls && (
+        {!request.client && !settings.verifyTls && (
           <ErrorLine>TLS verification is off for this request.</ErrorLine>
         )}
       </div>

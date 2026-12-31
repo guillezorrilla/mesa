@@ -17,8 +17,11 @@ export type ApiFlowStep = {
   equals: string;
   onTrue: StepBranch;
   onFalse: StepBranch;
+  /** The most times `again` repeats this call in one run. Left out, 10. */
+  repeat?: number;
 };
-type StepBranch = 'next' | 'pass' | 'fail';
+/** `again` sends the same call with the value it just mapped. */
+type StepBranch = 'next' | 'pass' | 'fail' | 'again';
 /** What a flow call matches. Mesa masks its body before saving it. */
 export type ApiMockExample = { method: Method; path: string; status: number; body: unknown };
 type Diagnosis = {

@@ -8,10 +8,11 @@ mod request;
 mod upload;
 
 pub(crate) use connection::Connection;
+pub(super) use connection::{certificate_path, path_matches};
 pub use exchange::Exchange;
 use exchange::{Hop, Timing};
 pub(super) use exchange::{recheck, scrub};
-pub(super) use request::{Resolved, public_headers};
+pub(super) use request::{Resolved, generated, public_headers};
 pub(super) use upload::Selection;
 
 use super::{Pair, Request, Response};
@@ -31,8 +32,18 @@ pub(super) const TLS: &str = "TLS handshake or certificate verification failed."
 
 pub(super) const CONFIRM_ORIGIN: &str = "Confirm the resolved origin for this send.";
 
+pub(super) fn address(request: &Request, variables: &[Pair]) -> Result<Url, String> {
+    Ok(Resolved::new(request, variables, &[])?.url)
+}
+
 pub(super) fn origin(request: &Request, variables: &[Pair]) -> Result<url::Origin, String> {
-    Ok(Resolved::new(request, variables, &[])?.url.origin())
+    Ok(address(request, variables)?.origin())
+}
+
+/// A captured message as an example may keep it, with private headers and fields masked.
+pub(super) fn masked(mut response: Response) -> Response {
+    exchange::redact(&mut response, vec![], &[]);
+    response
 }
 
 /// Loopback mocks and local checks never receive per-send files, credentials or connection material.
@@ -49,6 +60,8 @@ pub(super) fn send_until(
         authorization: Default::default(),
         files: vec![],
         attempt: None,
+        describe: false,
+        jar: None,
     };
     send_complete(&input, stopped, &mut |_| {})
 }
@@ -173,8 +186,18 @@ fn exchange(
                 unknown(reason)
             }
         })?;
+        let cookies = if settings.cookies {
+            super::kept::jar::carried(&send.connection, &exchange.set_cookies, &hop.url)
+        } else {
+            vec![]
+        };
+        // A short kept value, such as `seen=1`, is no secret and would mask unrelated text. One the
+        // send supplies is hidden below, whatever its length.
+        let values = cookies.iter().map(|(_, value)| value);
+        hop.private
+            .extend(values.filter(|value| value.len() >= 8).cloned());
         let mut response =
-            execute(&hop, started, send, stopped, &mut exchange).map_err(|reason| {
+            execute(&hop, started, send, cookies, stopped, &mut exchange).map_err(|reason| {
                 if first && (reason == OFFLINE || reason == TLS) {
                     format!("{reason} Nothing was sent.")
                 } else {
@@ -182,6 +205,11 @@ fn exchange(
                 }
             })?;
         hop.options.truncate(options);
+        if settings.cookies {
+            let set = response.headers.iter().filter(|h| h.key == "set-cookie");
+            let set = set.map(|h| (hop.url.clone(), h.value.clone()));
+            exchange.set_cookies.extend(set);
+        }
         if exchange.incomplete
             || !settings.follow_redirects
             || !redirect(&mut hop, &response, remaining, settings.keep_method).map_err(unknown)?
@@ -219,6 +247,7 @@ fn execute(
     hop: &Resolved<'_>,
     started: Instant,
     send: &super::SendInput,
+    cookies: Vec<(String, String)>,
     stopped: &dyn Fn() -> bool,
     exchange: &mut Exchange,
 ) -> Result<Response, String> {
@@ -234,19 +263,12 @@ fn execute(
         // curl flushes the header dump before the body, even if killed before write-out.
         input.push_str("dump-header = \"/dev/stderr\"\n");
     }
-    let mut cookies = vec![];
-    if exchange.settings.cookies {
-        let mut values = vec![];
-        for row in send.connection.cookies_for(hop.url.path()) {
-            cookies.push(row.key.clone());
-            values.push(format!("{}={}", row.key, row.value));
-        }
-        if !values.is_empty() {
-            input.push_str(&format!(
-                "header = {}\n",
-                http::quoted(&format!("Cookie: {}", values.join("; ")))
-            ));
-        }
+    if !cookies.is_empty() {
+        let values: Vec<String> = cookies.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        input.push_str(&format!(
+            "header = {}\n",
+            http::quoted(&format!("Cookie: {}", values.join("; ")))
+        ));
     }
     if stopped() {
         return Err(CANCELLED.into());
@@ -327,7 +349,7 @@ fn execute(
         method: hop.method.into(),
         status: response.status,
         timing,
-        cookies,
+        cookies: cookies.into_iter().map(|(key, _)| key).collect(),
         protocol: match protocol {
             b"HTTP/1.0" => "HTTP/1.0",
             b"HTTP/1.1" => "HTTP/1.1",

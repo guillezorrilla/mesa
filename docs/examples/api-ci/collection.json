@@ -1,0 +1,98 @@
+{
+  "info": {
+    "name": "Harbor",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [],
+  "item": [
+    {
+      "name": "Ship",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('trace', pm.variables.replaceIn('{{$guid}}'));",
+              "pm.variables.set('dock', 'north');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('weight', () => pm.expect(body.weight).to.be.above(10));",
+              "pm.test('weight max', () => pm.expect(body.weight).to.be.at.most(42));",
+              "pm.test('crew', () => pm.expect(body.crew).to.have.lengthOf(2));",
+              "pm.test('crew more', () => pm.expect(body.crew.length).to.be.above(1));",
+              "pm.test('not sunk', () => pm.expect(body.state).to.not.eql('sunk'));",
+              "pm.test('has name', () => pm.expect(body.name).to.exist);",
+              "pm.test('no error', () => pm.expect(pm.response.text()).to.not.include('error'));",
+              "pm.test.skip('later', () => pm.expect(body.x).to.eql(1));",
+              "pm.collectionVariables.set('shipId', body.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Trace",
+            "value": "{{trace}}"
+          }
+        ],
+        "url": "{{host}}/ship?dock={{dock}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"a\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [
+        {
+          "name": "Found",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "url": "{{host}}/ship?dock=north"
+          },
+          "status": "OK",
+          "code": 200,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\":7,\"name\":\"Kelp\"}"
+        }
+      ]
+    },
+    {
+      "name": "Next",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('same', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().id).to.eql(7); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{host}}/ship/{{shipId}}"
+      }
+    }
+  ]
+}

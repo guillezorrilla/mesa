@@ -95,7 +95,7 @@ function Comparison({ result, exchanges }: { result: ApiResponse; exchanges?: Ex
     <div className="space-y-3">
       <h4 className="flex items-center gap-2 font-medium">
         <GitCompare className="size-4" />
-        {base.pinned ? 'Pinned example' : 'Other response'} / HTTP {before.status} to HTTP{' '}
+        {base.pinned ? 'Pinned response' : 'Other response'} / HTTP {before.status} to HTTP{' '}
         {result.status}
       </h4>
       {before.exchange?.originId &&

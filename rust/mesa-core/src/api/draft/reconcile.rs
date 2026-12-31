@@ -156,6 +156,7 @@ pub(super) fn resolve(input: &Value) -> Result<Value, Failure> {
     incoming.settings = mine.settings;
     // Checkout generation does not own local client choices or imported execution guards.
     incoming.client = mine.client;
+    incoming.examples = mine.examples;
     incoming.postman_id = mine.postman_id;
     incoming.requires_script |= mine.requires_script;
     if !mine.runner_hooks.empty() {

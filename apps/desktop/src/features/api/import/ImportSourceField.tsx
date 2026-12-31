@@ -26,7 +26,9 @@ function Picker({ folder, state }: { folder?: boolean; state: Selection }) {
         multiple
         className="hidden"
         aria-label={folder ? 'Postman dump folder' : 'Definition file'}
-        {...(folder ? { webkitdirectory: '' } : { accept: '.json,.yaml,.yml,.curl,.zip' })}
+        {...(folder
+          ? { webkitdirectory: '' }
+          : { accept: '.json,.yaml,.yml,.raml,.smithy,.xml,.jmx,.curl,.zip' })}
         disabled={disabled}
         onChange={(event) => {
           if (event.target.files) state.choose(event.target.files);
@@ -153,7 +155,7 @@ export function ImportSourceField(state: Selection) {
           className="h-52 font-mono text-xs"
           disabled={pending}
           value={text}
-          placeholder="Paste a cURL command, Postman JSON or OpenAPI definition"
+          placeholder="Paste a cURL command, an OpenAPI definition or an export from Postman, Insomnia, Hoppscotch, Thunder Client, SoapUI or JMeter"
           onChange={(e) => choose(e.target.value)}
         />
       ) : (
@@ -192,8 +194,8 @@ export function ImportSourceField(state: Selection) {
               )}
             </div>
             <p className="text-muted-foreground text-xs">
-              One ZIP or up to {limits.files} JSON, YAML or .curl files, {limits.perFileMiB} MiB
-              each, {limits.totalMiB} MiB total.
+              One ZIP or up to {limits.files} JSON, YAML, RAML, Smithy, XML, JMX or .curl files,{' '}
+              {limits.perFileMiB} MiB each, {limits.totalMiB} MiB total.
             </p>
           </div>
         </>

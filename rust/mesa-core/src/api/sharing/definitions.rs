@@ -298,6 +298,7 @@ impl Collection {
                 checks: vec![],
                 auth: blocked.then_some(api::Auth::Blocked),
                 params: vec![],
+                examples: vec![],
                 body_draft: None,
             });
         }
