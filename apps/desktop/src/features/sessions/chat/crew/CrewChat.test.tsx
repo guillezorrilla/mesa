@@ -133,7 +133,12 @@ function harbor() {
 const coordinator = managedRow('aaaaaaaa', { children: ['bbbbbbbb', 'cccccccc', 'dddddddd'] });
 const text = (node: Element | undefined | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
 
-async function chat(actions: Partial<CrewActions> = {}, crew = true) {
+async function chat(
+  actions: Partial<CrewActions> = {},
+  crew = true,
+  bridge = harbor().bridge,
+  row = coordinator,
+) {
   const all: CrewActions = {
     send: vi.fn(),
     stop: vi.fn(),
@@ -144,12 +149,12 @@ async function chat(actions: Partial<CrewActions> = {}, crew = true) {
   const byTestId = await renderWithMesa(
     <ChatPanel
       sessionId="aaaaaaaa"
-      row={coordinator}
+      row={row}
       acting={false}
       onSend={() => {}}
       {...(crew ? { crew: all, crewStamp: '' } : {})}
     />,
-    harbor().bridge,
+    bridge,
   );
   return { byTestId, actions: all };
 }
@@ -196,6 +201,37 @@ test('a delivery of child reports shows as one card, a row per report, the first
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Show as sent'),
   );
   expect(text(byTestId('report-card')[0])).toContain('[mesa] News from your child sessions');
+});
+
+test('bot reviews that reported done are grouped even while their sessions stay open', async () => {
+  const reviews = ['11111111', '22222222', '33333333', '44444444'].map((id, index) =>
+    worker(id, {
+      bot: 'reviews',
+      lastState: state(index === 3 ? 'working' : 'idle', 10),
+      report: { kind: 'done', at: ago(20), message: 'Reviewed' },
+    }),
+  );
+  const { bridge } = fakeBridge({
+    chat: () => envelope(chatOf([])),
+    sessions: () => envelope(reviews),
+    tasks: () => envelope({ tasks: [] }),
+    gates: () => envelope({ gates: [] }),
+    reports: () => envelope({ enabled: true, reports: [], questions: [] }),
+  });
+  const home = managedRow('aaaaaaaa', {
+    bot: 'reviews',
+    home: true,
+    children: reviews.map((r) => r.id),
+  });
+  const { byTestId } = await chat({}, true, bridge, home);
+  expect(text(byTestId('crew-strip')[0])).toContain('1 active · 3 finished');
+  await click(byTestId('crew-done-chip')[0]);
+  expect(byTestId('crew-chip').map((chip) => chip.dataset.phase)).toEqual([
+    'working',
+    'done',
+    'done',
+    'done',
+  ]);
 });
 
 test('the crew strip shows live workers by need, finished ones grouped, a chip opening its worker', async () => {

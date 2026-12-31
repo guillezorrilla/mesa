@@ -1,5 +1,12 @@
 import type { CrewRow, SessionState, Task, TreeRow } from '@mesa/core';
-import { crewTitle, duration, isInternalSession, relativeAgo, taskTitle } from '@mesa/core/browser';
+import {
+  crewTitle,
+  duration,
+  isInternalSession,
+  relativeAgo,
+  reportedState,
+  taskTitle,
+} from '@mesa/core/browser';
 
 /** Where a Crew card stands, as its icon, its colour on the bar and the header's count say it. */
 export type Phase =
@@ -62,7 +69,8 @@ const workerPhase = (row: CrewRow, asking: boolean): Phase => {
   if (asking || state === 'waiting-permission' || state === 'waiting-question') return 'needs-you';
   if (state === 'failed') return 'failed';
   if (state === 'done' || state === 'stopped' || row.endedAt) return 'done';
-  if (state === 'idle') return 'idle';
+  // A worker can report completion and keep its session open for follow-ups.
+  if (state === 'idle') return reportedState(row) === 'done' ? 'done' : 'idle';
   return state === 'queued' ? 'waiting' : 'working';
 };
 
