@@ -71,3 +71,16 @@ test('a queued follow-up leaves the worker permission request visible', () => {
   );
   expect(crewSummary(cards)).toBe('1 needs you');
 });
+
+test('a running follow-up ignores the previous task completion report', () => {
+  const worker = row('reuse001', 'idle');
+  worker.report = { kind: 'done', at: '2026-09-25T11:59:00.000Z', message: 'Reviewed' };
+  const cards = crewCards(
+    [task('t-follow', { state: 'running', worker: worker.id, startedAt: worker.lastState.at })],
+    [worker],
+    new Set(),
+    new Set(),
+    new Set(),
+  );
+  expect(crewSummary(cards)).toBe('1 idle');
+});

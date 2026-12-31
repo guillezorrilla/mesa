@@ -64,13 +64,14 @@ const COUNTED: [Phase, string][] = [
  * A worker's phase: waiting on a person (its state, or an open question to its parent) first,
  * then by its state.
  */
-const workerPhase = (row: CrewRow, asking: boolean): Phase => {
+const workerPhase = (row: CrewRow, asking: boolean, task?: Task): Phase => {
   const state = row.lastState.state;
   if (asking || state === 'waiting-permission' || state === 'waiting-question') return 'needs-you';
   if (state === 'failed') return 'failed';
   if (state === 'done' || state === 'stopped' || row.endedAt) return 'done';
-  // A worker can report completion and keep its session open for follow-ups.
-  if (state === 'idle') return reportedState(row) === 'done' ? 'done' : 'idle';
+  // A reused worker's report may belong to its previous task. Tasks settle in Rust.
+  if (state === 'idle' && !task && reportedState(row) === 'done') return 'done';
+  if (state === 'idle') return 'idle';
   return state === 'queued' ? 'waiting' : 'working';
 };
 
@@ -84,7 +85,7 @@ const taskPhase = (task: Task, worker: CrewRow | undefined, gated: boolean, aski
   if (task.state === 'cancelled') return 'cancelled';
   if (task.state === 'ready') return 'ready';
   if (task.state === 'pending') return 'waiting';
-  const phase = worker ? workerPhase(worker, asking) : 'working';
+  const phase = worker ? workerPhase(worker, asking, task) : 'working';
   return task.state === 'queued' && phase !== 'needs-you' ? 'waiting' : phase;
 };
 
