@@ -157,6 +157,7 @@ function FixTask(props: {
   task: string;
   confirm: () => Promise<boolean>;
   onTurn: (patch: Partial<Turn>) => void;
+  onSession: (id: string) => void;
 }) {
   const { conversation, turn } = props;
   const call = useCall();
@@ -177,6 +178,7 @@ function FixTask(props: {
           return undefined;
         }
         props.onTurn({ fix: conversation.session });
+        props.onSession(conversation.session);
         return warningOf(sent.data);
       }
       const opened = await call('sessions.open', {
@@ -191,6 +193,7 @@ function FixTask(props: {
         return undefined;
       }
       props.onTurn({ fix: opened.data.id });
+      props.onSession(opened.data.id);
       return warningOf(opened.data);
     });
   return (

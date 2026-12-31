@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   attached,
   button,
@@ -20,13 +20,13 @@ const question = 'Why was the order refused?';
 const answer = 'The handler requires a note.';
 const other = 'Unrelated answer';
 
-function Draft() {
+function Draft(props: { checkout?: string; onSession: (id: string) => void }) {
   const threads = useThreads(['draft']);
   return (
     <AskDialog
       {...threads}
       thread={{ ...threads.thread, kind: 'investigate' }}
-      source={{ project: 'lantern-cove', checkout }}
+      source={{ project: 'lantern-cove', checkout: props.checkout }}
       request={{
         id: 'a',
         name: 'Create order',
@@ -54,7 +54,7 @@ function Draft() {
       ]}
       onRequest={() => {}}
       onFile={() => {}}
-      onSession={() => {}}
+      onSession={props.onSession}
       close={() => {}}
     />
   );
@@ -98,7 +98,8 @@ test('a held checkout uses its session, matching the submitted turn before handi
       return envelope({ kind: 'fix', task: 'Make note optional' });
     },
   });
-  await renderWithMesa(<Draft />, bridge);
+  const onSession = vi.fn();
+  await renderWithMesa(<Draft checkout={checkout} onSession={onSession} />, bridge);
   await attached();
   await click(button('Ask in existing session'));
   await attached();
@@ -109,4 +110,44 @@ test('a held checkout uses its session, matching the submitted turn before handi
   await attached();
   expect(sent).toEqual([question, 'Make note optional']);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);
+  expect(onSession.mock.calls).toEqual([['reef']]);
+});
+
+test('a fix session opens as soon as it starts, in the mode sessions start in', async () => {
+  const opened: string[][] = [];
+  const { bridge } = fakeBridge({
+    'api investigate': (_, input) =>
+      envelope({
+        attachments: [],
+        suggestion: question,
+        revision: 'r1',
+        prompt: JSON.parse(input ?? '{}').question,
+      }),
+    open: (args) => {
+      opened.push([...args]);
+      return envelope({ id: opened.length === 1 ? 'reef' : 'mender' });
+    },
+    chat: () =>
+      envelope({
+        count: 2,
+        more: false,
+        messages: [
+          { id: 'ours', from: 'you', text: question, turnId: 't1', at },
+          { id: 'reply', from: 'agent', text: answer, turnId: 't1', at },
+        ],
+      }),
+    'api proposal': () => envelope({ kind: 'fix', task: 'Make note optional' }),
+  });
+  const onSession = vi.fn();
+  await renderWithMesa(<Draft onSession={onSession} />, bridge);
+  await attached();
+  await click(button('Start session'));
+  await attached();
+  expect(onSession).not.toHaveBeenCalled();
+  await click(button('Start fix session'));
+  await attached();
+  expect(opened).toHaveLength(2);
+  expect(opened[1]?.join(' ')).toContain('Make note optional');
+  expect(opened[1]?.join(' ')).not.toContain('mode');
+  expect(onSession.mock.calls).toEqual([['mender']]);
 });

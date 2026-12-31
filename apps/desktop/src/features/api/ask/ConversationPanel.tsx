@@ -152,6 +152,7 @@ function TurnView({
           <div className={`${PROSE} select-text`}>
             <MarkdownView
               text={answer}
+              wrap
               block={(code, language) =>
                 rendered &&
                 language === `mesa-${proposal}` &&
