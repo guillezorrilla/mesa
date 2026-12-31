@@ -1,5 +1,5 @@
 //! A portable request skeleton. Names, paths, descriptions and arbitrary keys can all contain secrets.
-use super::{Collection, Request};
+use super::{Check, Collection, Request};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -10,12 +10,17 @@ pub(super) fn portable(collection: &Collection, allow_capture: bool) -> Result<(
     check_requests(&collection.requests, allow_capture)
 }
 
-fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'static str> {
+fn http_only(requests: &[Request]) -> Result<(), &'static str> {
     if requests.iter().any(|r| r.client.is_some()) {
         return Err(
             "Templates support HTTP requests only. Select collections without protocol clients.",
         );
     }
+    Ok(())
+}
+
+fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'static str> {
+    http_only(requests)?;
     if requests.iter().any(|r| {
         let hooks = &r.runner_hooks;
         // Handoffs omit checks. A failed response must never become eligible for capture.
@@ -45,21 +50,80 @@ fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'sta
     Ok(())
 }
 
+/// A collection for Postman. What it cannot carry is named on its item, and a request that needs it
+/// is not sent, there or after an import here, until someone restores it.
 pub(super) fn postman(collection: &Collection) -> Result<Value, &'static str> {
-    templates(&collection.requests)
+    http_only(&collection.requests)?;
+    let mut document = templates(&collection.requests, true)?;
+    document["info"]["description"] = json!(
+        "Restore names, baseUrl, routes, query keys and bodies locally. Relink credentials and review disabled headers before sending. Status and time checks became tests. Each item names what else was left out. No scripts or examples were copied."
+    );
+    Ok(document)
+}
+
+const GUARD: &str = "throw new Error('Mesa left out scripts or run rules this request needs. Restore them, then delete this line.');";
+
+/// Numbers alone are carried, as a text to compare with could be private.
+fn carried(request: &Request, item: &mut Value) {
+    let mut lines = vec![];
+    let mut left = 0;
+    for check in &request.checks {
+        let claim = match check {
+            Check::Status(code) => format!("pm.response.to.have.status({code});"),
+            Check::WithinMs(ms @ 1..=65535) => {
+                format!("pm.expect(pm.response.responseTime).to.be.at.most({ms});")
+            }
+            _ => {
+                left += 1;
+                continue;
+            }
+        };
+        lines.push(format!(
+            "pm.test('Check {}', () => {{ {claim} }});",
+            lines.len() + 1
+        ));
+    }
+    let hooks = &request.runner_hooks;
+    let needed = request.requires_script || !hooks.empty();
+    let mut events = vec![];
+    if needed {
+        events.push(("prerequest", vec![GUARD.to_owned()]));
+    }
+    if !lines.is_empty() {
+        events.push(("test", lines));
+    }
+    if !events.is_empty() {
+        let event = |(listen, exec)| json!({"listen":listen,"script":{"type":"text/javascript","exec":exec}});
+        item["event"] = events.into_iter().map(event).collect();
+    }
+    let captures = hooks.captures().count();
+    let mut rest = hooks.clone();
+    rest.output = None;
+    rest.saves.clear();
+    let rules = request.requires_script || !rest.empty();
+    let named = [
+        (left > 0).then(|| format!("checks ({left})")),
+        (captures > 0).then(|| format!("captures ({captures})")),
+        rules.then(|| "scripts or run rules".to_owned()),
+    ];
+    let named: Vec<String> = named.into_iter().flatten().collect();
+    if !named.is_empty() {
+        item["request"]["description"] = json!(format!("Not copied: {}.", named.join(", ")));
+    }
 }
 
 pub(crate) fn request_template(mut request: Request, paths: bool) -> Result<Value, &'static str> {
     request.folder.clear();
-    let mut template = templates(std::slice::from_ref(&request))?;
+    let requests = std::slice::from_ref(&request);
+    check_requests(requests, false)?;
+    let mut template = templates(requests, false)?;
     if paths {
         template["item"][0]["request"]["url"] = json!(super::sharing::request_route(&request)?);
     }
     Ok(template)
 }
 
-fn templates(requests: &[Request]) -> Result<Value, &'static str> {
-    check_requests(requests, false)?;
+fn templates(requests: &[Request], carry: bool) -> Result<Value, &'static str> {
     let mut roots = Vec::new();
     let mut folders = HashMap::new();
     for (index, request) in requests.iter().enumerate() {
@@ -105,7 +169,10 @@ fn templates(requests: &[Request]) -> Result<Value, &'static str> {
         {
             row["body"] = json!({"mode":"raw","raw":format!("{{{{body{n}}}}}")});
         }
-        let item = json!({"name":format!("{method} request {n}"),"request":row});
+        let mut item = json!({"name":format!("{method} request {n}"),"request":row});
+        if carry {
+            carried(request, &mut item);
+        }
         if request.folder.is_empty() {
             roots.push(item);
         } else {

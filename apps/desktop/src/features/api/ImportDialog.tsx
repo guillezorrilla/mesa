@@ -115,12 +115,7 @@ export function ImportDialog({
       }
       submit={{
         testId: 'api-import-submit',
-        label:
-          pending && first
-            ? 'Checking revision...'
-            : pending
-              ? 'Reading...'
-              : label,
+        label: pending && first ? 'Checking revision...' : pending ? 'Reading...' : label,
         disabled,
         variant: replace ? 'destructive' : 'default',
       }}

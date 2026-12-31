@@ -1,10 +1,10 @@
 //! The files of one import by path, so a definition can name another. Only files the person chose
 //! are here: a link to anything else stays unread.
-use super::batch::Member;
+use super::batch::{Member, TOTAL};
 use super::{Value, document};
 use crate::api::contract::target;
 use serde_json::{Map, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 /// Where the other documents stand in the joined one.
@@ -15,6 +15,8 @@ pub(super) struct Files {
     /// None for a path that two files share.
     texts: BTreeMap<String, Option<String>>,
     used: RefCell<HashMap<String, String>>,
+    /// How much was joined for the whole import, as many files could each take in all the others.
+    joined: Cell<usize>,
 }
 
 impl Files {
@@ -31,6 +33,7 @@ impl Files {
         Self {
             texts,
             used: RefCell::default(),
+            joined: Cell::default(),
         }
     }
 
@@ -67,6 +70,9 @@ impl Files {
                 continue;
             }
             let text = self.texts.get(&path).and_then(Option::as_deref);
+            let bytes = self.joined.get() + text.map_or(0, str::len);
+            let text = text.filter(|_| bytes <= 4 * TOTAL);
+            self.joined.set(bytes);
             let mut part = text
                 .and_then(|text| document(text).ok())
                 .map_or(Value::Null, |(part, _)| part);
