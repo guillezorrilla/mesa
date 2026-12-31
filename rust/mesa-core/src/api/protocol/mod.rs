@@ -2,6 +2,7 @@
 mod graphql;
 mod grpc;
 mod kafka;
+mod mcp;
 mod messages;
 mod mqtt;
 mod soap;
@@ -54,9 +55,15 @@ pub enum Client {
         stream: Option<bool>,
         variables: String,
     },
+    #[serde(rename = "MCP")]
+    Mcp {
+        method: String,
+    },
     #[serde(rename = "SOAP")]
     Soap {
         action: String,
+        #[serde(default, skip_serializing_if = "soap::Version::is_default")]
+        version: soap::Version,
     },
     #[serde(rename = "SSE")]
     Sse {
@@ -182,12 +189,26 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
                 },
             );
         }
-        Client::Soap { action } => {
+        Client::Mcp { method } => {
+            mcp::validate(method)?;
+            header("Content-Type", "application/json");
+            header("Accept", "application/json, text/event-stream");
+        }
+        Client::Soap { action, version } => {
             if action.contains(['"', '\\']) || action.contains("{{") {
                 return Err("Enter a literal, unquoted SOAP action.".into());
             }
-            header("Content-Type", "text/xml; charset=utf-8");
-            header("SOAPAction", &format!("\"{action}\""));
+            // SOAP 1.2 moved the action into the media type.
+            match version {
+                soap::Version::V11 => {
+                    header("Content-Type", "text/xml; charset=utf-8");
+                    header("SOAPAction", &format!("\"{action}\""));
+                }
+                soap::Version::V12 => header(
+                    "Content-Type",
+                    &format!("application/soap+xml; charset=utf-8; action=\"{action}\""),
+                ),
+            }
         }
         Client::Sse { last_event_id, .. } => {
             // A peer-supplied resume ID must never be expanded as an environment variable.
@@ -233,8 +254,8 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
             let body = graphql::payload(&resolved.body, operation_name, variables)?;
             resolved.set_json_body(body);
         }
-        Client::Soap { .. } => {
-            soap::fault(&resolved.body)?;
+        Client::Soap { version, .. } => {
+            soap::fault(&resolved.body, *version)?;
         }
         Client::Sse { .. } => resolved.body.clear(),
         _ => {}
@@ -303,6 +324,7 @@ fn exchange(source: &str, follow: bool, emit: &mut Emit<'_>) -> Result<(), Strin
             method,
             expected,
         } => grpc::send(resolved, timeout, schema, method, expected, emit),
+        Client::Mcp { method } => mcp::send(resolved, timeout, method, emit),
         _ => wire::send(resolved, timeout, client, emit),
     }
 }

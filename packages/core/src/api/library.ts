@@ -92,7 +92,8 @@ export type ApiProtocol =
   | { kind: 'WebSocket'; binary?: boolean; expected: string }
   | { kind: 'gRPC'; expected?: string; schema: string; method: string }
   | { kind: 'GraphQL'; stream?: boolean; schema: string; operationName: string; variables: string }
-  | { kind: 'SOAP'; action: string }
+  | { kind: 'MCP'; method: string }
+  | { kind: 'SOAP'; action: string; version?: '1.1' | '1.2' }
   | { kind: 'SSE'; lastEventId: string; eventName: string };
 export type ApiQuery = { name: string; body: string; variables: Record<string, null> };
 export type ApiEvent =
@@ -115,6 +116,15 @@ export type ApiEvent =
   | { type: 'status'; status: number; contentType: string }
   | { type: 'graphql'; sequence?: number; data: unknown; errors: unknown[] | null }
   | { type: 'soap'; xml: string; fault: boolean }
+  | {
+      type: 'mcp';
+      sequence: number;
+      method: string;
+      result: unknown;
+      failed?: boolean;
+      /** Sent by the server while it worked on the answer. */
+      notice?: boolean;
+    }
   | {
       type: 'event';
       name: string;
@@ -147,6 +157,8 @@ export type ApiRequest = {
   runnerHooks?: {
     input?: { name: string; source: string } | null;
     output?: { name: string; source: string } | null;
+    /** Further captures of the same response. */
+    saves?: { name: string; source: string }[];
     waitMs?: number;
     showStatus?: boolean;
     blocked?: 'script' | 'package' | 'completion' | 'visualizer' | null;
@@ -154,11 +166,16 @@ export type ApiRequest = {
 };
 export type ApiCheck =
   | { kind: 'status'; value: number }
+  /** Codes or classes separated by commas, such as `200, 201` or `2xx`. */
+  | { kind: 'statusIn'; value: string }
   | { kind: 'withinMs'; value: number }
+  | { kind: 'bodyContains'; value: string }
   | { kind: 'jsonPointer'; value: string }
   /** An empty `equals` accepts any value. */
   | { kind: 'header'; value: { name: string; equals: string } }
   | { kind: 'jsonType'; value: { pointer: string; type: ApiJsonType } }
+  /** Text within a string or one item of an array, as JSON text. */
+  | { kind: 'jsonContains'; value: { pointer: string; contains: string } }
   /** `equals` is JSON text, since parsing would round a large ID. */
   | { kind: 'jsonEquals'; value: { pointer: string; equals: string } };
 export type ApiJsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
@@ -183,6 +200,7 @@ export type ApiSettings = {
   proxy?: boolean;
   privateCa?: boolean;
   clientCert?: boolean;
+  unixSocket?: boolean;
   cookies?: boolean;
   tls?: string;
 };
@@ -208,6 +226,7 @@ export type ApiConnection = {
   proxy?: string;
   privateCa?: string;
   clientCert?: string;
+  unixSocket?: string;
   cookies?: ApiCookie[];
 };
 export type ApiExchange = {

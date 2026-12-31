@@ -261,7 +261,12 @@ fn project(
         checks::protect_display(tests, response, &mut outcomes);
     }
     for (check, outcome) in tests.iter().zip(&mut outcomes) {
-        if let Check::Header { equals, .. } | Check::JsonEquals { equals, .. } = check
+        if let Check::Header { equals, .. }
+        | Check::JsonEquals { equals, .. }
+        | Check::JsonContains {
+            contains: equals, ..
+        }
+        | Check::BodyContains(equals) = check
             && unsafe_text(equals)
         {
             outcome.label = MASK.into();

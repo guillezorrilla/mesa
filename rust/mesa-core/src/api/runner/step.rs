@@ -1,18 +1,19 @@
-//! A capture lasts one step. The report is an allowlist, never a serialized exchange.
-use super::dataset;
-use crate::api::{Check, Pair, Request, Response, transport};
+//! A `previous` capture lasts one step. The report is an allowlist, never a serialized exchange.
+use super::{access::Taken, dataset};
+use crate::api::{Binding, Check, Pair, Request, Response, SendInput, transport};
 use serde_json::{Value, json};
 
 pub(super) fn report(
     request: &Request,
-    response: Result<Response, String>,
+    response: Received,
     stopped: Option<&str>,
     capture: Option<&str>,
-) -> (Value, Option<Pair>) {
-    let Ok(response) = response else {
+) -> (Value, Option<Pair>, Vec<Taken>) {
+    let Ok((response, taken)) = response else {
         return (
             json!({"passed": false, "error": stopped.unwrap_or("request"), "outcomes":[]}),
             None,
+            vec![],
         );
     };
     // Only numeric status and time labels are safe. Never copy expected/actual or paths to CI.
@@ -23,10 +24,13 @@ pub(super) fn report(
         .map(|(outcome, check)| {
             let label = match check {
                 Check::Status(_) | Check::WithinMs(_) => outcome.label.as_str(),
+                Check::StatusIn(_) => outcome.label.as_str(),
+                Check::BodyContains(_) => "Body contains text",
                 Check::JsonPointer(_) => "JSON contains path",
                 Check::Header { .. } => "Header check",
                 Check::JsonType { .. } => "JSON type",
                 Check::JsonEquals { .. } => "JSON value",
+                Check::JsonContains { .. } => "JSON contains value",
             };
             json!({"label": label, "passed": outcome.passed})
         })
@@ -42,27 +46,27 @@ pub(super) fn report(
     if let Some(reason) = stopped {
         result["passed"] = json!(false);
         result["error"] = json!(reason);
-        return (result, None);
+        return (result, None, vec![]);
     }
     if request.runner_hooks.wait_ms > 0 {
         result["waitMs"] = json!(request.runner_hooks.wait_ms);
     }
-    let output = request.runner_hooks.output.as_ref();
-    let path = output.map(|b| format!("/{}", b.source.replace('.', "/")));
-    let capture = path.as_deref().or(capture);
-    let mut previous = None;
-    if passed && let Some(pointer) = capture {
-        previous = serde_json::from_str::<Value>(&response.body)
+    if !passed {
+        return (result, None, vec![]);
+    }
+    let previous = capture.map(|pointer| {
+        serde_json::from_str::<Value>(&response.body)
             .ok()
             .and_then(|body| dataset::scalar(body.pointer(pointer)?))
             .filter(|value| value.len() <= 65536 && value != "[redacted]")
-            .map(|value| dataset::variable(output.map_or("previous", |b| &b.name), value));
-        if previous.is_none() {
-            result["passed"] = json!(false);
-            result["error"] = json!("capture");
-        }
+            .map(|value| dataset::variable("previous", value))
+    });
+    if matches!(previous, Some(None)) || taken.iter().any(|value| value.value.is_none()) {
+        result["passed"] = json!(false);
+        result["error"] = json!("capture");
+        return (result, None, vec![]);
     }
-    (result, previous)
+    (result, previous.flatten(), taken)
 }
 
 pub(super) fn mapped_input(request: &Request, row: &[Pair]) -> Result<Option<Pair>, &'static str> {
@@ -76,39 +80,38 @@ pub(super) fn mapped_input(request: &Request, row: &[Pair]) -> Result<Option<Pai
     Ok(Some(dataset::variable(&input.name, value.value.clone())))
 }
 
-pub(super) fn send(
-    request: &Request,
-    variables: &mut Vec<Pair>,
-    data_start: usize,
-    previous: Option<Pair>,
-    stopped: &dyn Fn() -> bool,
-) -> Result<Response, String> {
-    let initial = variables.len();
-    variables.extend(mapped_input(request, &variables[data_start..])?);
-    if let Some(pair) = previous {
-        variables.push(pair);
-    }
-    // A mapped value can fill a field but must not select the destination.
-    let allowed = if variables.len() == initial {
-        true
-    } else {
-        let actual = transport::origin(request, variables);
-        let count = variables.len();
-        for i in initial..count {
-            let placeholder = dataset::variable(&variables[i].key, "placeholder".into());
-            variables.push(placeholder);
+pub(super) type Received = Result<(Response, Vec<Taken>), String>;
+
+pub(super) fn send(input: &SendInput, stopped: &dyn Fn() -> bool) -> Received {
+    let request = &input.request;
+    let pointer = |binding: &Binding| format!("/{}", binding.source.replace('.', "/"));
+    let mut raw = vec![];
+    let response = transport::send_complete(input, stopped, &mut |response| {
+        if request.runner_hooks.output.is_none() {
+            return;
         }
-        let expected = transport::origin(request, variables);
-        variables.truncate(count);
-        matches!((actual, expected), (Ok(a), Ok(b)) if a == b)
-    };
-    let response = if allowed {
-        transport::send_until(request, variables, stopped)
-    } else {
-        Err("Invalid chained request.".into())
-    };
-    variables.truncate(initial);
-    if response.is_ok() && request.runner_hooks.wait_ms > 0 {
+        let body = serde_json::from_str::<Value>(&response.body).unwrap_or_default();
+        raw = request
+            .runner_hooks
+            .captures()
+            .map(|binding| body.pointer(&pointer(binding)).cloned())
+            .collect();
+    })?;
+    let shown = serde_json::from_str::<Value>(&response.body).unwrap_or_default();
+    let taken = request
+        .runner_hooks
+        .captures()
+        .zip(raw)
+        .map(|(binding, value)| Taken {
+            name: binding.name.clone(),
+            // What the report would mask stays with the server that sent it.
+            private: binding.private() || shown.pointer(&pointer(binding)) != value.as_ref(),
+            value: value
+                .and_then(|value| dataset::scalar(&value))
+                .filter(|value| value.len() <= 65536),
+        })
+        .collect();
+    if request.runner_hooks.wait_ms > 0 {
         use std::time::{Duration, Instant};
         let end = Instant::now() + Duration::from_millis(request.runner_hooks.wait_ms.into());
         while Instant::now() < end && !stopped() {
@@ -118,5 +121,5 @@ pub(super) fn send(
             );
         }
     }
-    response
+    Ok((response, taken))
 }

@@ -24,8 +24,8 @@ export function useDataset(fail: (message: string) => void) {
       setStatus('invalid');
       fail(message);
     }
-    const kind = /\.(csv|json)$/i.exec(picked.name)?.[1]?.toLowerCase();
-    if (!kind) return reject('Choose a .csv or .json file.');
+    const kind = /\.(csv|json|ndjson|jsonl)$/i.exec(picked.name)?.[1]?.toLowerCase();
+    if (!kind) return reject('Choose a .csv, .json, .ndjson or .jsonl file.');
     if (!picked.size || picked.size > 8 << 20)
       return reject('Choose a nonempty data file up to 8 MiB.');
     setStatus('loading');
@@ -35,7 +35,7 @@ export function useDataset(fail: (message: string) => void) {
       if (current !== revision.current) return;
       if (!read.trim()) return reject('The dataset is empty. Choose another file or enter rows.');
       setText(read);
-      setFormat(kind === 'json' ? 'json' : 'csv');
+      setFormat(kind === 'csv' || kind === 'json' ? kind : 'ndjson');
       setFile(picked);
       setStatus('ready');
     } catch {

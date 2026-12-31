@@ -16,6 +16,17 @@ impl Check {
             Self::Status(n) if !(100..=599).contains(n) => {
                 Err("Expected status must be 100 to 599.".into())
             }
+            Self::StatusIn(codes)
+                if !statuses(codes).any(|_| true) || !statuses(codes).all(|s| s.is_some()) =>
+            {
+                Err("List statuses such as 200, 201 or 2xx.".into())
+            }
+            Self::BodyContains(text) if text.is_empty() || text.len() > 512 => {
+                Err("Enter up to 512 bytes of text to find in the body.".into())
+            }
+            Self::BodyContains(text) if credential_text(text) => {
+                Err("Check for text that is not a credential.".into())
+            }
             Self::WithinMs(0) => Err("Enter a positive response time.".into()),
             Self::Header { name, .. } if !super::model::token(name) => {
                 Err("Enter a valid header name.".into())
@@ -42,9 +53,48 @@ impl Check {
                 }
                 Ok(())
             }
+            Self::JsonContains {
+                pointer: p,
+                contains,
+            } => {
+                pointer(p)?;
+                let part = serde_json::from_str::<Value>(contains)
+                    .ok()
+                    .filter(|v| !v.is_object() && !v.is_array() && v != "")
+                    .ok_or(r#"Enter the text or item to find as JSON, such as "open" or 42."#)?;
+                if private(p, &part) {
+                    return Err("Check the type of a private field instead of its value.".into());
+                }
+                if imprecise(&part) {
+                    return Err("This number exceeds the precision of an exact JSON check. Check its type instead.".into());
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
+}
+
+/// As Postman's `include`: part of a string, or an equal item of an array.
+fn includes(value: &Value, part: &Value) -> bool {
+    match (value, part) {
+        (Value::String(text), Value::String(part)) => text.contains(part.as_str()),
+        (Value::Array(items), part) => items.iter().any(|v| !imprecise(v) && v == part),
+        _ => false,
+    }
+}
+
+/// The first and last status of each listed code or class, or none for one that is neither.
+fn statuses(codes: &str) -> impl Iterator<Item = Option<(u16, u16)>> + '_ {
+    codes.split(',').map(|code| {
+        let code = code.trim();
+        let (first, last) = match code.strip_suffix("xx") {
+            Some(class) if class.len() == 1 => (format!("{class}00"), format!("{class}99")),
+            _ => (code.into(), code.into()),
+        };
+        let range = (first.parse().ok()?, last.parse().ok()?);
+        (first.len() == 3 && (100..=599).contains(&range.0)).then_some(range)
+    })
 }
 
 // An empty pointer is the whole body.
@@ -66,7 +116,10 @@ fn response_json(checks: &[Check], response: &Response) -> Option<Value> {
         .any(|c| {
             matches!(
                 c,
-                Check::JsonPointer(_) | Check::JsonType { .. } | Check::JsonEquals { .. }
+                Check::JsonPointer(_)
+                    | Check::JsonType { .. }
+                    | Check::JsonEquals { .. }
+                    | Check::JsonContains { .. }
             )
         })
         .then(|| serde_json::from_str::<Value>(&response.body).ok())
@@ -97,6 +150,23 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
             response.status.to_string(),
             response.status == *code,
         ),
+        Check::StatusIn(codes) => (
+            format!("Status is one of {}", clip(codes)),
+            clip(codes),
+            response.status.to_string(),
+            statuses(codes)
+                .flatten()
+                .any(|(first, last)| (first..=last).contains(&response.status)),
+        ),
+        Check::BodyContains(text) => {
+            let found = response.body.contains(text.as_str());
+            (
+                format!("Body contains {}", clip(text)),
+                clip(text),
+                if found { "Found" } else { "Not found" }.into(),
+                found,
+            )
+        }
         Check::WithinMs(ms) => (
             format!("Response within {ms} ms"),
             format!("{ms} ms or less"),
@@ -155,6 +225,17 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
                 },
             ),
             field(p).is_some_and(|v| JsonType::of(v) == *r#type),
+        ),
+        Check::JsonContains {
+            pointer: p,
+            contains,
+        } => (
+            format!("{} contains {}", place(p), clip(contains)),
+            clip(contains),
+            field(p).map_or_else(|| absent(p), |v| shown(p, v)),
+            field(p).is_some_and(|v| {
+                serde_json::from_str(contains).is_ok_and(|part| includes(v, &part))
+            }),
         ),
         Check::JsonEquals { pointer: p, equals } => (
             format!("{} equals {}", place(p), clip(equals)),

@@ -156,6 +156,13 @@ export const apiCommands = {
     () => ['api', 'run'],
     (data) => JSON.stringify(data),
   ),
+  'api.report': commandWithStdin<
+    { format: 'junit' | 'html'; report: ApiRunReport },
+    { text: string }
+  >(
+    ({ format }) => ['api', 'report', format],
+    ({ report }) => JSON.stringify(report),
+  ),
   'api.cancelRun': commandWithStdin<{ runId: string }, { cancelled: boolean }>(
     () => ['api', 'cancel'],
     (data) => JSON.stringify(data),

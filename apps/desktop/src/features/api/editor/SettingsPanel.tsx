@@ -41,6 +41,7 @@ export function SettingsPanel({
       | 'proxy'
       | 'privateCa'
       | 'clientCert'
+      | 'unixSocket'
       | 'cookies',
     title: string,
     description: string,
@@ -134,6 +135,11 @@ export function SettingsPanel({
             'proxy',
             'HTTP proxy',
             'Enter the proxy origin for this HTTPS send. Off connects directly.',
+          )}
+          {toggle(
+            'unixSocket',
+            'Unix domain socket',
+            'Connect through a local socket. The URL still names the host and path.',
           )}
           {toggle(
             'verifyTls',

@@ -1,7 +1,7 @@
 # ADR-0064: API Studio translates a bounded subset of Postman events
 
 Status: accepted
-Date: 2026-12-29
+Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs
 
 ## Context
 
@@ -16,9 +16,9 @@ Rust checks every selected request before starting curl. A blocked request stops
 | Capability | Desktop and local or user-run CI |
 | --- | --- |
 | Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
-| HTTP application tests | CSV or JSON rows, one-step scalar capture, bail, cancellation, time limit |
+| HTTP application tests | CSV, JSON or NDJSON rows, scalar captures, bail, cancellation, time limit, repeated steps |
 | Pre-request hooks | One dataset column mapped to a variable for this request |
-| Post-response hooks | Up to 32 status or response-time assertions, one named scalar capture, one status view and bounded completion waits |
+| Post-response hooks | Up to 32 assertions, named scalar captures, one status view and bounded completion waits |
 | Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
 | Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |
 | Visualizers | One fixed status template rendered as a native Mesa badge. No HTML, custom templates or browser scripts |
@@ -46,9 +46,29 @@ pm.test('read', () => {
 
 Mesa measures the exchange in integer milliseconds, excluding callback delays. The example becomes a 499 ms inclusive limit. The translator accepts `below(2..65535)` and `at.most(1..65535)` with one decimal integer literal. Unsupported syntax, missing completion, unrecognized packages and incompatible visualizers block the request. Disabled events are ignored.
 
+### Assertion grammar
+
+The translator reads the common shapes below. Comments, optional semicolons, `const`, `let` and `var` names for the parsed body, bracket paths such as `body.tags[0]` and arrow functions without braces are accepted. Anything else blocks the request.
+
+| Postman | Mesa |
+| --- | --- |
+| `pm.response.to.have.status(201)`, `pm.expect(pm.response.code).to.eql(201)` | Status equals |
+| `.to.be.oneOf([200, 201])` on the status, `pm.response.to.be.success`, `ok`, `clientError` and the other named classes | Status is one of codes or classes |
+| `pm.expect(pm.response.text()).to.include('x')` | Body contains text, case-sensitive |
+| `pm.response.to.have.header('X')`, `pm.response.headers.get('X')` compared with text | Header check |
+| `eql`, `equal` or `property('k', value)` on a body path, with a string, number, boolean or null | JSON value |
+| `.to.include('x')` on a body path | JSON value contains: part of a string, or an equal item of an array |
+| `.to.be.an('array')` and the other JSON types | JSON type |
+| `.to.have.property('k')`, `.to.not.be.undefined` | JSON contains path |
+| `tests['name'] = responseCode.code === 200` | The matching check |
+| `pm.environment.set`, `pm.collectionVariables.set`, `pm.globals.set`, `pm.variables.set` from a body path | A capture for the rest of the run |
+| `console.log` with plain arguments | Nothing |
+
+Still blocked: `above` and `not` on a body path, `exist`, array lengths, conditions, loops, `pm.sendRequest`, `pm.require` and comparisons with a sensitive field. A test that asserts nothing is refused, as it would always pass.
+
 ### Isolation and limits
 
-Only the configured HTTP request can reach the network. Hooks have no process, file, environment, clock, profile, UI or transport interface. The run reads mapped inputs only from the current data row. Mapped values cannot choose a different origin. Output comes from the redacted JSON response after checks pass. All captures last only until the next selected request in the same row. Nothing writes back to the collection or environment. Select trusted destinations and datasets, since a request can transmit a mapped value to its configured server.
+Only the configured HTTP request can reach the network. Hooks have no process, file, environment, clock, profile, UI or transport interface. The run reads mapped inputs only from the current data row. Mapped values cannot choose a different origin. Captures are read after checks pass. A named capture lasts for the rest of the run, across rows, and overrides a saved variable of its name, as in Postman. When the request that supplies it fails, later uses fail too and nothing stale is sent. A capture that Mesa would mask, or that fills a credential header, returns only to the origin that gave it. It never enters the report. Nothing writes back to the collection or environment. Select trusted destinations and datasets, since a request can transmit a mapped value to its configured server.
 
 Reimport a collection to translate direct JSON comparisons such as `pm.expect(pm.response.json().flags.enabled).to.eql(true)` into editable JSON equality checks. Both `equal` and `eql` accept literal `true`, `false` and `null` on ordinary dotted fields. Missing fields fail even for null. Sensitive paths, array indexing, computed expressions, coercion and other literals remain unsupported and block the run before sending. Mesa never evaluates the script.
 
@@ -70,7 +90,10 @@ jq '{collection: ., folder: "Fleet", runId: "fixture-1", bail: true,
 - To run a subset, replace `order` with `"selection": ["start-id", "finish-id"]`, using IDs from the same collection. This list sets both membership and execution order. Null, empty, duplicate, unknown or out-of-folder selections and supplying both lists are invalid. Only selected items undergo execution preflight. The complete input must still decode as a Mesa plan.
 - Enabled `variables` pairs override collection variables. Dataset columns override both. JSON dataset text is an array of objects with scalar string, boolean or number values. Use trusted data because variables can set destinations.
 - `captures` maps request IDs to JSON pointers. A successful step can provide a scalar of up to 64 KiB as `{{previous}}` to the next step in that row. The capture cannot change its origin. It is cleared on failure and at row boundaries.
-- Requests with inherited or unresolved authorization, credential headers or per-send connection material require an individual send. File and multipart drafts require an individual send so the user can confirm the files. Redacted response values cannot be chained.
+- `once` holds private variables and `connection` holds sign-in, cookies, proxy, certificate or socket material, both for `connection.origin` only. Mesa checks before the first send that every request needing them goes to that origin, that sign-in values are usable and that each request resolves, and refuses the run otherwise. They are not saved or reported.
+- `retry` sends chosen steps again: `[{"row":2,"requestIndex":1}]`, as an earlier report of the same plan names them. Mesa adds the earlier steps of that row whose captures they read, and sends nothing else.
+- `load` repeats the selection from 1 to 20 `users` for up to 60 seconds (`durationMs`), against localhost or a loopback IP only. Each user has its own captures. `maxFailedPercent` (0 by default) and `maxP95Ms` decide the result. The report has `load` with counts, throughput, percentiles by nearest rank, failures by kind and requests still `unfinished` at the end, and no steps. The run fails when one of those had waited longer than `maxP95Ms`, or without it longer than twice the slowest answer and at least a second.
+- File and multipart drafts require an individual send so the user can confirm the files. A redacted value cannot be chained through `previous`.
 - The runner accepts up to 8 MiB of UTF-8 for the whole plan including JSON escaping, 128 columns, 1,000 steps total and `timeoutMs` up to 300000 (default). Per-request timeouts and transport size limits still apply. A failure stops the run when `bail` is true. HTTP status is an assertion only when configured.
 - Supply a unique `runId` of 1 to 64 letters, digits or hyphens for cancellation. From the same profile, pipe `{"runId":"fixture-1"}` to `mesa api cancel --json`. Mesa reserves the ID after parsing the plan, before decoding rows. Cancellation stops the active curl and later requests. The deadline includes per-row preflight. Stopping there yields an empty step list. Stopping after an HTTP response keeps its status, timing and completed check outcomes, marks the step failed and omits the capture and completed wait time. It cannot undo an exchange already sent.
 - A valid run returns a report in `data`, including failures. Exit codes are 0 for passing, 1 for failed or bailed, 2 for invalid or unsupported input, 9 for the run timeout and 130 for cancellation. Rows start at 1. Each `requestIndex` starts at 0 in the original collection. Reports omit names, IDs, URLs, payloads, headers, variables, pointer text, raw transport errors and script source.
@@ -95,8 +118,14 @@ printf '%s\n' "$result" | jq -e 'select(.ok == true) | .data' > report.json || {
 exit "$code"
 ```
 
-The report contains no browser interactions, user-interface assertions, multi-user load statistics or hosted job history. A private runner must supply its own job scheduling, network access and artifact retention. HTTP timing depends on the host and network.
+`mesa api report junit` and `mesa api report html` turn that `report.json` on stdin into a file for the CI server. Steps that did not run are listed as skipped. Names stay out, as in the JSON.
+
+The report contains no browser interactions, user-interface assertions or hosted job history. A private runner must supply its own job scheduling, network access and artifact retention. HTTP timing depends on the host and network.
 
 ## Evidence
 
 The CLI cases `api_collection_run` and `api_collection_run_hooks` use a fixture home and a fake curl. The hooks case checks inherited mappings, grouped timing limits, unavailable packages, unsupported templates, completion deadlines, interrupted reports and cancellation. The desktop case `collection run` uses the shared test bridge. The CLI and desktop tests share `selectedRun.json` for two rows in index order 2, 1 with a skipped script and an HTTP 422 on row two against an expected 200. The CLI comparison allows only elapsed time to vary. The desktop bridge simulates the compact response and checks the download payload. The hook timeout cases share `hookTimeout.json`. These are isolated fixtures. Live execution, CI infrastructure and a script runtime are outside this evidence.
+
+The cases in `app_api_postman.rs` cover import fidelity, each accepted assertion with a false twin, blocked syntax, sign-in and token reuse, refusal at another origin, NDJSON, both report formats, repeated steps and load limits.
+
+On 2026-12-30 one invented collection ran against the same loopback server in Postman CLI 1.75.0 (signed out) and in Mesa. It had Basic sign-in, a token captured into inherited Bearer auth, a path variable, a form body, a GraphQL body and one failing request. Both passed four requests, failed the same one and exited 1. The server received the same methods, paths, credentials and bodies, except that Mesa encodes a form space as `+` and Postman as `%20`. The fixture includes `include` on a body path, which Mesa first refused and now translates.

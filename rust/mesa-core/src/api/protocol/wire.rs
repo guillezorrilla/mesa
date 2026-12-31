@@ -4,7 +4,7 @@ use crate::shared::{net::http, process};
 use serde_json::json;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, SocketAddr};
-use std::process::{Command, Stdio};
+use std::process::{ChildStdout, Command, Stdio};
 
 const LIMIT: u64 = 4 << 20;
 const FAILED: &str = "Local request failed. Check the peer and request timeout.";
@@ -52,6 +52,15 @@ pub(super) fn send(
     client: &Client,
     emit: &mut Emit<'_>,
 ) -> Result<(), String> {
+    exchange(&request, timeout, |reader| inspect(reader, client, emit))
+}
+
+/// One curl, stopped as soon as `read` has what it needs.
+pub(super) fn exchange(
+    request: &Resolved<'_>,
+    timeout: u64,
+    read: impl FnOnce(BufReader<ChildStdout>) -> Result<sse::End, String>,
+) -> Result<(), String> {
     let mut curl = Command::new(process::program(http::CURL))
         .env_clear()
         .args(["-q", "--no-buffer", "-K", "-"])
@@ -60,19 +69,15 @@ pub(super) fn send(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| "Could not start curl.")?;
-    let mut read = || {
+    let run = || {
         curl.stdin
             .take()
             .ok_or(FAILED)?
             .write_all(request.curl_input(timeout).as_bytes())
             .map_err(|_| FAILED)?;
-        inspect(
-            BufReader::new(curl.stdout.take().ok_or(FAILED)?),
-            client,
-            emit,
-        )
+        read(BufReader::new(curl.stdout.take().ok_or(FAILED)?))
     };
-    let result = read();
+    let result = run();
     if !matches!(result, Ok(sse::End::Eof)) {
         let _ = curl.kill();
     }
@@ -83,7 +88,15 @@ pub(super) fn send(
     Ok(())
 }
 
-fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result<sse::End, String> {
+pub(super) struct Reply<R> {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub mime: String,
+    /// At most one byte over the limit, so a reader can tell a cut body from a whole one.
+    pub body: std::io::Take<R>,
+}
+
+pub(super) fn reply<R: BufRead>(reader: R) -> Result<Reply<R>, String> {
     let mut head = reader.take(128 << 10);
     let (status, headers) = loop {
         let mut bytes = vec![];
@@ -105,9 +118,24 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
         .find(|(k, _)| k == "content-type")
         .and_then(|(_, v)| v.split(';').next())
         .unwrap_or_default()
-        .trim();
+        .trim()
+        .to_owned();
+    Ok(Reply {
+        status,
+        headers,
+        mime,
+        body: head.into_inner().take(LIMIT + 1),
+    })
+}
+
+fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result<sse::End, String> {
+    let Reply {
+        status,
+        mime,
+        mut body,
+        ..
+    } = reply(reader)?;
     emit(json!({"type":"status","status":status,"contentType":mime}))?;
-    let mut body = head.into_inner().take(LIMIT + 1);
     let end = if matches!(
         client,
         Client::GraphQL {
@@ -148,7 +176,9 @@ fn inspect(reader: impl BufRead, client: &Client, emit: &mut Emit<'_>) -> Result
             .map_err(|_| "Expected UTF-8 response text.")?;
         let event = match client {
             Client::GraphQL { .. } => graphql::response(&text)?,
-            Client::Soap { .. } => json!({"type":"soap","fault":soap::fault(&text)?,"xml":text}),
+            Client::Soap { version, .. } => {
+                json!({"type":"soap","fault":soap::fault(&text, *version)?,"xml":text})
+            }
             _ => unreachable!(),
         };
         emit(event)?;

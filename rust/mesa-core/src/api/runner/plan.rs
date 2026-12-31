@@ -20,8 +20,16 @@ pub(super) struct Plan {
     #[serde(default, deserialize_with = "selection")]
     selection: Option<Vec<String>>,
     pub dataset: Option<Dataset>,
+    /// Steps of an earlier report to send again, with those that supply their values.
+    pub retry: Option<Vec<super::pass::Retry>>,
+    pub load: Option<super::load::Load>,
     #[serde(default)]
     pub captures: HashMap<String, String>,
+    /// Private variables and connection material for `connection.origin` only.
+    #[serde(default)]
+    pub once: Vec<Pair>,
+    #[serde(default)]
+    pub connection: crate::api::transport::Connection,
     #[serde(default)]
     pub bail: bool,
     pub run_id: Option<String>,
@@ -84,7 +92,7 @@ impl Plan {
         serde_json::from_str(input).map_err(|_| invalid_plan(input))
     }
 
-    pub fn steps(&self) -> Result<Vec<(usize, &Request)>, Failure> {
+    pub fn steps(&self) -> Result<Vec<(usize, Request)>, Failure> {
         let folder = self.folder.as_deref().unwrap_or("");
         if self.selection.is_some() && self.order.is_some() {
             return Err(Failure::usage("Use selection or order, not both."));
@@ -123,17 +131,6 @@ impl Plan {
                     "{path} - Collection runs support HTTP requests only. No requests sent."
                 )));
             }
-            let settings = &request.settings;
-            if request.auth.is_some()
-                || settings.proxy
-                || settings.private_ca
-                || settings.client_cert
-                || settings.cookies
-            {
-                return Err(Failure::usage(format!(
-                    "{path} - Use an individual send to confirm authorization or connection settings."
-                )));
-            }
             if let Some(draft) = &request.body_draft {
                 if draft.is_upload() {
                     return Err(Failure::usage(format!(
@@ -165,6 +162,13 @@ impl Plan {
                     .validate()
                     .map_err(|e| Failure::usage(format!("{path} - {e}")))?;
             }
+            let mut request = request.clone();
+            request
+                .authorize(&self.collection.authorization)
+                .map_err(|e| {
+                    Failure::usage(format!("{path} - {}", e.message))
+                        .with(json!({"reason":"authorization","path":path}))
+                })?;
             steps.push((index, request));
         }
         if steps.is_empty() {

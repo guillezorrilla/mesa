@@ -9,6 +9,7 @@ export const clients: Record<string, ApiProtocol | undefined> = {
   Kafka: { kind: 'Kafka', operation: 'Consume', topic: '', offset: '0', count: 1, expected: '' },
   MQTT: { kind: 'MQTT', topic: '', expected: '' },
   gRPC: { kind: 'gRPC', schema: '', method: '' },
+  MCP: { kind: 'MCP', method: 'tools/list' },
   SOAP: { kind: 'SOAP', action: '' },
   SSE: { kind: 'SSE', lastEventId: '', eventName: '' },
 };

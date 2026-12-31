@@ -37,7 +37,7 @@ fn environment_honors_disabled_and_secret_rows() {
     assert!(!vars[0].enabled);
     assert_eq!(vars[0].value, "https://example.test");
     assert!(vars[1].value.is_empty());
-    assert!(parse(r#"{"swagger":"2.0","paths":{}}"#).is_err());
+    assert!(parse(r#"{"swagger":"1.2","paths":{}}"#).is_err());
 }
 
 #[test]
@@ -65,6 +65,76 @@ paths:
     assert!(!format!("{preview:?}").contains("do-not-copy"));
     let json = parse(r#"{"openapi":"3.1.0","paths":{"/items":{"post":{}}}}"#).unwrap();
     assert_eq!(json.collections[0].requests[0].url, "{{baseUrl}}/items");
+}
+
+#[test]
+fn swagger_and_local_references_become_ready_requests() {
+    let doc = serde_json::json!({
+        "swagger":"2.0", "host":"harbor.invalid", "basePath":"/v1", "schemes":["http","https"],
+        "securityDefinitions":{"login":{"type":"basic"}}, "security":[{"login":[]}],
+        "parameters":{"port":{"in":"query","name":"port","required":true,"type":"string"}},
+        "definitions":{
+            "Ship":{"properties":{"name":{"type":"string"},"size":{"enum":["small"]},
+                "crew":{"type":"array","items":{"$ref":"#/definitions/Crew"}}}},
+            "Crew":{"properties":{"age":{"type":"integer"},"password":{"type":"string"}}},
+            "Loop":{"properties":{"next":{"$ref":"#/definitions/Loop"}}}
+        },
+        "paths":{
+            "/ships/{id}":{"put":{"description":"Rename a ship.","parameters":[
+                {"$ref":"#/parameters/port"},
+                {"in":"body","name":"ship","schema":{"$ref":"#/definitions/Ship"}}],
+                "responses":{"200":{}}}},
+            "/loop":{"post":{"parameters":[{"in":"body","name":"b","schema":{"$ref":"#/definitions/Loop"}}]}}
+        }
+    });
+    let preview = parse(&doc.to_string()).unwrap();
+    let find = |method: &str| {
+        let mut all = preview.collections[0].requests.iter();
+        all.find(|r| r.method == method).unwrap()
+    };
+    let put = find("PUT");
+    assert_eq!(
+        put.url,
+        "https://harbor.invalid/v1/ships/{{id}}?port={{port}}"
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&put.body).unwrap(),
+        serde_json::json!({"name":"example","size":"small","crew":[{"age":1}]})
+    );
+    assert!(put.description.starts_with("Rename a ship."));
+    assert_eq!(serde_json::json!(put.auth), "basic");
+    assert_eq!(put.checks.len(), 1);
+    // A schema that contains itself ends, and leaves the body to the reader.
+    assert!(find("POST").body.is_empty());
+    assert!(preview.warnings.iter().any(|w| w.contains("references")));
+}
+
+#[test]
+fn openapi_reads_mixed_schemas_and_skips_what_it_never_uses() {
+    let big = "x".repeat(1 << 20);
+    let paths: serde_json::Map<String, serde_json::Value> = (0..20)
+        .map(|i| {
+            let answer = serde_json::json!({"$ref":"#/components/responses/Big"});
+            (
+                format!("/{i}"),
+                serde_json::json!({"get":{"responses":{"200":answer}}}),
+            )
+        })
+        .collect();
+    let mut doc = serde_json::json!({"openapi":"3.0.0","paths":paths,"components":{
+        "responses":{"Big":{"description":big}},
+        "schemas":{"Base":{"properties":{"id":{"type":"integer"}}}}}});
+    doc["paths"]["/ships"] = serde_json::json!({"post":{"requestBody":{"content":{"application/json":{"schema":{
+        "allOf":[{"$ref":"#/components/schemas/Base"},{"$ref":"other.yaml"}],
+        "properties":{"name":{"type":"string"}}}}}}}});
+    let preview = parse(&doc.to_string()).unwrap();
+    let requests = &preview.collections[0].requests;
+    assert_eq!(requests.len(), 21);
+    let ships = requests.iter().find(|r| r.method == "POST").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&ships.body).unwrap(),
+        serde_json::json!({"id":1,"name":"example"})
+    );
 }
 
 #[test]

@@ -8,7 +8,9 @@ import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { usePlace } from '@/lib/place/usePlace';
+import { RunAccessPanel } from './RunAccessPanel';
 import { RunDataPanel } from './RunDataPanel';
+import { RunLoadPanel } from './RunLoadPanel';
 import { RunReportPanel } from './RunReportPanel';
 import { RunRequestsPanel } from './RunRequestsPanel';
 import { type RunTab, useCollectionRun } from './useCollectionRun';
@@ -23,6 +25,8 @@ const unsupported = {
 const tabs: [RunTab, string][] = [
   ['requests', 'Requests'],
   ['data', 'Data'],
+  ['access', 'Private values'],
+  ['load', 'Load'],
   ['results', 'Results'],
 ];
 
@@ -103,20 +107,24 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
         testId: 'api-run-submit',
         disabled: !s.canRun,
       }}
-      onSubmit={s.run}
+      onSubmit={() => s.run()}
     >
       <TabLine
         label="Collection runner"
         look="pill"
         className="overflow-x-auto border-b px-4 py-1 *:focus-visible:ring-inset"
-        tabs={tabs}
+        tabs={tabs.filter(([tab]) => tab !== 'access' || s.access.needed || s.tab === 'access')}
         value={s.tab}
         onChange={s.setTab}
       />
       <div role="tabpanel" aria-label={s.tab} className="grid min-w-0 gap-4 text-sm">
         {s.tab === 'results' ? (
           s.report ? (
-            <RunReportPanel report={s.report} collection={collection} />
+            <RunReportPanel
+              report={s.report}
+              collection={collection}
+              rerun={s.canRun ? s.run : undefined}
+            />
           ) : (
             <CenteredState
               icon={ListChecks}
@@ -126,7 +134,15 @@ function CollectionRunDialog({ collection, environment, close }: Props & { close
           )
         ) : (
           <fieldset disabled={s.running} inert={s.running} className="grid min-w-0 gap-4">
-            {s.tab === 'data' ? <RunDataPanel data={s.data} /> : <RunRequestsPanel run={s} />}
+            {s.tab === 'data' ? (
+              <RunDataPanel data={s.data} />
+            ) : s.tab === 'access' ? (
+              <RunAccessPanel access={s.access} />
+            ) : s.tab === 'load' ? (
+              <RunLoadPanel load={s.load} />
+            ) : (
+              <RunRequestsPanel run={s} />
+            )}
           </fieldset>
         )}
         {s.selected.some((r) => !r.settings.verifyTls) && (

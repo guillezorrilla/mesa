@@ -1,13 +1,20 @@
 //! Replay in row-major order. Only structural coordinates and check outcomes leave the run.
+mod access;
 mod dataset;
+mod load;
+mod pass;
 mod plan;
+pub(super) mod report;
 mod step;
 
 use crate::agents::ask::{self, Named, Scope};
+use crate::api::Pair;
 use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
 };
+use access::Access;
+use pass::Pass;
 use plan::Plan;
 use serde::Deserialize;
 use serde_json::json;
@@ -59,7 +66,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         .as_deref()
         .map(|id| begin(call, id))
         .transpose()?;
-    let rows = dataset::rows(plan.dataset.take()).map_err(Failure::usage)?;
+    let rows = pass::rows(plan.dataset.take())?;
     let steps = plan.steps()?;
     let planned = rows.len() * steps.len();
     let limit = plan.timeout_ms.unwrap_or(300_000);
@@ -79,90 +86,107 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
         }
     };
     let mut variables = plan.collection.variables.clone();
-    variables.extend_from_slice(&plan.variables);
-    let mut reserved = std::collections::HashSet::new();
-    if !plan.captures.is_empty() {
-        reserved.insert("previous");
+    variables.append(&mut plan.variables);
+    let access = Access {
+        once: std::mem::take(&mut plan.once)
+            .into_iter()
+            .filter(|v| v.enabled)
+            .collect(),
+        connection: std::mem::take(&mut plan.connection),
+    };
+    if !access.once.is_empty() && access.connection.origin.is_none() {
+        return Err(Failure::usage(
+            "Supply connection.origin with once. Private values go to that origin only.",
+        ));
     }
+    let mut captured: Vec<&str> = vec![];
     for (index, request) in &steps {
-        if let Some(binding) = &request.runner_hooks.output {
+        let path = format!("/collection/requests/{index}");
+        let mut names = vec![];
+        if plan.captures.contains_key(&request.id) {
+            names.push("previous");
+        }
+        for binding in request.runner_hooks.captures() {
             if binding.name == "previous" && !plan.captures.is_empty() {
                 return Err(Failure::usage(format!(
-                    "/collection/requests/{index} - The name previous is reserved for step captures."
+                    "{path} - The name previous is reserved for step captures."
                 )));
             }
-            reserved.insert(&binding.name);
+            names.push(&binding.name);
         }
-        for (row, data) in rows.iter().enumerate() {
+        for (row, data) in &rows {
             if let Some(reason) = stop_reason() {
                 return Ok(finish(call, reason, planned, 0, vec![]));
             }
             let mapped = step::mapped_input(request, data).map_err(|_| {
                 Failure::usage(format!(
-                    "/collection/requests/{index} - Missing mapped column in row {}. Nothing sent.",
-                    row + 1
+                    "{path} - Missing mapped column in row {}. Nothing sent.",
+                    row
                 ))
             })?;
-            let inputs = variables.iter().chain(data).chain(&mapped);
-            if !crate::api::transport::public_headers(&request.headers, inputs) {
-                return Err(Failure::usage(format!(
-                    "/collection/requests/{index} - Use an individual send to confirm credential or unresolved header names in row {}. Nothing sent.",
-                    row + 1
-                )));
+            let inputs: Vec<Pair> = variables
+                .iter()
+                .chain(data)
+                .chain(&mapped)
+                .cloned()
+                .collect();
+            access.preflight(request, &inputs, &captured, &path, *row)?;
+            if plan.load.is_some() {
+                load::local(request, &access.known(&inputs, &captured), &path)?;
             }
         }
+        captured.append(&mut names);
     }
-    if variables
+    // A capture replaces a saved variable, as in Postman. Anything else of its name is a mistake.
+    if rows
         .iter()
-        .chain(rows.iter().flatten())
-        .any(|p| p.enabled && reserved.contains(p.key.trim()))
+        .flat_map(|(_, data)| data)
+        .chain(&access.once)
+        .any(|p| captured.contains(&p.key.trim()))
+        || captured.contains(&"previous")
+            && variables
+                .iter()
+                .any(|p| p.enabled && p.key.trim() == "previous")
         || steps
             .iter()
             .filter_map(|(_, r)| r.runner_hooks.input.as_ref())
-            .any(|b| reserved.contains(b.name.as_str()))
+            .any(|b| captured.contains(&b.name.as_str()))
     {
         return Err(Failure::usage(
-            "A capture name conflicts with a variable, column or input mapping.",
+            "A capture name conflicts with a private value, column or input mapping.",
         ));
     }
-    let base = variables.len();
-    let mut results = Vec::new();
-    let mut failed = 0;
-    let mut state = "passed";
-    'run: for (row, data) in rows.into_iter().enumerate() {
-        variables.truncate(base);
-        variables.extend(data);
-        let mut previous = None;
-        for &(index, request) in &steps {
-            if let Some(reason) = stop_reason() {
-                state = reason;
-                break 'run;
-            }
-            let response = step::send(request, &mut variables, base, previous.take(), &|| {
-                stop_reason().is_some()
-            });
-            let stopped = stop_reason();
-            let capture = plan.captures.get(&request.id).map(String::as_str);
-            let (mut result, next) = step::report(request, response, stopped, capture);
-            previous = next;
-            result["row"] = json!(row + 1);
-            result["requestIndex"] = json!(index);
-            let passed = result["passed"] == true;
-            results.push(result);
-            if !passed {
-                failed += 1;
-                if let Some(reason) = stopped {
-                    state = reason;
-                    break 'run;
-                }
-                if plan.bail {
-                    state = "bailed";
-                    break 'run;
-                }
-                state = "failed";
-            }
-        }
+    if plan.load.is_some() && plan.retry.is_some() {
+        return Err(Failure::usage("Use load or retry, not both."));
     }
+    let mut pass = Pass {
+        steps,
+        rows,
+        variables,
+        access,
+        captures: plan.captures,
+        bail: plan.bail,
+        only: None,
+    };
+    if let Some(steps) = &plan.retry {
+        pass.retry(steps)?;
+    }
+    let planned = pass.planned();
+    if let Some(load) = plan.load {
+        let report = load::run(&load, &pass, &stop_reason)?;
+        let summary = format!(
+            "Load run {}. {} requests, {} failed.",
+            report["state"].as_str().unwrap_or_default(),
+            report["planned"],
+            report["failed"]
+        );
+        let code = code(report["state"].as_str().unwrap_or_default());
+        let _ = say_data(call.json, &report, &summary);
+        return Ok(code);
+    }
+    let mut results = Vec::new();
+    let state = pass.run(&stop_reason, &mut |result| results.push(result));
+    let failed = results.iter().filter(|r| r["passed"] != true).count();
     Ok(finish(call, state, planned, failed, results))
 }
 
@@ -182,6 +206,10 @@ fn finish(
         &json!({"state":state, "planned":planned, "failed":failed, "steps":results}),
         &summary,
     );
+    code(state)
+}
+
+fn code(state: &str) -> ExitCode {
     ExitCode::from(match state {
         "passed" => 0,
         "cancelled" => 130,

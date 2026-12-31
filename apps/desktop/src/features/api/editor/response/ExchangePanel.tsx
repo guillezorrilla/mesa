@@ -78,6 +78,7 @@ function Timing({ exchange: x, total }: { exchange: ApiExchange; total: number }
               : 'System trust'
             : 'Verification off',
         'Client certificate': on(s.clientCert),
+        'Unix socket': on(s.unixSocket),
         Compression: on(s.compression),
         Revalidate: on(s.noCache),
         Cookies: on(s.cookies),

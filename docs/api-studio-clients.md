@@ -1,13 +1,13 @@
 # API Studio client coverage
 
-Choose a client when creating a request. Save all keeps the definition, including the contract, body and initial message, in the workspace. Keep secrets out of those fields. For GraphQL, SOAP, gRPC, SSE, WebSocket and Socket.IO, use an Authorization header with a variable and supply its value for one send. MQTT and Kafka require anonymous connections without headers. Incoming events and live messages stay in the open panel.
+Choose a client when creating a request. Save all keeps the definition, including the contract, body and initial message, in the workspace. Keep secrets out of those fields. For GraphQL, SOAP, gRPC, SSE, MCP, WebSocket and Socket.IO, use an Authorization header with a variable and supply its value for one send. MQTT and Kafka require anonymous connections without headers. Incoming events and live messages stay in the open panel.
 
 The protocol clients run on This Mac with literal loopback IPs, without redirects or proxies. The HTTP editor remains separate. A protocol run, including a whole message session, stops at the request timeout. Change it in Settings, up to 120 seconds. Connect starts a fresh run, clears the event list and sends the saved initial message again if present. Disconnect, Cancel and leaving the request close the local process. A peer may already have acted on a message.
 
 | Client | Local operations | Boundaries and gaps |
 | --- | --- | --- |
 | GraphQL | Read local introspection JSON, insert a query, mutation or subscription, send a named operation and JSON variables, inspect partial data and errors | HTTP POST with JSON or a distinct SSE connection per subscription. No remote schema fetch, SDL or WebSocket subscriptions |
-| SOAP | Send a SOAP 1.1 XML envelope with an action and show faults | No WSDL import, DTDs or SOAP 1.2 |
+| SOAP | Send a SOAP 1.1 or 1.2 XML envelope with an action and show faults | No WSDL import or DTDs |
 | gRPC | Paste one .proto contract, specify package.Service/Method and send JSON. Read protobuf responses, metadata names and status | Plaintext HTTP/2, ASCII request metadata. Unary and server streams take one JSON value. Client and bidirectional streams send up to 500 newline-delimited JSON messages then half-close. No interactive writes, imports, reflection or binary metadata input |
 | SSE | Inspect event IDs, types, timestamps and retry hints. Match event names and copy the last ID for manual resume | HTTP GET. No automatic reconnection |
 | WebSocket | Send text or padded base64 as binary. Inspect timestamps, frame order, binary byte counts and close codes | ws:// only. Binary frames show size only, even for valid UTF-8. Expected text applies to text replies. No custom handshake negotiation |
@@ -15,14 +15,14 @@ The protocol clients run on This Mac with literal loopback IPs, without redirect
 | MQTT | Subscribe before publishing to one exact topic and read UTF-8 messages | Anonymous mqtt:// on port 1883 by default. MQTT 3.1.1 clean sessions, QoS 0 or 1. Retain is opt-in and overwrites the stored message. No wildcards or QoS 2 |
 | Kafka | Append one JSON record or read 1 to 500 from a saved offset. Inspect offsets and check text or an inline payload schema | Anonymous kafka:// on port 9092 by default. Connect directly to the partition 0 leader. No broker discovery, consumer groups, offset commits, TLS, SASL, compression or transactions |
 | Loopback TCP | Only the listed protocols | No arbitrary TCP, serial port or process access |
-| Unix domain sockets | Unavailable | No socket path access on macOS |
+| Unix domain sockets | HTTP requests only: turn it on in Settings and give the socket path when sending | The path is not saved. Protocol clients cannot use a socket |
 | Named pipes | Unavailable | Windows-specific, no pipe access |
 | Databases | Unavailable | No database credentials, schema reads, SQL queries or writes. No read-only SQL mode |
 | CSV | Collection runner rows | Supplied data only. No standalone file browsing or CSV query client |
 | File interactions | Explicit definition imports and GraphQL schema selection. HTTP binary and multipart sends use explicitly selected files | No standalone filesystem client, protocol file upload or automatic .proto import reads |
 | AI requests | Ask AI can start a requested agent session with selected context | No dedicated model client, model credentials or automatic handoff of protocol events |
 | MCP over stdio | Unavailable | No process launch or tool invocation |
-| MCP over HTTP | Unavailable | No MCP discovery, argument approval or invocation |
+| MCP over HTTP | List tools, resources, templates and prompts, call a tool, read a resource or get a prompt. Inspect the server's introduction, notices and errors | Streamable HTTP on a loopback IP. Each send opens a session, asks once and ends it. Pass `cursor` for the next page. No sampling, elicitation or older HTTP+SSE transport |
 | Toolsets | Unavailable | No discovery, installation or execution |
 
 ## CLI

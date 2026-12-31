@@ -335,7 +335,7 @@ printf 'HTTP/1.1 %s Test\r\n\r\n{"data":{"id":"private-id"}}' "$code"
     };
     for (source, reason) in [
         ("const _ = require('private-package');", "package"),
-        ("const_ = require('lodash');", "package"),
+        ("const_ = require('lodash');", "script"),
         (
             "pm.variables.set('id', pm.response.json().data.0);",
             "script",

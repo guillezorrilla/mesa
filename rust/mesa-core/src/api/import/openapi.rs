@@ -1,6 +1,16 @@
 use super::{Budget, Collection, Request, Settings, Value, address, id, text, warn};
 
 mod inputs;
+mod normal;
+
+/// Import a file someone chose. Its own references are followed, no other file or host is read.
+pub(super) fn import(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {
+    let known = text(&doc["openapi"]).starts_with("3.") || text(&doc["swagger"]) == "2.0";
+    if !known {
+        return Err(super::UNSUPPORTED.into());
+    }
+    collection(&normal::normalize(doc, warnings), warnings, None)
+}
 
 pub(in crate::api) const RELATIVE: &str = "Set {{baseUrl}} for relative OpenAPI paths.";
 
@@ -10,22 +20,11 @@ pub(in crate::api) fn collection(
     checkout: Option<&str>,
 ) -> Result<Collection, String> {
     if !doc["openapi"].as_str().is_some_and(|v| v.starts_with("3.")) {
-        return Err(if checkout.is_some() {
-            "Expected an OpenAPI 3 document."
-        } else {
-            super::UNSUPPORTED
-        }
-        .into());
+        return Err("Expected an OpenAPI 3 document.".into());
     }
     let paths = doc["paths"].as_object().ok_or("Expected OpenAPI paths.")?;
     let mut requests = vec![];
     let mut budget = Budget::default();
-    if checkout.is_none() && (doc.get("components").is_some() || doc.get("security").is_some()) {
-        warn(
-            warnings,
-            "Skipped OpenAPI components and security settings.",
-        );
-    }
     if doc.get("webhooks").is_some() {
         warn(warnings, "Skipped OpenAPI webhooks.");
     }
@@ -55,26 +54,6 @@ pub(in crate::api) fn collection(
                 );
                 continue;
             }
-            if checkout.is_none() {
-                if item.get("parameters").is_some() || op.get("parameters").is_some() {
-                    warn(
-                        warnings,
-                        "Skipped parameter definitions. Fill in path variables before sending.",
-                    );
-                }
-                if op.get("requestBody").is_some() {
-                    warn(warnings, "Skipped OpenAPI request bodies.");
-                }
-                if ["security", "callbacks", "responses"]
-                    .iter()
-                    .any(|k| op.get(*k).is_some())
-                {
-                    warn(
-                        warnings,
-                        "Skipped OpenAPI security settings, callbacks and response definitions.",
-                    );
-                }
-            }
             let (base, omitted) = server(doc, item, op);
             if omitted {
                 warn(
@@ -83,9 +62,8 @@ pub(in crate::api) fn collection(
                 );
             }
             // Braces may double, and the fallback name repeats the path.
-            let security = checkout.map(|_| inputs::Security::resolve(doc, op));
-            let header_bytes = security.as_ref().map_or(0, inputs::Security::header_bytes);
-            budget.request(2 * base.len() + 3 * path.len() + 24 + header_bytes)?;
+            let security = inputs::Security::resolve(doc, op);
+            budget.request(2 * base.len() + 3 * path.len() + 24 + security.header_bytes())?;
             let base = if base.is_empty() || base.starts_with('/') {
                 warn(warnings, RELATIVE);
                 format!("{{baseUrl}}{base}")
@@ -131,8 +109,10 @@ pub(in crate::api) fn collection(
                 requires_script: false,
                 runner_hooks: Default::default(),
             };
-            if let Some(security) = security {
-                inputs::prepare(&mut request, security, item, op, warnings);
+            let written = std::mem::take(&mut request.description);
+            inputs::prepare(&mut request, security, item, op, warnings);
+            if checkout.is_none() && !written.is_empty() {
+                request.description = format!("{written}\n\n{}", request.description);
             }
             requests.push(request);
         }

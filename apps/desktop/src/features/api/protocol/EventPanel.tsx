@@ -69,6 +69,14 @@ function Result({ event }: { event: ApiEvent }) {
           )}
         </>
       );
+    case 'mcp':
+      return (
+        <>
+          <Muted className="font-mono">{event.method}</Muted>
+          {event.failed && <ErrorLine>The server reported an error</ErrorLine>}
+          <pre>{JSON.stringify(event.result, null, 2)}</pre>
+        </>
+      );
     case 'soap':
       return (
         <>

@@ -3,10 +3,13 @@ import type { ApiCheck, ApiJsonType } from '@mesa/core/browser';
 export const maxChecks = 32;
 export const kinds: Record<ApiCheck['kind'], string> = {
   status: 'Status equals',
+  statusIn: 'Status is one of',
   header: 'Header equals',
   jsonType: 'JSON type is',
   jsonEquals: 'JSON value equals',
+  jsonContains: 'JSON value contains',
   jsonPointer: 'JSON contains path',
+  bodyContains: 'Body contains',
   withinMs: 'Response within (ms)',
 };
 /** A check as a row reads it: what it looks at, how it compares, and what it expects. */
@@ -17,6 +20,10 @@ export function wordsOf({
   switch (kind) {
     case 'status':
       return ['Status code', 'equals', String(value)];
+    case 'statusIn':
+      return ['Status code', 'is one of', value];
+    case 'bodyContains':
+      return ['Body', 'contains', value];
     case 'withinMs':
       return ['Response time', 'within', `${value} ms`];
     case 'header':
@@ -27,6 +34,8 @@ export function wordsOf({
       return [value.pointer || 'Body', 'is type', value.type];
     case 'jsonEquals':
       return [value.pointer || 'Body', 'equals', value.equals];
+    case 'jsonContains':
+      return [value.pointer || 'Body', 'contains', value.contains];
   }
 }
 
@@ -48,12 +57,16 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
   const pointer =
     from?.kind === 'jsonPointer'
       ? from.value
-      : from?.kind === 'jsonType' || from?.kind === 'jsonEquals'
+      : from?.kind === 'jsonType' || from?.kind === 'jsonEquals' || from?.kind === 'jsonContains'
         ? from.value.pointer
         : '/id';
   switch (kind) {
     case 'status':
       return { kind, value: 200 };
+    case 'statusIn':
+      return { kind, value: '2xx' };
+    case 'bodyContains':
+      return { kind, value: '' };
     case 'withinMs':
       return { kind, value: 500 };
     case 'jsonPointer':
@@ -64,6 +77,8 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
       return { kind, value: { pointer, type: 'string' } };
     case 'jsonEquals':
       return { kind, value: { pointer, equals: '""' } };
+    case 'jsonContains':
+      return { kind, value: { pointer, contains: '"text"' } };
   }
 }
 
@@ -75,6 +90,14 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
   switch (kind) {
     case 'status':
       return within(value, 100, 599) ? undefined : 'Use a status from 100 to 599.';
+    case 'statusIn':
+      return value.split(',').every((code) => /^[1-5](\d\d|xx)$/.test(code.trim()))
+        ? undefined
+        : 'List statuses such as 200, 201 or 2xx.';
+    case 'bodyContains':
+      return value && new TextEncoder().encode(value).length <= 512
+        ? undefined
+        : 'Enter up to 512 bytes of text to find in the body.';
     case 'withinMs':
       return within(value, 1, 2 ** 32 - 1) ? undefined : 'Use a whole number of milliseconds.';
     case 'header':
@@ -83,11 +106,12 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
       return !value || badPath(value) ? 'Use a path such as /items/0/id.' : undefined;
     case 'jsonType':
     case 'jsonEquals':
+    case 'jsonContains':
       if (badPath(value.pointer))
         return 'Use a path such as /items/0/id, or leave it empty for the whole body.';
-      if (kind === 'jsonEquals') {
+      if (kind !== 'jsonType') {
         try {
-          JSON.parse(value.equals);
+          JSON.parse(kind === 'jsonEquals' ? value.equals : value.contains);
         } catch {
           return 'Use JSON for the value, such as 42, true or "open".';
         }

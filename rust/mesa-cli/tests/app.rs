@@ -13,6 +13,7 @@ mod app_api;
 mod app_api_automation;
 mod app_api_contract;
 mod app_api_oauth;
+mod app_api_postman;
 mod app_api_providers;
 mod app_api_runner;
 mod app_api_sharing;

@@ -170,9 +170,15 @@ Example: `cat checks.json | mesa api check --json`
 
 ### `mesa api run`
 
-Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
+Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
 
 Example: `cat run.json | mesa api run --json`
+
+### `mesa api report <format>`
+
+Print the data of a finished run on stdin as a junit or html file, without names or payloads
+
+Example: `jq .data result.json | mesa api report junit`
 
 ### `mesa api cancel`
 

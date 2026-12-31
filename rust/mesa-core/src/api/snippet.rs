@@ -194,8 +194,13 @@ fn render_request(request: &Request, language: Language) -> Result<Export, Strin
     if settings.follow_redirects || !settings.verify_tls || settings.tls.is_some() {
         notes.push("Redirect and TLS overrides are omitted.");
     }
-    if settings.proxy || settings.private_ca || settings.client_cert || settings.cookies {
-        notes.push("Configure proxy, certificates and cookies separately in your client.");
+    if settings.proxy
+        || settings.private_ca
+        || settings.client_cert
+        || settings.unix_socket
+        || settings.cookies
+    {
+        notes.push("Configure proxy, socket, certificates and cookies separately in your client.");
     }
     if language != Language::Curl && settings.compression {
         notes.push("The client controls response compression.");

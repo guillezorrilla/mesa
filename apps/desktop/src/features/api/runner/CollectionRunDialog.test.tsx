@@ -101,7 +101,7 @@ test('collection run sends only the selected requests with rows from a file', as
   expect(document.body.textContent).toContain('Leave this setup?');
   await click(button('Stay'));
   await load(new File(['ship'], 'rows.txt'));
-  expect(document.body.textContent).toContain('Choose a .csv or .json file.');
+  expect(document.body.textContent).toContain('Choose a .csv, .json, .ndjson or .jsonl file.');
   const text = '[{"ship":"one"},{"ship":"two"}]';
   await load(new File([' \n\t'], 'blank.csv'));
   expect(document.body.textContent).toContain('The dataset is empty.');
@@ -120,7 +120,7 @@ test('collection run sends only the selected requests with rows from a file', as
   await load(slow);
   await load(new File([text], 'rows.json'));
   await act(async () => pending.resolve(undefined));
-  expect(document.body.textContent).not.toContain('Choose a .csv or .json file.');
+  expect(document.body.textContent).not.toContain('Choose a .csv, .json, .ndjson or .jsonl file.');
   expect(document.body.textContent).toContain('rows.json');
 
   await click(button('Run selection'));
@@ -418,4 +418,106 @@ test('hiding the library during a run keeps the run and its report open', async 
     pending.resolve(envelope({ state: 'passed', planned: 1, failed: 0, steps: [] })),
   );
   expect(document.querySelector('[data-testid="api-run-json"]')).toBeTruthy();
+});
+
+test('collection run asks for private values once and reruns only what failed', async () => {
+  const token = { key: 'Authorization', value: 'Bearer {{token}}', enabled: true, description: '' };
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [
+      { ...request('Ok', ''), url: 'https://harbor.invalid/ok' },
+      { ...request('Bad', ''), url: 'https://harbor.invalid/bad', headers: [token] },
+    ],
+  };
+  const runs: ApiRun[] = [];
+  const step = { elapsedMs: 1, outcomes: [] };
+  const { bridge } = fakeBridge({
+    'api run': (_, input) => {
+      runs.push(JSON.parse(input ?? ''));
+      return envelope({
+        state: 'failed',
+        planned: 4,
+        failed: 1,
+        steps: [
+          { ...step, row: 1, requestIndex: 0, passed: true },
+          { ...step, row: 1, requestIndex: 1, passed: true },
+          { ...step, row: 2, requestIndex: 0, passed: true },
+          { ...step, row: 2, requestIndex: 1, passed: false },
+        ],
+      });
+    },
+  });
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    fakePlatform(),
+  );
+  await click(button('Run collection'));
+  await click(tab('Private values'));
+  expect(document.querySelector<HTMLInputElement>('#api-run-origin')?.value).toBe(
+    'https://harbor.invalid',
+  );
+  await fill('api-run-once-0', 'invented');
+  await click(button('Run selection'));
+  expect(runs[0]).toMatchObject({
+    once: [{ key: 'token', value: 'invented' }],
+    connection: { origin: 'https://harbor.invalid' },
+  });
+  expect(runs[0]?.retry).toBeUndefined();
+  await click(button('Rerun failed'));
+  expect(runs[1]).toMatchObject({
+    order: ['Ok', 'Bad'],
+    retry: [{ row: 2, requestIndex: 1 }],
+    once: [{ key: 'token' }],
+  });
+  // A data column can supply the token, and the origin is still confirmed.
+  await click(tab('Private values'));
+  await fill('api-run-once-0', '');
+  await click(button('Run selection'));
+  expect(runs[2]).toMatchObject({ once: [], connection: { origin: 'https://harbor.invalid' } });
+});
+
+test('collection run counts a load run by its requests', async () => {
+  const figures = { requests: 100, failed: 3, p50Ms: 4, p95Ms: 9, p99Ms: 9, maxMs: 12 };
+  const { bridge } = fakeBridge({
+    'api run': () =>
+      envelope({
+        state: 'failed',
+        planned: 100,
+        failed: 3,
+        steps: [],
+        load: {
+          ...figures,
+          users: 5,
+          elapsedMs: 10000,
+          perSecond: 10,
+          unfinished: 2,
+          byRequest: [{ ...figures, requestIndex: 0 }],
+          failures: { 'HTTP 500 failed a check': 3 },
+          broken: ['More than 0% failed'],
+        },
+      }),
+  });
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [{ ...request('Ok', ''), url: 'http://127.0.0.1:9/ok' }],
+  };
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    fakePlatform(),
+  );
+  await click(button('Run collection'));
+  await click(button('Run selection'));
+  const text = document.body.textContent;
+  expect(text).toContain('97 of 100 passed, 3 failed');
+  expect(text).not.toContain('not run');
+  expect(text).toContain('2 still open at the end');
+  expect(text).not.toContain('Export JUnit');
 });

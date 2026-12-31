@@ -91,6 +91,7 @@ pub(super) enum Security<'a> {
     None,
     Bearer,
     ApiKey(&'a str),
+    Basic,
     Unsupported,
 }
 
@@ -113,6 +114,9 @@ impl<'a> Security<'a> {
             Some(s) if s["type"] == "http" && text(&s["scheme"]).eq_ignore_ascii_case("bearer") => {
                 Self::Bearer
             }
+            Some(s) if s["type"] == "http" && text(&s["scheme"]).eq_ignore_ascii_case("basic") => {
+                Self::Basic
+            }
             Some(s) if s["type"] == "apiKey" && s["in"] == "header" => {
                 Self::ApiKey(text(&s["name"]))
             }
@@ -134,6 +138,10 @@ impl<'a> Security<'a> {
     fn apply(self, request: &mut Request, warnings: &mut Vec<String>) -> Option<&'static str> {
         let row = match self {
             Self::None => return None,
+            Self::Basic => {
+                request.auth = Some(Auth::Curl(crate::api::Scheme::Basic));
+                return Some("Mesa asks for the user name and password when sending.");
+            }
             Self::Bearer => {
                 let input = credential_input(request, "token");
                 header("Authorization", &format!("Bearer {input}"))
@@ -185,6 +193,41 @@ fn has_password(schema: &Value) -> bool {
     }
 }
 
+/// One invented value of this shape. None when the schema does not say enough.
+fn sample(schema: &Value, depth: usize) -> Option<Value> {
+    if depth > 12 {
+        return None;
+    }
+    if let Some(first) = schema["enum"].get(0).filter(|v| !contains_credentials(v)) {
+        return Some(first.clone());
+    }
+    let parts = schema["allOf"].as_array();
+    let fields = schema["properties"].as_object();
+    if parts.is_some() || fields.is_some() {
+        let mut whole = serde_json::Map::new();
+        // A part that says too little, such as an unread reference, leaves the others.
+        for part in parts.into_iter().flatten() {
+            if let Some(Value::Object(part)) = sample(part, depth + 1) {
+                whole.extend(part);
+            }
+        }
+        for (key, field) in fields.into_iter().flatten() {
+            if !sensitive(key) && field["readOnly"] != true && !has_password(field) {
+                whole.insert(key.clone(), sample(field, depth + 1)?);
+            }
+        }
+        return (fields.is_some() || !whole.is_empty()).then_some(Value::Object(whole));
+    }
+    match text(&schema["type"]) {
+        "string" => Some(json!("example")),
+        "integer" | "number" => Some(json!(1)),
+        "boolean" => Some(json!(true)),
+        "object" => Some(json!({})),
+        "array" => Some(json!([sample(&schema["items"], depth + 1)?])),
+        _ => None,
+    }
+}
+
 /// Fills the body and says how far it is a guess.
 fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) -> Option<&'static str> {
     let mut note = None;
@@ -195,19 +238,10 @@ fn body(request: &mut Request, op: &Value, warnings: &mut Vec<String>) -> Option
         .filter(|v| !contains_credentials(v) && !has_password(schema))
         .cloned()
         .or_else(|| {
-            let fields = schema["properties"].as_object()?;
-            let mut example = json!({});
-            for (key, field) in fields {
-                if sensitive(key) || field["readOnly"] == true || has_password(field) {
-                    continue;
-                }
-                example[key] = match text(&field["type"]) {
-                    "string" => json!("example"),
-                    "integer" | "number" => json!(1),
-                    "boolean" => json!(true),
-                    _ => return None,
-                };
+            if !schema["properties"].is_object() && !schema["allOf"].is_array() {
+                return None;
             }
+            let example = sample(schema, 0)?;
             warn(
                 warnings,
                 "Review inferred JSON examples. Sensitive fields are omitted.",

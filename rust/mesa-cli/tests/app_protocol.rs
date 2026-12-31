@@ -1,6 +1,7 @@
 //! An invented library and disposable loopback peers, including a stalled request.
 mod brokers;
 mod completion;
+mod mcp;
 mod peers;
 mod streams;
 use crate::common::{Live, http};
@@ -12,6 +13,20 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 const SOAP: &str = r#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultstring>Missing ship</faultstring></s:Fault></s:Body></s:Envelope>"#;
+
+/// The real curl, which may reach a loopback peer only.
+fn loopback_curl(live: &Live) {
+    // API Studio's curl configuration puts limits before the URL.
+    live.tool(
+        "curl",
+        r#"config=$(cat)
+printf '%s\n' "$config" | grep -q '^url = "http://127\.0\.0\.1:' || exit 97
+exec /usr/bin/curl "$@" <<CONFIG
+$config
+CONFIG
+"#,
+    );
+}
 
 #[test]
 fn api_protocol_clients() {
@@ -45,8 +60,19 @@ fn api_protocol_clients() {
                 "event: next\ndata: {\"data\":{}}\n\n",
             ),
             "POST /soap HTTP/1.1" => {
+                let modern = req.header("soapaction").is_none();
+                let body = String::from_utf8(req.body.clone()).unwrap();
+                assert!(body.contains("<List/>"));
+                if modern {
+                    let kind = "application/soap+xml; charset=utf-8; action=\"urn:list\"";
+                    assert_eq!(req.header("content-type"), Some(kind));
+                    return Some((
+                        200,
+                        "Content-Type: application/soap+xml\r\n".into(),
+                        body.into_bytes(),
+                    ));
+                }
                 assert_eq!(req.header("soapaction"), Some("\"urn:list\""));
-                assert!(String::from_utf8(req.body).unwrap().contains("<List/>"));
                 (500, "text/xml", SOAP)
             }
             "GET /events HTTP/1.1" => {
@@ -67,16 +93,7 @@ fn api_protocol_clients() {
             body.as_bytes().to_vec(),
         ))
     });
-    // API Studio's curl configuration puts limits before the URL.
-    live.tool(
-        "curl",
-        r#"config=$(cat)
-printf '%s\n' "$config" | grep -q '^url = "http://127\.0\.0\.1:' || exit 97
-exec /usr/bin/curl "$@" <<CONFIG
-$config
-CONFIG
-"#,
-    );
+    loopback_curl(&live);
     let call = |action: &str, input: &Value| {
         live.said(&["api", action, "--json"], &input.to_string(), &[])
     };
@@ -175,6 +192,17 @@ CONFIG
     let soap = send(&request);
     assert_eq!(soap["data"]["events"][0]["status"], 500, "{soap}");
     assert_eq!(soap["data"]["events"][1]["fault"], true);
+    // A 1.1 envelope is not sent as 1.2.
+    let mut modern = request.clone();
+    modern["client"]["version"] = json!("1.2");
+    assert_eq!(send(&modern)["ok"], false);
+    let envelope = modern["body"].as_str().unwrap().replace(
+        "http://schemas.xmlsoap.org/soap/envelope/",
+        "http://www.w3.org/2003/05/soap-envelope",
+    );
+    modern["body"] = json!(envelope);
+    let answer = send(&modern);
+    assert_eq!(answer["data"]["events"][1]["type"], "soap", "{answer}");
     request["client"] = json!({"kind":"SSE","lastEventId":"3","eventName":"ship"});
     request["url"] = json!(format!("{base}/events"));
     request["body"] = json!("");
