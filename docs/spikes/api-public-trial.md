@@ -2,7 +2,7 @@
 
 Date: 2026-12-31 (#1882). Build: the debug CLI and the app's screens of pull request 1980, in a throwaway profile that was deleted after.
 
-The API is [PokeAPI](https://pokeapi.co), which is public, read-only and needs no account. Only GET requests to `/api/v2/pokemon/pikachu/` and `/api/v2/pokemon-species/pikachu/` were sent, seven in all. No credentials, cookies or personal data were used. Its answers may be cached for a day and came from its CDN's cache.
+The API is [PokeAPI](https://pokeapi.co), which is public, read-only and needs no account. Only GET requests to `/api/v2/pokemon/pikachu/` and `/api/v2/pokemon-species/pikachu/` were sent, fewer than ten in all. No credentials, cookies or personal data were used. Its answers may be cached for a day and came from its CDN's cache.
 
 | Step | Result |
 | --- | --- |
