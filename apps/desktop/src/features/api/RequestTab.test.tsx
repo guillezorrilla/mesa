@@ -9,6 +9,7 @@ import {
   failure,
   fakeBridge,
   labelled,
+  menuItems,
   press,
   renderWithMesa,
 } from '@/lib/testing';
@@ -94,4 +95,102 @@ test('unsaved request tabs confirm independently and clear on revert or successf
   await act(async () => studio.save());
   expect(marker('First')).toBeNull();
   expect(marker('Third')).toBeNull();
+});
+
+test('a tab’s menu acts on it, and Command S saves that request alone', async () => {
+  const row = (id: string, name: string) => ({
+    id,
+    name,
+    method: 'GET',
+    url: 'https://example.invalid',
+    folder: '',
+    description: '',
+    body: '',
+    headers: [],
+    settings: initialSettings,
+  });
+  const requests = [row('a', 'First'), row('b', 'Second')];
+  const collection = { id: 'c', name: 'Fleet', description: '', variables: [], requests };
+  const library: ApiLibrary = {
+    revision: 1,
+    activeWorkspace: 'main',
+    workspaces: [
+      {
+        id: 'main',
+        name: 'Main',
+        collections: [collection],
+        environments: [],
+        view: { current: 'a', tabs: ['a', 'b'] },
+      },
+    ],
+  };
+  let studio!: Studio;
+  function Screen() {
+    studio = useStudio(library);
+    return (
+      <div data-api-studio="">
+        <StudioTabs
+          studio={studio}
+          toggleLibrary={() => {}}
+          create={() => studio.create('request', 'Third')}
+        />
+      </div>
+    );
+  }
+  const saves: ApiLibrary[] = [];
+  const { bridge } = fakeBridge({
+    'api save': (_, input) => {
+      const next = JSON.parse(input ?? '') as ApiLibrary;
+      saves.push(next);
+      return envelope({ ...next, revision: next.revision + 1 });
+    },
+  });
+  await renderWithMesa(<Screen />, bridge);
+  const stored = () =>
+    saves.at(-1)?.workspaces[0]?.collections[0]?.requests.map(({ name, body }) => [name, body]);
+  const open = (name: string) =>
+    act(async () => {
+      labelled(`Close ${name}`)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    });
+  const item = (name: string) =>
+    menuItems().find((each) => each.textContent?.startsWith(name)) ?? undefined;
+
+  await act(async () => studio.change({ ...row('a', 'First'), body: 'one' }));
+  await act(async () => studio.open(requests[1] ?? row('b', 'Second')));
+  await act(async () => studio.change({ ...row('b', 'Second'), body: 'two' }));
+  await press(document.body, 's', { metaKey: true });
+  expect(stored()).toEqual([
+    ['First', ''],
+    ['Second', 'two'],
+  ]);
+  expect(studio.dirty).toBe(true);
+  expect(studio.collection?.requests[0]?.body).toBe('one');
+  await press(document.body, 's', { metaKey: true });
+  expect(saves).toHaveLength(1);
+
+  await open('First');
+  await click(item('Save'));
+  expect(stored()?.[0]).toEqual(['First', 'one']);
+  expect(studio.dirty).toBe(false);
+
+  await open('First');
+  await click(item('Duplicate tab'));
+  expect(studio.request).toMatchObject({ name: 'First copy', body: 'one' });
+  expect(studio.collection?.requests.map((each) => each.name)).toEqual([
+    'First',
+    'First copy',
+    'Second',
+  ]);
+  await press(document.body, 'w', { metaKey: true });
+  await click(button('Cancel'));
+  expect(studio.tabs).toHaveLength(3);
+  await open('Second');
+  await click(item('Close other tabs'));
+  await click(button('Close tabs'));
+  expect(studio.tabs.map((each) => each.name)).toEqual(['Second']);
+  await press(document.body, 't', { metaKey: true });
+  expect(studio.request?.name).toBe('Third');
+  await open('Second');
+  await click(item('Force close all tabs'));
+  expect(studio.tabs).toEqual([]);
 });

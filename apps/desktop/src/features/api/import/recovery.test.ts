@@ -27,7 +27,9 @@ test('migration roundtrip reopens one revision and guards every destination agai
   }));
   const applied = applyImport(workspaces, entries);
   if (!applied) throw new Error('Missing batch');
-  const importUndo = checkpoint(1, applied.batch);
+  const importUndo = checkpoint(1, applied.batch, applied.workspaces);
+  // A request saved alone leaves the import out, so there is nothing to undo in that save.
+  expect(checkpoint(1, applied.batch, workspaces)).toBeUndefined();
   if (!importUndo) throw new Error('Missing checkpoint');
   expect(JSON.stringify(importUndo)).not.toMatch(/private path|Unrelated/);
   const saved: ApiLibrary = JSON.parse(

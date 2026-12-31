@@ -45,6 +45,7 @@ export function VariableMenu({
       </PopoverTrigger>
       <PopoverContent
         aria-label="URL variables"
+        data-literal=""
         align={token ? 'start' : 'end'}
         className="w-80 space-y-2 p-3 text-sm"
       >

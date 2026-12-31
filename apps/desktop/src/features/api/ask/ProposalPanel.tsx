@@ -4,20 +4,43 @@ import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Notice } from '@/components/status/Notice';
-import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { useAct } from '@/lib/calls/useAct';
-import { useCall } from '@/lib/calls/useCommand';
 import type { Conversation, Turn } from './threads';
 import type { useProposal } from './useProposal';
+import { useStartFix } from './useStartFix';
 
 const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What the person can do with an answer: correct the draft request, or start its fix or test task. */
-export function ProposalPanel(props: {
+export function ProposalPanel(props: Props) {
+  const { turn } = props;
+  const { fix } = turn;
+  return (
+    <>
+      <Proposal {...props} />
+      {fix && (
+        <div className="flex flex-wrap items-center gap-2">
+          {props.fixRow && <StateBadge state={props.fixRow.lastState.state} />}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="justify-self-start"
+            onClick={() => props.onSession(fix)}
+          >
+            {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+type Props = {
   fixRow?: TreeRow;
   conversation: Conversation;
   turn: Turn;
@@ -26,7 +49,9 @@ export function ProposalPanel(props: {
   onRequest: (request: ApiRequest) => void;
   onTurn: (patch: Partial<Turn>) => void;
   onSession: (id: string) => void;
-}) {
+};
+
+function Proposal(props: Props) {
   const { conversation, turn, request, read } = props;
   const general = conversation.project === GENERAL_PROJECT;
   if (turn.applied)
@@ -37,22 +62,8 @@ export function ProposalPanel(props: {
         The correction was applied. You have edited the request since.
       </p>
     );
-  const { fix } = turn;
-  if (fix)
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        {props.fixRow && <StateBadge state={props.fixRow.lastState.state} />}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="justify-self-start"
-          onClick={() => props.onSession(fix)}
-        >
-          {turn.kind === 'tests' ? 'Open test session' : 'Open fix session'}
-        </Button>
-      </div>
-    );
+  // Once its session started, only a correction to the request is still open.
+  if (turn.fix && read?.data?.kind !== 'request') return null;
   if (read?.error) return <ErrorLine>{read.error}</ErrorLine>;
   if (!read) return null;
   const { data, confirm } = read;
@@ -157,41 +168,18 @@ function FixTask(props: {
   task: string;
   confirm: () => Promise<boolean>;
   onTurn: (patch: Partial<Turn>) => void;
+  onSession: (id: string) => void;
 }) {
   const { conversation, turn } = props;
-  const call = useCall();
   const { act, acting } = useAct();
   const tests = turn.kind === 'tests';
   const [task, setTask] = useState(props.task);
   const [error, setError] = useState<string>();
+  const startFix = useStartFix({ ...props, onError: setError });
   const start = () =>
     act(async () => {
       setError(undefined);
-      if (!(await props.confirm())) return undefined;
-      const { project, checkout, runsWith } = conversation;
-      // A linked checkout is already held by this session. Hand the approved task back to it.
-      if (checkout) {
-        const sent = await call('sessions.send', { id: conversation.session, prompt: task });
-        if (!sent.ok) {
-          setError(sent.error.message);
-          return undefined;
-        }
-        props.onTurn({ fix: conversation.session });
-        return warningOf(sent.data);
-      }
-      const opened = await call('sessions.open', {
-        project,
-        worktree: true,
-        agent: runsWith.agent || undefined,
-        model: runsWith.model || undefined,
-        goal: task,
-      });
-      if (!opened.ok) {
-        setError(opened.error.message);
-        return undefined;
-      }
-      props.onTurn({ fix: opened.data.id });
-      return warningOf(opened.data);
+      return (await props.confirm()) ? startFix(conversation, task) : undefined;
     });
   return (
     <section

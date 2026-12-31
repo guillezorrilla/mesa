@@ -46,6 +46,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::cli::piped::read_stdin;
 use crate::profile::{config, context};
+use crate::sessions::input::browser_open;
 
 const MASK: &str = "[redacted]";
 
@@ -180,12 +181,14 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         config::opened(call)?;
         Ok::<_, Failure>(PathBuf::from(context::path_of(call, "root")).join("api.json"))
     };
-    let jars = || {
-        Ok::<_, Failure>(jar::Store {
-            file: file()?.with_file_name("api-jar.json"),
+    let sealed = |name: &str| {
+        Ok::<_, Failure>(kept::sealed::Store {
+            file: file()?.with_file_name(name),
             profile: context::current(call),
         })
     };
+    let jars = || sealed("api-jar.json");
+    let secrets = || sealed("api-secrets.json");
     let (data, text) = match call.name.as_str() {
         "api handoff" => sharing::read(&input()?)?,
         "api share" => {
@@ -196,6 +199,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         }
         "api filter" => filter::command(&input()?).map_err(Failure::usage)?,
         "api jar" => jar::command(&jars()?, &input()?)?,
+        "api secrets" => kept::secrets::command(&secrets()?, &input()?)?,
         "api mock" => return local::mock(),
         "api capture" => return local::capture(),
         "api browser-test" => browser_test::command(&input()?)?,
@@ -206,7 +210,10 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             automation::command(call, &input()?)?
         }
         "api list" => {
-            let library = store::reopen(&file()?, &context::current(call))?;
+            let mut library = store::reopen(&file()?, &context::current(call))?;
+            if call.values.given("secrets") {
+                kept::secrets::fill(&secrets()?, &mut library);
+            }
             let names = library
                 .workspaces
                 .iter()
@@ -218,7 +225,11 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             let library = serde_json::from_str(&input()?).map_err(|_| {
                 Failure::usage("Pipe the API library JSON with its revision on stdin.")
             })?;
-            let saved = store::save(&file()?, library, &context::current(call))?;
+            let store = match call.values.given("secrets") {
+                true => Some(secrets()?),
+                false => None,
+            };
+            let saved = store::save(&file()?, library, &context::current(call), store.as_ref())?;
             (json!(saved), format!("Saved revision {}.", saved.revision))
         }
         "api draft" => {
@@ -436,6 +447,26 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 ),
             )
         }
+        "api token" => {
+            let ask: transport::token::Ask = serde_json::from_str(&input()?).map_err(|_| {
+                Failure::usage("Pipe JSON with grant (authorizationCode, clientCredentials, password or refreshToken), tokenUrl and clientId on stdin.")
+            })?;
+            crate::profile::managed::current()
+                .map_err(|_| Failure::usage("Check the managed configuration."))?;
+            let running = ask
+                .attempt
+                .as_deref()
+                .map(|id| Named::begin(call, Scope::Exchange, id))
+                .transpose()?;
+            let stopped = || running.as_ref().is_some_and(Named::cancelled);
+            let token = ask
+                .token(&stopped, |url| match browser_open::open_external(url) {
+                    Some(Ok(_)) => Ok(()),
+                    _ => Err("Could not open the browser.".into()),
+                })
+                .map_err(Failure::usage)?;
+            (token, "Got an access token. Use --json to read it.".into())
+        }
         "api investigate" | "api proposal" => {
             let code = match call.flag("project") {
                 "" => None,
@@ -450,7 +481,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             };
             if call.name == "api investigate" {
                 let ask = serde_json::from_str(&input()?).map_err(|_| {
-                    Failure::usage("Pipe JSON with a kind (ask, investigate or tests) and optional question, request, response and error on stdin.")
+                    Failure::usage("Pipe JSON with a kind (ask, investigate, tests or fix) and optional question, request, response and error on stdin.")
                 })?;
                 let asked = investigate::ask(&ask, code.as_ref())?;
                 let text = asked["prompt"].as_str().map_or_else(

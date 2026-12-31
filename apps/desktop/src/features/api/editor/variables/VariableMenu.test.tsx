@@ -7,7 +7,7 @@ test('workspace roundtrip inspects a masked token and edits only the last enable
   const change = vi.fn();
   const jump = vi.fn();
   const row = { key: 'api-host', value: 'default', description: 'base', enabled: true };
-  const collection = { name: 'Fleet', variables: [row] };
+  const collection = { id: 'c', name: 'Fleet', variables: [row] };
   const environment = {
     name: 'Stage',
     variables: [row, { ...row, value: 'staging' }, { ...row, enabled: false }],

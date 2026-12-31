@@ -608,6 +608,41 @@ pub fn edit_hunk(before: &str, after: &str) -> (usize, usize, Vec<String>) {
     (added.len(), removed.len(), hunk)
 }
 
+/// What the `input` of Claude Code's Edit, MultiEdit, Write or NotebookEdit changes, as `edit_hunk`
+/// gives it; an inner none for any other tool. A null edit throws in core.
+pub(crate) fn edit_of(
+    tool: &str,
+    input: &Map<String, Value>,
+) -> Option<Option<(usize, usize, Vec<String>)>> {
+    let field = |k: &str| text(input.get(k));
+    let parts = match tool {
+        "Edit" => vec![(field("old_string"), field("new_string"))],
+        "MultiEdit" => {
+            let Some(Value::Array(edits)) = input.get("edits") else {
+                return Some(None);
+            };
+            if edits.iter().any(Value::is_null) {
+                return None;
+            }
+            edits
+                .iter()
+                .map(|e| (text(e.get("old_string")), text(e.get("new_string"))))
+                .collect()
+        }
+        "Write" => vec![("", field("content"))],
+        "NotebookEdit" => vec![("", field("new_source"))],
+        _ => return Some(None),
+    };
+    let (mut added, mut removed, mut hunk) = (0, 0, Vec::new());
+    for (before, after) in parts {
+        let (a, r, h) = edit_hunk(before, after);
+        added += a;
+        removed += r;
+        hunk.extend(h);
+    }
+    Some(Some((added, removed, hunk)))
+}
+
 /// `inFolder`: an absolute path under `cwd` relative to it (path.relative), else as written.
 fn in_folder(cwd: &str, written: &str) -> Option<String> {
     if cwd.is_empty() || !written.starts_with('/') {
@@ -788,37 +823,11 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
         field("file_path")
     };
     let path = in_folder(cwd, written)?;
-    let parts: Option<Vec<(&str, &str)>> = match name {
-        "Edit" => Some(vec![(field("old_string"), field("new_string"))]),
-        "MultiEdit" => match input.get("edits") {
-            Some(Value::Array(edits)) => {
-                let mut parts = Vec::new();
-                for edit in edits {
-                    // A null edit throws in core.
-                    if edit.is_null() {
-                        return None;
-                    }
-                    parts.push((text(edit.get("old_string")), text(edit.get("new_string"))));
-                }
-                Some(parts)
-            }
-            _ => None,
-        },
-        "Write" => Some(vec![("", field("content"))]),
-        "NotebookEdit" => Some(vec![("", field("new_source"))]),
-        _ => None,
-    };
+    let edited = edit_of(name, input)?;
     let mut inspect = Inspection::input(&block["input"]);
-    if let Some(parts) = parts
+    if let Some((added, removed, hunk)) = edited
         && !path.is_empty()
     {
-        let (mut added, mut removed, mut hunk) = (0, 0, Vec::new());
-        for (before, after) in parts {
-            let (a, r, h) = edit_hunk(before, after);
-            added += a;
-            removed += r;
-            hunk.extend(h);
-        }
         inspect.edit_name = Some(name.into());
         return Some(Some(Step {
             inspect,

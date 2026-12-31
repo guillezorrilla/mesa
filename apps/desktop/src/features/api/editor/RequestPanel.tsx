@@ -20,7 +20,7 @@ import { DescriptionField } from './DescriptionField';
 import { ExamplesPanel } from './ExamplesPanel';
 import { MethodMenu } from './MethodMenu';
 import { PairsPanel, type Presets } from './pairs/PairsPanel';
-import { withUrl } from './queryParams';
+import { encodePair, queryParams, withParams, withUrl } from './queryParams';
 import { RequestTabs } from './RequestTabs';
 import { ResponsePanel } from './ResponsePanel';
 import { exampleOf } from './response/example';
@@ -28,10 +28,14 @@ import type { Exchanges } from './response/useExchanges';
 import { SendDialog } from './SendDialog';
 import { SettingsPanel } from './SettingsPanel';
 import { SnippetPanel } from './SnippetPanel';
+import { queryKey, withoutQueryKey } from './send/authorization';
 import { sendDetails } from './send/sendDetails';
+import { useTypedAuth } from './send/useTypedAuth';
+import type { TypedStore } from './send/useTypedStore';
 import { TestsPanel } from './TestsPanel';
 import { UrlField } from './UrlField';
 import type { VariableScope } from './variables/scope';
+import { VariableFields } from './variables/VariableFields';
 
 export function RequestPanel({
   request,
@@ -50,6 +54,7 @@ export function RequestPanel({
   defaults,
   setDefaults,
   authorization,
+  typedStore,
   busy,
   response,
   error,
@@ -67,6 +72,8 @@ export function RequestPanel({
   defaults?: ApiSettings;
   setDefaults?: (settings: ApiSettings) => void;
   authorization?: ApiAuthorization;
+  /** Where the credentials typed here are kept. */
+  typedStore: TypedStore;
   repository?: Repository;
   busy: boolean;
   response?: ApiResponse;
@@ -82,18 +89,26 @@ export function RequestPanel({
         ? 'Use Run collection to apply the imported hooks.'
         : undefined;
   const problem = hookProblem || uploads.problem || bodyProblem(request.bodyDraft);
-  const { inherited, names, scheme } = sendDetails(request, variables, authorization);
+  const { inherited, names, scheme, secrets } = sendDetails(request, variables, authorization);
+  // Requests that inherit one rule share what was typed for it.
+  const owner =
+    request.auth === 'inherit' ? [scope.collection.id, inherited?.[0] ?? ''] : [request.id];
+  const typed = useTypedAuth(typedStore, owner, request, variables, {
+    scheme,
+    secrets,
+  });
   const { proxy, privateCa, clientCert, unixSocket, cookies } = request.settings;
   const example =
     response && !busy && !error ? exampleOf(request, response, !!exchanges?.stale) : undefined;
   const onSend = () => {
     if (problem) return;
+    const held = scheme || secrets.length ? typed.ready() : undefined;
+    if (held) typed.bind();
     if (
       uploads.files.length ||
       request.bodyDraft?.mode === 'form-data' ||
-      names.length ||
-      scheme ||
-      request.auth === 'inherit' ||
+      names.some((name) => !held || !secrets.includes(name)) ||
+      ((scheme || request.auth === 'inherit') && !held) ||
       proxy ||
       privateCa ||
       clientCert ||
@@ -103,7 +118,14 @@ export function RequestPanel({
       setDialog('send');
     else {
       uploads.clear();
-      void submit({ confirmOrigin: () => setDialog('send') });
+      void submit(
+        held
+          ? {
+              once: held.once,
+              connection: { origin: typed.destination, credentials: held.credentials },
+            }
+          : { confirmOrigin: () => setDialog('send') },
+      );
     }
   };
   const codeButton = useRef<HTMLButtonElement>(null);
@@ -113,7 +135,7 @@ export function RequestPanel({
     busy || needsAuth || !!problem || !request.url.trim() || exchanges?.available === false;
   const changeUrl = (url: string) => onChange(withUrl(request, url));
   return (
-    <div className="@container flex min-h-0 flex-1 flex-wrap">
+    <VariableFields variables={variables} className="@container flex min-h-0 flex-1 flex-wrap">
       <div
         className={
           expanded
@@ -178,6 +200,7 @@ export function RequestPanel({
             scheme={scheme}
             picks={uploads.picks}
             jar={jar}
+            typed={typed}
             send={(once, connection) => {
               void submit({
                 once,
@@ -190,12 +213,12 @@ export function RequestPanel({
           />
         )}
 
-        <RequestTabs request={request} value={tab} onChange={setTab} />
+        <RequestTabs request={request} rule={inherited?.[1]} value={tab} onChange={setTab} />
         <div
           key={tab}
           role="tabpanel"
           aria-label={`Request ${tab}`}
-          className="min-h-40 flex-1 overflow-auto px-5 py-3 text-[13px]"
+          className={`min-h-40 flex-1 overflow-auto px-5 py-3 text-[13px] ${tab === 'Authorization' ? 'flex flex-col' : ''}`}
         >
           {(tab === 'Params' || tab === 'Headers') && (
             <PairsPanel
@@ -225,7 +248,13 @@ export function RequestPanel({
                   ? `Using ${inherited[0] || scope.collection.name}${inherited[1] === 'none' ? ' (No auth)' : ''}`
                   : 'Set authorization on the collection or folder before sending.'
               }
-              onChange={(headers, auth) => onChange({ ...request, headers, auth })}
+              rule={inherited?.[1]}
+              query={{ key: queryKey(request) }}
+              typed={typed}
+              onChange={(headers, auth, key) => {
+                const next = withoutQueryKey({ ...request, headers, auth });
+                onChange(key ? withParams(next, [...queryParams(next), encodePair(key)]) : next);
+              }}
             />
           )}
           {tab === 'Tests' && (
@@ -297,6 +326,6 @@ export function RequestPanel({
           }}
         />
       )}
-    </div>
+    </VariableFields>
   );
 }

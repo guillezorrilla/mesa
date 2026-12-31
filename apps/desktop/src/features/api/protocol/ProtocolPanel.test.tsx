@@ -5,8 +5,11 @@ import { expect, test } from 'vitest';
 import { KeptScreen } from '@/components/layout/KeptScreen';
 import {
   attached,
+  authType,
+  authTypes,
   button,
   choose,
+  chooseAuth,
   click,
   envelope,
   fakeBridge,
@@ -15,11 +18,11 @@ import {
   fill,
   labelled,
   menuItems,
-  radio,
   renderWithMesa,
   tab,
 } from '@/lib/testing';
 import { ApiStudioScreen } from '../ApiStudioScreen';
+import { useTypedStore } from '../editor/send/useTypedStore';
 import { initialSettings } from '../editor/settings';
 import { ProtocolPanel } from './ProtocolPanel';
 
@@ -120,9 +123,10 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
   await open();
   expect(field('Request body')?.value).toBe(query);
   await click(tab('Authorization'));
-  expect(radio('Digest')).toBeUndefined();
-  expect(radio('AWS Signature V4')).toBeUndefined();
-  await click(radio('Inherit'));
+  const types = (await authTypes()).map((each) => each.value);
+  await click(authType());
+  expect(types).toEqual(['inherit', 'key', 'bearer', 'encoded', 'signed', 'none']);
+  await chooseAuth('inherit');
   await click(button('Send'));
   await fill('api-once-0', 'fixture-only');
   await click(button('Send request'));
@@ -142,7 +146,7 @@ test('protocol clients reopen a schema query, preserve partial data and close ea
     connection: { origin: 'http://127.0.0.1:8000' },
   });
   expect(output()).toContain('No speed');
-  await click(radio('No auth'));
+  await chooseAuth('none');
   await click(button('Send'));
   await click(button('Cancel'));
   await push({ type: 'ready' }, { type: 'graphql', data: 'stale' });
@@ -387,6 +391,7 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   let show: (shown: boolean) => void;
   function Screen() {
     const [shown, setShown] = useState(true);
+    const typedStore = useTypedStore();
     show = setShown;
     return (
       <KeptScreen shown={shown}>
@@ -395,6 +400,7 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
           client={client}
           collection={collection}
           variables={collection.variables}
+          typedStore={typedStore}
           onChange={() => {}}
         />
       </KeptScreen>
@@ -403,7 +409,7 @@ test('protocol clients confirm the resolved origin before retry and cancel on hi
   const { follows, sent, platform, push } = protocolHost();
   await renderWithMesa(<Screen />, fakeBridge().bridge, platform);
   await click(tab('Authorization'));
-  expect(radio('Inherit')?.getAttribute('aria-checked')).toBe('true');
+  expect(authType()?.value).toBe('inherit');
   expect(document.body.textContent).toContain('Using Public (No auth)');
   await click(button('Send'));
   await push({ type: 'ready' }, { type: 'end', ok: false, reason: 'confirm_origin' });
@@ -475,6 +481,7 @@ test('protocol clients connect from the keyboard with an edited timeout and sum 
   const collection = { id: 'c', name: 'Fleet', description: '', requests: [], variables: [] };
   function Screen() {
     const [draft, change] = useState(request);
+    const typedStore = useTypedStore();
     request = draft;
     return (
       draft.client && (
@@ -483,6 +490,7 @@ test('protocol clients connect from the keyboard with an edited timeout and sum 
           client={draft.client}
           collection={collection}
           variables={[]}
+          typedStore={typedStore}
           onChange={change}
         />
       )

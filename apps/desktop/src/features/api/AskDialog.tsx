@@ -1,4 +1,10 @@
-import { type ApiAskKind, type ApiRequest, sessionTitle } from '@mesa/core/browser';
+import {
+  type ApiAskKind,
+  type ApiRequest,
+  inTurn,
+  sessionTitle,
+  WAITING_STATES,
+} from '@mesa/core/browser';
 import {
   FlaskConical,
   type LucideIcon,
@@ -23,6 +29,7 @@ import { AskComposer } from './ask/AskComposer';
 import { ChatTabs } from './ask/ChatTabs';
 import { ConversationPanel } from './ask/ConversationPanel';
 import { CoveragePanel } from './ask/CoveragePanel';
+import { FixInCode } from './ask/FixInCode';
 import { FollowUpActions } from './ask/FollowUpActions';
 import { changeTurn } from './ask/threads';
 import { type AskProps, useAsk } from './ask/useAsk';
@@ -70,10 +77,16 @@ export function AskDialog(
     go();
   };
   const openSession = (id: string) => leave(() => props.onSession(id));
+  const last = active?.turns.at(-1);
   const earlier = thread.conversations.filter((each) => each !== s.active);
   // In-memory exchanges disappear on restart. Keep their sessions reachable here.
+  // Beside a conversation, only the ones still going, as a closed chat's may be.
   const others = props.sessions.filter(
-    (row) => row.managed && row.apiAsk && !props.sessionsHere.has(row.id),
+    (row) =>
+      row.managed &&
+      row.apiAsk &&
+      !props.sessionsHere.has(row.id) &&
+      (!active || inTurn(row) || WAITING_STATES.has(row.lastState.state)),
   );
   const goal = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -213,7 +226,7 @@ export function AskDialog(
             </ul>
           </FoldGroup>
         )}
-        {!active && others.length > 0 && (
+        {others.length > 0 && (
           <FoldGroup name="Other Ask AI conversations" count={others.length} folded>
             <ul className="grid gap-2">
               {others.map((row) => (
@@ -274,17 +287,32 @@ export function AskDialog(
             }
             moving={s.acting}
             onFile={(project, file) => leave(() => props.onFile(project, file))}
-          />
-        )}
-        {request && active?.turns.at(-1)?.reply && !s.earlierExchange && (
-          <FollowUpActions
-            canEdit={s.canEditRequest}
-            disabled={s.acting || s.waits || s.working}
-            choose={(kind) => {
-              if (s.general && kind !== 'request') props.addChat(kind);
-              else change(() => ({ kind }));
-              goal.current?.focus();
-            }}
+            next={(proposed) =>
+              request &&
+              last && (
+                <FollowUpActions
+                  canEdit={s.canEditRequest}
+                  disabled={s.acting || s.waits || s.working}
+                  choose={(kind) => {
+                    if (s.general && kind !== 'request') props.addChat(kind);
+                    else change(() => ({ kind }));
+                    goal.current?.focus();
+                  }}
+                >
+                  {!last.fix && !proposed && (
+                    <FixInCode
+                      {...props}
+                      ask={s}
+                      conversation={active}
+                      onTurn={(patch) =>
+                        change((now) => changeTurn(now, active.session, last.id, patch))
+                      }
+                      onSession={openSession}
+                    />
+                  )}
+                </FollowUpActions>
+              )
+            }
           />
         )}
         {s.kind === 'tests' && s.preview && (
@@ -323,7 +351,7 @@ export function AskDialog(
           {request && (s.active || s.kind !== 'ask') && (
             <fieldset
               aria-label="Question type"
-              className="flex min-w-0 shrink-0 flex-wrap gap-1.5 px-3 pt-2"
+              className="flex min-w-0 shrink-0 flex-wrap gap-1.5 px-3 py-2"
             >
               {kinds.map(([kind, label, Icon]) => (
                 <Button

@@ -7,7 +7,7 @@ import { ResizeHandle } from './ResizeHandle';
 
 const BOUNDS = { min: 200, max: 480, initial: 264, step: 16 };
 
-function Sized(props: { edge: 'left' | 'right' }) {
+function Sized(props: { edge: 'left' | 'right' | 'top' }) {
   const [width, setWidth] = useKeptWidth('mesa.sidebar.width', BOUNDS);
   return (
     <ResizeHandle
@@ -20,7 +20,7 @@ function Sized(props: { edge: 'left' | 'right' }) {
   );
 }
 
-const render = async (edge: 'left' | 'right' = 'right') => {
+const render = async (edge: 'left' | 'right' | 'top' = 'right') => {
   await renderWithMesa(<Sized edge={edge} />, fakeBridge().bridge);
   return document.querySelector<HTMLElement>('[role="separator"]') as HTMLElement;
 };
@@ -94,5 +94,20 @@ test('a left edge grows the panel as it moves left, by drag and by key', async (
   await press(handle, 'ArrowLeft');
   expect(width(handle)).toBe(320);
   await press(handle, 'ArrowRight');
+  expect(width(handle)).toBe(304);
+});
+
+test('a top edge grows the panel as it moves up, by drag and by key', async () => {
+  const handle = await render('top');
+  expect(handle.getAttribute('aria-orientation')).toBe('horizontal');
+  await pointer(handle, 'pointerdown', { clientX: 0, clientY: 800 });
+  await pointer(document, 'pointermove', { clientX: 90, clientY: 760 });
+  expect(width(handle)).toBe(304);
+  await pointer(document, 'pointerup', { clientY: 760 });
+  await press(handle, 'ArrowUp');
+  expect(width(handle)).toBe(320);
+  await press(handle, 'ArrowLeft');
+  expect(width(handle)).toBe(320);
+  await press(handle, 'ArrowDown');
   expect(width(handle)).toBe(304);
 });

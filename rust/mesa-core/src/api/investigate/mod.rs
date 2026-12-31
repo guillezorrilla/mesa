@@ -25,6 +25,8 @@ pub struct Ask {
     pub kind: Kind,
     /// Absent for a preview of the attachments alone.
     pub question: Option<String>,
+    /// What an earlier answer found, for the session that fixes it.
+    answer: Option<String>,
     /// Previously sent in this conversation. Never copied into the prompt.
     #[serde(default)]
     known: Vec<Attachment>,
@@ -157,6 +159,9 @@ fn untracked(root: &str) -> Option<String> {
 
 /// The exact sanitized attachments, and the exact prompt once there is a question.
 pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
+    if ask.kind == Kind::Fix && code.is_none() {
+        return Err(Failure::usage("Choose the project whose code to fix."));
+    }
     let mut attached = Vec::new();
     if let Some(sent) = &ask.sent {
         attached.push(("request", sanitize::sent(sent)));
@@ -179,6 +184,14 @@ pub fn ask(ask: &Ask, code: Option<&Code>) -> Result<Value, Failure> {
             text.push_str(&report.summary());
         }
         attached.push(("project", text));
+    }
+    if let Some(answer) = &ask.answer {
+        // Nobody can edit an answer, so a line that looks like a secret must not refuse it all.
+        let lines = answer.lines().map(|line| match secret_in(line.as_bytes()) {
+            Some(_) => "[A line that looked like a secret was left out]",
+            None => line,
+        });
+        attached.push(("answer", lines.collect::<Vec<_>>().join("\n")));
     }
     let clean = |text: &str| secret_in(text.as_bytes()).is_none();
     let clean_attachments = attached.iter().all(|(_, text)| clean(text));

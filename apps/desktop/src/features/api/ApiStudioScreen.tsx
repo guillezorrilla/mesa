@@ -20,6 +20,7 @@ import { ContractDialog } from './contract/ContractDialog';
 import { BreadcrumbField } from './editor/BreadcrumbField';
 import { PairTable } from './editor/PairTable';
 import { RequestPanel } from './editor/RequestPanel';
+import { useTypedStore } from './editor/send/useTypedStore';
 import { ImportDialog, type SharedRequest } from './ImportDialog';
 import { ImportReceipt } from './import/ImportReceipt';
 import { type LocalDialog, LocalDialogs } from './local/LocalDialogs';
@@ -95,8 +96,16 @@ function Workbench({
   useLayoutEffect(() => {
     onDirtyChange?.(s.dirty);
   }, [s.dirty, onDirtyChange]);
-  const backend = useBackendDraft(s, draft, clearDraft);
   const { workspace, collection, request, environment } = s;
+  const typedStore = useTypedStore(workspace.id);
+  const following: typeof s = {
+    ...s,
+    edit: (item, moved) => {
+      if (moved) typedStore.follow(moved.from, moved.to);
+      s.edit(item, moved);
+    },
+  };
+  const backend = useBackendDraft(following, draft, clearDraft);
   const investigationResponse = s.last?.response ?? s.last?.partial;
   const screen = useRef<HTMLDivElement>(null);
   const width = useElementWidth(screen, 1200);
@@ -134,6 +143,7 @@ function Workbench({
     <div
       ref={screen}
       data-api-studio=""
+      data-asking={asking || undefined}
       inert={s.pending}
       className="@container/studio flex h-full min-w-0 flex-col overflow-hidden bg-background text-sm"
     >
@@ -166,7 +176,7 @@ function Workbench({
           s.error
         )}
       </ErrorLine>
-      <div className="flex min-h-0 flex-1">
+      <div data-work="" className="flex min-h-0 flex-1">
         {/* The runner dialog must survive responsive sidebar changes. */}
         <StudioLibrary
           key={workspace.id}
@@ -199,8 +209,8 @@ function Workbench({
                 </Button>
               </div>
               <p className="text-muted-foreground">
-                Enabled values override collection variables. Keep credentials out of saved
-                definitions.
+                Enabled values override collection variables. Tokens and other credentials are saved
+                encrypted on this Mac and stay out of exports and shares.
               </p>
               <PairTable
                 key={environment.id}
@@ -266,6 +276,7 @@ function Workbench({
                   client={request.client}
                   collection={collection}
                   variables={s.variables}
+                  typedStore={typedStore}
                   onChange={s.change}
                 />
               ) : (
@@ -295,6 +306,7 @@ function Workbench({
                   defaults={workspace.defaults}
                   setDefaults={s.setDefaults}
                   authorization={collection.authorization}
+                  typedStore={typedStore}
                   askResponse={ask}
                   source={s.source}
                   onSend={s.send}

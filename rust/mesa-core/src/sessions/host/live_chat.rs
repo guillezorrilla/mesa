@@ -779,4 +779,52 @@ mod tests {
                 .is_none()
         );
     }
+
+    #[test]
+    fn an_edit_to_allow_is_in_its_prompt() {
+        let asked = |tool: &str, input: Value| {
+            let line = json!({"at": "x", "event": {"type": "control_request", "request_id": "r1",
+                "request": {"subtype": "can_use_tool", "tool_name": tool, "input": input}}})
+            .to_string();
+            crate::sessions::host::structured::journal_prompt(&[&line], "s", "claude")
+                .unwrap()
+                .unwrap()
+        };
+        let notes = |tool: &str, input: Value| asked(tool, input)["edit"]["notes"].clone();
+        let edit = json!({"file_path": "/w/a.py", "old_string": "x\ny", "new_string": "x\nz"});
+        let prompt = asked("Edit", edit.clone());
+        assert_eq!(prompt["summary"], "/w/a.py");
+        assert_eq!(
+            prompt["edit"],
+            json!({"hunk": [" x", "-y", "+z"], "notes": []})
+        );
+        let mut every = edit;
+        every["replace_all"] = json!(true);
+        let several = json!({"file_path": "/w/a.py", "edits": [every.clone()]});
+        assert_eq!(
+            notes("Edit", every),
+            json!(["Replaces every match in the file."])
+        );
+        assert_eq!(
+            notes("MultiEdit", several),
+            json!(["Some of these replace every match in the file."])
+        );
+        let long = json!({"file_path": "/w/a.py", "content": "x\n".repeat(2004)});
+        assert_eq!(
+            notes("Write", long),
+            json!([
+                "This becomes the whole file. Anything already in it is replaced.",
+                "Changed lines not shown: 5."
+            ])
+        );
+        for (tool, input) in [
+            ("Bash", json!({"command": "ls"})),
+            (
+                "NotebookEdit",
+                json!({"notebook_path": "/w/a.ipynb", "new_source": ""}),
+            ),
+        ] {
+            assert!(asked(tool, input).get("edit").is_none());
+        }
+    }
 }

@@ -431,6 +431,33 @@ test('investigate retest warns when a new conversation returns to the session ho
   await attached();
   expect(text()).not.toContain('already read what you removed');
   expect(prompts).toHaveLength(1);
+  // Closing the chat that sent it does not make the session forget.
+  await click(radio('Source checkout'));
+  await click(labelled('Close Chat 1'));
+  await attached();
+  expect(text()).toContain('already read what you removed');
+});
+
+test('beside a conversation, only the Ask AI sessions still going are listed', async () => {
+  const { bridge } = fixture(['Add a note.']);
+  await renderWithMesa(<Draft onRequest={() => {}} />, bridge);
+  await attached();
+  await fill(goal(), 'Why?');
+  await click(button('Start session'));
+  const closed = (state: 'idle' | 'waiting-permission') =>
+    act(async () =>
+      show([
+        managedRow('reef'),
+        managedRow('dock', {
+          apiAsk: true,
+          lastState: { state, confidence: 1, at: '2026-09-25T12:00:00.000Z', source: 'hook' },
+        }),
+      ]),
+    );
+  await closed('idle');
+  expect(text()).not.toContain('Other Ask AI conversations');
+  await closed('waiting-permission');
+  expect(text()).toContain('Other Ask AI conversations');
 });
 
 test('chat tabs keep one draft on A and three independent chats on B across another send', async () => {
@@ -473,6 +500,18 @@ test('chat tabs keep one draft on A and three independent chats on B across anot
   expect(labelled('Remove response')).toBeUndefined();
   expect(button('Add response')).toBeDefined();
   expect(prompts).toHaveLength(1);
+  expect(labelled('Close Chat 1')).toBeUndefined();
+  // Closing one keeps the others' names, drafts and place.
+  await act(async () => switchEnvironment(''));
+  await attached();
+  await click(labelled('Close Chat 1'));
+  expect(tab('Chat 1')).toBeUndefined();
+  expect(tab('Chat 2')?.getAttribute('aria-selected')).toBe('true');
+  expect(goal()?.value).toBe('Second draft');
+  await click(labelled('Close Chat 2'));
+  expect(tab('Chat 3')?.getAttribute('aria-selected')).toBe('true');
+  expect(goal()?.value).toBe('Third draft');
+  expect(labelled('Close Chat 3')).toBeUndefined();
 });
 
 test('sidebar actions prepare editable proposals without sending or losing a follow-up', async () => {
@@ -485,10 +524,8 @@ test('sidebar actions prepare editable proposals without sending or losing a fol
   await fill(goal(), 'Keep my question');
   await click(button('Fix request'));
   expect(goal()?.value).toContain('smallest correction');
-  await click(button('Generate regression test'));
+  await click(button('Regression test'));
   expect(goal()?.value).toContain('regression test');
-  await click(button('Fix in code'));
-  expect(goal()?.value).toContain('code fix');
   await click(button('Ask'));
   expect(goal()?.value).toBe('Keep my question');
   await fill(goal(), 'fix it');

@@ -11,6 +11,7 @@ use crate::agents::one_by_one::{self, OneByOne};
 use crate::agents::reading::prompt_readers::{
     Asked, asked_question, asked_questions, tool_summary,
 };
+use crate::agents::reading::turns;
 use crate::cli::dispatch::Call;
 use crate::sessions::answer::questions::{self, Replies};
 use crate::sessions::window::tmux::Failed;
@@ -361,8 +362,39 @@ fn prompt_of(id: &str, w: &Waiting, agent: &str) -> Value {
     {
         p.insert("plan".into(), json!(plan));
     }
+    if let Some(edit) = edit_shown(&w.tool, &w.input) {
+        p.insert("edit".into(), edit);
+    }
     p.insert("options".into(), json!(options));
     Value::Object(p)
+}
+
+/// The lines a permission to edit a file changes, and `notes` on what they do not show. None for a
+/// notebook's cell, whose lines alone do not say which cell or what is done to it.
+fn edit_shown(tool: &str, input: &Value) -> Option<Value> {
+    if tool == "NotebookEdit" {
+        return None;
+    }
+    let (added, removed, hunk) = turns::edit_of(tool, input.as_object()?)??;
+    let all = |edit: &Value| edit["replace_all"] == true;
+    let mut notes = Vec::new();
+    if tool == "Write" {
+        notes.push("This becomes the whole file. Anything already in it is replaced.".to_owned());
+    }
+    if all(input) {
+        notes.push("Replaces every match in the file.".to_owned());
+    }
+    if input["edits"].as_array().is_some_and(|e| e.iter().any(all)) {
+        notes.push("Some of these replace every match in the file.".to_owned());
+    }
+    let shown = hunk.iter().filter(|l| !l.starts_with(' ')).count();
+    if added + removed > shown {
+        notes.push(format!(
+            "Changed lines not shown: {}.",
+            added + removed - shown
+        ));
+    }
+    Some(json!({"hunk": hunk, "notes": notes}))
 }
 
 /// `journalPrompt`: the prompt journal `lines` say session `id`'s agent waits on.

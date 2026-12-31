@@ -86,7 +86,7 @@ export function useAsk(props: AskProps) {
   const mode = request ? thread.kind : 'ask';
   const { kind, prompt: suggestion } = followUp(mode, request ? thread.drafts[mode] : undefined);
   const draftText = thread.drafts[mode] ?? suggestion;
-  const needsProject = general && (mode === 'code' || mode === 'regression');
+  const needsProject = general && mode === 'regression';
   const has = { request: !!request, response: !!(response || error) };
   const attached = (part: 'request' | 'response') => has[part] && !thread.detached.includes(part);
   const row = active ? sessions.find((each) => each.id === active.session) : holder;

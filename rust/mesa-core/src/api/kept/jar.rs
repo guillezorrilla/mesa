@@ -1,13 +1,12 @@
 //! What a workspace keeps between sends: cookies a server set, and where a site's certificates are.
 //! Sealed in one file per profile. A listing names a cookie and never shows its value.
-use super::sealed::Use;
+use super::sealed::{Store, Use};
 use crate::api::{Response, SendInput, model, transport};
 use crate::cli::output::Failure;
-use crate::shared::state::{Change, change_json, now_ms, read_json};
+use crate::shared::state::now_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use transport::{Connection, certificate_path, path_matches};
 use url::Url;
 
@@ -45,27 +44,8 @@ struct Jar {
 
 type Jars = BTreeMap<String, Jar>;
 
-/// The jars of one profile, on disk.
-pub(in crate::api) struct Store {
-    pub file: PathBuf,
-    pub profile: String,
-}
-
-fn decode(profile: &str, stored: Option<&Value>) -> Result<Jars, Failure> {
-    match stored.map(|v| v["sealed"].as_str()) {
-        None => Ok(Jars::default()),
-        Some(Some(sealed)) => Use::Jar.open(profile, b"jar", sealed),
-        Some(None) => Err(Failure::new(
-            "invalid_config",
-            "Cannot read the kept cookies.",
-        )),
-    }
-}
-
 fn read(store: &Store) -> Result<Jars, Failure> {
-    let stored = read_json(&store.file)
-        .ok_or_else(|| Failure::new("invalid_config", "Cannot read the kept cookies."))?;
-    decode(&store.profile, stored.as_ref())
+    store.read(Use::Jar)
 }
 
 fn change(
@@ -73,24 +53,11 @@ fn change(
     workspace: &str,
     act: impl FnOnce(&mut Jar) -> Result<(), Failure>,
 ) -> Result<Jars, Failure> {
-    let profile = store.profile.as_str();
-    change_json(&store.file, |stored| {
-        let next = decode(profile, stored).and_then(|mut jars| {
-            act(jars.entry(workspace.into()).or_default())?;
-            jars.retain(|_, jar| !jar.cookies.is_empty() || !jar.certificates.is_empty());
-            let bytes = serde_json::to_vec(&jars)
-                .map_err(|_| Failure::internal("Cannot keep these cookies."))?;
-            Ok((
-                json!({"sealed":Use::Jar.seal(profile, b"jar", bytes)?}),
-                jars,
-            ))
-        });
-        match next {
-            Ok((stored, jars)) => Change::Next(stored, jars),
-            Err(error) => Change::Fail(error),
-        }
+    store.change(Use::Jar, |jars: &mut Jars| {
+        act(jars.entry(workspace.into()).or_default())?;
+        jars.retain(|_, jar| !jar.cookies.is_empty() || !jar.certificates.is_empty());
+        Ok(())
     })
-    .ok_or_else(|| Failure::internal("Cannot update the kept cookies. Retry."))?
 }
 
 /// `Wed, 21 Oct 2026 07:28:00 GMT`, in either separator servers use.

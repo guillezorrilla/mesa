@@ -6,6 +6,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { CollectionOverview } from './CollectionOverview';
 import { AuthorizationPanel } from './editor/AuthorizationPanel';
 import { PairTable } from './editor/PairTable';
+import { VariableFields } from './editor/variables/VariableFields';
 import { usePostmanExport } from './import/usePostmanExport';
 import { useBrowserTest } from './local/useBrowserTest';
 import { requestFolders } from './requestFolders';
@@ -104,30 +105,32 @@ export function CollectionPanel({
             <p className="text-muted-foreground">
               Requests set to Inherit use the closest configured folder, then the collection.
             </p>
-            <AuthorizationPanel
-              key={folder}
-              headers={rule && typeof rule !== 'string' ? [rule] : []}
-              auth={
-                !rule ? 'inherit' : typeof rule === 'string' && rule !== 'none' ? rule : undefined
-              }
-              inherited="Use the nearest parent rule. Sending stops if no rule is configured."
-              onChange={(rows, scheme) => {
-                const next =
-                  scheme === 'inherit' ? undefined : (scheme ?? rows[0] ?? ('none' as const));
-                const authorization = { ...c.authorization };
-                delete authorization[folder];
-                s.edit({
-                  ...c,
-                  authorization: next ? { ...authorization, [folder]: next } : authorization,
-                });
-              }}
-            />
+            <VariableFields variables={s.variables}>
+              <AuthorizationPanel
+                key={folder}
+                headers={rule && typeof rule !== 'string' ? [rule] : []}
+                auth={
+                  !rule ? 'inherit' : typeof rule === 'string' && rule !== 'none' ? rule : undefined
+                }
+                inherited="Use the nearest parent rule. Sending stops if no rule is configured."
+                onChange={(rows, scheme) => {
+                  const next =
+                    scheme === 'inherit' ? undefined : (scheme ?? rows[0] ?? ('none' as const));
+                  const authorization = { ...c.authorization };
+                  delete authorization[folder];
+                  s.edit({
+                    ...c,
+                    authorization: next ? { ...authorization, [folder]: next } : authorization,
+                  });
+                }}
+              />
+            </VariableFields>
           </section>
         ) : (
           <section className="space-y-3 p-5">
             <p className="text-muted-foreground">
               Use {'{{key}}'} in the URL, headers or body. The active environment overrides these
-              values.
+              values. Tokens and other credentials are saved encrypted on this Mac.
             </p>
             <PairTable
               maskValues

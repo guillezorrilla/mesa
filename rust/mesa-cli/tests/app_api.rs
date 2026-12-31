@@ -2067,6 +2067,25 @@ fn api_investigate_retest() {
     );
     assert!(message.contains("quantity") && !message.contains("private"));
 
+    // A fix changes the code, from what the answer found, and needs a project.
+    let mut fix = json!({"kind":"fix","question":"Fix this.","request":request,"response":refused,
+        "answer":"The validator refuses whole numbers."});
+    let fixes = ask(&project, fix.clone());
+    let message = fixes["data"]["prompt"].as_str().unwrap();
+    assert!(message.contains("<answer>\nThe validator refuses whole numbers.\n</answer>"));
+    assert!(message.contains("add a regression test") && message.contains("int_type"));
+    assert!(!message.contains("Read only") && !message.contains("mesa-"));
+    assert!(!message.contains("private"), "{message}");
+    assert!(
+        ask(&[], fix.clone())
+            .to_string()
+            .contains("Choose the project")
+    );
+    fix["answer"] = json!(format!("Cause.\nUse AKIA{}", "IOSFODNN7EXAMPLQ"));
+    let masked = ask(&project, fix)["data"]["prompt"].to_string();
+    assert!(masked.contains("Cause.") && masked.contains("was left out"));
+    assert!(!masked.contains("AKIA"), "{masked}");
+
     // A plain question and a coverage question need no proposal format.
     let plain = ask(&[], json!({"kind":"ask","question":"What is a 422?"}));
     let plain = plain["data"]["prompt"].as_str().unwrap();

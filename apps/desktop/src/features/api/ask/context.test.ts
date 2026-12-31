@@ -47,6 +47,7 @@ test('investigate retest scopes reuse to completed turns and restores context af
 
 test('investigate retest preserves the draft and original turn on removal and refuses stale evidence', () => {
   const thread: Thread = {
+    id: 1,
     kind: 'ask',
     drafts: { ask: 'Why?' },
     detached: [],

@@ -44,6 +44,8 @@ export type Conversation = {
 };
 /** What Ask AI holds for one exchange until the studio closes. */
 export type Thread = {
+  /** Its number among the request's chats, kept when another is closed. */
+  id: number;
   kind: Mode;
   drafts: Partial<Record<Mode, string>>;
   /** Removed by the person, so never attached again until they add it back. */
@@ -57,6 +59,7 @@ export type Thread = {
   active?: string;
 };
 const empty: Thread = {
+  id: 1,
   kind: 'ask',
   drafts: {},
   detached: [],
@@ -65,7 +68,8 @@ const empty: Thread = {
 };
 export type Change = (change: (thread: Thread) => Partial<Thread>) => void;
 
-type Chats = { selected: number; tabs: Thread[] };
+/** `closed` still says what its sessions read. */
+type Chats = { selected: number; tabs: Thread[]; closed?: Thread[] };
 type RequestChats = { environments: Record<string, Chats>; defaults: Thread };
 function fresh({ project, location, runsWith, detached }: Thread, kind: Mode = 'ask'): Thread {
   return { ...empty, kind, project, location, runsWith, detached };
@@ -94,17 +98,32 @@ export function useThreads(
   const change: Change = (next) =>
     update((chats) => ({
       ...chats,
-      tabs: chats.tabs.map((tab, i) => (i === selected ? { ...tab, ...next(tab) } : tab)),
+      tabs: chats.tabs.map((tab) => (tab.id === thread.id ? { ...tab, ...next(tab) } : tab)),
     }));
   const addChat = (kind: Mode = 'ask') =>
     update((chats) => ({
       selected: chats.tabs.length,
-      tabs: [...chats.tabs, fresh(thread, kind)],
+      tabs: [
+        ...chats.tabs,
+        { ...fresh(thread, kind), id: Math.max(...chats.tabs.map((tab) => tab.id)) + 1 },
+      ],
     }));
+  // Its session goes on, and is listed under the sessions asked from here.
+  const closeChat = (index: number) =>
+    update((chats) => {
+      const tabs = chats.tabs.filter((_, i) => i !== index);
+      if (!tabs.length) return chats;
+      const before = index < chats.selected ? 1 : 0;
+      return {
+        tabs,
+        selected: Math.min(chats.selected - before, tabs.length - 1),
+        closed: [...(chats.closed ?? []), ...chats.tabs.filter((_, i) => i === index)],
+      };
+    });
   const readBy = (session?: string) => {
     const parts = new Set<ApiAttachment['kind']>();
     for (const [env, chats] of Object.entries(byEnvironment)) {
-      for (const tab of chats.tabs) {
+      for (const tab of [...chats.tabs, ...(chats.closed ?? [])]) {
         const chat = tab.conversations.find((each) => each.session === session);
         for (const turn of chat?.turns ?? []) {
           for (const { kind } of turn.attachments) {
@@ -127,8 +146,9 @@ export function useThreads(
     selected,
     sessionsHere,
     addChat,
+    closeChat,
     selectChat: (index: number) => update((chats) => ({ ...chats, selected: index })),
-    chatKey: JSON.stringify([place, key, selected]),
+    chatKey: JSON.stringify([place, key, thread.id]),
   };
 }
 

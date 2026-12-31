@@ -3,8 +3,11 @@ import type { ApiRequest, ApiResponse } from './library.js';
 /** What an agent is asked about an exchange (`mesa api investigate`). */
 export type ApiAskKind = 'ask' | 'investigate' | 'tests';
 export type ApiAsk = {
-  kind: ApiAskKind;
+  /** `fix` starts a session that changes the code; the others only read. */
+  kind: ApiAskKind | 'fix';
   question?: string;
+  /** What an earlier answer found, for the session that fixes it. */
+  answer?: string;
   /** Previously sent in this conversation. Only exact sanitized matches are omitted. */
   known?: ApiAttachment[];
   knownRevision?: string;

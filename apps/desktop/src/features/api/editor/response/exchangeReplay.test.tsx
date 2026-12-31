@@ -3,8 +3,10 @@ import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
   attached,
+  authType,
   button,
   choose,
+  chooseAuth,
   click,
   deferred,
   envelope,
@@ -207,12 +209,11 @@ test('exchange replay prompts once for inherited credentials and request overrid
     view: { current: 'r', tabs: ['r'] },
   };
   const providers = [
-    ['JWT (HS256)', 'jwt', ['issuer', 'audience', 'signingSecret']],
-    ['ASAP (RS256)', 'asap', ['issuer', 'audience', 'keyId', 'privateKey']],
-    ['OAuth 1.0 (HMAC-SHA1)', 'oauth1', ['consumerKey', 'consumerSecret', 'token', 'tokenSecret']],
-    ['Local OAuth 2.0 (PKCE)', 'oauth2Pkce', ['authorizeUrl', 'tokenUrl', 'clientId']],
-    ['OAuth 2.0 access token', 'oauth2', ['accessToken']],
-    ['Hawk (SHA-256)', 'hawk', ['hawkId', 'hawkKey']],
+    ['JWT Bearer', 'jwt', ['signingKey', 'payload']],
+    ['ASAP (Atlassian)', 'asap', ['issuer', 'audience', 'keyId', 'privateKey']],
+    ['OAuth 1.0', 'oauth1', ['consumerKey', 'consumerSecret', 'token', 'tokenSecret']],
+    ['OAuth 2.0', 'oauth2', ['accessToken']],
+    ['Hawk Authentication', 'hawk', ['hawkId', 'hawkKey']],
     ['Akamai EdgeGrid', 'edgeGrid', ['clientToken', 'clientSecret', 'accessToken']],
   ] as const;
   let saved = false;
@@ -257,9 +258,9 @@ test('exchange replay prompts once for inherited credentials and request overrid
   );
   await attached();
   await click(tab('Authorization'));
-  expect(radio('Inherit')?.getAttribute('aria-checked')).toBe('true');
-  for (const method of ['Inherit', 'Basic', 'Digest', 'NTLM']) {
-    await click(radio(method));
+  expect(authType()?.value).toBe('inherit');
+  for (const method of ['inherit', 'basic', 'digest', 'ntlm']) {
+    await chooseAuth(method);
     await click(button('Send'));
     const password = document.querySelector<HTMLInputElement>('#credential-password');
     expect(password?.type).toBe('password');
@@ -271,7 +272,7 @@ test('exchange replay prompts once for inherited credentials and request overrid
     expect(document.body.textContent).not.toContain('invented-');
   }
   expect(sent).toEqual(['inherit', 'basic', 'digest', 'ntlm']);
-  await click(radio('AWS Signature V4'));
+  await chooseAuth('awsSigV4');
   await click(button('Send'));
   for (const name of ['accessKey', 'secretKey', 'service', 'region'])
     await fill(`credential-${name}`, 'invented-value');
@@ -282,13 +283,13 @@ test('exchange replay prompts once for inherited credentials and request overrid
   await click(button('Send request'));
   expect(sent.at(-1)).toBe('awsSigV4');
   for (const [label, scheme, keys] of providers) {
-    await click(radio(label));
+    await chooseAuth(scheme);
+    expect(authType()?.textContent).toBe(label);
     await click(button('Send'));
     expect(button('Send request')?.disabled).toBe(true);
     for (const key of keys) {
       const field = document.querySelector<HTMLInputElement>(`#credential-${key}`);
-      expect(field?.type).toBe(key.endsWith('Url') ? 'text' : 'password');
-      expect(field?.value).toBe('');
+      expect(field?.value).toBe(key === 'payload' ? '{}' : '');
       await fill(`credential-${key}`, 'invented-value');
     }
     await click(button('Send request'));

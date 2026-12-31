@@ -1,21 +1,10 @@
 import type { ApiCollection, ApiCookie, ApiPair, ApiRequest } from '@mesa/core/browser';
 import { useState } from 'react';
-import { type Credentials, initialCredentials } from '../editor/send/authorization';
 import { connectionFields, type Material } from '../editor/send/connectionFields';
-import { placeholder, sendDetails } from '../editor/send/sendDetails';
-import { effectiveVariables } from '../editor/variables/scope';
-
-function originOf(request: ApiRequest, variables: ApiPair[]) {
-  const known = effectiveVariables(variables);
-  try {
-    const url = new URL(
-      request.url.replace(placeholder, (_, key: string) => known.get(key.trim())?.row.value ?? ''),
-    );
-    return ['http:', 'https:'].includes(url.protocol) ? url.origin : '';
-  } catch {
-    return '';
-  }
-}
+import { destinationFor } from '../editor/send/destination';
+import { fillAll, fillText } from '../editor/send/fillText';
+import { type Credentials, initialCredentials } from '../editor/send/schemes';
+import { sendDetails } from '../editor/send/sendDetails';
 
 /** What the selected requests need privately. It goes to one origin and is dropped with the dialog. */
 export function useRunAccess(
@@ -48,20 +37,27 @@ export function useRunAccess(
   const [origin, setOrigin] = useState<string>();
 
   const first = details.find((d) => d.scheme || d.names.some((n) => names.includes(n)));
-  const destination = origin ?? originOf(first?.request ?? selected[0] ?? empty, variables);
+  const destination = origin ?? destinationFor(first?.request ?? selected[0] ?? empty, variables);
   const credentials =
     typed && typed.scheme === scheme ? typed.credentials : initialCredentials(scheme);
   const once = names.flatMap((key) => {
-    const value = Object.hasOwn(values, key) ? values[key] : '';
+    const value = fillText((Object.hasOwn(values, key) && values[key]) || '', variables);
     return value ? [{ key, value, description: '', enabled: true }] : [];
   });
   const needed = !!(names.length || schemes.length || fields.length || cookied);
+  const filled = credentials && fillAll(credentials, variables);
   return {
+    variables,
+    /** A variable named here has no value, so its name would be sent in place of one. */
+    unknown:
+      names.some((name) => fillText(values[name] ?? '', variables) === undefined) ||
+      Object.entries(filled ?? {}).some(([k, v]) => v === undefined && credentials?.[k]),
     needed,
     mixed: schemes.length > 1,
     names,
     values,
     setValue: (key: string, value: string) => setValues({ ...values, [key]: value }),
+    scheme,
     credentials,
     setCredentials: (next: Credentials) => scheme && setTyped({ scheme, credentials: next }),
     fields,
@@ -75,7 +71,17 @@ export function useRunAccess(
     typed: !!(once.length || typed || cookies.length || Object.values(material).some(Boolean)),
     /** The origin counts even when a data column supplies the value. */
     plan: needed
-      ? { once, connection: { ...material, origin: destination, credentials, cookies } }
+      ? {
+          once,
+          connection: {
+            ...material,
+            origin: destination,
+            credentials:
+              filled &&
+              Object.fromEntries(Object.entries(filled).filter(([, v]) => v !== undefined)),
+            cookies,
+          },
+        }
       : undefined,
   };
 }

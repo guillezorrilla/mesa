@@ -1,23 +1,16 @@
 import type { ApiEnvironment } from '@mesa/core/browser';
-import {
-  BookOpen,
-  Boxes,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  GitBranch,
-  History,
-  Layers,
-  Plus,
-} from 'lucide-react';
+import { BookOpen, Boxes, ChevronDown, ChevronRight, GitBranch, History, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { IconButton } from '@/components/controls/IconButton';
 import { MenuRow } from '@/components/controls/MenuRow';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { ResizeHandle } from '@/components/layout/ResizeHandle';
+import { useKeptEdge } from '@/components/layout/useKeptEdge';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { useFilteredGroups } from '@/components/lists/useFilteredGroups';
 import { LocalAutomation } from './automation/LocalAutomation';
+import { EnvironmentList } from './EnvironmentList';
 import { RequestTree } from './RequestTree';
 import { CollectionRunner } from './runner/CollectionRunDialog';
 import { StudioHistory } from './StudioHistory';
@@ -37,6 +30,13 @@ export function StudioLibrary({
   /** None on another machine, whose checkouts are not here to review. */
   openSpecs?: () => void;
 }) {
+  const { width, maxWidth, handle } = useKeptEdge({
+    name: 'api-library-width',
+    label: 'Resize library',
+    edge: 'right',
+    bounds: { min: 200, initial: 248, max: 560, step: 16 },
+    keep: 360,
+  });
   const [view, setView] = useState('library');
   const [filter, change] = useState('');
   const [historyFilter, search] = useState('');
@@ -56,8 +56,10 @@ export function StudioLibrary({
   return (
     <aside
       hidden={!visible}
-      className="flex w-62 max-w-[70%] @max-[51rem]/studio:w-56 shrink-0 flex-col border-r bg-panel text-[13px]"
+      className="relative flex shrink-0 flex-col border-r bg-panel text-[13px]"
+      style={{ width, minWidth: `min(${handle.bounds.min}px, 70%)`, maxWidth }}
     >
+      <ResizeHandle {...handle} />
       <div className="grid gap-3 p-3">
         <SegmentedControl
           wide
@@ -93,7 +95,7 @@ export function StudioLibrary({
         <StudioHistory studio={s} query={historyFilter.trim().toLowerCase()} />
       )}
       {visible && !history && (
-        <div className="flex-1 space-y-3 overflow-auto px-2 pb-2">
+        <div className="min-h-24 flex-[1_0_0] space-y-3 overflow-auto px-2 pb-2">
           <FoldGroup
             className="px-1"
             name="Collections"
@@ -158,44 +160,16 @@ export function StudioLibrary({
               );
             })}
           </FoldGroup>
-          <FoldGroup
-            className="border-t px-1 pt-2"
-            name="Environments"
-            disclosure={disclosure('environments')}
-            action={
-              <IconButton
-                label="New environment"
-                icon={Plus}
-                size="icon-xs"
-                onClick={() => create('environment')}
-              />
-            }
-          >
-            {s.workspace.environments
-              .filter((e) => match(e.name))
-              .map((e) => (
-                <div key={e.id} className="flex items-center">
-                  <MenuRow
-                    className={`${row} flex-1`}
-                    aria-current={s.environment === e}
-                    onClick={() => s.select(e.id)}
-                  >
-                    <Layers />
-                    <span className="truncate">{e.name}</span>
-                    {s.activeEnv === e.id && (
-                      <span className="ml-auto text-state-idle text-xs">Active</span>
-                    )}
-                  </MenuRow>
-                  <IconButton
-                    label={`Duplicate ${e.name}`}
-                    icon={Copy}
-                    size="icon-xs"
-                    onClick={() => duplicate(e)}
-                  />
-                </div>
-              ))}
-          </FoldGroup>
         </div>
+      )}
+      {visible && !history && (
+        <EnvironmentList
+          studio={s}
+          environments={s.workspace.environments.filter((e) => match(e.name))}
+          disclosure={disclosure('environments')}
+          create={() => create('environment')}
+          duplicate={duplicate}
+        />
       )}
       <div className="max-h-[35%] overflow-auto border-t p-2 text-muted-foreground empty:hidden [&>div]:border-0 [&>div]:pt-0">
         {sources.map((c) => (

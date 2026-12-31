@@ -16,7 +16,10 @@ import { DescriptionField } from '../editor/DescriptionField';
 import { PairTable } from '../editor/PairTable';
 import { SendDialog } from '../editor/SendDialog';
 import { sendDetails } from '../editor/send/sendDetails';
+import { useTypedAuth } from '../editor/send/useTypedAuth';
+import type { TypedStore } from '../editor/send/useTypedStore';
 import { UrlField } from '../editor/UrlField';
+import { VariableFields } from '../editor/variables/VariableFields';
 import type { Offer } from './Catalog';
 import {
   acceptsMessages,
@@ -39,12 +42,14 @@ export function ProtocolPanel({
   collection,
   client,
   variables,
+  typedStore,
   onChange,
 }: {
   request: ApiRequest;
   collection: ApiCollection;
   client: ApiProtocol;
   variables: ApiPair[];
+  typedStore: TypedStore;
   onChange: (request: ApiRequest) => void;
 }) {
   const remote = usePlace().machine;
@@ -60,12 +65,20 @@ export function ProtocolPanel({
   const busy = run.state === 'Running' || stopping;
   const outgoing =
     client.kind === 'Kafka' && client.operation === 'Consume' ? { ...request, body: '' } : request;
-  const { names, inherited, scheme } = sendDetails(outgoing, variables, collection.authorization);
+  const { names, inherited, scheme, secrets } = sendDetails(
+    outgoing,
+    variables,
+    collection.authorization,
+  );
   const supported =
     inherited && (typeof inherited[1] !== 'string' || inherited[1] === 'none')
       ? inherited
       : undefined;
   const signed = login && scheme === 'basic';
+  const typed = useTypedAuth(typedStore, [request.id], request, variables, {
+    scheme: signed ? scheme : undefined,
+    secrets,
+  });
   const needsAuth =
     (!!scheme && !signed) ||
     request.auth === 'blocked' ||
@@ -140,7 +153,10 @@ export function ProtocolPanel({
       </ErrorLine>
     );
   return (
-    <div className="@container/protocol flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+    <VariableFields
+      variables={variables}
+      className="@container/protocol flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+    >
       <form
         className="flex shrink-0 flex-col gap-2 px-5 pb-2 @sm/protocol:flex-row"
         onSubmit={(e) => {
@@ -216,12 +232,15 @@ export function ProtocolPanel({
         {tab === 'auth' && headless && (
           <LoginSection
             auth={request.auth}
+            typed={typed}
             onChange={(auth) => onChange({ ...request, headers: [], auth })}
           />
         )}
         {tab === 'auth' && !headless && (
           <AuthorizationPanel
             headersOnly
+            typed={typed}
+            rule={supported?.[1]}
             headers={request.headers}
             auth={needsAuth ? 'blocked' : request.auth}
             inherited={
@@ -295,10 +314,11 @@ export function ProtocolPanel({
           variables={variables}
           names={names}
           scheme={signed ? scheme : undefined}
+          typed={typed}
           send={(extra, connection) => submit(prompt, extra, connection)}
           close={() => setPrompt(undefined)}
         />
       )}
-    </div>
+    </VariableFields>
   );
 }

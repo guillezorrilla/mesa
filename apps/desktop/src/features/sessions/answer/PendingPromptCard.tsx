@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { numberKey } from '@/lib/keyboard/numberKey';
 import { cn } from '@/lib/utils';
 import { OptionTile } from './OptionTile';
+import { PromptEdit } from './PromptEdit';
 import { PromptTextField } from './PromptTextField';
 import { QuestionSteps } from './QuestionSteps';
 import { usePendingPrompt } from './usePendingPrompt';
@@ -135,6 +136,7 @@ export function PendingPromptCard(props: {
               </pre>
             )
           )}
+          {prompt.edit && <PromptEdit edit={prompt.edit} />}
           <div className={question ? 'grid gap-1.5' : 'flex flex-wrap gap-2'}>
             {prompt.options.map((option, i) =>
               question ? (

@@ -75,6 +75,10 @@ export function useCollectionRun(collection: ApiCollection, environment?: ApiEnv
       setTab('requests');
       return setError('Use a run timeout of 1 to 300000 ms.');
     }
+    if (access.unknown) {
+      setTab('access');
+      return setError('A variable named in Private values has no value.');
+    }
     const requests = collection.requests.filter((r) => selected.includes(r));
     const retry = again?.steps.flatMap((step) => {
       const request = collection.requests[step.requestIndex];

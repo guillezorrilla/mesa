@@ -181,6 +181,13 @@ fn said(data: &Value) -> String {
         ));
         return text.join("\n");
     }
+    // The agent wrote these lines: none may move the cursor or erase what is shown.
+    for part in ["hunk", "notes"] {
+        for line in data["edit"][part].as_array().into_iter().flatten() {
+            let line = crate::sessions::window::terminal_text::plain_text(&s(line));
+            text.push(format!("  {}", line.replace('\n', " ")));
+        }
+    }
     for o in data["options"].as_array().into_iter().flatten() {
         text.push(format!("  {}: {}", s(&o["id"]), s(&o["label"])));
     }
@@ -248,5 +255,21 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     match prompt(call, call.arg("session"))? {
         Ok(data) => Some(say_data(call.json, &data, &said(&data))),
         Err(failed) => Some(failed.answer(call.json)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_cannot_hide_itself_in_the_terminal() {
+        let hunk = ["+rm -rf /\u{1b}[1A\u{1b}[2K", "+a\rb"];
+        let edit = json!({"hunk": hunk, "notes": ["Changed lines not shown: 2."]});
+        let text = said(&json!({"kind": "permission", "edit": edit}));
+        assert!(
+            text.contains("\n  +rm -rf /\n  +a b\n  Changed lines not shown: 2.\n"),
+            "{text}"
+        );
     }
 }

@@ -6,6 +6,7 @@ import {
   attached,
   button,
   choose,
+  chooseAuth,
   click,
   fakeBridge,
   fakeFollows,
@@ -15,6 +16,7 @@ import {
   renderWithMesa,
   tab,
 } from '@/lib/testing';
+import { useTypedStore } from '../editor/send/useTypedStore';
 import { initialSettings } from '../editor/settings';
 import { tableQuery } from './client';
 import { ProtocolPanel } from './ProtocolPanel';
@@ -22,6 +24,7 @@ import { ProtocolPanel } from './ProtocolPanel';
 let current: ApiRequest;
 function Panel({ start }: { start: ApiRequest }) {
   const [request, setRequest] = useState(start);
+  const typedStore = useTypedStore();
   current = request;
   const collection = { id: 'c', name: 'Port', description: '', variables: [], requests: [request] };
   return request.client ? (
@@ -30,6 +33,7 @@ function Panel({ start }: { start: ApiRequest }) {
       collection={collection}
       client={request.client}
       variables={[] satisfies ApiPair[]}
+      typedStore={typedStore}
       onChange={setRequest}
     />
   ) : null;
@@ -142,11 +146,7 @@ test('a broker sign-in is asked at the send and never saved', async () => {
     'mqtts://broker.example:8883',
   );
   await click(tab('Authorization'));
-  await click(
-    [...document.querySelectorAll<HTMLElement>('[role=radio]')].find(
-      (item) => item.textContent === 'Username and password',
-    ),
-  );
+  await chooseAuth('basic');
   await click(button('Connect'));
   const [user, password] = document.querySelectorAll<HTMLInputElement>('[role=dialog] input');
   await fill(user ?? null, 'ada');

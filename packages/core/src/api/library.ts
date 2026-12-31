@@ -4,6 +4,8 @@ export type ApiLibrary = {
   activeWorkspace?: string;
   workspaces: ApiWorkspace[];
   undoUnavailable?: boolean;
+  /** The saved secret values could not be read, so their variables are blank. */
+  secretsUnavailable?: boolean;
   importUndo?: {
     revision: number;
     counts: string;
@@ -254,6 +256,8 @@ export type ApiExample = {
   responseHeaders?: ApiPair[];
   responseBody?: string;
 };
+/** What was typed in Authorization, by the ID of its request or collection, then by the app's key. */
+export type ApiSecrets = { auth: Record<string, Record<string, unknown>> };
 /** What a workspace keeps between sends. A cookie's value is never shown. */
 export type ApiJar = {
   cookies: { host: string; key: string; path: string; secure: boolean; expires: number | null }[];
@@ -335,27 +339,37 @@ export type ApiSettings = {
 export type ApiCookie = { key: string; value: string; path: string; enabled: boolean };
 export type ApiConnection = {
   origin: string;
-  credentials?:
-    | { issuer: string; audience: string; signingSecret: string }
-    | { issuer: string; audience: string; keyId: string; privateKey: string }
-    | { accessToken: string }
-    | { authorizeUrl: string; tokenUrl: string; clientId: string }
-    | { consumerKey: string; consumerSecret: string; token: string; tokenSecret: string }
-    | { hawkId: string; hawkKey: string }
-    | { clientToken: string; clientSecret: string; accessToken: string }
-    | { username: string; password: string }
-    | {
-        accessKey: string;
-        secretKey: string;
-        region: string;
-        service: string;
-        sessionToken?: string;
-      };
+  /** One scheme's fields, as `mesa api send` reads them. */
+  credentials?: Record<string, string | number | boolean | undefined>;
   proxy?: string;
   privateCa?: string;
   clientCert?: string;
   unixSocket?: string;
   cookies?: ApiCookie[];
+};
+export type ApiTokenAsk = {
+  grant: 'authorizationCode' | 'clientCredentials' | 'password' | 'refreshToken';
+  tokenUrl: string;
+  clientId: string;
+  clientSecret?: string;
+  clientInBody?: boolean;
+  scope?: string;
+  authorizeUrl?: string;
+  /** Where the browser returns: `/callback` on a loopback port. */
+  callback?: string;
+  pkce?: boolean;
+  state?: string;
+  username?: string;
+  password?: string;
+  refreshToken?: string;
+  attempt: string;
+};
+export type ApiToken = {
+  accessToken: string;
+  tokenType: string;
+  refreshToken: string | null;
+  expiresIn: number | null;
+  scope: string | null;
 };
 export type ApiExchange = {
   originId?: string;

@@ -17,6 +17,7 @@ import {
 import { useId, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { MenuRow } from '@/components/controls/MenuRow';
+import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,6 +35,7 @@ import type { LocalDialog } from './local/LocalDialogs';
 import { RunningServers } from './local/RunningServers';
 import { RequestTab } from './RequestTab';
 import type { NewKind, Studio } from './useStudio';
+import { useStudioTabs } from './useStudioTabs';
 import type { StudioWindow } from './window/useStudioWindow';
 import { WorkspaceMenu } from './workspaces/WorkspaceMenu';
 
@@ -217,6 +219,7 @@ export function StudioTabs({
   const { workspace, request } = s;
   const strip = useRef<HTMLDivElement>(null);
   const width = useElementWidth(strip, 0);
+  const tabs = useStudioTabs(s, strip, () => create('request'));
   useSelectedInView(strip, request ? JSON.stringify([workspace.id, request.id, width]) : undefined);
   return (
     <div className="flex shrink-0 items-center gap-2 border-b bg-panel px-2 py-1.5">
@@ -238,14 +241,29 @@ export function StudioTabs({
           <RequestTab
             key={JSON.stringify([workspace.id, r.id])}
             request={r}
-            saved={s.savedRequests.get(r.id)}
+            dirty={tabs.dirty(r)}
+            menu={tabs.menuOf(r)}
             active={request === r}
             focusable={r === (request ?? s.tabs[0])}
             open={() => s.open(r)}
-            close={() => s.close(r.id)}
+            close={() => tabs.close(r)}
           />
         ))}
       </div>
+      {tabs.question && (
+        <ActionDialog
+          testId="api-close-unsaved"
+          title={tabs.question.title}
+          description="Edits stay in the collection until you reload or quit. Press ⌘S first to save a tab."
+          onCancel={tabs.question.cancel}
+          onSubmit={tabs.question.confirm}
+          submit={{
+            label: tabs.question.label,
+            testId: 'api-confirm-close-tab',
+            disabled: false,
+          }}
+        />
+      )}
       <IconButton icon={Plus} label="Add request" onClick={() => create('request')} />
       <div className="flex w-36 max-w-[38%] items-center @max-[60rem]/studio:w-28">
         <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />

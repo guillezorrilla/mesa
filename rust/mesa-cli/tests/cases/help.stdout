@@ -19,12 +19,14 @@ Commands:
   api draft <project>                             Prepare unsent requests from OpenAPI files and route declarations in a project checkout
   api contract                                    Review OpenAPI using repository, spec, base and optional target, collection or native v3 folder on stdin. Repeat with snapshot and action draft, append, export, exportSdk, exportCli, createRequest or changeMethod
   api send                                        Send one HTTP request using request and variables JSON from stdin without saving them
+  api token                                       Get an OAuth 2 access token with an authorizationCode, clientCredentials, password or refreshToken grant from JSON on stdin. Nothing is kept
   api handoff                                     Preview a workspace handoff from a local Git repository, file and optional target revision on stdin
   api share                                       Preview a sanitized handoff from workspace ID, revision and author. Repeat with reviewed data and destination to create a new checkout file
   api schema                                      List operation templates from local GraphQL introspection JSON on stdin
   api protocol                                    Run a GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, MCP, AI model or data request from request and variables JSON on stdin. Set describe to list what the server offers
   api filter                                      Read part of a JSON or XML body with a JSONPath or XPath query from query and body JSON on stdin
   api jar                                         List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value
+  api secrets                                     Read or set the credentials a person saved in one workspace's Authorization, from JSON on stdin. Refused to an agent
   api mock                                        Answer on 127.0.0.1 with the saved examples of the requests on stdin, or your own handler command, until stopped. Later lines set a condition or reset it
   api capture                                     Pass requests from 127.0.0.1 to the one approved origin on stdin for some minutes and print each as a masked API request
   api browser-test                                Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields

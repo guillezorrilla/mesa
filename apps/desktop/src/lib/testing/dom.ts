@@ -158,6 +158,24 @@ export const radio = (words: string) =>
     (own) => own.textContent === words,
   );
 
+/** The type menu of API Studio's Authorization, whose `value` is the type. */
+export const authType = () =>
+  document.querySelector<HTMLButtonElement>('[data-auth-type]') ?? undefined;
+
+/** Opens that menu and lists the types it offers. */
+export async function authTypes() {
+  await click(authType());
+  return [
+    ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Choose authorization"] button'),
+  ];
+}
+
+export async function chooseAuth(type: string) {
+  const row = (await authTypes()).find((each) => each.value === type);
+  if (!row) throw new Error(`no authorization ${type}`);
+  await click(row);
+}
+
 /** A tab by how its words start. */
 export const tab = (name: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((each) =>

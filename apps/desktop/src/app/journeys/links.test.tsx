@@ -202,7 +202,11 @@ test('a request link prefills Studio only after review and waits for explicit pr
   expect(JSON.parse(text?.value ?? '')).toEqual(template);
   expect(byTestId('api-import')[0]?.closest('.studio-layer')).toBeTruthy();
   expect(byTestId('api-import-submit')[0]?.textContent).toBe('Preview import');
-  expect(calls.filter((args) => args[1] === 'api').map((args) => args[2])).toEqual(['list']);
+  // Studio reads what it keeps. Nothing is previewed, saved or sent yet.
+  expect(calls.filter((args) => args[1] === 'api').map((args) => args[2])).toEqual([
+    'list',
+    'secrets',
+  ]);
   expect(calls.some((args) => args[1] === 'open')).toBe(false);
 });
 

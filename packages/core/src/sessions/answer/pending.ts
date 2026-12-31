@@ -26,6 +26,11 @@ export type PendingPrompt =
       summary: string;
       /** The plan it asks to start on, as Markdown (Claude Code's ExitPlanMode). */
       plan?: string;
+      /**
+       * What it asks to change in the file, as a diff's lines, and `notes` on what they do not
+       * show. Chat sessions only.
+       */
+      edit?: { hunk: string[]; notes: string[] };
       options: PromptOption[];
       /** It takes a typed answer too (`mesa answer --text`). */
       freeText: boolean;
