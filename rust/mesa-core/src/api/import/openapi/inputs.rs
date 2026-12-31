@@ -5,7 +5,7 @@ use crate::api::{Auth, Check, Pair, model::token, sensitive, store::API_KEY_NOTE
 use serde_json::json;
 use std::collections::HashSet;
 
-fn header(key: &str, value: &str) -> Pair {
+pub(in crate::api::import) fn header(key: &str, value: &str) -> Pair {
     Pair {
         key: key.into(),
         value: value.into(),
@@ -226,6 +226,14 @@ fn sample(schema: &Value, depth: usize) -> Option<Value> {
         "array" => Some(json!([sample(&schema["items"], depth + 1)?])),
         _ => None,
     }
+}
+
+/// A message of this shape: its own example, or one made from the schema. Never a credential.
+pub(in crate::api::import) fn invented(example: Option<&Value>, schema: &Value) -> Option<Value> {
+    example
+        .filter(|v| !contains_credentials(v) && !has_password(schema))
+        .cloned()
+        .or_else(|| sample(schema, 0))
 }
 
 /// Fills the body and says how far it is a guess.

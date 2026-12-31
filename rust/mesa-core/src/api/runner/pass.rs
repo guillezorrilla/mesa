@@ -38,7 +38,46 @@ pub(super) fn rows(data: Option<Dataset>) -> Result<Vec<Row>, Failure> {
         .collect())
 }
 
+/// Every send and every skip of a run counts, so a loop of requests ends.
+const MOST: usize = 1000;
+
 impl Pass {
+    /// Whether rules can change which requests run. A retry keeps its own list, less those skipped.
+    pub fn routed(&self) -> bool {
+        self.only.is_none()
+            && self.steps.iter().any(|(_, request)| {
+                let hooks = &request.runner_hooks;
+                !(hooks.skips.is_empty() && hooks.jumps.is_empty())
+            })
+    }
+
+    /// The one chosen request a rule names, by its Postman ID or else its name.
+    fn place(&self, to: &str) -> Option<usize> {
+        let id = crate::shared::hash::sha256(to.trim().as_bytes());
+        let only = |fits: &dyn Fn(&Request) -> bool| {
+            let mut found = (0..self.steps.len()).filter(|at| fits(&self.steps[*at].1));
+            found.next().filter(|_| found.next().is_none())
+        };
+        only(&|r| r.postman_id.as_ref() == Some(&id)).or_else(|| only(&|r| r.name == to))
+    }
+
+    /// Check before the first send that each rule leads to a request of this run.
+    pub fn targets(&self) -> Result<(), Failure> {
+        for (index, request) in &self.steps {
+            let named = request
+                .runner_hooks
+                .jumps
+                .iter()
+                .filter_map(|j| j.to.as_ref());
+            if named.into_iter().any(|to| self.place(to).is_none()) {
+                return Err(Failure::usage(format!(
+                    "/collection/requests/{index} - Its next request is not in this run, or two share its name. Nothing sent."
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub fn planned(&self) -> usize {
         let all = self.rows.len() * self.steps.len();
         self.only.as_ref().map_or(all, HashSet::len)
@@ -91,11 +130,17 @@ impl Pass {
         // Each pass starts without cookies and forgets its own, so a run repeats.
         let mut cookies = vec![];
         let mut state = "passed";
+        let routed = self.routed();
+        let mut taken_steps = 0;
+        let skipped = |row: usize, index: usize| json!({"row":row,"requestIndex":index,"passed":true,"skipped":true,"outcomes":[]});
         for (row, data) in &self.rows {
             let mut inputs = self.variables.clone();
             inputs.extend_from_slice(data);
             let mut previous = None;
-            for (index, request) in &self.steps {
+            let mut met = HashSet::new();
+            let mut at = 0;
+            while let Some((index, request)) = self.steps.get(at) {
+                at += 1;
                 if self
                     .only
                     .as_ref()
@@ -107,11 +152,27 @@ impl Pass {
                 if let Some(reason) = stop_reason() {
                     return reason;
                 }
+                met.insert(*index);
+                taken_steps += 1;
+                if taken_steps > MOST {
+                    each(
+                        json!({"row":row,"requestIndex":index,"passed":false,"error":"limit","outcomes":[]}),
+                    );
+                    return "failed";
+                }
                 held.store(step::sets(request), "");
-                let ready = step::mapped_input(request, data).and_then(|mapped| {
-                    let mapped = mapped.into_iter().chain(previous.take()).collect();
-                    held.send(request, &self.access, inputs.clone(), mapped)
-                });
+                let left_out = held.skips(request, &self.access, &inputs);
+                if left_out == Ok(true) {
+                    each(skipped(*row, *index));
+                    previous = None;
+                    continue;
+                }
+                let ready = left_out
+                    .and_then(|_| step::mapped_input(request, data))
+                    .and_then(|mapped| {
+                        let mapped = mapped.into_iter().chain(previous.take()).collect();
+                        held.send(request, &self.access, inputs.clone(), mapped)
+                    });
                 held.renew(request);
                 let (response, origin) = match ready {
                     Ok((mut input, origin)) => {
@@ -127,12 +188,22 @@ impl Pass {
                     Err(reason) => (Err(reason.into()), String::new()),
                 };
                 let stopped = stop_reason();
+                let next_step = match &response {
+                    Ok((response, _)) if routed => step::jump(request, response),
+                    _ => Ok(None),
+                };
                 let capture = self.captures.get(&request.id).map(String::as_str);
                 let (mut result, next, taken) = step::report(request, response, stopped, capture);
                 previous = next;
                 held.store(taken, &origin);
                 result["row"] = json!(row);
                 result["requestIndex"] = json!(index);
+                if let Err(error) = next_step
+                    && stopped.is_none()
+                {
+                    result["passed"] = json!(false);
+                    result["error"] = json!(error);
+                }
                 let passed = result["passed"] == true;
                 each(result);
                 if !passed {
@@ -143,6 +214,17 @@ impl Pass {
                         return "bailed";
                     }
                     state = "failed";
+                }
+                match next_step {
+                    Ok(Some(Some(to))) => at = self.place(to).unwrap_or(self.steps.len()),
+                    Ok(Some(None)) => at = self.steps.len(),
+                    _ => {}
+                }
+            }
+            // A request the rules passed over is listed, so a shorter run never looks complete.
+            if routed {
+                for (index, _) in self.steps.iter().filter(|(i, _)| !met.contains(i)) {
+                    each(skipped(*row, *index));
                 }
             }
         }

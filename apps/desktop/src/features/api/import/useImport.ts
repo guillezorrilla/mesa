@@ -107,8 +107,14 @@ export function useImport(
         if (!form.isConnected) return;
         const file = typeof input === 'string' ? 'Pasted definition' : path(input);
         setProgress(results.length + 1);
-        if (typeof input !== 'string' && !/\.(json|ya?ml|xml|jmx|curl)$/i.test(input.name)) {
-          results.push({ file, error: 'Expected a JSON, YAML, XML, JMX or cURL file.' });
+        if (
+          typeof input !== 'string' &&
+          !/\.(json|ya?ml|raml|smithy|xml|jmx|curl)$/i.test(input.name)
+        ) {
+          results.push({
+            file,
+            error: 'Expected a JSON, YAML, RAML, Smithy, XML, JMX or cURL file.',
+          });
           continue;
         }
         try {

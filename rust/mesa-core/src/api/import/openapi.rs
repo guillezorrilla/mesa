@@ -2,6 +2,8 @@ use super::{Budget, Collection, Request, Settings, Value, address, id, text, war
 
 mod inputs;
 mod normal;
+pub(super) use inputs::{header, invented};
+pub(super) use normal::followed;
 
 /// Import a file someone chose. Its own references are followed, no other file or host is read.
 pub(super) fn import(doc: &Value, warnings: &mut Vec<String>) -> Result<Collection, String> {

@@ -1,7 +1,7 @@
 # ADR-0066: API Studio confirms each remote peer and keeps its own servers on loopback
 
 Status: accepted
-Date: 2026-12-30 (#1882)
+Date: 2026-12-30 (#1882), amended 2026-12-31: a mock can ask the person's own program
 
 ## Context
 
@@ -13,6 +13,7 @@ The protocol clients of #1893 reached only literal loopback IPs in plain text. #
 - **Private values need TLS.** A sign-in or a one-send value goes to another machine only over TLS with the certificate verified against the public roots or one named CA file. No protocol client can turn verification off.
 - **The source enforces read-only.** SQLite opens the file read-only and PostgreSQL gets a read-only transaction. Mesa does not try to tell a harmless statement from its text.
 - **A stdio MCP server is a program the person starts.** Its command is split into words without a shell, takes no variables, runs with a cleared environment and ends with the send. It has the person's own rights: there is no sandbox, which is why the command is confirmed every time.
+- **A mock's handler is one too.** Mesa starts the command typed for this start of the server, in the same way as an MCP server, and passes it each call as a line of JSON. The command is never saved, imported or exported, so a collection cannot bring one. Calls are answered one at a time, with 10 seconds each, and the program ends with the server.
 - **The jar is sealed and narrow.** Cookies and certificate paths are encrypted with the profile's key in one file per profile. A cookie returns only to the exact host that set it, even if it names a wider domain. Listings never show a value.
 - **Local servers listen on loopback and refuse other Host names**, so a web page cannot reach them by rebinding a name. They live as long as the process that started them. Capture passes to one approved origin for up to an hour. Mesa installs no certificate authority and changes no proxy settings.
 
@@ -20,6 +21,7 @@ The protocol clients of #1893 reached only literal loopback IPs in plain text. #
 
 - Remember a confirmed origin. Fewer questions, but an edited or imported request could then use the old approval.
 - Decrypt HTTPS with a Mesa certificate authority. It would capture more, and leave a root on the Mac that can sign for any site.
+- Run JavaScript from the collection in the mock. It would be code from whoever made the collection, inside Mesa, which ADR-0064 rules out.
 - A hosted mock. It needs an account, an address and someone else's machine for data that is meant to stay here.
 
 ## Consequences

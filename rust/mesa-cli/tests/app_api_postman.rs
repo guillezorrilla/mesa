@@ -187,6 +187,21 @@ fn api_postman_scripts_translate_common_assertions() {
     let outcomes = report["data"]["steps"][0]["outcomes"].as_array().unwrap();
     assert_eq!(outcomes.len(), 28);
     assert!(!report.to_string().contains("Kelp"));
+    let more = r#"
+        const body = pm.response.json();
+        pm.test('private label', () => {
+            pm.expect(pm.response.headers.get('Content-Type')).to.include('json');
+            pm.expect(pm.response.headers.get('Content-Type')).to.not.include('xml');
+            pm.expect(body.id).to.be.closeTo(8, 1);
+            pm.expect(body.tags).to.not.be.empty;
+            pm.expect(body.tags).to.be.an('array').that.is.not.empty;
+            pm.expect(body.id).to.be.within(1, 7);
+            pm.response.to.have.status('Created');
+        });
+    "#;
+    let report = run(more, 0);
+    let outcomes = report["data"]["steps"][0]["outcomes"].as_array().unwrap();
+    assert_eq!(outcomes.len(), 10);
 
     // Each of these is false for this response, so a translation that ignored it would pass.
     for wrong in [
@@ -194,6 +209,8 @@ fn api_postman_scripts_translate_common_assertions() {
         "pm.response.to.be.ok",
         "pm.response.to.be.clientError",
         "pm.response.to.have.header('X-Missing')",
+        "pm.expect(pm.response.headers.get('Content-Type')).to.include('xml')",
+        "pm.expect(pm.response.headers.get('X-Missing')).to.not.include('xml')",
         "pm.expect(pm.response.json().id).to.eql('7')",
         "pm.expect(pm.response.json().ready).to.be.false",
         "pm.expect(pm.response.json().tags[0]).to.eql('tide')",
@@ -209,6 +226,12 @@ fn api_postman_scripts_translate_common_assertions() {
         "pm.expect(pm.response.json().id).to.not.eql(7)",
         "pm.expect(pm.response.json().gone).to.exist",
         "pm.expect(pm.response.json().missing).to.exist",
+        "pm.expect(pm.response.json().id).to.be.empty",
+        "pm.expect(pm.response.json().tags).to.be.empty",
+        "pm.expect(pm.response.json().tags).to.be.an('array').that.is.empty",
+        "pm.expect(pm.response.json().id).to.be.within(1, 6)",
+        "pm.response.to.have.status('OK')",
+        "pm.expect(pm.response.json().id).to.be.closeTo(9, 1)",
         // Each of these throws in Postman, where a plain opposite would pass.
         "pm.expect(pm.response.json().missing.id).to.not.eql(7)",
         "pm.expect(pm.response.json().missing).to.not.include('a')",
@@ -219,14 +242,15 @@ fn api_postman_scripts_translate_common_assertions() {
     for blocked in [
         "pm.test('t', () => {});",
         "pm.test('t', () => { pm.expect(pm.response.json().id).to.not.be.above(9); });",
-        "pm.test('t', () => { pm.expect(pm.response.json().id).to.be.empty; });",
-        "pm.test('t', () => { pm.expect(pm.response.json().id).to.be.closeTo(7, 1); });",
+        "pm.test('t', () => { pm.expect(pm.response.json().id).to.be.closeTo(7, 0.5); });",
         "pm.test('t', () => { pm.expect(pm.response.json().token).to.not.eql('abc'); });",
         "pm.test('t', () => { pm.expect(other.id).to.eql(7); });",
         "pm.test('t', () => { const a = pm.response.json(); pm.response.to.have.status(201); }); pm.expect(a.id).to.eql(7);",
         "pm.test('t', () => { pm.response.to.have.status(201) pm.response.to.have.status(201) });",
         "console.log(pm.sendRequest('https://harbor.invalid'));",
         "pm.sendRequest('https://harbor.invalid');",
+        "pm.response.to.have.status('Kelp');",
+        "pm.test('t', () => { pm.expect(pm.response.json().tags).to.be.an('array').that.is.sorted; });",
         "if (true) { pm.response.to.have.status(201); }",
         "pm.expect(pm.response.json().token).to.eql('abc');",
         "pm.expect(pm.response.json().token).to.include('ab');",
@@ -591,4 +615,158 @@ fn api_postman_pre_request_values_are_sent_in_a_run() {
         let (code, out, _) = live.run(&["api", "run", "--json"], &plan, &[]);
         assert_eq!(code, Some(2), "{blocked}\n{out}");
     }
+}
+
+#[test]
+fn api_run_follows_the_next_request_and_skips_of_postman_scripts() {
+    let live = Live::new();
+    live.tool(
+        "curl",
+        r#"
+config=$(cat)
+path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127.0.0.1:9/\([a-z]*\).*|\1|p')
+printf '%s ' "$path" >> sent
+n=$(grep -o poll sent | wc -l | tr -d ' ')
+case "$path" in poll) body="{\"tries\":$n}" ;; text) body=plain ;; *) body='{}' ;; esac
+printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$body"
+"#,
+    );
+    let item = |name: &str, listen: &str, script: &str| {
+        json!({"name":name,"request":format!("http://127.0.0.1:9/{}", name.to_lowercase()),
+            "event":[{"listen":listen,"script":{"exec":script}}]})
+    };
+    let poll = "const body = pm.response.json(); if (body.tries < 3) { pm.execution.setNextRequest('Poll'); } else { postman.setNextRequest('Last'); }";
+    let collection = import(
+        &live,
+        json!([
+            item(
+                "Maybe",
+                "prerequest",
+                "if (pm.variables.get('tide') === 'low') { pm.execution.skipRequest(); }"
+            ),
+            item("Poll", "test", poll),
+            item(
+                "Passed",
+                "test",
+                "pm.test('ok', () => pm.response.to.have.status(200));"
+            ),
+            item("Last", "test", "pm.execution.setNextRequest(null);"),
+            item(
+                "Never",
+                "test",
+                "pm.test('ok', () => pm.response.to.have.status(200));"
+            ),
+        ]),
+        json!({}),
+    )["collections"][0]
+        .clone();
+    assert!(
+        !collection.to_string().contains("requiresScript\":true"),
+        "{collection}"
+    );
+    let run = |plan: Value, expected: i32| {
+        let _ = fs::remove_file(live.cwd.join("sent"));
+        let (code, out, _) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+        assert_eq!(code, Some(expected), "{out}");
+        let sent = fs::read_to_string(live.cwd.join("sent")).unwrap_or_default();
+        (serde_json::from_str::<Value>(&out).unwrap(), sent)
+    };
+    let tides = json!({"format":"csv","text":"tide\nlow\n"});
+    let (report, sent) = run(json!({"collection":collection,"dataset":tides}), 0);
+    assert_eq!(sent, "poll poll poll last ");
+    let report = &report["data"];
+    let steps: Vec<(u64, bool)> = report["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["requestIndex"].as_u64().unwrap(), s["skipped"] == true))
+        .collect();
+    let expected = [
+        (0, true),
+        (1, false),
+        (1, false),
+        (1, false),
+        (3, false),
+        (2, true),
+        (4, true),
+    ];
+    assert_eq!(steps, expected);
+    assert_eq!(report["planned"], 7);
+    let (_, junit, _) = live.run(&["api", "report", "junit"], &report.to_string(), &[]);
+    assert!(
+        junit.contains(r#"tests="7" failures="0" errors="0" skipped="3""#),
+        "{junit}"
+    );
+
+    // A target outside the run is refused before anything is sent.
+    let ids = [
+        &collection["requests"][0]["id"],
+        &collection["requests"][1]["id"],
+    ];
+    let (refused, sent) = run(json!({"collection":collection,"selection":ids}), 2);
+    assert!(
+        refused
+            .to_string()
+            .contains("next request is not in this run")
+            && sent.is_empty()
+    );
+
+    // A repeated step does not bring back a request its rule leaves out.
+    let mut held = collection.clone();
+    held["requests"][0]["runnerHooks"]["output"] = json!({"name":"dock","source":"dock"});
+    held["requests"][1]["url"] = json!("http://127.0.0.1:9/poll?dock={{dock}}");
+    let again = json!([{"row":1,"requestIndex":1}]);
+    let plan = json!({"collection":held,"dataset":tides,"retry":again});
+    let (report, sent) = run(plan, 1);
+    assert!(sent.is_empty(), "{sent}");
+    assert_eq!(report["data"]["steps"][0]["skipped"], true);
+
+    // A private value decides nothing, as the report would show it.
+    let once = json!([{"key":"tide","value":"low","enabled":true,"description":""}]);
+    let origin = json!({"origin":"http://127.0.0.1:9"});
+    let plan = json!({"collection":collection,"once":once,"connection":origin,"bail":true});
+    let (report, sent) = run(plan, 1);
+    assert!(sent.is_empty() && report["data"]["steps"][0]["skipped"].is_null());
+
+    // An order that Postman would run another way is not imported.
+    for (listen, script) in [
+        (
+            "test",
+            "pm.test('ok', () => { pm.response.to.have.status(200); pm.execution.setNextRequest('B'); });",
+        ),
+        (
+            "test",
+            "pm.expect(pm.response.code).to.eql(200); pm.execution.setNextRequest('B');",
+        ),
+        (
+            "prerequest",
+            "if (pm.variables.get('done') === 'yes') { pm.execution.skipRequest(); } pm.variables.set('done', 'yes');",
+        ),
+        (
+            "prerequest",
+            "pm.variables.set('ship', pm.iterationData.get('item')); if (pm.variables.get('ship') === 'x') { pm.execution.skipRequest(); }",
+        ),
+    ] {
+        let items = json!([item("A", listen, script)]);
+        let read = import(&live, items, json!({}));
+        assert!(
+            read.to_string().contains("\"blocked\":\"script\""),
+            "{read}"
+        );
+    }
+
+    // Where a script would throw or never end, the run fails.
+    let mut odd = collection.clone();
+    odd["requests"][1]["url"] = json!("http://127.0.0.1:9/text");
+    let (report, _) = run(json!({"collection":odd}), 1);
+    assert_eq!(report["data"]["steps"][1]["error"], "condition");
+    odd["requests"][1]["runnerHooks"]["jumps"] = json!([{"to":"Poll"}]);
+    let (report, sent) = run(json!({"collection":odd}), 1);
+    assert_eq!(sent.split_whitespace().count(), 1000);
+    let last = report["data"]["steps"].as_array().unwrap().iter().rev();
+    assert!(
+        last.clone().any(|s| s["error"] == "limit"),
+        "{:?}",
+        last.take(4)
+    );
 }

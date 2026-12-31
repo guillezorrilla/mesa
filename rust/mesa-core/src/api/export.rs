@@ -22,6 +22,8 @@ fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'sta
         let capture_only = r.checks.is_empty()
             && hooks.saves.is_empty()
             && hooks.sets.is_empty()
+            && hooks.skips.is_empty()
+            && hooks.jumps.is_empty()
             && hooks.captures().all(super::Binding::valid_output)
             && matches!(
                 hooks,

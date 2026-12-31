@@ -26,6 +26,30 @@ impl Check {
         }
     }
 
+    /// Whether a script could compare this at all. Reading through a missing value throws there, and
+    /// text or a rounded number would compare by other rules.
+    pub(super) fn comparable(&self, response: &Response) -> bool {
+        let Some(p) = self.pointer() else {
+            return true;
+        };
+        let Ok(body) = serde_json::from_str::<Value>(&response.body) else {
+            return false;
+        };
+        let parent = p.rsplit_once('/').map_or(p, |(parent, _)| parent);
+        let Some(value) = body.pointer(p) else {
+            return !matches!(self, Self::JsonCompare { .. })
+                && body
+                    .pointer(parent)
+                    .is_some_and(|v| v.is_object() || v.is_array());
+        };
+        !imprecise(value)
+            && match self {
+                Self::JsonCompare { length: true, .. } => value.is_array() || value.is_string(),
+                Self::JsonCompare { .. } => value.is_number(),
+                _ => true,
+            }
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         match self {
             Self::Not(inner) => match **inner {
@@ -66,6 +90,18 @@ impl Check {
             {
                 Err("Leave the value of a private header empty to check that it is present.".into())
             }
+            Self::HeaderContains { name, contains } => {
+                if !super::model::token(name) {
+                    return Err("Enter a valid header name.".into());
+                }
+                if contains.is_empty() || contains.len() > 512 {
+                    return Err("Enter up to 512 bytes of text to find in the header.".into());
+                }
+                if sensitive(name) || credential_text(contains) {
+                    return Err("Check only that a private header is present.".into());
+                }
+                Ok(())
+            }
             Self::JsonPointer(p) if p.is_empty() => {
                 Err("Enter a JSON pointer such as /data/0/id.".into())
             }
@@ -103,6 +139,14 @@ impl Check {
             _ => Ok(()),
         }
     }
+}
+
+fn headers<'a>(response: &'a Response, name: &str) -> impl Iterator<Item = &'a str> {
+    let named = response
+        .headers
+        .iter()
+        .filter(move |h| h.key.eq_ignore_ascii_case(name));
+    named.map(|h| h.value.as_str())
 }
 
 /// As Postman's `include`: part of a string, or an equal item of an array.
@@ -168,15 +212,21 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
     let (label, expected, actual, passed) = match check {
         Check::Not(inner) => {
             let found = outcome(inner, response, json);
-            let known = inner.pointer().is_none_or(|p| {
-                let within = p.rsplit_once('/').map_or(p, |(parent, _)| parent);
-                let value = field(p);
-                // Reading through a missing value fails, and only text and lists hold other values.
-                field(within).is_some_and(|v| p.is_empty() || v.is_object() || v.is_array())
-                    && !value.is_some_and(imprecise)
-                    && (!matches!(**inner, Check::JsonContains { .. })
-                        || value.is_some_and(|v| v.is_string() || v.is_array()))
-            });
+            // `include` throws on a header that is not there, so its opposite fails as well.
+            let named = match &**inner {
+                Check::HeaderContains { name, .. } => headers(response, name).next().is_some(),
+                _ => true,
+            };
+            let known = named
+                && inner.pointer().is_none_or(|p| {
+                    let within = p.rsplit_once('/').map_or(p, |(parent, _)| parent);
+                    let value = field(p);
+                    // Reading through a missing value fails, and only text and lists hold other values.
+                    field(within).is_some_and(|v| p.is_empty() || v.is_object() || v.is_array())
+                        && !value.is_some_and(imprecise)
+                        && (!matches!(**inner, Check::JsonContains { .. })
+                            || value.is_some_and(|v| v.is_string() || v.is_array()))
+                });
             (
                 format!("Not: {}", found.label),
                 format!("Not {}", found.expected),
@@ -249,12 +299,7 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
             response.elapsed_ms <= u64::from(*ms),
         ),
         Check::Header { name, equals } => {
-            let values: Vec<&str> = response
-                .headers
-                .iter()
-                .filter(|h| h.key.eq_ignore_ascii_case(name))
-                .map(|h| h.value.as_str())
-                .collect();
+            let values: Vec<&str> = headers(response, name).collect();
             let any = equals.is_empty();
             (
                 if any {
@@ -279,6 +324,19 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
                 } else {
                     values.contains(&equals.trim())
                 },
+            )
+        }
+        Check::HeaderContains { name, contains } => {
+            let values: Vec<&str> = headers(response, name).collect();
+            (
+                format!("Header {name} contains {contains}"),
+                clip(contains),
+                if values.is_empty() {
+                    "Missing".into()
+                } else {
+                    clip(&values.join(", "))
+                },
+                values.iter().any(|value| value.contains(contains)),
             )
         }
         Check::JsonPointer(p) => (

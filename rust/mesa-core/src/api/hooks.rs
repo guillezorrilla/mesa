@@ -1,4 +1,5 @@
 //! Source-free operations. Only a dataset key and a redacted response path can supply values.
+use super::Check;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -12,6 +13,12 @@ pub struct RunnerHooks {
     /// Values a pre-request script gives by name, before the request is sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sets: Vec<Fixed>,
+    /// When a run leaves this request out. One that holds is enough.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skips: Vec<Skip>,
+    /// Where a run goes after this request. The last one that holds wins.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub jumps: Vec<Jump>,
     pub wait_ms: u16,
     pub show_status: bool,
     pub blocked: Option<Unsupported>,
@@ -22,6 +29,61 @@ pub struct RunnerHooks {
 pub struct Binding {
     pub name: String,
     pub source: String,
+}
+
+/// Always, or by one variable: equal to a text, or without `equals` set at all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Skip {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equals: Option<String>,
+    /// Turn the comparison around.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unless: bool,
+}
+
+impl Skip {
+    fn valid(&self) -> bool {
+        match &self.name {
+            None => self.equals.is_none() && !self.unless,
+            Some(name) => {
+                key(name)
+                    && !super::sensitive(name)
+                    && self
+                        .equals
+                        .as_ref()
+                        .is_none_or(|v| v.len() <= 256 && !super::credential_text(v))
+            }
+        }
+    }
+}
+
+/// The next request by its name or Postman ID. Without one the row ends.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Jump {
+    pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Check>,
+    /// Turn the comparison around.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unless: bool,
+}
+
+impl Jump {
+    fn valid(&self) -> bool {
+        self.to.as_ref().is_none_or(|to| {
+            !to.trim().is_empty()
+                && to.len() <= 256
+                && !to.chars().any(char::is_control)
+                && !super::credential_text(to)
+        }) && match &self.when {
+            Some(check) => check.validate().is_ok(),
+            None => !self.unless,
+        }
+    }
 }
 
 /// A literal, or one generated value such as `{{$guid}}`.
@@ -121,6 +183,14 @@ impl RunnerHooks {
             })
             && self.sets.len() <= 16
             && self.sets.iter().all(Fixed::valid)
+            && self.skips.len() <= 16
+            && self.skips.iter().all(Skip::valid)
+            // A mapped column is filled in after the skips are read.
+            && !self.input.as_ref().is_some_and(|input| {
+                self.skips.iter().any(|skip| skip.name.as_ref() == Some(&input.name))
+            })
+            && self.jumps.len() <= 16
+            && self.jumps.iter().all(Jump::valid)
             && self.saves.len() < 16
             && (self.output.is_some() || self.saves.is_empty())
             && self.captures().all(Binding::valid)

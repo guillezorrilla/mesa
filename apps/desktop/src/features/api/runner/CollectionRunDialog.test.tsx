@@ -529,3 +529,54 @@ test('collection run counts a load run by its requests', async () => {
   expect(text).toContain('2 still open at the end');
   expect(text).not.toContain('Export JUnit');
 });
+
+test('collection run shows its rules and what they left out', async () => {
+  const passed = { kind: 'status', value: 200 } as const;
+  const collection = {
+    id: 'c',
+    name: 'Harbor',
+    description: '',
+    variables: [],
+    requests: [
+      {
+        ...request('Poll', ''),
+        runnerHooks: {
+          skips: [{ name: 'tide', equals: 'low' }],
+          jumps: [
+            { to: 'Poll', when: passed, unless: true },
+            { to: null, when: passed },
+          ],
+        },
+      },
+      request('Last', ''),
+    ],
+  };
+  const step = { row: 1, outcomes: [], elapsedMs: 1 };
+  const { bridge } = fakeBridge({
+    'api run': () =>
+      envelope({
+        state: 'failed',
+        planned: 4,
+        failed: 1,
+        steps: [
+          { ...step, requestIndex: 0, status: 503, passed: true },
+          { ...step, requestIndex: 0, passed: false, error: 'condition' },
+          { ...step, requestIndex: 1, passed: true, skipped: true },
+          { ...step, requestIndex: 1, passed: true },
+        ],
+      }),
+  });
+  await renderWithMesa(
+    <CollectionRunner disabled={false} collection={collection} />,
+    bridge,
+    fakePlatform(),
+  );
+  await click(button('Run collection'));
+  expect(document.body.textContent).toContain(
+    'Skip if tide is "low" / Go to Poll unless its condition holds / End the row if its condition holds',
+  );
+  await click(button('Run selection'));
+  const text = document.body.textContent;
+  expect(text).toContain('2 of 4 passed, 1 failed, 1 skipped');
+  expect(text).toContain('does not fit the condition for the next request');
+});

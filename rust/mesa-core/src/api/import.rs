@@ -11,11 +11,12 @@ pub(super) mod index;
 pub(super) mod openapi;
 pub(super) mod plan;
 mod postman;
+mod specs;
 #[cfg(test)]
 mod tests;
 mod tools;
 
-const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, an OpenAPI 2.0 or 3 document, or an export from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI or JMeter.";
+const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, an OpenAPI, RAML, Smithy or AsyncAPI definition, or an export from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI or JMeter.";
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
@@ -96,7 +97,13 @@ fn definition(input: &str) -> Result<Import, String> {
         tools::read_xml(source, &mut preview)?;
         return Ok(preview);
     }
+    if let Some(read) = specs::read(source, &mut preview) {
+        return read.map(|()| preview);
+    }
     let (doc, is_json) = document(input)?;
+    if let Some(read) = specs::read_parsed(&doc, &mut preview) {
+        return read.map(|()| preview);
+    }
     if let Some(read) = tools::read(&doc, &mut preview) {
         return read.map(|()| preview);
     }

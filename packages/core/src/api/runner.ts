@@ -61,6 +61,8 @@ export type ApiRunReport = {
     bytes?: number;
     outcomes: { label: string; passed: boolean }[];
     passed: boolean;
-    error?: 'request' | 'capture' | 'cancelled' | 'timeout';
+    /** Not sent, as a rule left it out or went past it. */
+    skipped?: boolean;
+    error?: 'request' | 'capture' | 'cancelled' | 'timeout' | 'condition' | 'limit';
   }[];
 };

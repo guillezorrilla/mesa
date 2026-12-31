@@ -17,7 +17,7 @@ const actions = {
   requests: ['draft', 'Add as new collection'],
   changes: ['review', 'Refresh review'],
   sdk: ['exportSdk', 'Export JavaScript'],
-  cli: ['exportCli', 'Export curl'],
+  cli: ['exportCli', 'Export command line'],
   source: ['review', 'Review changes'],
 } as const;
 
@@ -110,7 +110,7 @@ export function ContractDialog(props: ContractProps & { importSpec: () => void }
               ['changes', 'Changes'],
               ['requests', `Requests ${review.operations.length}`],
               ['sdk', 'JavaScript'],
-              ['cli', 'curl'],
+              ['cli', 'Command line'],
               ['docs', 'Documentation'],
             ]}
           />
@@ -144,14 +144,10 @@ export function ContractDialog(props: ContractProps & { importSpec: () => void }
             />
           )}
           {!empty && tab === 'sdk' && (
-            <GeneratedCode
-              title="JavaScript request templates"
-              language="javascript"
-              code={review.sdk}
-            />
+            <GeneratedCode title="JavaScript client" language="javascript" code={review.sdk} />
           )}
           {!empty && tab === 'cli' && (
-            <GeneratedCode title="curl examples" language="bash" code={review.cli} />
+            <GeneratedCode title="Command line for Node" language="javascript" code={review.cli} />
           )}
           {tab === 'docs' && (
             <>

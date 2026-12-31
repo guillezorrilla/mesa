@@ -6,6 +6,7 @@ use scope::Scope;
 use serde_json::Value;
 
 mod assertion;
+mod control;
 mod cursor;
 mod scope;
 
@@ -24,13 +25,24 @@ pub(super) struct Events {
     pub checks: Vec<Check>,
 }
 
+/// Whether an assertion stands here outside a test.
+fn asserts(c: &Cursor<'_>) -> bool {
+    let rest = c.0.trim_start();
+    rest.starts_with("pm.expect") || rest.starts_with("pm.response.to")
+}
+
 impl Events {
     pub fn expansion_bytes(&self) -> usize {
         let hooks = if self.hooks.empty() {
             0
         } else {
             let sets = self.hooks.sets.iter();
-            512 + 384 * self.hooks.saves.len() + sets.map(|s| 128 + s.value.len()).sum::<usize>()
+            let jumps = self.hooks.jumps.iter().map(|jump| {
+                128 + jump.to.as_ref().map_or(0, String::len) + jump.when.as_ref().map_or(0, size)
+            });
+            512 + 384 * (self.hooks.saves.len() + self.hooks.skips.len())
+                + sets.map(|s| 128 + s.value.len()).sum::<usize>()
+                + jumps.sum::<usize>()
         };
         fn size(check: &Check) -> usize {
             32 + match check {
@@ -42,7 +54,11 @@ impl Events {
                     text.len()
                 }
                 Check::JsonType { pointer, .. } => pointer.len(),
-                Check::Header { name, equals } => name.len() + equals.len(),
+                Check::Header { name, equals: text }
+                | Check::HeaderContains {
+                    name,
+                    contains: text,
+                } => name.len() + text.len(),
                 Check::Status(_) | Check::WithinMs(_) => 0,
             }
         }
@@ -112,16 +128,22 @@ impl Events {
             let source = cursor::uncommented(source).ok_or(Script)?;
             let mut cursor = Cursor(&source);
             let mut scope = Scope::default();
+            let mut asserted = false;
             while cursor.eat(";") {}
             while !cursor.done() {
+                let bare = asserts(&cursor);
+                let jumps = self.hooks.jumps.len();
                 match event["listen"].as_str() {
                     Some("prerequest") => self.before(&mut cursor)?,
                     Some("test") => self.after(&mut cursor, &mut scope)?,
                     _ => return Err(Script),
                 }
-                if !cursor.end() || !self.hooks.valid() {
+                // An assertion that fails ends a script, so what follows it may not run.
+                let late = asserted && self.hooks.jumps.len() > jumps;
+                if late || !cursor.end() || !self.hooks.valid() {
                     return Err(Script);
                 }
+                asserted |= bare;
             }
         }
         Ok(())
@@ -130,6 +152,14 @@ impl Events {
     fn before(&mut self, c: &mut Cursor<'_>) -> Result<(), Unsupported> {
         if logged(c, &Scope::default())? {
             return Ok(());
+        }
+        if let Some(rules) = control::skips(c)? {
+            self.hooks.skips.extend(rules);
+            return Ok(());
+        }
+        // Values are set before the skips are read, so one set after them would come too early.
+        if !self.hooks.skips.is_empty() {
+            return Err(Script);
         }
         let setter = c.word(&SETTERS).ok_or(Script)?;
         c.need("(")?;
@@ -183,9 +213,7 @@ impl Events {
             let check = assertion::legacy(c, scope)?;
             return self.check(check);
         }
-        if c.0.trim_start().starts_with("pm.expect")
-            || c.0.trim_start().starts_with("pm.response.to")
-        {
+        if asserts(c) {
             return assertion::read(c, scope)?
                 .into_iter()
                 .try_for_each(|check| self.check(check));
@@ -208,6 +236,10 @@ impl Events {
             return Ok(true);
         }
         if logged(c, scope)? {
+            return Ok(true);
+        }
+        if let Some(rules) = control::jumps(c, scope)? {
+            self.hooks.jumps.extend(rules);
             return Ok(true);
         }
         if c.word(&SETTERS).is_none() {
@@ -275,7 +307,13 @@ impl Events {
                 }
                 break;
             }
-            if !self.shared(c, &mut scope)? {
+            let jumps = self.hooks.jumps.len();
+            if self.shared(c, &mut scope)? {
+                // A failed assertion before it would have ended the test.
+                if self.hooks.jumps.len() > jumps && self.checks.len() > before {
+                    return Err(Script);
+                }
+            } else {
                 for check in assertion::read(c, &scope)? {
                     self.check(check)?;
                 }

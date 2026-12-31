@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { methodColor } from '../editor/methodColor';
+import { rulesOf } from './rules';
 import type { CollectionRun } from './useCollectionRun';
 
 export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
@@ -126,6 +127,7 @@ export function RunRequestsPanel({ run: s }: { run: CollectionRun }) {
                     request.runnerHooks.output && 'Captures last for this run',
                     request.runnerHooks.waitMs && `Wait ${request.runnerHooks.waitMs} ms`,
                     request.runnerHooks.showStatus && 'Show HTTP status',
+                    ...rulesOf(request.runnerHooks),
                   ]
                     .filter(Boolean)
                     .join(' / ')}

@@ -145,6 +145,21 @@ function selectOf(label: string) {
   );
 }
 
+test('a handler command starts a mock without saved examples', async () => {
+  const s = await studio(ship);
+  await click(button('Mock server'));
+  expect(dialog()).toContain('No saved examples in this workspace.');
+  expect(button('Start mock server')?.disabled).toBe(true);
+  const command = document.querySelector<HTMLInputElement>('[placeholder^="node "]');
+  await fill(command, 'node handler.mjs');
+  await click(button('Start mock server'));
+  await s.push({ type: 'ready' }, { type: 'listening', url: 'http://127.0.0.1:4100' });
+  expect(s.last()).toMatchObject({ requests: [], handler: 'node handler.mjs' });
+  const call = { type: 'call', sequence: 1, receivedAt: 1, method: 'GET', path: '/tides' };
+  await s.push({ ...call, example: null, handler: true, status: 201 });
+  expect(dialog()).toContain('GET /tides201Handler');
+});
+
 test('a capture passes the approved origin on and keeps its calls as a collection', async () => {
   const s = await studio(ship);
   await click(button('Capture traffic'));

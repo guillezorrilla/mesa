@@ -176,6 +176,38 @@ impl Captures {
         }
     }
 
+    /// Whether a rule leaves this request out. The report would show what a private value is.
+    pub fn skips(
+        &self,
+        request: &Request,
+        access: &Access,
+        variables: &[Pair],
+    ) -> Result<bool, &'static str> {
+        const PRIVATE: &str = "A private value cannot skip a request.";
+        for rule in &request.runner_hooks.skips {
+            let Some(name) = &rule.name else {
+                return Ok(true);
+            };
+            let value = match self.0.iter().find(|held| held.name == *name) {
+                Some(held) if held.private => return Err(PRIVATE),
+                Some(held) => held.value.as_deref(),
+                None if access.once.iter().any(|v| v.key.trim() == name) => return Err(PRIVATE),
+                None => variables
+                    .iter()
+                    .rfind(|v| v.enabled && v.key.trim() == name)
+                    .map(|v| v.value.as_str()),
+            };
+            let holds = match &rule.equals {
+                Some(text) => value == Some(text),
+                None => value.is_some_and(|v| !v.is_empty()),
+            };
+            if holds != rule.unless {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn keep(&mut self, held: Held) {
         self.0.retain(|old| old.name != held.name);
         self.0.push(held);

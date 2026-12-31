@@ -205,6 +205,10 @@ export type ApiRequest = {
     saves?: { name: string; source: string }[];
     /** Values a pre-request script gives, literal or generated such as `{{$guid}}`. */
     sets?: { name: string; value: string }[];
+    /** When a run leaves this request out: always, or by a variable. */
+    skips?: { name?: string; equals?: string; unless?: boolean }[];
+    /** Which request a run goes to next, or null to end the row. The last that holds wins. */
+    jumps?: { to: string | null; when?: ApiCheck; unless?: boolean }[];
     waitMs?: number;
     showStatus?: boolean;
     blocked?: 'script' | 'package' | 'completion' | 'visualizer' | null;
@@ -219,6 +223,7 @@ export type ApiCheck =
   | { kind: 'jsonPointer'; value: string }
   /** An empty `equals` accepts any value. */
   | { kind: 'header'; value: { name: string; equals: string } }
+  | { kind: 'headerContains'; value: { name: string; contains: string } }
   | { kind: 'jsonType'; value: { pointer: string; type: ApiJsonType } }
   /** Text within a string or one item of an array, as JSON text. */
   | { kind: 'jsonContains'; value: { pointer: string; contains: string } }
@@ -268,7 +273,13 @@ export type ApiMockCondition = {
   status?: number;
   limit?: number;
 };
-export type ApiMockSetup = { requests: ApiRequest[]; port: number; condition: ApiMockCondition };
+export type ApiMockSetup = {
+  requests: ApiRequest[];
+  port: number;
+  condition: ApiMockCondition;
+  /** A command that answers each call before the examples do. It is never saved. */
+  handler?: string;
+};
 export type ApiMockCall = {
   type: 'call';
   sequence: number;
@@ -277,6 +288,8 @@ export type ApiMockCall = {
   path: string;
   example: string | null;
   status: number | null;
+  /** The person's own program answered. */
+  handler?: boolean;
 };
 export type ApiCaptureSetup = {
   origin: string;

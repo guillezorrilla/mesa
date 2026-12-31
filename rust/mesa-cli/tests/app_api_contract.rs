@@ -25,7 +25,7 @@ x-unknown: private-canary
         "get":{"responses":{"200":{},"404":{}}}
     }});
     let new = json!({"fleet":{
-        "get":{"description":"private-canary","parameters":[{"in":"query","name":"private-canary","required":true}],
+        "get":{"description":"private-canary","parameters":[{"in":"query","name":"tide","required":true,"example":"private-canary"}],
             "responses":{"200":{"example":"private-canary"}}},
         "post":{"responses":{"201":{}}}
     },"x-other":{"unknown":"private-canary"}}).to_string();
@@ -64,7 +64,12 @@ x-unknown: private-canary
     );
     assert_eq!(data["lint"].as_array().unwrap().len(), 2);
     assert!(data["draft"].is_null());
-    assert!(data["sdk"].as_str().unwrap().contains("GET /ships"));
+    let sdk = data["sdk"].as_str().unwrap();
+    assert!(
+        sdk.contains("GET /ships")
+            && sdk
+                .contains(r#"getShips: {"method":"GET","url":"/ships","required":["query.tide"]"#)
+    );
     let docs = data["docs"].as_str().unwrap();
     assert!(docs.contains("Mesa API Studio"));
     assert!(docs.contains("curl") && docs.contains("POST /ships") && !docs.contains("DELETE"));
@@ -504,17 +509,21 @@ fn api_contract_drift_exports_branded_offline_examples_from_the_reviewed_revisio
     let data = &review["data"];
     for field in ["docs", "html", "cli"] {
         let output = data[field].as_str().unwrap();
-        assert!(output.contains("Content-Type: application/json"));
+        assert!(field == "cli" || output.contains("Content-Type: application/json"));
         assert!(output.contains(r#""name":"example""#) && output.contains(r#""size":1"#));
         assert!(!output.contains("password") && !output.contains("<script>"));
         assert!(!output.contains("hidden") && !output.contains("internal"));
         assert!(!output.contains("/local") && output.contains("POST /ships"));
     }
+    let sdk = data["sdk"].as_str().unwrap();
     assert!(
-        data["sdk"]
-            .as_str()
-            .unwrap()
-            .contains(r#"\"name\":\"example\""#)
+        sdk.contains(r#"postShips: {"method":"POST","url":"/ships","required":[],"path":[]"#),
+        "{}",
+        &sdk[..600]
+    );
+    let command = data["cli"].as_str().unwrap();
+    assert!(
+        command.starts_with("#!/usr/bin/env node\n") && command.contains(&sdk[..sdk.len() / 2])
     );
     assert!(
         data["docs"]

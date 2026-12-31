@@ -173,7 +173,7 @@ Example: `echo '{"workspace":"west","action":"list"}' | mesa api jar --json`
 
 ### `mesa api mock`
 
-Answer on 127.0.0.1 with the saved examples of the requests on stdin until stopped. Later lines set a condition or reset the count
+Answer on 127.0.0.1 with the saved examples of the requests on stdin, or your own handler command, until stopped. Later lines set a condition or reset it
 
 Example: `jq -c '{requests: .}' requests.json | mesa api mock`
 

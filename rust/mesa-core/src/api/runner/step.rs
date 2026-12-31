@@ -1,5 +1,6 @@
 //! A `previous` capture lasts one step. The report is an allowlist, never a serialized exchange.
 use super::{access::Taken, dataset};
+use crate::api::checks::{self, Source};
 use crate::api::{Binding, Check, Pair, Request, Response, SendInput, transport};
 use serde_json::{Value, json};
 
@@ -8,7 +9,7 @@ fn label(check: &Check, shown: &str) -> String {
         Check::Status(_) | Check::WithinMs(_) | Check::StatusIn(_) => shown.into(),
         Check::BodyContains(_) => "Body contains text".into(),
         Check::JsonPointer(_) => "JSON contains path".into(),
-        Check::Header { .. } => "Header check".into(),
+        Check::Header { .. } | Check::HeaderContains { .. } => "Header check".into(),
         Check::JsonType { .. } => "JSON type".into(),
         Check::JsonEquals { .. } => "JSON value".into(),
         Check::JsonContains { .. } => "JSON contains value".into(),
@@ -75,6 +76,29 @@ pub(super) fn report(
         return (result, None, vec![]);
     }
     (result, previous.flatten(), taken)
+}
+
+/// Where the request's rules send the run: to a named request, to the end of the row with an inner
+/// None, or on in order.
+pub(super) fn jump<'a>(
+    request: &'a Request,
+    response: &Response,
+) -> Result<Option<Option<&'a str>>, &'static str> {
+    let mut to = None;
+    for rule in &request.runner_hooks.jumps {
+        let holds = match &rule.when {
+            None => true,
+            Some(check) if !check.comparable(response) => return Err("condition"),
+            Some(check) => {
+                let found = checks::evaluate(std::slice::from_ref(check), response, Source::Live);
+                found[0].passed != rule.unless
+            }
+        };
+        if holds {
+            to = Some(rule.to.as_deref());
+        }
+    }
+    Ok(to)
 }
 
 /// What the request's pre-request step sets, each generated value made anew.

@@ -178,6 +178,7 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(steps) = &plan.retry {
         pass.retry(steps)?;
     }
+    pass.targets()?;
     let planned = pass.planned();
     if let Some(load) = plan.load {
         let report = load::run(&load, &pass, &stop_reason)?;
@@ -194,6 +195,12 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     let mut results = Vec::new();
     let state = pass.run(&stop_reason, &mut |result| results.push(result));
     let failed = results.iter().filter(|r| r["passed"] != true).count();
+    // Rules change the number of steps. A run that stopped early still has at least one left.
+    let planned = match state {
+        _ if !pass.routed() => planned,
+        "passed" | "failed" => results.len(),
+        _ => planned.max(results.len() + 1),
+    };
     Ok(finish(call, state, planned, failed, results))
 }
 

@@ -30,6 +30,8 @@ const errors = {
   capture: 'Could not capture value',
   cancelled: 'Cancelled',
   timeout: 'Time limit reached',
+  condition: 'The response does not fit the condition for the next request',
+  limit: 'Stopped after 1000 requests. Check what repeats them.',
 };
 
 export function RunReportPanel({
@@ -51,7 +53,8 @@ export function RunReportPanel({
   }
   const json = JSON.stringify(report, null, 2);
   const ran = report.load?.requests ?? report.steps.length;
-  const passed = ran - report.failed;
+  const skipped = report.steps.filter((step) => step.skipped).length;
+  const passed = ran - report.failed - skipped;
   const left = report.planned - ran;
   return (
     <>
@@ -60,6 +63,7 @@ export function RunReportPanel({
           <strong>Last run - {states[report.state]}</strong>
           <span className="text-muted-foreground tabular-nums">
             {passed} of {report.planned} passed, {report.failed} failed
+            {skipped > 0 && `, ${skipped} skipped`}
             {left > 0 && `, ${left} not run`}
           </span>
         </p>
@@ -120,8 +124,9 @@ export function RunReportPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {report.steps.map((step) => (
-              <TableRow key={`${step.row}-${step.requestIndex}`}>
+            {report.steps.map((step, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a rule can repeat a request, and a report never moves.
+              <TableRow key={i}>
                 <TableCell>{step.row}</TableCell>
                 <TableCell className="max-w-44 whitespace-normal break-words">
                   {collection.requests[step.requestIndex]?.folder && (
@@ -151,7 +156,7 @@ export function RunReportPanel({
                         ' after response'}
                     </ErrorLine>
                   )}
-                  {!step.error && !step.outcomes.length && 'No checks'}
+                  {step.skipped ? 'Skipped' : !step.error && !step.outcomes.length && 'No checks'}
                   {step.outcomes.map((check, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: The immutable report can contain identical checks.
                     <div key={i}>

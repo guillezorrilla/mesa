@@ -18,6 +18,7 @@ pub mod investigate;
 mod kept;
 mod local;
 mod model;
+mod program;
 pub mod protocol;
 mod runner;
 mod sharing;

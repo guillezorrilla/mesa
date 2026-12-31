@@ -1,5 +1,6 @@
 //! Review pinned local contracts before generation or a guarded checkout edit.
 mod artifacts;
+mod client;
 mod drift;
 mod edit;
 mod expect;
@@ -269,7 +270,7 @@ pub(super) fn run(call: &Call, input: &str) -> Result<(Value, String), Failure> 
         Action::Export => Some(export(call, &docs, "md")?),
         Action::ExportHtml => Some(export(call, &html, "html")?),
         Action::ExportSdk => Some(export(call, &sdk, "mjs")?),
-        Action::ExportCli => Some(export(call, &cli, "sh")?),
+        Action::ExportCli => Some(export(call, &cli, "mjs")?),
         _ => None,
     };
     let text = match &exported {

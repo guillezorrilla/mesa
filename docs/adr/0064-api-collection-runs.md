@@ -1,7 +1,7 @@
 # ADR-0064: API Studio translates a bounded subset of Postman events
 
 Status: accepted
-Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs. Amended again 2026-12-30: comparisons, lengths, `not`, and literal or generated pre-request values
+Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs. Amended again 2026-12-30: comparisons, lengths, `not`, and literal or generated pre-request values. Amended 2026-12-31: next and skipped requests, and more of the everyday assertions
 
 ## Context
 
@@ -18,6 +18,7 @@ Rust checks every selected request before starting curl. A blocked request stops
 | Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
 | HTTP application tests | CSV, JSON, NDJSON or Excel rows, or the saved rows of a data request, scalar captures, bail, cancellation, time limit, repeated steps |
 | Pre-request hooks | One dataset column mapped to a variable, and up to 16 literal or generated values (a UUID, the time) for this run |
+| Next and skipped requests | `setNextRequest` and `skipRequest`, always or under one condition, as typed rules checked before the first send. At most 1000 requests a run |
 | Post-response hooks | Up to 32 assertions, named scalar captures, one status view and bounded completion waits |
 | Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
 | Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |
@@ -55,12 +56,13 @@ The translator reads the common shapes below. Comments, optional semicolons, `co
 | `pm.response.to.have.status(201)`, `pm.expect(pm.response.code).to.eql(201)` | Status equals |
 | `.to.be.oneOf([200, 201])` on the status, `pm.response.to.be.success`, `ok`, `clientError` and the other named classes | Status is one of codes or classes |
 | `pm.expect(pm.response.text()).to.include('x')` | Body contains text, case-sensitive |
-| `pm.response.to.have.header('X')`, `pm.response.headers.get('X')` compared with text | Header check |
+| `pm.response.to.have.header('X')`, `pm.response.headers.get('X')` compared with text, or `.to.include('json')` on it | Header check |
+| `pm.response.to.have.status('Created')` | Status equals the code of that name. HTTP/2 sends no name, so a server's own wording is not compared |
 | `eql`, `equal` or `property('k', value)` on a body path, with a string, number, boolean or null | JSON value |
 | `.to.include('x')` on a body path | JSON value contains: part of a string, or an equal item of an array |
 | `.to.be.an('array')` and the other JSON types | JSON type |
 | `.to.have.property('k')`, `.to.not.be.undefined`, `.to.exist` | JSON contains path |
-| `above`, `below`, `at.least` and `at.most` with a number, on a body path or its `length`, and `lengthOf(n)` | JSON number compares |
+| `above`, `below`, `at.least` and `at.most` with a number, on a body path or its `length`, `lengthOf(n)`, `within(1, 5)`, `closeTo(7, 1)` in whole numbers, `empty` and `.that.is.not.empty` | JSON number compares |
 | `.to.not.` before any of the other body checks | Does not pass. It also fails when the value is missing or the body is not JSON, where Postman would throw |
 | `pm.test.skip(...)` | Nothing |
 | `pm.variables.set('id', pm.variables.replaceIn('{{$guid}}'))`, `new Date().toISOString()`, `Math.floor(Date.now() / 1000)` in a pre-request event | A new value for each request |
@@ -68,7 +70,31 @@ The translator reads the common shapes below. Comments, optional semicolons, `co
 | `pm.environment.set`, `pm.collectionVariables.set`, `pm.globals.set`, `pm.variables.set` from a body path | A capture for the rest of the run |
 | `console.log` with plain arguments | Nothing |
 
-Still blocked: `match`, `closeTo`, `empty`, a comparison after `not`, conditions, loops, `pm.sendRequest`, `pm.require`, packages other than lodash.get and comparisons with a sensitive field. A test that asserts nothing is refused, as it would always pass.
+Still blocked, each for a reason:
+
+- `match`: JavaScript's patterns differ from any engine Mesa has, and a pattern from someone else can take unbounded time.
+- `pm.sendRequest`: a call that appears nowhere in the reviewed list. Add it as a request of the collection.
+- `pm.require` and packages other than lodash.get: code of a third party.
+- Assertions or captures under a condition, and loops: a check that did not run would look like one that passed.
+- A comparison after `not`, a comparison with a sensitive field, and a test that asserts nothing, as it would always pass.
+
+### Next and skipped requests
+
+```js
+if (pm.variables.get('tide') === 'low') { pm.execution.skipRequest(); }
+if (body.state === 'waiting') { pm.execution.setNextRequest('Poll'); } else { pm.execution.setNextRequest(null); }
+```
+
+The first line belongs to a pre-request event. A skip reads one variable: whether it is set, or whether it equals a text. The second reads the response: its status, a header, or a JSON value. `postman.setNextRequest` is the same rule. They are saved on the request as `skips` and `jumps` and shown beside it in the runner.
+
+- A next request is found by its Postman ID or its name among the selected requests. One that is absent, or whose name two requests share, refuses the run before the first send.
+- The last rule that holds wins. `null` ends the row and the next data row begins.
+- A condition a script could not have compared, such as on a body that is not JSON, fails the step with `condition`.
+- The report lists every request once per send. One left out or passed over has `"skipped": true`, never a pass of its own in JUnit.
+- A run ends as failed with `limit` after 1000 sent or skipped requests, so a loop of requests ends.
+- A private value, captured or from `once`, cannot decide a skip, as the report would show what it is.
+- A repeated failed step keeps its skip rules and follows no next request. Load runs follow both for each user.
+- An order that Postman would run another way blocks the request: a next request after an assertion of the same test or script, which would have ended there, a value set after a skip, and a skip that reads a data column set in the same script.
 
 ### Isolation and limits
 
@@ -136,4 +162,6 @@ The cases in `app_api_postman.rs` cover import fidelity, each accepted assertion
 
 On 2026-12-30 one invented collection ran against the same loopback server in Postman CLI 1.75.0 (signed out) and in Mesa. It had Basic sign-in, a token captured into inherited Bearer auth, a path variable, a form body, a GraphQL body and one failing request. Both passed four requests, failed the same one and exited 1. The server received the same methods, paths, credentials and bodies, except that Mesa encodes a form space as `+` and Postman as `%20`. The fixture includes `include` on a body path, which Mesa first refused and now translates.
 
-The same day a second collection exercised the later grammar in Postman CLI, signed out, and in Mesa against one loopback server: `above`, `below`, `at.most`, `lengthOf`, a length comparison, `not` on a value and on the body text, `exist`, `test.skip`, a `$guid` made in a pre-request script and a literal. Both sent the same request and failed the same one of its checks. They differ after a failed check: Postman still stores a variable the script sets, and Mesa withholds the capture, so the next step that reads it fails without being sent.
+The same day a second collection exercised the later grammar in Postman CLI, signed out, and in Mesa against one loopback server: `above`, `below`, `at.most`, `lengthOf`, a length comparison, `not` on a value and on the body text, `exist`, `test.skip`, a `$guid` made in a pre-request script and a literal. Both sent the same request and failed the same one of its checks. On 2026-12-31 a third collection of eight requests, with both kinds of rule, sent the same five calls in the same order from both.
+
+They differ after a failed check: Postman still stores a variable the script sets, and Mesa withholds the capture, so the next step that reads it fails without being sent.

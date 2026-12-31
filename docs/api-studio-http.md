@@ -33,7 +33,28 @@ HTTP result. Reconcile an uncertain write with the server before another Send.
 
 `mesa api mock` answers on a loopback port with the saved examples of the requests it is given, until it is stopped. After `{"type":"ready"}` it reads one line, `{"requests":[...],"port":0,"condition":{}}`, and prints its address and one line per call. An example must have the method and path of the call. Query, body, headers and literal path parts then decide between several. `x-mock-response-name` and `x-mock-response-code` choose one, as in Postman.
 
-A condition makes calls fail on purpose: `delayMs`, `status`, `malformed` (half the body), `disconnect` or `limit` (429 after that many calls). Send `{"condition":{...}}` or `{"reset":{}}` as a later line to change it while it runs. In the app, the server keeps running while you use the rest of Mesa. It is for one person on this Mac: it has no address other machines can reach.
+A condition makes calls fail on purpose: `delayMs`, `status`, `malformed` (half the body), `disconnect` or `limit` (429 after that many calls). Send `{"condition":{...}}` or `{"reset":{}}` as a later line to change it while it runs.
+
+For an answer that depends on the call, add `"handler":"node handler.mjs"` to the first line, or fill in **Handler command** in the app. Mesa starts your program without a shell or your environment variables and writes one line per call to its input:
+
+```json
+{"method":"POST","path":"/ships","query":{"dock":"4"},"headers":{"content-type":"application/json"},"body":"{\"name\":\"Kelp\"}"}
+```
+
+It prints one line back, `{"status":201,"headers":{"X-Tide":"high"},"body":{"id":7}}`, or `null` to leave the call to the saved examples, which a mock with a handler can do without. A text body is sent as it is and anything else as JSON. No answer within 10 seconds gives 504, and a line that is not an answer gives 502 and starts the program again. Conditions still apply, and `reset` starts the program again. It has your own rights on this Mac. Mesa never saves the command.
+
+```js
+import { createInterface } from 'node:readline';
+const ships = [];
+for await (const line of createInterface({ input: process.stdin })) {
+  const { method, path, body } = JSON.parse(line);
+  if (path !== '/ships') console.log('null');
+  else if (method === 'POST') console.log(JSON.stringify({ status: 201, body: ships.at(ships.push(JSON.parse(body)) - 1) }));
+  else console.log(JSON.stringify({ body: ships }));
+}
+```
+
+In the app, the server keeps running while you use the rest of Mesa. It is for one person on this Mac: it has no address other machines can reach.
 
 ## Capture traffic
 

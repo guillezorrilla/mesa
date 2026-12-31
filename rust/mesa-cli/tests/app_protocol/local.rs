@@ -263,6 +263,75 @@ fn api_mock_answers_with_saved_examples_and_conditions() {
 }
 
 #[test]
+fn api_mock_asks_the_handler_before_its_examples() {
+    let live = Live::new();
+    let handler = live.cwd.join("handler.sh");
+    std::fs::write(
+        &handler,
+        r#"
+n=0
+while read -r call; do
+    n=$((n + 1))
+    case "$call" in
+        *'"path":"/count"'*'"later":"1"'*) printf '{"status":201,"headers":{"X-Tide":"high"},"body":{"calls":%s}}\n' "$n" ;;
+        *'"path":"/environment"'*) printf '{"body":"%s"}\n' "${CANARY-none}" ;;
+        *'"path":"/odd"'*) echo 'not an answer'; echo '{"body":"late"}' ;;
+        *'"path":"/more"'*) printf '{"body":"one"}\nnoise\n' ;;
+        *'"path":"/end"'*) exit 0 ;;
+        *) echo null ;;
+    esac
+done
+"#,
+    )
+    .unwrap();
+    let mut request = draft("{{host}}/ships", json!({}))["request"].clone();
+    request["examples"] = json!([{"id":"a","name":"One","method":"GET","url":"{{host}}/ships",
+        "status":200,"responseBody":"saved"}]);
+    let command = format!("/bin/sh '{}'", handler.display());
+    started(
+        &live,
+        &["api", "mock"],
+        json!({"requests":[request],"handler":command}),
+        |next, stdin| {
+            let url = next()["url"].as_str().unwrap().to_owned();
+            let get = |path: &str| {
+                let answer = ask(&url, &format!("GET {path} HTTP/1.1\r\nHost: HOST\r\n\r\n"));
+                (answer, next())
+            };
+            let (answer, call) = get("/count?later=1");
+            assert!(
+                answer.starts_with("HTTP/1.1 201") && answer.contains("X-Tide: high"),
+                "{answer}"
+            );
+            assert!(answer.contains("application/json") && answer.ends_with("{\"calls\":1}"));
+            assert_eq!(
+                (&call["handler"], &call["status"]),
+                (&json!(true), &json!(201))
+            );
+            assert!(get("/environment").0.ends_with("none"));
+            let (answer, call) = get("/ships");
+            assert!(answer.ends_with("saved"));
+            assert_eq!(call["example"], "One");
+            // What else it prints never becomes the answer to a later call.
+            assert!(get("/odd").0.starts_with("HTTP/1.1 502"));
+            assert!(get("/count?later=1").0.ends_with("{\"calls\":1}"));
+            assert!(get("/more").0.ends_with("one"));
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            assert!(get("/count?later=1").0.ends_with("{\"calls\":3}"));
+            assert!(get("/end").0.starts_with("HTTP/1.1 502"));
+            // It starts again after it ended, and with a reset.
+            assert!(get("/count?later=1").0.ends_with("{\"calls\":1}"));
+            writeln!(stdin, "{}", json!({"reset":{}})).unwrap();
+            assert_eq!(next()["type"], "set");
+            assert!(get("/count?later=1").0.ends_with("{\"calls\":1}"));
+            writeln!(stdin, "{}", json!({"condition":{"status":503}})).unwrap();
+            assert_eq!(next()["type"], "set");
+            assert!(get("/count").0.starts_with("HTTP/1.1 503"));
+        },
+    );
+}
+
+#[test]
 fn api_capture_passes_one_origin_and_masks_what_it_shows() {
     let live = Live::new();
     let base = http::serve(&live, |req| {

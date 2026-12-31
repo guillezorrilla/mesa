@@ -55,7 +55,7 @@ export function CheckFields({
         onChange={(e) => change({ kind, value: e.target.value })}
       />
     );
-  if (kind === 'header')
+  if (kind === 'header' || kind === 'headerContains')
     return (
       <>
         <Input
@@ -64,15 +64,21 @@ export function CheckFields({
           aria-label={`Header name ${n}`}
           placeholder="content-type"
           value={value.name}
-          onChange={(e) => change({ kind, value: { ...value, name: e.target.value } })}
+          onChange={(e) => change({ kind, value: { ...value, name: e.target.value } } as ApiCheck)}
         />
         <Input
           size="sm"
           className="font-mono"
           aria-label={`Expected value ${n}`}
-          placeholder="Any value"
-          value={value.equals}
-          onChange={(e) => change({ kind, value: { ...value, equals: e.target.value } })}
+          placeholder={kind === 'header' ? 'Any value' : 'application/json'}
+          value={kind === 'header' ? value.equals : value.contains}
+          onChange={(e) =>
+            change(
+              kind === 'header'
+                ? { kind, value: { ...value, equals: e.target.value } }
+                : { kind, value: { ...value, contains: e.target.value } },
+            )
+          }
         />
       </>
     );

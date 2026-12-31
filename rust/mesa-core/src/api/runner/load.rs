@@ -100,6 +100,11 @@ pub(super) fn run(
                 let mut last = Instant::now();
                 while stop().is_none() {
                     pass.run(&stop, &mut |result| {
+                        if result["skipped"] == true {
+                            last = Instant::now();
+                            std::thread::sleep(Duration::from_millis(1));
+                            return;
+                        }
                         let answered = !result["status"].is_null();
                         if result["error"] != "finished" {
                             samples.lock().unwrap().push(sample(&result));

@@ -10,9 +10,23 @@ To compare a Native Git v3 collection instead, enter its existing relative folde
 
 With the target blank, choose an operation under Edit the working tree. Create v3 request adds one missing request with a placeholder host in the chosen folder. Existing files, including extensions and inherited settings, stay untouched. Save method changes just the method key in the displayed JSON or YAML file, following local path references. Cancel edit discards the selection. Shared path items, collisions, edits that break local `$ref` or `operationRef` links and files over 2 MiB require editing outside this dialog. Mesa stages nothing. Review again after each write, branch switch or external change. Resolve unmerged files in Git before retrying.
 
-Inspect the JavaScript templates and curl examples before exporting either file to the local profile. Choose an operation under Requests to open its documentation, or search Documentation for methods, routes or response codes. Export HTML writes a standalone reference you can open offline. HTML and Markdown include all operations even when the preview is filtered. Set `info.x-mesa-brand` in the selected specification to a public label of up to 48 ASCII letters, digits, spaces or hyphens. Mesa omits the ordinary OpenAPI title.
+Inspect the JavaScript client and the command line before exporting either file to the local profile. Both are one file without packages, for Node 18 or newer, and the client also runs in a browser.
 
-For JSON object bodies, curl and JavaScript examples use synthetic values for simple top-level required fields. Nested objects and arrays start empty. Check the brand, field names and routes before sharing. Source descriptions, examples, server hosts, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
+```js
+import { createClient } from './client.mjs';
+const api = createClient({ baseUrl: 'https://api.example', headers: { authorization: `Bearer ${token}` } });
+const { data } = await api.getShip({ path: { shipId: 7 }, query: { tide: 'high' } });
+```
+
+```sh
+API_BASE_URL=https://api.example node api.mjs getShip --path.shipId 7 --query.tide high
+```
+
+Methods take the contract's operation IDs, or the method and path when it has none. Missing required values are refused before sending, a redirect is not followed, and an answer outside 200 to 299 throws `ApiError` or exits 1. The command reads a sign-in from `API_AUTHORIZATION`. An object body is written as JSON or as a form, as the contract says. Give any other type as text, a Blob or FormData. Neither knows response types or cookies. Parameter names come from the contract, values never do.
+
+Choose an operation under Requests to open its documentation, or search Documentation for methods, routes or response codes. Export HTML writes a standalone reference you can open offline. HTML and Markdown include all operations even when the preview is filtered. Set `info.x-mesa-brand` in the selected specification to a public label of up to 48 ASCII letters, digits, spaces or hyphens. Mesa omits the ordinary OpenAPI title.
+
+For JSON object bodies, the examples use synthetic values for simple top-level required fields. Nested objects and arrays start empty. Check the brand, field names and routes before sharing. Source descriptions, examples, server hosts, local settings and variable values are excluded. A changed export is never overwritten. Move it aside to regenerate.
 
 For the CLI, start with a read-only review.
 
@@ -20,9 +34,9 @@ For the CLI, start with a read-only review.
 printf '%s\n' '{"repository":"/work/fleet","spec":"openapi.yaml","base":"main","target":"next","collection":[{"method":"GET","url":"{{baseUrl}}/ships"}]}' | mesa api contract --json
 ```
 
-Repeat with the returned `data.snapshot` as `snapshot` and an `action` of `draft`, `append` or `export`. For `append`, an optional `selected` array names missing operations such as `POST /ships`. Use `exportHtml` for offline HTML, `exportSdk` for JavaScript and `exportCli` for curl. A changed input requires another review.
+Repeat with the returned `data.snapshot` as `snapshot` and an `action` of `draft`, `append` or `export`. For `append`, an optional `selected` array names missing operations such as `POST /ships`. Use `exportHtml` for offline HTML, `exportSdk` for the client and `exportCli` for the command line. A changed input requires another review.
 
-On 2026-12-30 the exported JavaScript, run by Node, and the exported curl file, run by a shell, sent the same three calls to a loopback server: a GET, a DELETE with a path value and a POST with its JSON body.
+`contract/client.test.ts` runs the client and the command line in Node against a loopback server.
 
 For working tree edits omit `target`. Supply `native` instead of `collection` to select a v3 folder. Repeat the same input with the snapshot and the fields below. A successful write returns `data.written`, the relative file to inspect with Git.
 

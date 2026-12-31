@@ -2,7 +2,7 @@
 
 Open Import, then Migrate from Postman. Include one folder per source workspace under a common root, or select individual files. Mesa uses the first differing folder for bulk routing. The destination selector on each file overrides the folder. Folder names never grant access or identify a collection.
 
-Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 2.0 and 3, cURL and the exports of [other API tools](#other-api-tools). Globals become an environment.
+Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 2.0 and 3, [RAML, Smithy and AsyncAPI](#raml-smithy-and-asyncapi), cURL and the exports of [other API tools](#other-api-tools). Globals become an environment.
 
 ## Inventory
 
@@ -42,6 +42,18 @@ Files, Paste text and `mesa api import` also read these exports. Each becomes a 
 A request that needs the other tool to work, through a script, a template tag, a function or a value from another step, stays blocked until a person reviews it, as a Postman script does. XML with a DTD is refused.
 
 On 2026-12-30 exports from the public repositories of Insomnia, Hoppscotch, SoapUI and JMeter, and three public Thunder Client collections, were read with the built CLI. Every request in them was found, except one JMeter sampler whose method is a JMeter function, which the report counts. They were not sent. `api_tools_exports_import_and_run` imports and sends invented ones. No ReadyAPI file was available: its support rests on the shared project format. The name field of a Thunder Client environment was not checked against a real file.
+
+## RAML, Smithy and AsyncAPI
+
+Each is read from one file, as OpenAPI is. Other files it names are not read, and the report says so.
+
+| Format | What comes over | What does not |
+| --- | --- | --- |
+| RAML 0.8 and 1.0 (`.raml`) | Nested resources, required parameters, bodies from types, JSON schemas or examples, traits and resource types with their parameters, sign-in kinds | `!include`, libraries, overlays, a second media type |
+| Smithy 1 and 2, as `.smithy` or the JSON model | Operations with an `http` binding: labels, query, headers, payload, mixins, bearer, basic and API key sign-in | Operations of protocols without that binding, such as `rpcv2Json`, and AWS signing, which asks before sending |
+| AsyncAPI 2 and 3 | One request per operation for a WebSocket, MQTT, Kafka or HTTP server, with an example message. Mesa takes the other side: it sends what the application receives | Other protocols, which are counted, message headers, replies and a second server |
+
+On 2026-12-31 the built CLI read 38 models from Smithy's own OpenAPI converter tests. The methods and paths equal that converter's output in 35. In two, Mesa writes a greedy label without its `+`, and the last has only `rpcv2Json` operations. It also read the public RAML and AsyncAPI example files: those with operations of a supported kind became requests, and none was sent.
 
 ## Apply and undo
 

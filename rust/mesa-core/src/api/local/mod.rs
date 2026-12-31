@@ -1,6 +1,7 @@
 //! Two servers on this Mac, each for as long as its command runs: a mock that answers with saved
 //! examples, and a capture that passes requests to one approved origin and shows them.
 mod capture;
+mod handler;
 mod http;
 mod mock;
 

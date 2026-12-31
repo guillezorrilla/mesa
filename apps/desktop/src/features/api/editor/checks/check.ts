@@ -5,6 +5,7 @@ export const kinds: Record<ApiCheck['kind'], string> = {
   status: 'Status equals',
   statusIn: 'Status is one of',
   header: 'Header equals',
+  headerContains: 'Header contains',
   jsonType: 'JSON type is',
   jsonEquals: 'JSON value equals',
   jsonContains: 'JSON value contains',
@@ -41,6 +42,8 @@ export function wordsOf({
       return ['Response time', 'within', `${value} ms`];
     case 'header':
       return value.equals ? [value.name, 'equals', value.equals] : [value.name, 'is present'];
+    case 'headerContains':
+      return [value.name, 'contains', value.contains];
     case 'jsonPointer':
       return [value, 'is present'];
     case 'jsonType':
@@ -99,6 +102,8 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
       return { kind, value: pointer };
     case 'header':
       return { kind, value: { name: 'content-type', equals: '' } };
+    case 'headerContains':
+      return { kind, value: { name: 'content-type', contains: 'application/json' } };
     case 'jsonType':
       return { kind, value: { pointer, type: 'string' } };
     case 'jsonEquals':
@@ -132,6 +137,9 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
       return within(value, 1, 2 ** 32 - 1) ? undefined : 'Use a whole number of milliseconds.';
     case 'header':
       return /^[\w!#$%&'*+.^`|~-]+$/.test(value.name) ? undefined : 'Enter a valid header name.';
+    case 'headerContains':
+      if (!/^[\w!#$%&'*+.^`|~-]+$/.test(value.name)) return 'Enter a valid header name.';
+      return value.contains ? undefined : 'Enter text to find in the header.';
     case 'jsonPointer':
       return !value || badPath(value) ? 'Use a path such as /items/0/id.' : undefined;
     case 'not':

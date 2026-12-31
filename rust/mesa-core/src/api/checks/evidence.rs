@@ -23,7 +23,7 @@ impl Source {
         let unavailable = match check {
             Check::Not(_) => return,
             Check::Status(_) | Check::StatusIn(_) | Check::WithinMs(_) => return,
-            Check::Header { name, equals } => {
+            Check::Header { name, .. } | Check::HeaderContains { name, .. } => {
                 let mut present = false;
                 let mut hidden = false;
                 for header in &response.headers {
@@ -36,7 +36,7 @@ impl Source {
                 if !hidden {
                     return;
                 }
-                !present || !equals.is_empty()
+                !present || !matches!(check, Check::Header { equals, .. } if equals.is_empty())
             }
             _ if response.body == MASK => true,
             // What a mask replaced may have held the text, and a live verdict already counted it.
@@ -70,7 +70,11 @@ impl Source {
             result.actual = UNAVAILABLE.into();
         } else if result.actual != UNAVAILABLE {
             result.actual = match check {
-                Check::Header { name, .. } if !super::sensitive(name) => MASK,
+                Check::Header { name, .. } | Check::HeaderContains { name, .. }
+                    if !super::sensitive(name) =>
+                {
+                    MASK
+                }
                 _ => "Hidden",
             }
             .into();

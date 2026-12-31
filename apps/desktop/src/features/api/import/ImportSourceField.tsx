@@ -28,7 +28,7 @@ function Picker({ folder, state }: { folder?: boolean; state: Selection }) {
         aria-label={folder ? 'Postman dump folder' : 'Definition file'}
         {...(folder
           ? { webkitdirectory: '' }
-          : { accept: '.json,.yaml,.yml,.xml,.jmx,.curl,.zip' })}
+          : { accept: '.json,.yaml,.yml,.raml,.smithy,.xml,.jmx,.curl,.zip' })}
         disabled={disabled}
         onChange={(event) => {
           if (event.target.files) state.choose(event.target.files);
@@ -194,7 +194,7 @@ export function ImportSourceField(state: Selection) {
               )}
             </div>
             <p className="text-muted-foreground text-xs">
-              One ZIP or up to {limits.files} JSON, YAML, XML, JMX or .curl files,{' '}
+              One ZIP or up to {limits.files} JSON, YAML, RAML, Smithy, XML, JMX or .curl files,{' '}
               {limits.perFileMiB} MiB each, {limits.totalMiB} MiB total.
             </p>
           </div>

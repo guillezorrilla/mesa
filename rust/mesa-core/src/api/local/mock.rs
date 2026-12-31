@@ -1,5 +1,5 @@
 //! Answer with the saved example that fits best, or as the chosen condition says.
-use super::{Server, http};
+use super::{Server, handler::Handler, http};
 use crate::api::{Example, MASK, Request};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -16,6 +16,8 @@ pub(super) struct Input {
     port: u16,
     #[serde(default)]
     condition: Condition,
+    /// A command that answers each call before the examples do. It is never saved.
+    handler: Option<String>,
 }
 
 /// What goes wrong for every call until it is changed.
@@ -46,17 +48,18 @@ impl Condition {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum Told {
     Condition(Condition),
-    /// Start counting calls again.
+    /// Start counting calls again, and the handler with them.
     Reset {},
 }
 
 pub(super) struct Mock {
     examples: Vec<Example>,
+    handler: Option<Handler>,
     state: Mutex<(Condition, u32)>,
 }
 
 /// The path and query of a saved URL, whose host is often a variable.
-fn route(url: &str) -> (&str, Vec<(String, String)>) {
+pub(super) fn route(url: &str) -> (&str, Vec<(String, String)>) {
     let url = url.split('#').next().unwrap_or_default();
     let (address, query) = url.split_once('?').unwrap_or((url, ""));
     let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
@@ -83,6 +86,18 @@ fn path_score(saved: &str, asked: &str) -> Option<u32> {
         })
 }
 
+/// Headers that describe the bytes on this connection, which Mesa writes itself.
+fn framing(key: &str) -> bool {
+    [
+        "content-length",
+        "content-encoding",
+        "transfer-encoding",
+        "connection",
+    ]
+    .iter()
+    .any(|own| key.eq_ignore_ascii_case(own))
+}
+
 fn same_body(saved: &str, asked: &[u8]) -> bool {
     let json = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).ok();
     saved.as_bytes() == asked
@@ -96,12 +111,18 @@ impl Mock {
             .into_iter()
             .flat_map(|request| request.examples)
             .collect();
-        if examples.is_empty() {
+        if examples.is_empty() && input.handler.is_none() {
             return Err("Save an example of a response first.".into());
         }
         crate::api::example::valid(&examples)?;
         let state = Mutex::new((input.condition.validate()?, 0));
-        Ok((Self { examples, state }, input.port))
+        let handler = input.handler.as_deref().map(Handler::new).transpose()?;
+        let mock = Self {
+            examples,
+            handler,
+            state,
+        };
+        Ok((mock, input.port))
     }
 
     /// The method and path must fit. Then query, body, headers and literal path parts rank.
@@ -157,7 +178,12 @@ impl Server for Mock {
         let mut state = self.state.lock().map_err(|_| "The mock stopped.")?;
         match told {
             Told::Condition(condition) => state.0 = condition.validate()?,
-            Told::Reset {} => state.1 = 0,
+            Told::Reset {} => {
+                state.1 = 0;
+                if let Some(handler) = &self.handler {
+                    handler.reset();
+                }
+            }
         }
         Ok(json!({"type":"set","calls":state.1}))
     }
@@ -181,6 +207,12 @@ impl Server for Mock {
                 "method":asked.method,"path":route(&asked.target).0,
                 "example":found.map(|e| &e.name),"status":status})
         };
+        let handled = |status| {
+            let mut event = event(status);
+            event["example"] = Value::Null;
+            event["handler"] = json!(true);
+            event
+        };
         if condition.disconnect {
             return Some(event(None));
         }
@@ -194,6 +226,39 @@ impl Server for Mock {
             http::reply(&stream, status, headers, b"");
             return Some(event(Some(status)));
         }
+        if let Some(handler) = &self.handler {
+            let json = [("Content-Type", "application/json")];
+            match handler.answer(&asked) {
+                Ok(None) => {}
+                Ok(Some(reply)) => {
+                    let mut headers: Vec<(&str, &str)> = reply
+                        .headers
+                        .iter()
+                        .map(|(key, value)| (key.as_str(), value.as_str()))
+                        .filter(|(key, _)| !framing(key))
+                        .collect();
+                    if !(reply.body.is_string() || reply.body.is_null())
+                        && !headers
+                            .iter()
+                            .any(|(key, _)| key.eq_ignore_ascii_case("content-type"))
+                    {
+                        headers.extend(json);
+                    }
+                    let text = reply.text();
+                    let mut body = text.as_bytes();
+                    if condition.malformed {
+                        body = &body[..body.len() / 2];
+                    }
+                    http::reply(&stream, reply.status, &headers, body);
+                    return Some(handled(Some(reply.status)));
+                }
+                Err((status, reason)) => {
+                    let body = json!({"error":reason}).to_string();
+                    http::reply(&stream, status, &json, body.as_bytes());
+                    return Some(handled(Some(status)));
+                }
+            }
+        }
         let Some(example) = found else {
             let body = br#"{"error":"No saved example matches this request."}"#;
             http::reply(&stream, 404, &[("Content-Type", "application/json")], body);
@@ -205,16 +270,7 @@ impl Server for Mock {
             .filter(|h| h.enabled && h.value != MASK && !h.value.contains(['\r', '\n']))
             .map(|h| (h.key.as_str(), h.value.as_str()))
             // The saved body is decoded text of its own length.
-            .filter(|(key, _)| {
-                ![
-                    "content-length",
-                    "content-encoding",
-                    "transfer-encoding",
-                    "connection",
-                ]
-                .iter()
-                .any(|own| key.eq_ignore_ascii_case(own))
-            })
+            .filter(|(key, _)| !framing(key))
             .collect();
         let mut body = example.response_body.as_bytes();
         if condition.malformed {

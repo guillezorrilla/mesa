@@ -159,7 +159,7 @@ pub struct Request {
     pub runner_hooks: super::RunnerHooks,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     tag = "kind",
@@ -177,6 +177,10 @@ pub enum Check {
     Header {
         name: String,
         equals: String,
+    },
+    HeaderContains {
+        name: String,
+        contains: String,
     },
     JsonType {
         pointer: String,
