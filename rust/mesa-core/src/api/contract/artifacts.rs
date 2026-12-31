@@ -57,6 +57,7 @@ pub(super) fn generate(routes: &Routes, spec: &serde_json::Value) -> Result<Arti
             description: String::new(),
             checks: vec![],
             params: vec![],
+            examples: vec![],
             body_draft: None,
             auth: None,
             settings: Settings::default(),

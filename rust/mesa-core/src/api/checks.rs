@@ -9,10 +9,40 @@ pub(super) use evidence::{Source, protect_display};
 pub(super) use suggest::suggest;
 
 const SHOWN: usize = 200;
+/// From here on a double no longer holds every whole number.
+const EXACT: f64 = 9_007_199_254_740_992.0;
 
 impl Check {
+    /// The field this reads, when it reads one.
+    fn pointer(&self) -> Option<&str> {
+        match self {
+            Self::JsonPointer(pointer)
+            | Self::JsonType { pointer, .. }
+            | Self::JsonEquals { pointer, .. }
+            | Self::JsonContains { pointer, .. }
+            | Self::JsonCompare { pointer, .. } => Some(pointer),
+            Self::Not(inner) => inner.pointer(),
+            _ => None,
+        }
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         match self {
+            Self::Not(inner) => match **inner {
+                Self::Not(_) | Self::WithinMs(_) | Self::JsonCompare { .. } => {
+                    Err("Turn around the comparison itself instead.".into())
+                }
+                _ => inner.validate(),
+            },
+            Self::JsonCompare {
+                pointer: p, than, ..
+            } => {
+                pointer(p)?;
+                if than.abs() >= EXACT || !than.is_finite() {
+                    return Err("Compare with a number below 9007199254740992.".into());
+                }
+                Ok(())
+            }
             Self::Status(n) if !(100..=599).contains(n) => {
                 Err("Expected status must be 100 to 599.".into())
             }
@@ -113,15 +143,7 @@ fn pointer(p: &str) -> Result<(), String> {
 fn response_json(checks: &[Check], response: &Response) -> Option<Value> {
     checks
         .iter()
-        .any(|c| {
-            matches!(
-                c,
-                Check::JsonPointer(_)
-                    | Check::JsonType { .. }
-                    | Check::JsonEquals { .. }
-                    | Check::JsonContains { .. }
-            )
-        })
+        .any(|check| check.pointer().is_some())
         .then(|| serde_json::from_str::<Value>(&response.body).ok())
         .flatten()
 }
@@ -144,6 +166,59 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
     let field = |p: &str| json.and_then(|body| body.pointer(p));
     let absent = |p: &str| json.map_or("The body is not JSON".into(), |body| missing(body, p));
     let (label, expected, actual, passed) = match check {
+        Check::Not(inner) => {
+            let found = outcome(inner, response, json);
+            let known = inner.pointer().is_none_or(|p| {
+                let within = p.rsplit_once('/').map_or(p, |(parent, _)| parent);
+                let value = field(p);
+                // Reading through a missing value fails, and only text and lists hold other values.
+                field(within).is_some_and(|v| p.is_empty() || v.is_object() || v.is_array())
+                    && !value.is_some_and(imprecise)
+                    && (!matches!(**inner, Check::JsonContains { .. })
+                        || value.is_some_and(|v| v.is_string() || v.is_array()))
+            });
+            (
+                format!("Not: {}", found.label),
+                format!("Not {}", found.expected),
+                if known {
+                    found.actual
+                } else {
+                    "Nothing to compare".into()
+                },
+                known && !found.passed,
+            )
+        }
+        Check::JsonCompare {
+            pointer: p,
+            length,
+            relation,
+            than,
+        } => {
+            let size = |value: &Value| match value {
+                Value::Array(items) if *length => Some(items.len() as f64),
+                Value::Object(fields) if *length => fields.get("length")?.as_f64(),
+                // As JavaScript counts it.
+                Value::String(text) if *length => Some(text.encode_utf16().count() as f64),
+                Value::Number(n) if !length => n.as_f64().filter(|n| n.abs() < EXACT),
+                _ => None,
+            };
+            let what = if *length { " length" } else { "" };
+            (
+                format!("{}{what} is {} {than}", place(p), relation.name()),
+                format!("{} {than}", relation.name()),
+                match field(p) {
+                    None => absent(p),
+                    Some(v) if *length => size(v).map_or_else(
+                        || format!("{} has no length", JsonType::of(v).name()),
+                        |size| size.to_string(),
+                    ),
+                    Some(v) => shown(p, v),
+                },
+                field(p)
+                    .and_then(size)
+                    .is_some_and(|value| relation.holds(value, *than)),
+            )
+        }
         Check::Status(code) => (
             format!("Status equals {code}"),
             code.to_string(),
@@ -278,9 +353,7 @@ fn shown(pointer: &str, value: &Value) -> String {
 // serde_json keeps i64 and u64 intact, but silently falls back to f64 outside that range.
 pub(super) fn imprecise(value: &Value) -> bool {
     match value {
-        Value::Number(n) if n.is_f64() => n
-            .as_f64()
-            .is_some_and(|n| n.abs() >= 9_007_199_254_740_992.0),
+        Value::Number(n) if n.is_f64() => n.as_f64().is_some_and(|n| n.abs() >= EXACT),
         Value::Object(fields) => fields.values().any(imprecise),
         Value::Array(items) => items.iter().any(imprecise),
         _ => false,

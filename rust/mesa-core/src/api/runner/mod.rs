@@ -114,6 +114,13 @@ pub(super) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             }
             names.push(&binding.name);
         }
+        captured.extend(
+            request
+                .runner_hooks
+                .sets
+                .iter()
+                .map(|set| set.name.as_str()),
+        );
         for (row, data) in &rows {
             if let Some(reason) = stop_reason() {
                 return Ok(finish(call, reason, planned, 0, vec![]));

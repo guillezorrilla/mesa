@@ -259,7 +259,7 @@ enum Field {
 }
 
 /// Postman's generated variables that need no word lists. Each use gets a new value.
-fn generated(name: &str) -> Option<String> {
+pub(in crate::api) fn generated(name: &str) -> Option<String> {
     use crate::shared::state;
     match name {
         "$guid" | "$randomUUID" => state::uuid(),

@@ -164,7 +164,7 @@
     },
     {
       "name": "api protocol",
-      "summary": "Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin",
+      "summary": "Run a GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, MCP, AI model or data request from request and variables JSON on stdin. Set describe to list what the server offers",
       "flags": {
         "follow": {
           "type": "boolean",
@@ -172,6 +172,26 @@
         }
       },
       "example": "cat request.json | mesa api protocol --json"
+    },
+    {
+      "name": "api filter",
+      "summary": "Read part of a JSON or XML body with a JSONPath or XPath query from query and body JSON on stdin",
+      "example": "echo '{\"query\":\"$.ships[0].id\",\"body\":\"{}\"}' | mesa api filter --json"
+    },
+    {
+      "name": "api jar",
+      "summary": "List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value",
+      "example": "echo '{\"workspace\":\"west\",\"action\":\"list\"}' | mesa api jar --json"
+    },
+    {
+      "name": "api mock",
+      "summary": "Answer on 127.0.0.1 with the saved examples of the requests on stdin until stopped. Later lines set a condition or reset the count",
+      "example": "jq -c '{requests: .}' requests.json | mesa api mock"
+    },
+    {
+      "name": "api capture",
+      "summary": "Pass requests from 127.0.0.1 to the one approved origin on stdin for some minutes and print each as a masked API request",
+      "example": "echo '{\"origin\":\"http://127.0.0.1:3000\",\"minutes\":10}' | mesa api capture"
     },
     {
       "name": "api check",

@@ -26,6 +26,12 @@ pub(crate) struct Cookie {
     pub enabled: bool,
 }
 
+/// Whether a cookie set for `prefix` goes with a request to `path`.
+pub(in crate::api) fn path_matches(prefix: &str, path: &str) -> bool {
+    path.strip_prefix(prefix)
+        .is_some_and(|rest| rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/'))
+}
+
 /// The file curl or a client reads itself. Mesa never keeps its content.
 pub(in crate::api) fn certificate_path(path: &str) -> Result<&str, &'static str> {
     if !path.starts_with('/') || path.contains([':', '\\']) || path.chars().any(char::is_control) {
@@ -41,6 +47,12 @@ impl Connection {
             origin: Some(origin),
             ..Default::default()
         }
+    }
+
+    /// Paths a workspace keeps for this origin, where this send names none.
+    pub(in crate::api) fn certificates(&mut self, ca: Option<&String>, cert: Option<&String>) {
+        self.private_ca = self.private_ca.take().or_else(|| ca.cloned());
+        self.client_cert = self.client_cert.take().or_else(|| cert.cloned());
     }
 
     pub(in crate::api) fn protocol_access(&self) -> Result<Access<'_>, &'static str> {
@@ -156,12 +168,8 @@ impl Connection {
     }
 
     pub(super) fn cookies_for(&self, path: &str) -> impl Iterator<Item = &Cookie> {
-        self.cookies.iter().filter(move |row| {
-            let prefix = &row.path;
-            row.enabled
-                && path.strip_prefix(prefix).is_some_and(|rest| {
-                    rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/')
-                })
-        })
+        self.cookies
+            .iter()
+            .filter(move |row| row.enabled && path_matches(&row.path, path))
     }
 }

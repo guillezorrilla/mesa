@@ -151,6 +151,8 @@ pub struct Request {
     pub auth: Option<Auth>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<Check>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<super::Example>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_script: bool,
     #[serde(default, skip_serializing_if = "super::RunnerHooks::empty")]
@@ -190,6 +192,48 @@ pub enum Check {
         pointer: String,
         equals: String,
     },
+    /// A number, or with `length` the size of a list or text.
+    JsonCompare {
+        pointer: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        length: bool,
+        relation: Relation,
+        than: f64,
+    },
+    /// Passes when the inner check, read from the same response, does not.
+    Not(Box<Check>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Relation {
+    Above,
+    AtLeast,
+    Below,
+    AtMost,
+    Equal,
+}
+
+impl Relation {
+    pub(super) fn holds(self, value: f64, than: f64) -> bool {
+        match self {
+            Self::Above => value > than,
+            Self::AtLeast => value >= than,
+            Self::Below => value < than,
+            Self::AtMost => value <= than,
+            Self::Equal => value == than,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Above => "above",
+            Self::AtLeast => "at least",
+            Self::Below => "below",
+            Self::AtMost => "at most",
+            Self::Equal => "exactly",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -387,6 +431,7 @@ pub(super) fn valid_checks(checks: &[Check]) -> Result<(), String> {
 impl Request {
     pub fn validate(&self) -> Result<(), String> {
         valid_checks(&self.checks)?;
+        super::example::validate(&self.examples)?;
         if !self.runner_hooks.valid() {
             return Err("Invalid runner mapping or completion delay.".into());
         }

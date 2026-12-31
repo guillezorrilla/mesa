@@ -105,6 +105,7 @@ pub(in crate::api) fn collection(
                 auth: None,
                 checks: vec![],
                 params: vec![],
+                examples: vec![],
                 body_draft: None,
                 requires_script: false,
                 runner_hooks: Default::default(),

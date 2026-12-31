@@ -1,0 +1,256 @@
+//! What stays on this Mac: kept cookies and certificates, saved examples behind a mock, a capture
+//! of one origin, and a Unix domain socket.
+use super::{loopback_curl, peers::started};
+use crate::common::{Live, http};
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::os::unix::net::UnixListener;
+
+fn draft(url: &str, settings: Value) -> Value {
+    let mut all = json!({"timeoutMs":5000,"followRedirects":true,"verifyTls":true,"httpVersion":"Auto","maxRedirects":10});
+    let more = settings.as_object().unwrap().clone();
+    all.as_object_mut().unwrap().extend(more);
+    json!({"variables":[],"request":{"id":"r","name":"Ship","url":url,"folder":"","method":"GET",
+        "headers":[],"description":"","body":"","settings":all}})
+}
+
+fn send(live: &Live, input: &Value) -> Value {
+    live.said(&["api", "send", "--json"], &input.to_string(), &[])
+}
+
+fn jar(live: &Live, input: Value) -> Value {
+    live.said(&["api", "jar", "--json"], &input.to_string(), &[])
+}
+
+/// One request as a client writes it, and the whole answer.
+fn ask(url: &str, request: &str) -> String {
+    let mut tcp = TcpStream::connect(url.trim_start_matches("http://")).unwrap();
+    let host = url.trim_start_matches("http://");
+    tcp.write_all(request.replace("HOST", host).as_bytes())
+        .unwrap();
+    let mut answer = String::new();
+    let _ = tcp.read_to_string(&mut answer);
+    answer
+}
+
+#[test]
+fn api_jar_keeps_cookies_for_the_host_that_set_them() {
+    let live = Live::new();
+    let base = http::serve(&live, |req| {
+        let cookie = req.header("cookie").unwrap_or_default().to_owned();
+        let head = match req.line.as_str() {
+            "GET /in HTTP/1.1" => {
+                "Set-Cookie: dock=invented-kept; Path=/; Max-Age=600\r\nSet-Cookie: gone=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT\r\nSet-Cookie: deep=2; Path=/other\r\nLocation: /home\r\n"
+            }
+            _ => "",
+        };
+        let code = if head.is_empty() { 200 } else { 302 };
+        // A body that repeats a cookie would be masked.
+        let sent = match cookie.as_str() {
+            "" => "none",
+            "dock=invented-kept" => "kept",
+            _ => "other",
+        };
+        Some((code, head.into(), sent.into()))
+    });
+    loopback_curl(&live);
+    let mut input = draft(&format!("{base}/in"), json!({"cookies":true}));
+    input["connection"] = json!({"origin":base});
+    input["jar"] = json!("west");
+    let first = send(&live, &input);
+    assert_eq!(first["data"]["status"], 200, "{first}");
+    assert_eq!(first["data"]["body"], "kept");
+
+    input["request"]["url"] = json!(format!("{base}/later"));
+    assert_eq!(send(&live, &input)["data"]["body"], "kept");
+    // Another workspace, or a request that leaves cookies off, sends none.
+    let mut other = input.clone();
+    other["jar"] = json!("east");
+    assert_eq!(send(&live, &other)["data"]["body"], "none");
+    let mut off = input.clone();
+    off["request"]["settings"]["cookies"] = json!(false);
+    assert_eq!(send(&live, &off)["data"]["body"], "none");
+
+    let listed = jar(&live, json!({"workspace":"west","action":"list"}));
+    let cookies = listed["data"]["cookies"].as_array().unwrap();
+    assert_eq!(cookies.len(), 2, "{listed}");
+    assert!(!listed.to_string().contains("invented-kept"));
+    let file = live.home.join(".mesa/default/api-jar.json");
+    assert!(
+        !std::fs::read_to_string(file)
+            .unwrap()
+            .contains("invented-kept")
+    );
+
+    let host = cookies[0]["host"].clone();
+    let gone =
+        json!({"workspace":"west","action":"removeCookie","host":host,"path":"/","key":"dock"});
+    assert_eq!(jar(&live, gone)["data"]["cookies"][0]["key"], "deep");
+    assert_eq!(send(&live, &input)["data"]["body"], "none");
+    let clear = json!({"workspace":"west","action":"clearCookies"});
+    assert_eq!(jar(&live, clear)["data"]["cookies"], json!([]));
+}
+
+#[test]
+fn api_unix_socket_reaches_a_real_socket() {
+    let live = Live::new();
+    loopback_curl(&live);
+    // The kernel allows about a hundred bytes, fewer than a fixture home's path may have.
+    let path = std::env::temp_dir().join(format!("mesa-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0; 4096];
+        let size = stream.read(&mut buf).unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nport")
+            .unwrap();
+        String::from_utf8_lossy(&buf[..size]).into_owned()
+    });
+    let mut input = draft("http://127.0.0.1:1/ships", json!({"unixSocket":true}));
+    input["connection"] = json!({"origin":"http://127.0.0.1:1","unixSocket":path});
+    let result = send(&live, &input);
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(result["data"]["body"], "port", "{result}");
+    assert!(server.join().unwrap().starts_with("GET /ships HTTP/1.1"));
+}
+
+#[test]
+fn api_filter_reads_part_of_a_body() {
+    let live = Live::new();
+    let filter = |query: &str, body: &str| {
+        let input = json!({"query":query,"body":body}).to_string();
+        live.said(&["api", "filter", "--json"], &input, &[])
+    };
+    let body = r#"{"ships":[{"id":1},{"id":2}]}"#;
+    let found = filter("$.ships[*].id", body);
+    assert_eq!(found["data"]["matches"], json!(["1", "2"]), "{found}");
+    assert_eq!(
+        filter("//id", "<a><id>7</id></a>")["data"]["matches"][0],
+        "7"
+    );
+    assert_eq!(filter("$.ships[", body)["ok"], false);
+}
+
+#[test]
+fn api_mock_answers_with_saved_examples_and_conditions() {
+    let live = Live::new();
+    let example = |id: &str, name: &str, method: &str, url: &str, status: u16, body: &str| {
+        json!({"id":id,"name":name,"method":method,"url":url,"status":status,
+            "responseHeaders":[{"key":"Content-Type","value":"application/json","enabled":true,"description":""}],
+            "responseBody":body})
+    };
+    let mut request = draft("{{host}}/ships/:id", json!({}))["request"].clone();
+    request["examples"] = json!([
+        example("a", "One", "GET", "{{host}}/ships/:id", 200, "{\"id\":0}"),
+        example("b", "Kelp", "GET", "{{host}}/ships/7", 200, "{\"id\":7}"),
+        example(
+            "c",
+            "Late",
+            "GET",
+            "{{host}}/ships/7?late=1",
+            200,
+            "{\"late\":true}"
+        ),
+        example(
+            "d",
+            "Gone",
+            "GET",
+            "{{host}}/ships/7",
+            404,
+            "{\"gone\":true}"
+        ),
+    ]);
+    started(
+        &live,
+        &["api", "mock"],
+        json!({"requests":[request]}),
+        |next, stdin| {
+            let url = next()["url"].as_str().unwrap().to_owned();
+            let get = |path: &str, more: &str| {
+                ask(
+                    &url,
+                    &format!("GET {path} HTTP/1.1\r\nHost: HOST\r\n{more}\r\n"),
+                )
+            };
+            assert!(get("/ships/9", "").ends_with("{\"id\":0}"));
+            let call = next();
+            assert_eq!(
+                (&call["status"], &call["example"]),
+                (&json!(200), &json!("One")),
+                "{call}"
+            );
+            assert!(get("/ships/7", "").ends_with("{\"id\":7}"));
+            assert!(get("/ships/7?late=1", "").ends_with("{\"late\":true}"));
+            assert!(get("/ships/7", "X-Mock-Response-Code: 404\r\n").starts_with("HTTP/1.1 404"));
+            assert!(get("/ports", "").starts_with("HTTP/1.1 404"));
+            for _ in 0..4 {
+                next();
+            }
+            // A page elsewhere whose name points here is not answered.
+            let far = ask(
+                &url,
+                "GET /ships/7 HTTP/1.1\r\nHost: outside.invalid\r\n\r\n",
+            );
+            assert!(far.starts_with("HTTP/1.1 403"), "{far}");
+
+            let mut tell = |line: Value| {
+                writeln!(stdin, "{line}").unwrap();
+                assert_eq!(next()["type"], "set");
+            };
+            tell(json!({"condition":{"status":503}}));
+            assert!(get("/ships/7", "").starts_with("HTTP/1.1 503"));
+            next();
+            tell(json!({"condition":{"malformed":true}}));
+            assert!(!get("/ships/7", "").ends_with("{\"id\":7}"));
+            next();
+            tell(json!({"condition":{"disconnect":true}}));
+            assert_eq!(get("/ships/7", ""), "");
+            next();
+            tell(json!({"reset":{}}));
+            tell(json!({"condition":{"limit":1}}));
+            assert!(get("/ships/7", "").starts_with("HTTP/1.1 200"));
+            assert!(get("/ships/7", "").starts_with("HTTP/1.1 429"));
+        },
+    );
+}
+
+#[test]
+fn api_capture_passes_one_origin_and_masks_what_it_shows() {
+    let live = Live::new();
+    let base = http::serve(&live, |req| {
+        assert_eq!(req.header("authorization"), Some("Bearer invented-once"));
+        assert_eq!(req.body, b"{\"name\":\"Kelp\"}");
+        let head = "Content-Type: application/json\r\nSet-Cookie: dock=invented-kept\r\n";
+        let body = r#"{"id":7,"token":"invented-token"}"#;
+        Some((201, head.into(), body.into()))
+    });
+    let input = json!({"origin":base,"minutes":1});
+    started(&live, &["api", "capture"], input, |next, _| {
+        let url = next()["url"].as_str().unwrap().to_owned();
+        let post = "POST /ships?token=invented-query&page=2 HTTP/1.1\r\nHost: HOST\r\nAuthorization: Bearer invented-once\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{\"name\":\"Kelp\"}";
+        let answer = ask(&url, post);
+        assert!(answer.starts_with("HTTP/1.1 201") && answer.contains("invented-token"));
+        // `next` itself refuses any line with an invented private value.
+        let kept = next();
+        assert_eq!(kept["type"], "exchange", "{kept}");
+        let request = &kept["request"];
+        assert_eq!(
+            request["url"],
+            format!("{base}/ships?token={{{{token}}}}&page=2")
+        );
+        assert_eq!(request["headers"][0]["value"], "Bearer {{authorization}}");
+        assert_eq!(request["body"], "{\"name\":\"Kelp\"}");
+        assert_eq!(request["examples"][0]["status"], 201);
+        let library = json!({"revision":0,"workspaces":[{"id":"west","name":"West","environments":[],
+            "collections":[{"id":"c","name":"Captured","description":"","variables":[],"requests":[request]}]}]});
+        let saved = live.said(&["api", "save", "--json"], &library.to_string(), &[]);
+        assert_eq!(saved["ok"], true, "{saved}");
+
+        let outside = "GET http://outside.invalid/ HTTP/1.1\r\nHost: outside.invalid\r\n\r\n";
+        assert!(ask(&url, outside).starts_with("HTTP/1.1 403"));
+        assert_eq!(next(), json!({"type":"outside","method":"GET"}));
+    });
+}

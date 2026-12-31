@@ -21,6 +21,7 @@ fn check_requests(requests: &[Request], allow_capture: bool) -> Result<(), &'sta
         // Handoffs omit checks. A failed response must never become eligible for capture.
         let capture_only = r.checks.is_empty()
             && hooks.saves.is_empty()
+            && hooks.sets.is_empty()
             && hooks.captures().all(super::Binding::valid_output)
             && matches!(
                 hooks,

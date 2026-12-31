@@ -66,8 +66,8 @@ impl Pass {
                         && access::needs(request, "previous");
                     let supplies = other
                         .runner_hooks
-                        .captures()
-                        .any(|binding| access::needs(request, &binding.name));
+                        .supplies()
+                        .any(|name| access::needs(request, name));
                     if last || supplies {
                         open.push(before);
                     }
@@ -105,6 +105,7 @@ impl Pass {
                 if let Some(reason) = stop_reason() {
                     return reason;
                 }
+                held.store(step::sets(request), "");
                 let ready = step::mapped_input(request, data).and_then(|mapped| {
                     let mapped = mapped.into_iter().chain(previous.take()).collect();
                     held.send(request, &self.access, inputs.clone(), mapped)

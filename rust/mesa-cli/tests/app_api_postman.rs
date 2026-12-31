@@ -166,7 +166,18 @@ fn api_postman_scripts_translate_common_assertions() {
             pm.expect(body.token).to.be.a('string');
             pm.expect(body.name).to.include("Kel");
             pm.expect(body.tags).to.include('sea');
+            pm.expect(body.id).to.be.above(3);
+            pm.expect(body.id).to.be.at.most(7);
+            pm.expect(body.tags.length).to.eql(2);
+            pm.expect(body.name).to.have.lengthOf(4);
+            pm.expect(body.id).to.not.eql(3);
+            pm.expect(body.name).to.not.include('Tide');
+            pm.expect(body.missing).to.not.be.a('string');
+            pm.expect(body.id).to.exist;
+            pm.response.to.not.have.header('X-Missing');
+            pm.response.to.have.jsonBody('tags.0', 'sea');
         });
+        pm.test.skip("private label", () => { pm.response.to.have.status(500); });
         pm.test('private label', () => pm.expect(pm.response.text()).to.include('Kelp'));
         console.log('done', pm.response.code);
         tests['private label'] = responseCode.code === 201;
@@ -174,7 +185,7 @@ fn api_postman_scripts_translate_common_assertions() {
     "#;
     let report = run(all, 0);
     let outcomes = report["data"]["steps"][0]["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 17);
+    assert_eq!(outcomes.len(), 28);
     assert!(!report.to_string().contains("Kelp"));
 
     // Each of these is false for this response, so a translation that ignored it would pass.
@@ -192,16 +203,25 @@ fn api_postman_scripts_translate_common_assertions() {
         "pm.expect(pm.response.json().name).to.include('kel')",
         "pm.expect(pm.response.json().tags).to.include('se')",
         "pm.expect(pm.response.json().id).to.include(7)",
+        "pm.expect(pm.response.json().id).to.be.above(7)",
+        "pm.expect(pm.response.json().name).to.be.above(1)",
+        "pm.expect(pm.response.json().tags.length).to.be.below(2)",
+        "pm.expect(pm.response.json().id).to.not.eql(7)",
+        "pm.expect(pm.response.json().gone).to.exist",
+        "pm.expect(pm.response.json().missing).to.exist",
+        // Each of these throws in Postman, where a plain opposite would pass.
+        "pm.expect(pm.response.json().missing.id).to.not.eql(7)",
+        "pm.expect(pm.response.json().missing).to.not.include('a')",
     ] {
         run(&format!("pm.test('t', () => {{ {wrong}; }});"), 1);
     }
     // What has no exact translation blocks before anything is sent.
     for blocked in [
         "pm.test('t', () => {});",
-        "pm.test('t', () => { pm.expect(pm.response.json().id).to.be.above(3); });",
-        "pm.test('t', () => { pm.expect(pm.response.json().id).to.not.eql(3); });",
-        "pm.test('t', () => { pm.expect(pm.response.json().id).to.exist; });",
-        "pm.test('t', () => { pm.expect(pm.response.json().tags.length).to.eql(2); });",
+        "pm.test('t', () => { pm.expect(pm.response.json().id).to.not.be.above(9); });",
+        "pm.test('t', () => { pm.expect(pm.response.json().id).to.be.empty; });",
+        "pm.test('t', () => { pm.expect(pm.response.json().id).to.be.closeTo(7, 1); });",
+        "pm.test('t', () => { pm.expect(pm.response.json().token).to.not.eql('abc'); });",
         "pm.test('t', () => { pm.expect(other.id).to.eql(7); });",
         "pm.test('t', () => { const a = pm.response.json(); pm.response.to.have.status(201); }); pm.expect(a.id).to.eql(7);",
         "pm.test('t', () => { pm.response.to.have.status(201) pm.response.to.have.status(201) });",
@@ -531,4 +551,44 @@ fn api_postman_import_clears_keys_in_paths_and_keeps_generated_names() {
     let hook = &data["collections"][0]["requests"][0];
     assert_eq!(hook["url"], "https://harbor.invalid/hooks/{{id}}");
     assert_eq!(hook["body"], "request+id=a+b+{{$guid}}");
+}
+
+#[test]
+fn api_postman_pre_request_values_are_sent_in_a_run() {
+    let live = Live::new();
+    live.tool("curl", "cat >>sent; printf 'HTTP/1.1 200 OK\\r\\n\\r\\n{}'");
+    let before = |script: &str| {
+        import(
+            &live,
+            json!([{"name":"One","request":"https://harbor.invalid/{{dock}}/{{trip}}?at={{when}}",
+                "event":[{"listen":"prerequest","script":{"exec":script}}]},
+                {"name":"Two","request":"https://harbor.invalid/again/{{trip}}"}]),
+            json!({}),
+        )["collections"][0]
+            .clone()
+    };
+    let collection = before(
+        "pm.environment.set('dock', 'north'); pm.variables.set('trip', pm.variables.replaceIn('{{$guid}}'));\npm.collectionVariables.set('when', new Date().toISOString());",
+    );
+    let plan = json!({"collection":collection}).to_string();
+    let (code, out, _) = live.run(&["api", "run", "--json"], &plan, &[]);
+    assert_eq!(code, Some(0), "{out}");
+    let sent = fs::read_to_string(live.cwd.join("sent")).unwrap();
+    let trip = |start: &str| {
+        let rest = sent.split(start).nth(1).unwrap_or_else(|| panic!("{sent}"));
+        rest[..36].to_owned()
+    };
+    assert_eq!(trip("/north/"), trip("/again/"));
+    assert!(sent.contains("?at=20"));
+    // A credential, another script or a template of its own never becomes a value.
+    for blocked in [
+        "pm.environment.set('token', 'abc');",
+        "pm.environment.set('dock', other());",
+        "pm.environment.set('dock', '{{token}}');",
+        "pm.sendRequest('https://harbor.invalid');",
+    ] {
+        let plan = json!({"collection":before(blocked)}).to_string();
+        let (code, out, _) = live.run(&["api", "run", "--json"], &plan, &[]);
+        assert_eq!(code, Some(2), "{blocked}\n{out}");
+    }
 }

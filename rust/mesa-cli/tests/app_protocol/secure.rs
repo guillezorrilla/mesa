@@ -328,3 +328,35 @@ CONFIG
     let result = send(&live, &draft);
     assert_eq!(result["data"]["events"][1]["matches"], true, "{result}");
 }
+
+#[test]
+fn api_jar_supplies_the_certificate_kept_for_an_origin() {
+    let live = Live::new();
+    let base = http::serve(&live, |_| Some((200, String::new(), b"port".to_vec())));
+    let target = base.trim_start_matches("http://").parse().unwrap();
+    let peer = front(&live, target, "http/1.1");
+    live.tool("curl", r#"exec /usr/bin/curl --noproxy '*' "$@""#);
+    let origin = format!("https://{}", peer.addr);
+    let mut draft = input(&format!("{origin}/ships"), Value::Null, "");
+    draft["request"].as_object_mut().unwrap().remove("client");
+    draft["request"]["method"] = json!("GET");
+    draft["request"]["settings"]["privateCa"] = json!(true);
+    draft["connection"] = json!({"origin":origin});
+    draft["jar"] = json!("west");
+    let send = |draft: &Value| live.said(&["api", "send", "--json"], &draft.to_string(), &[]);
+    assert_eq!(send(&draft)["ok"], false);
+    let kept =
+        json!({"workspace":"west","action":"setCertificates","origin":origin,"privateCa":peer.ca});
+    let listed = live.said(&["api", "jar", "--json"], &kept.to_string(), &[]);
+    assert_eq!(
+        listed["data"]["certificates"][0]["origin"], origin,
+        "{listed}"
+    );
+    let result = send(&draft);
+    assert_eq!(result["data"]["body"], "port", "{result}");
+    let missing = json!({"workspace":"west","action":"setCertificates","origin":origin,"privateCa":"/none.pem"});
+    assert_eq!(
+        live.said(&["api", "jar", "--json"], &missing.to_string(), &[])["ok"],
+        false
+    );
+}

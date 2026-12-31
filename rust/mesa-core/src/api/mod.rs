@@ -8,20 +8,26 @@ mod draft;
 mod editor;
 mod export;
 pub(crate) use export::request_template;
+mod example;
+mod filter;
 mod guidance;
 mod hooks;
 pub mod import;
 pub mod investigate;
+mod jar;
+mod local;
 mod model;
 pub mod protocol;
 mod recovery;
 mod runner;
+mod sealed;
 mod sharing;
 mod snippet;
 mod store;
 pub mod transport;
 
 pub use editor::*;
+pub use example::Example;
 pub use hooks::*;
 pub use model::*;
 use store::sensitive;
@@ -64,6 +70,9 @@ struct SendInput {
     /// Read what a protocol client's peer offers instead of sending the request.
     #[serde(default)]
     describe: bool,
+    /// The workspace whose kept cookies and certificates this send uses.
+    #[serde(default)]
+    jar: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -168,6 +177,12 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         config::opened(call)?;
         Ok::<_, Failure>(PathBuf::from(context::path_of(call, "root")).join("api.json"))
     };
+    let jars = || {
+        Ok::<_, Failure>(jar::Store {
+            file: file()?.with_file_name("api-jar.json"),
+            profile: context::current(call),
+        })
+    };
     let (data, text) = match call.name.as_str() {
         "api handoff" => sharing::read(&input()?)?,
         "api share" => {
@@ -176,6 +191,10 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             }
             (sharing::run(&file()?, &input()?)?, String::new())
         }
+        "api filter" => filter::command(&input()?).map_err(Failure::usage)?,
+        "api jar" => jar::command(&jars()?, &input()?)?,
+        "api mock" => return local::mock(),
+        "api capture" => return local::capture(),
         "api schema" => return protocol::schema(call, &input()?),
         "api protocol" => return protocol::run(call),
         "api automation" => {
@@ -361,6 +380,14 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                 return Err(Failure::usage("Use mesa api protocol for this request."));
             }
             send.request.prepare_send(&send.authorization)?;
+            let kept = send
+                .jar
+                .clone()
+                .map(|workspace| Ok::<_, Failure>((jars()?, workspace)))
+                .transpose()?;
+            if let Some((store, workspace)) = &kept {
+                jar::fill(store, workspace, &mut send)?;
+            }
             let running = send
                 .attempt
                 .as_deref()
@@ -375,6 +402,10 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
                             Failure::internal(reason).with(json!({"reason":"api_transport"}))
                         }
                     })?;
+            // The answer is here already. A jar that cannot be written must not hide it.
+            let unkept = kept
+                .as_ref()
+                .and_then(|(store, workspace)| jar::keep(store, workspace, &response).err());
             if let Some(reason) = response.exchange.as_ref().and_then(|x| x.interrupted) {
                 return Err(
                     Failure::internal(transport::failure(&send.request, reason.into()))
@@ -386,6 +417,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             data["reasonPhrase"] = json!(reason);
             if response.status >= 500 && transport::may_write(&send.request) {
                 data["writeUnconfirmed"] = json!(true);
+            }
+            if unkept.is_some() {
+                data["cookiesNotKept"] = json!(true);
             }
             if let Some(hint) = guidance::hint(response.status, &response.body) {
                 data["guidance"] = json!(hint);

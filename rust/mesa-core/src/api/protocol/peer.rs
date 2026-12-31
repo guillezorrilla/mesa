@@ -139,6 +139,27 @@ impl<'a> Peer<'a> {
     }
 }
 
+/// A plain or verified TLS connection to an address someone approved.
+pub(in crate::api) fn connect(
+    url: &url::Url,
+    ca: Option<&str>,
+    limit: Duration,
+    failed: &str,
+) -> Result<impl Read + Write + use<>, String> {
+    let peer = Peer {
+        host: url
+            .host_str()
+            .ok_or(failed)?
+            .trim_matches(['[', ']'])
+            .to_owned(),
+        port: url.port_or_known_default().ok_or(failed)?,
+        tls: url.scheme() == "https",
+        login: None,
+        ca,
+    };
+    peer.connect(limit, failed)
+}
+
 pub(super) enum Stream {
     Plain(TimedSocket),
     Tls(Box<StreamOwned<ClientConnection, TimedSocket>>),

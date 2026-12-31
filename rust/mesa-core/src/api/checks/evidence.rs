@@ -17,7 +17,11 @@ impl Source {
         json: Option<&Value>,
         result: &mut Outcome,
     ) {
+        if let Check::Not(inner) = check {
+            return self.protect(inner, response, json, result);
+        }
         let unavailable = match check {
+            Check::Not(_) => return,
             Check::Status(_) | Check::StatusIn(_) | Check::WithinMs(_) => return,
             Check::Header { name, equals } => {
                 let mut present = false;
@@ -47,7 +51,8 @@ impl Source {
             Check::JsonPointer(p)
             | Check::JsonType { pointer: p, .. }
             | Check::JsonEquals { pointer: p, .. }
-            | Check::JsonContains { pointer: p, .. } => {
+            | Check::JsonContains { pointer: p, .. }
+            | Check::JsonCompare { pointer: p, .. } => {
                 let Some(body) = json else { return };
                 match body.pointer(p) {
                     Some(v) if v == MASK => !matches!(check, Check::JsonPointer(_)),

@@ -9,6 +9,9 @@ pub struct RunnerHooks {
     /// Further captures of the same response. `output` holds the first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saves: Vec<Binding>,
+    /// Values a pre-request script gives by name, before the request is sent.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<Fixed>,
     pub wait_ms: u16,
     pub show_status: bool,
     pub blocked: Option<Unsupported>,
@@ -19,6 +22,37 @@ pub struct RunnerHooks {
 pub struct Binding {
     pub name: String,
     pub source: String,
+}
+
+/// A literal, or one generated value such as `{{$guid}}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fixed {
+    pub name: String,
+    pub value: String,
+}
+
+impl Fixed {
+    fn generator(&self) -> Option<&str> {
+        let name = self.value.strip_prefix("{{")?.strip_suffix("}}")?;
+        ["$guid", "$timestamp", "$isoTimestamp", "$randomInt"]
+            .contains(&name)
+            .then_some(name)
+    }
+
+    fn valid(&self) -> bool {
+        key(&self.name)
+            && self.name != "previous"
+            && !super::sensitive(&self.name)
+            && self.value.len() <= 1024
+            && !super::credential_text(&self.value)
+            && (!self.value.contains("{{") || self.generator().is_some())
+    }
+
+    pub(super) fn made(&self) -> Option<String> {
+        self.generator()
+            .map_or_else(|| Some(self.value.clone()), super::transport::generated)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,6 +119,8 @@ impl RunnerHooks {
                     && !super::sensitive(&b.source)
                     && b.name != "previous"
             })
+            && self.sets.len() <= 16
+            && self.sets.iter().all(Fixed::valid)
             && self.saves.len() < 16
             && (self.output.is_some() || self.saves.is_empty())
             && self.captures().all(Binding::valid)
@@ -97,5 +133,11 @@ impl RunnerHooks {
 
     pub fn captures(&self) -> impl Iterator<Item = &Binding> {
         self.output.iter().chain(&self.saves)
+    }
+
+    /// The names a later request can read.
+    pub(super) fn supplies(&self) -> impl Iterator<Item = &str> {
+        let captured = self.captures().map(|binding| binding.name.as_str());
+        captured.chain(self.sets.iter().map(|set| set.name.as_str()))
     }
 }

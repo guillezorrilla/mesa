@@ -79,6 +79,9 @@ impl Scope {
         };
         loop {
             // A chained assertion follows a closing bracket, so a dot here is always a field.
+            if c.at_length() {
+                return Ok(pointer);
+            }
             if c.eat(".") {
                 pointer = child(&pointer, c.name()?)?;
             } else if c.eat("[") {

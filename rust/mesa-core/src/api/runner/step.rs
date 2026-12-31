@@ -3,6 +3,24 @@ use super::{access::Taken, dataset};
 use crate::api::{Binding, Check, Pair, Request, Response, SendInput, transport};
 use serde_json::{Value, json};
 
+fn label(check: &Check, shown: &str) -> String {
+    match check {
+        Check::Status(_) | Check::WithinMs(_) | Check::StatusIn(_) => shown.into(),
+        Check::BodyContains(_) => "Body contains text".into(),
+        Check::JsonPointer(_) => "JSON contains path".into(),
+        Check::Header { .. } => "Header check".into(),
+        Check::JsonType { .. } => "JSON type".into(),
+        Check::JsonEquals { .. } => "JSON value".into(),
+        Check::JsonContains { .. } => "JSON contains value".into(),
+        Check::JsonCompare { length: true, .. } => "JSON length".into(),
+        Check::JsonCompare { .. } => "JSON comparison".into(),
+        Check::Not(inner) => format!(
+            "Not: {}",
+            label(inner, shown.strip_prefix("Not: ").unwrap_or_default())
+        ),
+    }
+}
+
 pub(super) fn report(
     request: &Request,
     response: Received,
@@ -22,17 +40,7 @@ pub(super) fn report(
         .iter()
         .zip(&request.checks)
         .map(|(outcome, check)| {
-            let label = match check {
-                Check::Status(_) | Check::WithinMs(_) => outcome.label.as_str(),
-                Check::StatusIn(_) => outcome.label.as_str(),
-                Check::BodyContains(_) => "Body contains text",
-                Check::JsonPointer(_) => "JSON contains path",
-                Check::Header { .. } => "Header check",
-                Check::JsonType { .. } => "JSON type",
-                Check::JsonEquals { .. } => "JSON value",
-                Check::JsonContains { .. } => "JSON contains value",
-            };
-            json!({"label": label, "passed": outcome.passed})
+            json!({"label": label(check, &outcome.label), "passed": outcome.passed})
         })
         .collect();
     let passed = response.outcomes.iter().all(|outcome| outcome.passed);
@@ -67,6 +75,17 @@ pub(super) fn report(
         return (result, None, vec![]);
     }
     (result, previous.flatten(), taken)
+}
+
+/// What the request's pre-request step sets, each generated value made anew.
+pub(super) fn sets(request: &Request) -> Vec<Taken> {
+    let sets = request.runner_hooks.sets.iter();
+    sets.map(|set| Taken {
+        name: set.name.clone(),
+        value: set.made(),
+        private: false,
+    })
+    .collect()
 }
 
 pub(super) fn mapped_input(request: &Request, row: &[Pair]) -> Result<Option<Pair>, &'static str> {

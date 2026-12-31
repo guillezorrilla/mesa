@@ -21,6 +21,9 @@ pub struct Exchange {
     /// What ended an incomplete response. The failure's message carries it.
     #[serde(skip)]
     pub interrupted: Option<&'static str>,
+    /// Whole Set-Cookie lines with who sent them, for the workspace's jar alone.
+    #[serde(skip)]
+    pub set_cookies: Vec<(url::Url, String)>,
     pub settings: Settings,
     pub secure: bool,
     pub input_bytes: usize,
@@ -94,6 +97,7 @@ impl Exchange {
             binary: false,
             incomplete: false,
             interrupted: None,
+            set_cookies: vec![],
             secure: hop.url.scheme() == "https",
             settings: settings.clone(),
             input_bytes: hop

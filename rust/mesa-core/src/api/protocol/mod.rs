@@ -25,8 +25,8 @@ use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
 };
-pub(super) use peer::Access;
 use peer::Peer;
+pub(super) use peer::{Access, connect};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};

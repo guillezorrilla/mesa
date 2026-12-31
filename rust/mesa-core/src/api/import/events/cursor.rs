@@ -72,6 +72,12 @@ impl<'a> Cursor<'a> {
         Some(token)
     }
 
+    /// Before JavaScript's own `.length`, which is no field.
+    pub fn at_length(&self) -> bool {
+        let rest = self.0.trim_start().strip_prefix(".length");
+        rest.is_some_and(|rest| !rest.starts_with(word))
+    }
+
     pub fn need(&mut self, token: &str) -> Result<(), Unsupported> {
         self.eat(token).then_some(()).ok_or(Script)
     }

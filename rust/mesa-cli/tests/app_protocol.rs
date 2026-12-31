@@ -3,6 +3,7 @@ mod brokers;
 mod clients;
 mod completion;
 mod database;
+mod local;
 mod mcp;
 mod peers;
 mod secure;

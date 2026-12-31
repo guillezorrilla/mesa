@@ -113,6 +113,7 @@ fn deliver(
         requires_script: false,
         runner_hooks: Default::default(),
         params: vec![],
+        examples: vec![],
         body_draft: None,
         headers: vec![],
         body,

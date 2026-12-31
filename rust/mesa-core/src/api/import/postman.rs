@@ -1,4 +1,5 @@
 mod body;
+mod examples;
 mod parts;
 
 use super::events::Events;
@@ -188,12 +189,29 @@ fn omitted(
         }
         description.push_str(&note);
     }
-    if let Some(examples) = node["response"].as_array().filter(|r| !r.is_empty()) {
-        for _ in examples {
-            record("Saved example", "Unsupported")?;
+    if let Some(saved) = node["response"].as_array().filter(|r| !r.is_empty()) {
+        let kept = examples::read(node)?.len();
+        for index in 0..saved.len() {
+            let status = if index < kept {
+                "Imported"
+            } else {
+                "Unsupported"
+            };
+            record("Saved example", status)?;
         }
-        *unsupported.entry("Saved examples".into()).or_default() += examples.len();
-        warn(warnings, "Skipped saved responses.");
+        if kept > 0 {
+            warn(
+                warnings,
+                "Kept saved examples. Private headers and fields were masked.",
+            );
+        }
+        if kept < saved.len() {
+            *unsupported.entry("Saved examples".into()).or_default() += saved.len() - kept;
+            warn(
+                warnings,
+                "Skipped saved responses that are not text or too large.",
+            );
+        }
     }
     if !node["auth"].is_null()
         && !matches!(auth(node), Some((_, "noauth")))
@@ -369,6 +387,7 @@ fn items<'a>(
             );
         }
         body.header(&mut headers);
+        let examples = examples::read(item)?;
         let settings = parts::settings(item, &inherited.settings, warnings, unsupported);
         let settings = parts::settings(request, &settings, warnings, unsupported);
         requests.push(Request {
@@ -385,6 +404,7 @@ fn items<'a>(
             settings,
             auth,
             checks: events.checks,
+            examples,
             params,
             body_draft: body.draft,
             requires_script,

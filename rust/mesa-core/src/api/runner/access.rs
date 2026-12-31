@@ -261,6 +261,7 @@ impl Captures {
                 files: vec![],
                 attempt: None,
                 describe: false,
+                jar: None,
             },
             actual,
         ))

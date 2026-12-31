@@ -13,13 +13,29 @@ pub(super) fn follow(
     input: Value,
     check: impl FnOnce(&dyn Fn() -> Value, &mut std::process::ChildStdin),
 ) {
-    let mut child = live
-        .command(&["api", "protocol", "--follow", "--json"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let out = child.stdout.take().unwrap();
+    started(
+        live,
+        &["api", "protocol", "--follow", "--json"],
+        input,
+        check,
+    );
+}
+
+/// A command that reads its setup after `ready` and prints JSON lines until it is stopped.
+pub(super) fn started(
+    live: &Live,
+    args: &[&str],
+    input: Value,
+    check: impl FnOnce(&dyn Fn() -> Value, &mut std::process::ChildStdin),
+) {
+    let mut child = Running(
+        live.command(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let out = child.0.stdout.take().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(out).lines() {
@@ -34,11 +50,21 @@ pub(super) fn follow(
         serde_json::from_str::<Value>(&line).unwrap()
     };
     assert_eq!(next()["type"], "ready");
-    let stdin = child.stdin.as_mut().unwrap();
+    let stdin = child.0.stdin.as_mut().unwrap();
     writeln!(stdin, "{input}").unwrap();
     check(&next, stdin);
-    child.kill().unwrap();
-    assert!(!child.wait().unwrap().success());
+    child.0.kill().unwrap();
+    assert!(!child.0.wait().unwrap().success());
+}
+
+/// Also stopped when a check fails, as it would run on.
+struct Running(std::process::Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 pub(super) fn websocket(live: &Live, mut input: Value) {
