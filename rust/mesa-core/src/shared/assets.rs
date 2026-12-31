@@ -103,7 +103,7 @@ mod tests {
         );
         assert!(all.iter().any(|a| a["source"] == "skill"));
         assert!(
-            !all.iter().any(|a| a["name"] == "regex"),
+            !all.iter().any(|a| a["name"] == "rcgen"),
             "a dev-dependency is not shipped"
         );
     }
