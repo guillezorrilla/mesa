@@ -118,13 +118,16 @@ pub(in crate::api) fn recheck(
     checks::suggest(tests, response, contract)
 }
 
+/// 64 of the send's own, beside every cookie a jar can supply.
+const PRIVATE: usize = 64 + crate::api::kept::jar::MOST;
+
 // Prepare both forms once per exchange, including for a long-lived stream.
 fn private_text(mut private: Vec<String>) -> Result<impl Fn(&str) -> bool, &'static str> {
     private.retain(|v| !v.is_empty() && v != MASK);
     private.sort_unstable();
     private.dedup();
-    if private.len() > 64 {
-        return Err("Use at most 64 private values.");
+    if private.len() > PRIVATE {
+        return Err("Use at most 192 private values.");
     }
     for index in 0..private.len() {
         let encoded = crate::shared::net::http::form_encode(&private[index]);
@@ -268,7 +271,10 @@ fn project(
     if changed {
         checks::protect_display(tests, response, &mut outcomes);
     }
-    for (check, outcome) in tests.iter().zip(&mut outcomes) {
+    for (mut check, outcome) in tests.iter().zip(&mut outcomes) {
+        while let Check::Not(inner) = check {
+            check = inner;
+        }
         if let Check::Header { equals, .. }
         | Check::JsonEquals { equals, .. }
         | Check::JsonContains {

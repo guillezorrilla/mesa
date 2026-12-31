@@ -1,6 +1,7 @@
 //! A JSON Schema in the subset Mesa checks the same way everywhere. A keyword it does not know is
 //! refused, so nothing passes that a full validator would fail.
 use super::checks::pattern;
+use regex::Regex;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
@@ -48,6 +49,9 @@ pub(super) struct Schema {
     min_length: Option<usize>,
     max_length: Option<usize>,
     pattern: Option<String>,
+    /// The pattern, once read.
+    #[serde(skip)]
+    finds: Option<Regex>,
     #[serde(rename = "$schema")]
     draft: Option<String>,
     // These describe and check nothing.
@@ -61,6 +65,8 @@ pub(super) struct Schema {
     _examples: IgnoredAny,
 }
 
+/// Each compiled pattern may take 1 MiB.
+const PATTERNS: usize = 64;
 const KEYWORDS: &str = "type, required, properties, additionalProperties, items, minItems, maxItems, enum, minimum, maximum, minLength, maxLength and pattern";
 
 impl Kind {
@@ -109,13 +115,13 @@ impl Schema {
         if source.len() > 64 << 10 {
             return Err("Use a schema up to 64 KiB.".into());
         }
-        let schema: Self = serde_json::from_str(source)
+        let mut schema: Self = serde_json::from_str(source)
             .map_err(|_| format!("Use a JSON Schema with only {KEYWORDS}."))?;
-        schema.sound()?;
+        schema.sound(&mut 0)?;
         Ok(schema)
     }
 
-    fn sound(&self) -> Result<(), String> {
+    fn sound(&mut self, patterns: &mut usize) -> Result<(), String> {
         if let Some(draft) = &self.draft
             && !draft.contains("json-schema.org/draft-07/schema")
         {
@@ -126,14 +132,20 @@ impl Schema {
             if text.starts_with('/') {
                 return Err("Write the schema pattern without slashes around it.".into());
             }
-            pattern::compiled(text, false)?;
+            *patterns += 1;
+            if *patterns > PATTERNS {
+                return Err(format!("Use a schema with up to {PATTERNS} patterns."));
+            }
+            self.finds = Some(pattern::compiled(text, false)?);
         }
-        let others = match &self.additional_properties {
-            Some(Others::Like(schema)) => Some(schema.as_ref()),
+        let others = match &mut self.additional_properties {
+            Some(Others::Like(schema)) => Some(schema.as_mut()),
             _ => None,
         };
-        let named = self.properties.values().chain(others);
-        named.chain(self.items.as_deref()).try_for_each(Self::sound)
+        let named = self.properties.values_mut().chain(others);
+        named
+            .chain(self.items.as_deref_mut())
+            .try_for_each(|schema| schema.sound(patterns))
     }
 
     /// Where the value first differs and how, without any text of the value.
@@ -198,8 +210,7 @@ impl Schema {
                 {
                     return Some(format!("{place} has another length"));
                 }
-                let found = pattern::compiled(self.pattern.as_ref()?, false)
-                    .is_ok_and(|pattern| pattern::finds(&pattern, text));
+                let found = pattern::finds(self.finds.as_ref()?, text);
                 (!found).then(|| format!("{place} does not match its pattern"))
             }
             _ => None,
@@ -255,4 +266,10 @@ fn a_schema_names_the_first_difference_and_refuses_what_it_cannot_check() {
     ] {
         assert!(Schema::read(refused).is_err(), "{refused}");
     }
+    let many = |count: usize| {
+        let each = |n| (format!("p{n}"), serde_json::json!({"pattern": "a"}));
+        let properties: serde_json::Map<_, _> = (0..count).map(each).collect();
+        Schema::read(&serde_json::json!({ "properties": properties }).to_string())
+    };
+    assert!(many(PATTERNS).is_ok() && many(PATTERNS + 1).is_err());
 }

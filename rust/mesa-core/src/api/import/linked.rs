@@ -5,7 +5,7 @@ use super::{Value, document};
 use crate::api::contract::target;
 use serde_json::{Map, json};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Where the other documents stand in the joined one.
 const INSIDE: &str = "x-mesa-files";
@@ -65,17 +65,20 @@ impl Files {
         let mut pending = vec![];
         self.rebase(&mut doc, file, file, &mut pending);
         let mut inside = Map::new();
+        let mut seen = HashSet::new();
         while let Some(path) = pending.pop() {
-            if inside.contains_key(&path) {
+            if !seen.insert(path.clone()) {
                 continue;
             }
             let text = self.texts.get(&path).and_then(Option::as_deref);
             let bytes = self.joined.get() + text.map_or(0, str::len);
             let text = text.filter(|_| bytes <= 4 * TOTAL);
             self.joined.set(bytes);
-            let mut part = text
-                .and_then(|text| document(text).ok())
-                .map_or(Value::Null, |(part, _)| part);
+            let Some((mut part, _)) = text.and_then(|text| document(text).ok()) else {
+                // Nothing took it in: its reference stays open, and its own row says why.
+                self.used.borrow_mut().remove(&path);
+                continue;
+            };
             self.rebase(&mut part, &path, file, &mut pending);
             inside.insert(path, part);
         }

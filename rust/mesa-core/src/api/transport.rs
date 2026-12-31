@@ -191,8 +191,11 @@ fn exchange(
         } else {
             vec![]
         };
+        // A short kept value, such as `seen=1`, is no secret and would mask unrelated text. One the
+        // send supplies is hidden below, whatever its length.
+        let values = cookies.iter().map(|(_, value)| value);
         hop.private
-            .extend(cookies.iter().map(|(_, value)| value.clone()));
+            .extend(values.filter(|value| value.len() >= 8).cloned());
         let mut response =
             execute(&hop, started, send, cookies, stopped, &mut exchange).map_err(|reason| {
                 if first && (reason == OFFLINE || reason == TLS) {

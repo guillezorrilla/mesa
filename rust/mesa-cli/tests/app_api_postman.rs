@@ -628,7 +628,7 @@ path=$(printf '%s\n' "$config" | sed -n 's|^url = "http://127.0.0.1:9/\([a-z]*\)
 printf '%s ' "$path" >> sent
 n=$(grep -o poll sent | wc -l | tr -d ' ')
 case "$path" in poll) body="{\"tries\":$n}" ;; text) body=plain ;; *) body='{}' ;; esac
-printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$body"
+printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nLocation: /done\r\n\r\n%s' "$body"
 "#,
     );
     let item = |name: &str, listen: &str, script: &str| {
@@ -650,7 +650,12 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$body"
                 "test",
                 "pm.test('ok', () => pm.response.to.have.status(200));"
             ),
-            item("Last", "test", "pm.execution.setNextRequest(null);"),
+            // The report masks this header, and the rule still reads it.
+            item(
+                "Last",
+                "test",
+                "if (pm.response.headers.get('Location') === '/done') { pm.execution.setNextRequest(null); }",
+            ),
             item(
                 "Never",
                 "test",

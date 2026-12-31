@@ -29,7 +29,8 @@ type Line<K extends LocalKind> =
   | { type: 'end'; ok: boolean; reason?: string };
 type Run = { opening: Promise<string>; id?: string; closing?: boolean; unsubscribe?: () => void };
 
-const shown = 500;
+/** The most calls a list shows. */
+export const shown = 500;
 const lost = 'The server stopped unexpectedly. Start it again.';
 
 function localServer<K extends LocalKind>(follow: ChatFollowHost, kind: K) {
@@ -80,7 +81,11 @@ function localServer<K extends LocalKind>(follow: ChatFollowHost, kind: K) {
       else if (line.type === 'refused') show({ error: line.reason });
       else if (line.type === 'end')
         void end(mine, line.ok ? '' : line.reason === 'lost' ? lost : line.reason);
-      else show({ events: [...view.events, line as Kinds[K]['event']].slice(-shown) });
+      else {
+        const events = [...view.events, line as Kinds[K]['event']];
+        // A capture is saved whole.
+        show({ events: kind === 'mock' ? events.slice(-shown) : events });
+      }
     }
     try {
       mine.id = await mine.opening;

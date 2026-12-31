@@ -7,8 +7,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { shown } from './localServer';
 
-/** The calls a local server had, newest first. */
+/** The latest calls a local server had, newest first. */
 export function CallTable({
   label,
   titles,
@@ -32,6 +33,7 @@ export function CallTable({
       </TableHeader>
       <TableBody>
         {rows
+          .slice(-shown)
           .map(([call, status, note], i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: Calls only arrive at the end.
             <TableRow key={i}>

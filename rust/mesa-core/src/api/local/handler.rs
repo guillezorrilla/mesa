@@ -12,7 +12,13 @@ const PATIENCE: Duration = Duration::from_secs(10);
 
 pub(super) struct Handler {
     words: Vec<String>,
-    program: Mutex<Option<Program>>,
+    program: Mutex<Option<Running>>,
+}
+
+struct Running {
+    program: Program,
+    /// Until its first answer it may still print what it prints on starting.
+    answered: bool,
 }
 
 #[derive(Deserialize)]
@@ -49,9 +55,29 @@ impl Reply {
     }
 }
 
-fn start(words: &[String]) -> Result<Program, String> {
-    Program::start(words, std::iter::empty())?
-        .ok_or_else(|| "Could not start the handler. Check the command.".into())
+fn start(words: &[String]) -> Result<Running, String> {
+    let program = Program::start(words, std::iter::empty())?
+        .ok_or("Could not start the handler. Check the command.")?;
+    Ok(Running {
+        program,
+        answered: false,
+    })
+}
+
+impl Running {
+    fn ask(&mut self, call: &Value) -> Result<String, Silent> {
+        self.program.hush();
+        self.program.write(call)?;
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let line = self.program.read(deadline)?;
+            let answer = line.trim_start();
+            if self.answered || answer.starts_with('{') || answer.trim_end() == "null" {
+                self.answered = true;
+                return Ok(line);
+            }
+        }
+    }
 }
 
 impl Handler {
@@ -98,14 +124,10 @@ impl Handler {
         if held.is_none() {
             *held = start(&self.words).ok();
         }
-        let program = held
+        let running = held
             .as_mut()
             .ok_or((502, "The handler could not start again."))?;
-        program.hush();
-        let said = program
-            .write(&call)
-            .and_then(|()| program.read(Instant::now() + PATIENCE));
-        let line = match said {
+        let line = match running.ask(&call) {
             Ok(line) => line,
             Err(silent) => {
                 // A late answer would go to the next call.

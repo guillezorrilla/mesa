@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use transport::{Connection, certificate_path, path_matches};
 use url::Url;
 
-const MOST: usize = 128;
+pub(in crate::api) const MOST: usize = 128;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -194,7 +194,12 @@ pub(in crate::api) fn fill(
         // The send itself says what is wrong with its address.
         return Ok(());
     };
-    let Some(jar) = read(store)?.remove(workspace) else {
+    let jars = match read(store) {
+        // Without the certificate it needs, the connection itself fails.
+        Err(_) if !send.request.settings.cookies => return Ok(()),
+        jars => jars?,
+    };
+    let Some(jar) = { jars }.remove(workspace) else {
         return Ok(());
     };
     if let Some(kept) = jar.certificates.get(&url.origin().ascii_serialization()) {
@@ -307,6 +312,13 @@ pub(in crate::api) fn command(store: &Store, source: &str) -> Result<(Value, Str
                 .retain(|c| (&c.host, &c.path, &c.key) != (&host, &path, &key));
             Ok(())
         })?,
+        // A secret store that answers and still cannot open the file never will.
+        Action::ClearCookies if read(store).is_err() => {
+            Use::Jar.seal(&store.profile, b"jar", vec![])?;
+            std::fs::remove_file(&store.file)
+                .map_err(|_| Failure::internal("Cannot remove the kept cookies. Retry."))?;
+            Jars::default()
+        }
         Action::ClearCookies => change(store, &workspace, |jar| {
             jar.cookies.clear();
             Ok(())

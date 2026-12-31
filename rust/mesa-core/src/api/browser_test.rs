@@ -38,6 +38,8 @@ fn fields(body: &str) -> Vec<String> {
 fn pages(requests: &[Request]) -> Result<(String, Vec<Page>), Failure> {
     let mut origin: Option<url::Origin> = None;
     let mut pages: Vec<Page> = vec![];
+    // The page the browser is on, which it may open again.
+    let mut current = None;
     for (request, example) in requests
         .iter()
         .filter_map(|r| Some((r, r.examples.first()?)))
@@ -55,17 +57,26 @@ fn pages(requests: &[Request]) -> Result<(String, Vec<Page>), Failure> {
         let path = url.path().to_owned();
         let media = media(example);
         if request.method == "GET" && media.starts_with("text/html") {
-            if !pages.iter().any(|page| page.path == path) {
+            let status = match example.status {
+                // The test's browser has nothing cached.
+                304 => 200,
+                // A browser goes on to where a redirect leads, and that page is captured too.
+                300..400 => continue,
+                status => status,
+            };
+            let known = pages.iter().position(|page| page.path == path);
+            current = Some(known.unwrap_or(pages.len()));
+            if known.is_none() {
                 pages.push(Page {
                     path,
-                    status: example.status,
+                    status,
                     calls: vec![],
                     writes: vec![],
                 });
             }
             continue;
         }
-        let Some(page) = pages.last_mut() else {
+        let Some(page) = current.and_then(|at: usize| pages.get_mut(at)) else {
             continue;
         };
         if request.method != "GET" {
@@ -192,5 +203,22 @@ mod tests {
         assert!(code.contains("Captured after an action: POST /api/dock."));
         assert!(!code.contains("Kelp") && !code.contains("app.js"), "{code}");
         assert!(write(&[call("GET", "/api/ships", "application/json", "[]")]).is_err());
+    }
+
+    #[test]
+    fn calls_belong_to_the_page_that_made_them() {
+        let mut moved = call("GET", "/old", "text/html", "");
+        moved["examples"][0]["status"] = json!(302);
+        let (_, code) = write(&[
+            moved,
+            call("GET", "/", "text/html", ""),
+            call("GET", "/about", "text/html", ""),
+            call("GET", "/", "text/html", ""),
+            call("GET", "/api/news", "application/json", "{}"),
+        ])
+        .unwrap();
+        assert!(!code.contains("/old"), "{code}");
+        let (home, about) = code.split_once("\"opens /about\"").unwrap();
+        assert!(home.contains("/api/news") && !about.contains("/api/news"));
     }
 }

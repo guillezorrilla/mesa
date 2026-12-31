@@ -107,8 +107,8 @@ fn server(node: &Value) -> Option<(&'static str, String)> {
     let (before, host) = written.split_once("://").unwrap_or(("", written));
     // An address that asks for TLS keeps it, whatever the protocol says.
     let secure = matches!(before, "https" | "wss" | "mqtts" | "kafkas" | "ssl" | "tls");
-    let scheme = match scheme.strip_suffix('s').unwrap_or(scheme) {
-        plain if secure => format!("{plain}s"),
+    let scheme = match scheme {
+        "ws" | "mqtt" | "kafka" | "http" if secure => format!("{scheme}s"),
         _ => scheme.to_owned(),
     };
     let path = text(&node["pathname"]);

@@ -15,7 +15,7 @@ mod guidance;
 mod hooks;
 pub mod import;
 pub mod investigate;
-mod kept;
+pub(crate) mod kept;
 mod local;
 mod model;
 mod program;

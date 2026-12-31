@@ -54,7 +54,22 @@ export function JarDialog({
     >
       {!jar ? (
         read.error ? (
-          <RetryState message={read.error.message} onRetry={read.refresh} />
+          <RetryState
+            message={error || read.error.message}
+            hint="If trying again does not help, start over. This forgets the kept cookies and certificates of every workspace."
+            onRetry={read.refresh}
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={acting}
+                onClick={() => send({ action: 'clearCookies' })}
+              >
+                Start over
+              </Button>
+            }
+          />
         ) : (
           <WorkingState>Reading what is kept...</WorkingState>
         )

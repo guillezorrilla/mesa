@@ -141,8 +141,13 @@ impl Config {
         Err(format!("Choose an MCP method: {}.", METHODS.join(", ")))
     }
 
-    /// Keep the toolset's tools of a listing, and name those the server lacks.
-    fn chosen(&self, answer: &mut Option<Value>) -> Vec<&str> {
+    /// Keep the toolset's tools of a listing, and name those the server lacks. One page of several
+    /// cannot say what is missing.
+    fn chosen(&self, answer: &mut Option<Value>, first: bool) -> Vec<&str> {
+        let whole = first
+            && answer
+                .as_ref()
+                .is_some_and(|a| a["result"]["nextCursor"].is_null());
         let Some(listed) = answer
             .as_mut()
             .and_then(|a| a["result"]["tools"].as_array_mut())
@@ -151,11 +156,23 @@ impl Config {
         };
         let missing = self.tools.iter().map(String::as_str);
         let missing = missing
-            .filter(|name| !listed.iter().any(|tool| tool["name"] == **name))
+            .filter(|name| whole && !listed.iter().any(|tool| tool["name"] == **name))
             .collect();
         listed.retain(|tool| self.tools.iter().any(|name| tool["name"] == **name));
         missing
     }
+}
+
+#[test]
+fn a_page_of_tools_does_not_say_what_is_missing() {
+    let config = Config {
+        method: "tools/list".into(),
+        tools: vec!["dock".into(), "sink".into()],
+    };
+    let page = |more: Value| Some(json!({"result":{"tools":[{"name":"dock"}],"nextCursor":more}}));
+    assert_eq!(config.chosen(&mut page(Value::Null), true), ["sink"]);
+    assert!(config.chosen(&mut page(json!("2")), true).is_empty());
+    assert!(config.chosen(&mut page(Value::Null), false).is_empty());
 }
 
 pub(super) fn send(
@@ -210,10 +227,11 @@ pub(super) fn send(
     let result = (|| {
         let ready = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
         post(&mut request, server.as_mut(), deadline, &ready, emit)?;
+        let first = params["cursor"].is_null();
         let ask = json!({"jsonrpc":"2.0","id":2,"method":method,"params":params});
         let (mut answer, _) = post(&mut request, server.as_mut(), deadline, &ask, emit)?;
         let missing = if method == "tools/list" && !config.tools.is_empty() {
-            config.chosen(&mut answer)
+            config.chosen(&mut answer, first)
         } else {
             vec![]
         };

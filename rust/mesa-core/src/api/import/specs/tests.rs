@@ -414,7 +414,7 @@ fn openapi_and_asyncapi_follow_the_files_chosen_with_them() {
         ("harbor/spare.yaml", "post: {}"),
         (
             "tides/live.yaml",
-            "asyncapi: 2.6.0\ninfo: {title: Tides}\nservers: {live: {url: live.test, protocol: ws}}\nchannels: {level: {publish: {message: {$ref: level.yaml}}}}\n",
+            "asyncapi: 2.6.0\ninfo: {title: Tides}\nservers: {live: {url: 'wss://live.test', protocol: ws}}\nchannels: {level: {publish: {message: {$ref: level.yaml}}}}\n",
         ),
         (
             "tides/level.yaml",
@@ -430,12 +430,26 @@ fn openapi_and_asyncapi_follow_the_files_chosen_with_them() {
     );
     assert_eq!(
         sent(&rows, 4),
-        [r#"publish level | POST ws://live.test/level | {"metres":1}"#]
+        [r#"publish level | POST wss://live.test/level | {"metres":1}"#]
     );
     assert_eq!(note(&rows[1]), "Read as part of harbor/api.yaml.");
     assert_eq!(note(&rows[2]), "Read as part of harbor/paths/ships.yaml.");
     assert_eq!(note(&rows[5]), "Read as part of tides/live.yaml.");
     assert!(rows[3]["error"].is_string());
+}
+
+#[test]
+fn a_linked_file_that_does_not_parse_keeps_its_error() {
+    let rows = batch(&[
+        (
+            "api.yaml",
+            "openapi: 3.1.0\ninfo: {title: Harbor}\npaths:\n  /ships: {$ref: ships.yaml}\n  /tides: {get: {}}\n",
+        ),
+        ("ships.yaml", "get: {summary: [}\n"),
+    ]);
+    assert_eq!(sent(&rows, 0), ["GET /tides | GET {{baseUrl}}/tides | "]);
+    assert!(!note(&rows[0]).is_empty());
+    assert!(rows[1]["error"].is_string(), "{}", rows[1]);
 }
 
 #[test]

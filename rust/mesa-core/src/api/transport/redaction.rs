@@ -171,6 +171,11 @@ mod tests {
 
         let secret = "long-private-value".repeat(20);
         response.body = format!(r#"{{"id":"{secret}"}}"#);
+        // Turned around, the check would show the start of the value it is given.
+        let around = [Check::Not(Box::new(Check::BodyContains(secret.clone())))];
+        let mut other = response.clone();
+        redact(&mut other, vec![secret.clone()], &around);
+        assert_eq!(other.outcomes[0].expected, "[redacted]");
         redact(&mut response, vec![secret], &tests);
         assert!(response.outcomes[2].passed);
         assert_eq!(response.outcomes[2].actual, "Hidden");

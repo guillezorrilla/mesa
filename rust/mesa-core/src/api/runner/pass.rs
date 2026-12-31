@@ -174,12 +174,19 @@ impl Pass {
                         held.send(request, &self.access, inputs.clone(), mapped)
                     });
                 held.renew(request);
+                let mut next_step = Ok(None);
                 let (response, origin) = match ready {
                     Ok((mut input, origin)) => {
                         if request.settings.cookies {
                             input.connection.kept = cookies.clone();
                         }
-                        let received = step::send(&input, &|| stop_reason().is_some());
+                        // As the checks do, a rule reads what the server really sent.
+                        let received =
+                            step::send(&input, &|| stop_reason().is_some(), &mut |response| {
+                                if routed {
+                                    next_step = step::jump(request, response);
+                                }
+                            });
                         if let Ok((response, _)) = &received {
                             jar::gather(&mut cookies, response);
                         }
@@ -188,10 +195,6 @@ impl Pass {
                     Err(reason) => (Err(reason.into()), String::new()),
                 };
                 let stopped = stop_reason();
-                let next_step = match &response {
-                    Ok((response, _)) if routed => step::jump(request, response),
-                    _ => Ok(None),
-                };
                 let capture = self.captures.get(&request.id).map(String::as_str);
                 let (mut result, next, taken) = step::report(request, response, stopped, capture);
                 previous = next;

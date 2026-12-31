@@ -43,13 +43,15 @@ fn api_jar_keeps_cookies_for_the_host_that_set_them() {
             "GET /in HTTP/1.1" => {
                 "Set-Cookie: dock=invented-kept; Path=/; Max-Age=600\r\nSet-Cookie: gone=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT\r\nSet-Cookie: deep=2; Path=/other\r\nLocation: /home\r\n"
             }
+            "GET /lang HTTP/1.1" => "Set-Cookie: lang=en; Path=/\r\n",
             _ => "",
         };
-        let code = if head.is_empty() { 200 } else { 302 };
+        let code = if head.contains("Location") { 302 } else { 200 };
         // A body that repeats a cookie would be masked.
         let sent = match cookie.as_str() {
             "" => "none",
             "dock=invented-kept" => "kept",
+            "lang=en" => "sent",
             _ => "other",
         };
         Some((code, head.into(), sent.into()))
@@ -81,7 +83,7 @@ fn api_jar_keeps_cookies_for_the_host_that_set_them() {
     assert_eq!(cookies.len(), 2, "{listed}");
     assert!(!listed.to_string().contains("invented-kept"));
     assert!(
-        !std::fs::read_to_string(file)
+        !std::fs::read_to_string(&file)
             .unwrap()
             .contains("invented-kept")
     );
@@ -92,7 +94,22 @@ fn api_jar_keeps_cookies_for_the_host_that_set_them() {
     assert_eq!(jar(&live, gone)["data"]["cookies"][0]["key"], "deep");
     assert_eq!(send(&live, &input)["data"]["body"], "none");
     let clear = json!({"workspace":"west","action":"clearCookies"});
-    assert_eq!(jar(&live, clear)["data"]["cookies"], json!([]));
+    assert_eq!(jar(&live, clear.clone())["data"]["cookies"], json!([]));
+
+    // A short kept value is sent and masks nothing.
+    input["request"]["url"] = json!(format!("{base}/lang"));
+    assert_eq!(send(&live, &input)["data"]["status"], 200);
+    input["request"]["url"] = json!(format!("{base}/later"));
+    assert_eq!(send(&live, &input)["data"]["body"], "sent");
+
+    // A jar nobody can read stops only the requests that need it, until it is cleared.
+    for broken in ["{\"sealed\":\"AAAA\"}", "torn"] {
+        std::fs::write(&file, broken).unwrap();
+        assert_eq!(send(&live, &input)["ok"], false);
+        assert_eq!(send(&live, &off)["data"]["body"], "none");
+        assert_eq!(jar(&live, clear.clone())["data"]["cookies"], json!([]));
+        assert_eq!(send(&live, &input)["data"]["body"], "none");
+    }
 }
 
 #[test]
@@ -329,6 +346,7 @@ fn api_mock_asks_the_handler_before_its_examples() {
     std::fs::write(
         &handler,
         r#"
+echo ready
 n=0
 while read -r call; do
     n=$((n + 1))

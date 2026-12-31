@@ -129,11 +129,17 @@ pub(super) fn mapped_input(request: &Request, row: &[Pair]) -> Result<Option<Pai
 
 pub(super) type Received = Result<(Response, Vec<Taken>), String>;
 
-pub(super) fn send(input: &SendInput, stopped: &dyn Fn() -> bool) -> Received {
+/// `received` sees the response before anything in it is masked.
+pub(super) fn send(
+    input: &SendInput,
+    stopped: &dyn Fn() -> bool,
+    received: &mut dyn FnMut(&Response),
+) -> Received {
     let request = &input.request;
     let pointer = |binding: &Binding| format!("/{}", binding.source.replace('.', "/"));
     let mut raw = vec![];
     let response = transport::send_complete(input, stopped, &mut |response| {
+        received(response);
         if request.runner_hooks.output.is_none() {
             return;
         }

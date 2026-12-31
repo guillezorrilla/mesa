@@ -10,6 +10,23 @@ pub(super) enum Use {
     Jar,
 }
 
+/// What each use calls its key.
+pub(crate) const ACCOUNTS: [&str; 2] = ["import-undo", "jar"];
+
+pub(crate) fn service(profile: &str) -> String {
+    format!("mesa.{profile}.api")
+}
+
+/// The keys under profile `to`'s name too, for a rename.
+pub(crate) fn copy(from: &str, to: &str) -> Result<(), String> {
+    for account in ACCOUNTS {
+        if let Some(key) = keychain::answered(keychain::get(&service(from), account))? {
+            keychain::answered(keychain::set(&service(to), account, &key))?;
+        }
+    }
+    Ok(())
+}
+
 impl Use {
     fn unavailable(self) -> Failure {
         Failure::internal(match self {
@@ -19,10 +36,10 @@ impl Use {
     }
 
     fn key(self, profile: &str, create: bool) -> Result<LessSafeKey, Failure> {
-        let service = format!("mesa.{profile}.api");
+        let service = service(profile);
         let account = match self {
-            Self::ImportUndo => "import-undo",
-            Self::Jar => "jar",
+            Self::ImportUndo => ACCOUNTS[0],
+            Self::Jar => ACCOUNTS[1],
         };
         let bytes = match keychain::asked(keychain::get(&service, account))? {
             Some(value) => base64url::decode(&value).ok_or_else(|| self.unavailable())?,

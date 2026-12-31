@@ -188,6 +188,38 @@ test('a capture passes the approved origin on and keeps its calls as a collectio
   expect(new Set(added.map((c) => c.requests[0]?.id)).size).toBe(2);
 });
 
+test('a long capture is saved whole', async () => {
+  const s = await studio(ship);
+  await click(button('Capture traffic'));
+  await fill(named('Approved origin'), 'https://api.example');
+  await click(button('Approve and start'));
+  await s.push({ type: 'ready' }, { type: 'listening', url: 'http://127.0.0.1:4200' });
+  const calls = Array.from({ length: 501 }, (_, i) => ({
+    type: 'exchange',
+    status: 200,
+    request: { ...ship, id: `x${i}`, name: `GET /ships/${i}` },
+  }));
+  await s.push(...calls);
+  expect(document.querySelectorAll('[aria-label="Captured calls"] tbody tr')).toHaveLength(500);
+  expect(button('Add 501 to a new collection')).toBeTruthy();
+});
+
+test('kept cookies nobody can read are given up on request', async () => {
+  let broken = true;
+  await studio(ship, {
+    'api jar': (_, input) => {
+      if (JSON.parse(input ?? '').action === 'clearCookies') broken = false;
+      return broken
+        ? { ok: false, error: { code: 'internal', message: 'Cannot unlock the kept cookies.' } }
+        : envelope({ cookies: [], certificates: [] });
+    },
+  });
+  await click(button('Cookies and certificates'));
+  expect(dialog()).toContain('Cannot unlock the kept cookies.');
+  await click(button('Start over'));
+  expect(dialog()).toContain('None yet.');
+});
+
 test('kept cookies are listed without a value, and a kept certificate needs no path at send', async () => {
   let jar = {
     cookies: [{ host: 'api.example', key: 'sid', path: '/', secure: true, expires: null }],
