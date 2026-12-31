@@ -1,10 +1,10 @@
 //! Direct leader only. Never follow broker addresses or retry an ambiguous write.
 //! https://kafka.apache.org/40/design/protocol/ (Produce v3, Fetch v4).
 mod records;
-mod schema;
 
 use super::peer::{Peer, Stream};
 use super::{Emit, Resolved};
+use crate::api::schema::Schema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io::{Read, Write};
@@ -136,7 +136,7 @@ impl Config {
                 "Enter one Kafka topic using letters, digits, dots, underscores or hyphens.".into(),
             );
         }
-        let schema = schema::Schema::read(&self.schema)?;
+        let schema = payload_schema(&self.schema)?;
         let mut offset = if self.consuming() {
             if !(1..=500).contains(&self.count) {
                 return Err("Read between 1 and 500 Kafka records.".into());
@@ -147,7 +147,7 @@ impl Config {
                 .filter(|n| *n >= 0)
                 .ok_or("Enter a nonnegative Kafka offset.")?
         } else {
-            schema::check(&request.body, schema.as_ref())?;
+            fits(&request.body, schema.as_ref())?;
             0
         };
         let mut packet = self.packet(&request.body, timeout, offset);
@@ -172,7 +172,7 @@ impl Config {
                         if at < offset {
                             return Err(BAD.into());
                         }
-                        schema::check(text, schema.as_ref())?;
+                        fits(text, schema.as_ref())?;
                         bytes += text.len();
                         if bytes > MAX as usize {
                             return Err("Kafka records exceeded 4 MiB.".into());
@@ -246,4 +246,17 @@ fn exchange(socket: &mut Stream, packet: &[u8]) -> Result<Vec<u8>, String> {
     let mut reply = vec![0; size as usize];
     socket.read_exact(&mut reply).map_err(|_| FAILED)?;
     Ok(reply)
+}
+
+fn payload_schema(source: &str) -> Result<Option<Schema>, String> {
+    let given = !source.trim().is_empty();
+    given.then(|| Schema::read(source)).transpose()
+}
+
+fn fits(text: &str, schema: Option<&Schema>) -> Result<(), String> {
+    let value = serde_json::from_str(text).map_err(|_| "Expected a Kafka JSON record.")?;
+    match schema.and_then(|schema| schema.fault(&value, "")) {
+        Some(_) => Err("Kafka record does not match the payload schema.".into()),
+        None => Ok(()),
+    }
 }

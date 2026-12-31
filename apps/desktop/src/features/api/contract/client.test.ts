@@ -26,6 +26,14 @@ const rows = {
     headers: ['X-Dock'],
     type: 'application/x-www-form-urlencoded',
   },
+  readChart: {
+    method: 'GET',
+    url: '/charts/{chart+}',
+    required: ['path.chart'],
+    path: ['chart'],
+    query: [],
+    headers: [],
+  },
   addShip: { method: 'POST', url: '/ships', required: ['body'], path: [], query: [], headers: [] },
 };
 let folder: string;
@@ -72,6 +80,9 @@ test('the generated client calls each operation and refuses incomplete input', a
   });
   expect([status, data.url]).toEqual([200, '/ships/a%2Fb%20c?tide=high&tag=x&tag=y']);
   await expect(api.getShip({ path: { shipId: '..' }, query: { tide: 1 } })).rejects.toThrow('path');
+  const chart = await api.readChart({ path: { chart: 'north/bay 7' } });
+  expect(chart.data.url).toBe('/charts/north/bay%207');
+  await expect(api.readChart({ path: { chart: 'north/../7' } })).rejects.toThrow('cannot use');
   await expect(api.getShip({ path: { shipId: 1 } })).rejects.toThrow('getShip needs query.tide');
   const docked = createClient({ baseUrl: base, headers: { 'x-dock': '4' } });
   const form = await docked.addTide({ body: { level: 'very high' } });

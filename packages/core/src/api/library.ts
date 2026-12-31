@@ -234,6 +234,11 @@ export type ApiCheck =
       kind: 'jsonCompare';
       value: { pointer: string; length?: boolean; relation: ApiRelation; than: number };
     }
+  /** Text a JavaScript pattern finds something in. */
+  | { kind: 'jsonMatches'; value: { pointer: string; pattern: string; ignoreCase?: boolean } }
+  | { kind: 'headerMatches'; value: { name: string; pattern: string; ignoreCase?: boolean } }
+  /** `schema` is the JSON text of a JSON Schema. */
+  | { kind: 'jsonSchema'; value: { pointer: string; schema: string } }
   /** Passes when the inner check does not. */
   | { kind: 'not'; value: ApiCheck };
 export type ApiRelation = 'above' | 'atLeast' | 'below' | 'atMost' | 'equal';
@@ -384,7 +389,7 @@ export type ApiResponse = {
 export type ApiImport = Pick<ApiWorkspace, 'collections' | 'environments'> & {
   warnings: string[];
   credentialVariables?: string[];
-  sourceKind?: 'Collection' | 'Environment' | 'Globals' | 'Workspace';
+  sourceKind?: 'Collection' | 'Environment' | 'Globals' | 'Part' | 'Workspace';
   workspaceId?: string;
   resources?: {
     scope: 'collection' | 'folder' | 'request';

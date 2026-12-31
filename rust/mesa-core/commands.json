@@ -110,7 +110,7 @@
     },
     {
       "name": "api archive",
-      "summary": "Preview a Postman ZIP on stdin in memory without sending or saving",
+      "summary": "Preview a ZIP on stdin, or files that name one another, without sending or saving",
       "example": "cat export.zip | mesa api archive --json"
     },
     {

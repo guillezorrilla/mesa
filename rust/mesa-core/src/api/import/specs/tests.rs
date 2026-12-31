@@ -183,6 +183,56 @@ fn smithy_idl_and_json_give_the_same_requests() {
     );
 }
 
+/// Smithy's converter names the parameter of a greedy label with or without its `+`.
+#[test]
+fn a_greedy_label_reads_the_same_from_smithy_and_openapi() {
+    let string = json!({"target":"smithy.api#String","traits":{"smithy.api#required":{},"smithy.api#httpLabel":{}}});
+    let model = json!({"smithy":"2.0","shapes":{
+        "t#Harbor":{"type":"service","version":"1","operations":[{"target":"t#Moor"}]},
+        "t#Moor":{"type":"operation","input":{"target":"t#MoorInput"},
+            "traits":{"smithy.api#http":{"uri":"/{dock}/{berth+}","method":"POST"}}},
+        "t#MoorInput":{"type":"structure","members":{"dock":string,"berth":string}}}});
+    let openapi = |name: &str| {
+        let row = |name: &str| json!({"name":name,"in":"path","required":true,"schema":{"type":"string"}});
+        json!({"openapi":"3.0.2","info":{"title":"Harbor"},"paths":{"/{dock}/{berth+}":{"post":{
+            "operationId":"Moor","parameters":[row("dock"), row(name)],"responses":{"200":{}}}}}})
+    };
+    for source in [model, openapi("berth+"), openapi("berth")] {
+        let preview = parse(&source.to_string()).unwrap();
+        assert_eq!(
+            lines(&preview),
+            ["Moor | POST {{baseUrl}}/{{dock}}/{{berth+}} | "]
+        );
+        let description = &preview.collections[0].requests[0].description;
+        assert!(
+            description.contains("{{berth+}} (string)")
+                && description.contains("{{dock}} (string)")
+        );
+    }
+}
+
+#[test]
+fn smithy_operations_without_a_route_are_named_not_invented() {
+    let model = |more: &str| {
+        format!(
+            "$version: \"2\"\nnamespace t\nuse smithy.protocols#rpcv2Json\n@rpcv2Json\nservice Tides {{ version: \"1\" }}\noperation Echo {{}}\noperation Ebb {{}}\n{more}"
+        )
+    };
+    assert_eq!(
+        parse(&model("")).unwrap_err(),
+        "Nothing to import: 2 Smithy operations without an HTTP binding (the http trait). The service speaks rpcv2Json. Mesa makes up no route for them."
+    );
+    let mixed = parse(&model(
+        "@http(method: \"GET\", uri: \"/tides\")\noperation Flow {}\n",
+    ))
+    .unwrap();
+    assert_eq!(lines(&mixed), ["Flow | GET {{baseUrl}}/tides | "]);
+    assert_eq!(
+        mixed.unsupported["Smithy operations without an HTTP binding"],
+        2
+    );
+}
+
 #[test]
 fn asyncapi_2_and_3_take_the_other_side() {
     let two = parse(
@@ -322,4 +372,150 @@ fn a_specification_cannot_expand_beyond_the_limit() {
         let refused = parse(&source).err().unwrap_or_default();
         assert!(refused.contains("Split"), "{refused}");
     }
+}
+
+fn batch(files: &[(&str, &str)]) -> Vec<serde_json::Value> {
+    let files: Vec<_> = files
+        .iter()
+        .map(|(file, text)| json!({"file":file,"text":text}))
+        .collect();
+    super::super::batch::preview(json!({"files":files}).to_string().as_bytes()).unwrap()
+}
+
+/// The requests of one file, and what the preview says about each of the others.
+fn sent(rows: &[serde_json::Value], at: usize) -> Vec<String> {
+    let preview: Import = serde_json::from_value(rows[at]["data"].clone()).unwrap();
+    lines(&preview)
+}
+
+fn note(row: &serde_json::Value) -> String {
+    let said = row["error"]
+        .as_str()
+        .or(row["data"]["warnings"][0].as_str());
+    said.unwrap_or_default().to_owned()
+}
+
+#[test]
+fn openapi_and_asyncapi_follow_the_files_chosen_with_them() {
+    let rows = batch(&[
+        (
+            "harbor/api.yaml",
+            "openapi: 3.1.0\ninfo: {title: Harbor}\npaths:\n  /ships: {$ref: paths/ships.yaml}\n  /tides:\n    get: {responses: {200: {$ref: '../outside.yaml#/ok'}}}\ncomponents: {schemas: {Port: {type: string}}}\n",
+        ),
+        (
+            "harbor/paths/ships.yaml",
+            "post:\n  requestBody: {content: {application/json: {schema: {$ref: '../types/ship.json#/Ship'}}}}\n",
+        ),
+        // It refers to itself, back to the first file and to a loop.
+        (
+            "harbor/types/ship.json",
+            r##"{"Ship":{"type":"object","properties":{"name":{"$ref":"#/Name"},"port":{"$ref":"../api.yaml#/components/schemas/Port"}}},"Name":{"type":"string"},"Loop":{"$ref":"#/Loop"}}"##,
+        ),
+        ("harbor/spare.yaml", "post: {}"),
+        (
+            "tides/live.yaml",
+            "asyncapi: 2.6.0\ninfo: {title: Tides}\nservers: {live: {url: live.test, protocol: ws}}\nchannels: {level: {publish: {message: {$ref: level.yaml}}}}\n",
+        ),
+        (
+            "tides/level.yaml",
+            "payload: {type: object, properties: {metres: {type: number}}}\n",
+        ),
+    ]);
+    assert_eq!(
+        sent(&rows, 0),
+        [
+            r#"POST /ships | POST {{baseUrl}}/ships | {"name":"example","port":"example"}"#,
+            "GET /tides | GET {{baseUrl}}/tides | ",
+        ]
+    );
+    assert_eq!(
+        sent(&rows, 4),
+        [r#"publish level | POST ws://live.test/level | {"metres":1}"#]
+    );
+    assert_eq!(note(&rows[1]), "Read as part of harbor/api.yaml.");
+    assert_eq!(note(&rows[2]), "Read as part of harbor/paths/ships.yaml.");
+    assert_eq!(note(&rows[5]), "Read as part of tides/live.yaml.");
+    assert!(rows[3]["error"].is_string());
+}
+
+#[test]
+fn raml_takes_its_includes_and_libraries() {
+    let rows = batch(&[
+        (
+            "api.raml",
+            "#%RAML 1.0\ntitle: Harbor\nmediaType: application/json\nbaseUri: https://harbor.test\nuses: {fleet: libs/fleet.raml}\n/ships:\n  type: {fleet.listed: {noun: ship}}\n  is: [fleet.paged]\n  get:\n  post:\n    body: {type: fleet.Ship}\n  /moor:\n    post: {body: {type: fleet.Berth, example: !include examples/berth.json}}\n    put: {body: {type: fleet.Berth}}\n/gone: {post: {body: {type: !include missing.raml}}}\n",
+        ),
+        (
+            "libs/fleet.raml",
+            "#%RAML 1.0 Library\nuses: {ports: ports.raml}\ntypes:\n  Ship: {type: Hull, properties: {home: ports.Port, crew: 'Name[]'}}\n  Hull: {properties: {size: integer}}\n  Name: string\n  Berth: !include berth.raml\ntraits:\n  paged: {queryParameters: {limit: integer}}\nresourceTypes:\n  listed: {get?: {description: \"Every <<noun>>\"}}\n",
+        ),
+        (
+            "libs/ports.raml",
+            "#%RAML 1.0 Library\ntypes: {Port: {properties: {dock: string}}}\n",
+        ),
+        (
+            "libs/berth.raml",
+            // It uses the library that includes it, by another name.
+            "#%RAML 1.0 DataType\nuses: {own: fleet.raml}\nproperties: {number: integer, holds: own.Hull}\n",
+        ),
+        ("examples/berth.json", r#"{"number":7}"#),
+    ]);
+    assert_eq!(
+        sent(&rows, 0),
+        [
+            "GET /ships | GET https://harbor.test/ships?limit={{limit}} | ",
+            r#"POST /ships | POST https://harbor.test/ships?limit={{limit}} | {"size":1,"home":{"dock":"example"},"crew":["example"]}"#,
+            r#"POST /ships/moor | POST https://harbor.test/ships/moor | {"number":7}"#,
+            r#"PUT /ships/moor | PUT https://harbor.test/ships/moor | {"number":1,"holds":{"size":1}}"#,
+            "POST /gone | POST https://harbor.test/gone | ",
+        ]
+    );
+    assert!(
+        rows[0]["data"]["collections"][0]["requests"][0]["description"]
+            .as_str()
+            .unwrap()
+            .contains("Every ship")
+    );
+    assert!(
+        note(&rows[0]).contains("not in this import"),
+        "{}",
+        rows[0]["data"]["warnings"]
+    );
+    assert!(
+        rows[1..]
+            .iter()
+            .all(|row| note(row).starts_with("Read as part of ")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn smithy_files_of_one_namespace_are_one_model() {
+    let shapes = "$version: \"2\"\nnamespace harbor.types\nstructure Ship { name: String }\n";
+    let rows = batch(&[
+        ("model/types.smithy", shapes),
+        (
+            "model/ships.smithy",
+            "$version: \"2\"\nnamespace harbor\nuse harbor.types#Ship\n@http(method: \"PUT\", uri: \"/ships/{id}\")\noperation PutShip { input := { @required @httpLabel id: String, @httpPayload ship: Ship } }\n",
+        ),
+        (
+            "model/main.smithy",
+            "$version: \"2\"\nnamespace harbor\n@title(\"Harbor\")\nservice Harbor { version: \"1\", operations: [PutShip] }\n",
+        ),
+        (
+            "other.smithy",
+            "$version: \"2\"\nnamespace tides\n@http(method: \"GET\", uri: \"/tides\")\noperation Tides {}\n",
+        ),
+    ]);
+    assert_eq!(
+        sent(&rows, 2),
+        [r#"PutShip | PUT {{baseUrl}}/ships/{{id}} | {"name":"example"}"#]
+    );
+    assert_eq!(rows[2]["data"]["collections"][0]["name"], "Harbor");
+    assert_eq!(note(&rows[0]), "Read as part of model/main.smithy.");
+    assert_eq!(note(&rows[1]), "Read as part of model/main.smithy.");
+    assert_eq!(sent(&rows, 3), ["Tides | GET {{baseUrl}}/tides | "]);
+    // The same shape twice is two models, not one.
+    let twice = batch(&[("a.smithy", shapes), ("b.smithy", shapes)]);
+    assert!(twice.iter().all(|row| row["error"].is_string()));
 }

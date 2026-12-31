@@ -2,7 +2,7 @@
 pub(super) mod idl;
 mod tokens;
 
-use super::{EXPANSION_LIMIT, Object, Value, json, text, warn};
+use super::{EXPANSION_LIMIT, Import, Object, Value, json, text, warn};
 use std::collections::HashSet;
 
 fn traits<'a>(node: &'a Value, name: &str) -> &'a Value {
@@ -187,7 +187,20 @@ fn scheme(service: &Value) -> Option<Value> {
     }
 }
 
-pub(super) fn read(model: &Value, warnings: &mut Vec<String>) -> Result<Value, String> {
+/// The protocols a service speaks, by their short names.
+fn protocols(services: &[(&String, &Value)]) -> String {
+    let named = services
+        .iter()
+        .filter_map(|(_, service)| service["traits"].as_object())
+        .flat_map(|traits| traits.keys())
+        .filter(|id| id.contains(".protocols#"))
+        .map(|id| short(id));
+    let all: std::collections::BTreeSet<&str> = named.collect();
+    all.into_iter().collect::<Vec<_>>().join(", ")
+}
+
+pub(super) fn read(model: &Value, preview: &mut Import) -> Result<Value, String> {
+    let warnings = &mut preview.warnings;
     let shapes = &model["shapes"];
     let all = || shapes.as_object().into_iter().flatten();
     let services: Vec<_> = all().filter(|(_, s)| s["type"] == "service").collect();
@@ -210,7 +223,7 @@ pub(super) fn read(model: &Value, warnings: &mut Vec<String>) -> Result<Value, S
     for (id, shape) in all().filter(|(_, shape)| shape["type"] == "operation") {
         let binding = traits(shape, "http");
         let method = text(&binding["method"]).to_ascii_lowercase();
-        let uri = text(&binding["uri"]).replace("+}", "}");
+        let uri = text(&binding["uri"]).to_owned();
         if !crate::api::model::openapi_method(&method) || !uri.starts_with('/') {
             unbound += 1;
             continue;
@@ -220,10 +233,26 @@ pub(super) fn read(model: &Value, warnings: &mut Vec<String>) -> Result<Value, S
         item[method] = op;
     }
     if unbound > 0 {
-        warn(
-            warnings,
-            "Skipped Smithy operations without an HTTP binding.",
+        let spoken = match protocols(&services) {
+            names if names.is_empty() => String::new(),
+            names => format!(" The service speaks {names}."),
+        };
+        let count = if unbound == 1 {
+            "operation"
+        } else {
+            "operations"
+        };
+        let reason = format!(
+            "{unbound} Smithy {count} without an HTTP binding (the http trait).{spoken} Mesa makes up no route for them."
         );
+        if paths.is_empty() {
+            return Err(format!("Nothing to import: {reason}"));
+        }
+        warn(warnings, &format!("Skipped {reason}"));
+        *preview
+            .unsupported
+            .entry("Smithy operations without an HTTP binding".into())
+            .or_default() += unbound;
     }
     let mut schemas = prelude();
     for (id, shape) in all() {

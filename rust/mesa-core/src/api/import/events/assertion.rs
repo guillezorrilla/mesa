@@ -124,6 +124,9 @@ fn subject(c: &mut Cursor<'_>, scope: &Scope) -> Result<Subject, Unsupported> {
 
 /// `tests['name'] = subject === literal`, as older collections write it.
 pub(super) fn legacy(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupported> {
+    if let Some(check) = validated(c, scope)? {
+        return Ok(check);
+    }
     let subject = subject(c, scope)?;
     if matches!(subject, Subject::Time) {
         c.need("<")?;
@@ -180,15 +183,28 @@ fn negated(check: Check) -> Result<Check, Unsupported> {
 
 pub(super) fn read(c: &mut Cursor<'_>, scope: &Scope) -> Result<Vec<Check>, Unsupported> {
     if c.eat("pm.response.to.not.") || c.eat("pm.response.not.to.") {
-        return Ok(vec![negated(response(c)?)?]);
+        return Ok(vec![negated(response(c, scope)?)?]);
     }
     if c.eat("pm.response.to.") {
-        return Ok(vec![response(c)?]);
+        return Ok(vec![response(c, scope)?]);
     }
     expect::expected(c, scope)
 }
 
-fn response(c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
+/// `tv4.validate(body, schema)`.
+fn validated(c: &mut Cursor<'_>, scope: &Scope) -> Result<Option<Check>, Unsupported> {
+    if !scope.calls(c, "tv4", ".validate") {
+        return Ok(None);
+    }
+    c.need("(")?;
+    let pointer = scope.json(c)?;
+    c.need(",")?;
+    let schema = scope.schema(c)?;
+    c.need(")")?;
+    checked(Check::JsonSchema { pointer, schema }).map(Some)
+}
+
+fn response(c: &mut Cursor<'_>, scope: &Scope) -> Result<Check, Unsupported> {
     if c.eat("be.") {
         let name = c.name()?;
         let (_, status) = NAMED.iter().find(|(n, _)| *n == name).ok_or(Script)?;
@@ -198,7 +214,9 @@ fn response(c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
         });
     }
     c.need("have.")?;
-    let what = c.word(&["status", "header", "jsonBody"]).ok_or(Script)?;
+    let what = c
+        .word(&["status", "header", "jsonBody", "jsonSchema"])
+        .ok_or(Script)?;
     c.need("(")?;
     let check = match what {
         "status" if c.0.trim_start().starts_with(['\'', '"', '`']) => {
@@ -213,6 +231,10 @@ fn response(c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
             let value = if c.eat(",") { c.quoted()? } else { "" };
             header(name, value)?
         }
+        "jsonSchema" => checked(Check::JsonSchema {
+            pointer: String::new(),
+            schema: scope.schema(c)?,
+        })?,
         _ => {
             let path = c.quoted()?;
             if path.contains('[') {

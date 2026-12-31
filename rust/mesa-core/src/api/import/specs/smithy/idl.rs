@@ -46,7 +46,7 @@ struct Reader {
 
 type Read<T> = Result<T, String>;
 
-pub(in crate::api::import::specs) fn parse(source: &str) -> Read<Value> {
+fn reader(source: &str) -> Read<Reader> {
     let mut reader = Reader {
         tokens: tokens(source)?,
         at: 0,
@@ -58,11 +58,69 @@ pub(in crate::api::import::specs) fn parse(source: &str) -> Read<Value> {
     while reader.peek().is_some() {
         reader.statement()?;
     }
-    let mut shapes = reader.shapes;
-    // A name without a namespace is one of this file, or else of the prelude.
+    Ok(reader)
+}
+
+pub(in crate::api::import::specs) fn parse(source: &str) -> Read<Value> {
+    model(vec![reader(source)?])
+}
+
+/// Files that share a namespace or use one another's are one model, as Smithy's tools read a
+/// folder. A file nothing links to, or that cannot be read, is left to be read alone.
+pub(in crate::api::import::specs) fn models<'a>(
+    files: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Vec<(Vec<&'a str>, Read<Value>)> {
+    type Group<'a> = (HashSet<String>, Vec<(&'a str, Reader)>);
+    let mut groups: Vec<Group> = vec![];
+    for (name, source) in files.filter(|(_, source)| written(source.trim_start_matches('\u{feff}')))
+    {
+        let Ok(found) = reader(source.trim_start_matches('\u{feff}')) else {
+            continue;
+        };
+        let space = |id: &String| id.split('#').next().unwrap_or_default().to_owned();
+        let mut spaces: HashSet<String> = found.used.values().map(space).collect();
+        // The language's own namespaces join nothing.
+        spaces.retain(|name| !name.starts_with("smithy.") && !name.starts_with("aws."));
+        spaces.insert(found.namespace.clone());
+        let mut members = vec![(name, found)];
+        let mut apart = vec![];
+        for (names, group) in groups {
+            if names.is_disjoint(&spaces) {
+                apart.push((names, group));
+            } else {
+                spaces.extend(names);
+                members.splice(0..0, group);
+            }
+        }
+        apart.push((spaces, members));
+        groups = apart;
+    }
+    groups
+        .into_iter()
+        .filter(|(_, members)| members.len() > 1)
+        .map(|(_, members)| {
+            let (names, readers) = members.into_iter().unzip();
+            (names, model(readers))
+        })
+        .collect()
+}
+
+fn model(readers: Vec<Reader>) -> Read<Value> {
+    let mut shapes = Object::new();
+    let mut applied = vec![];
+    for reader in readers {
+        for (id, shape) in reader.shapes {
+            if shapes.contains_key(&id) {
+                return Err(format!("Two of these Smithy files declare {id}."));
+            }
+            shapes.insert(id, shape);
+        }
+        applied.extend(reader.applied);
+    }
+    // A name without a namespace is one of these files, or else of the prelude.
     let known: HashSet<String> = shapes.keys().cloned().collect();
     shapes.values_mut().for_each(|shape| settle(shape, &known));
-    for (id, traits) in reader.applied {
+    for (id, traits) in applied {
         let (id, member) = id
             .split_once('$')
             .map_or((id.as_str(), None), |(a, b)| (a, Some(b)));
@@ -82,7 +140,7 @@ pub(in crate::api::import::specs) fn parse(source: &str) -> Read<Value> {
     Ok(json!({"smithy":"2.0","shapes":shapes}))
 }
 
-/// Point a target this file does not declare to the shape every model has.
+/// Point a target these files do not declare to the shape every model has.
 fn settle(node: &mut Value, known: &HashSet<String>) {
     match node {
         Value::Object(fields) => {

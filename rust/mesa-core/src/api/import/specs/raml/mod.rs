@@ -1,12 +1,13 @@
-//! RAML 0.8 and 1.0 in one file. Included files are not read.
+//! RAML 0.8 and 1.0, with the files it names when they were chosen with it.
+mod files;
 mod shared;
 mod types;
-use super::{EXPANSION_LIMIT, Object, UNSUPPORTED, Value, document, json, text, warn};
+use super::{EXPANSION_LIMIT, Files, Object, UNSUPPORTED, Value, json, text, warn};
 use shared::{filled, merge, unfilled};
 use types::{entries, example, named, schema};
 
 const DEEPEST: usize = 32;
-const PARTS: &str = "Skipped RAML parts of other files, and traits or resource types without their parameters. Review the affected requests.";
+const PARTS: &str = "Skipped RAML parts of files that are not in this import, and traits or resource types without their parameters. Review the affected requests.";
 const METHODS: [&str; 7] = ["get", "post", "put", "patch", "delete", "head", "options"];
 
 struct Reader<'a> {
@@ -207,22 +208,14 @@ fn scheme(node: &Value) -> Value {
     }
 }
 
-/// The file with nothing where another file would go, as its name is no value.
-fn without_includes(source: &str) -> String {
-    let mut parts = source.split("!include");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let name = part.trim_start_matches([' ', '\t']);
-        let end = name.find(|c: char| c.is_whitespace() || ",}]".contains(c));
-        out.push_str("null");
-        out.push_str(&name[end.unwrap_or(name.len())..]);
-    }
-    out
-}
-
-pub(super) fn read(source: &str, warnings: &mut Vec<String>) -> Result<Value, String> {
-    let (doc, _) = document(&without_includes(source))?;
-    let doc = &doc;
+pub(super) fn read(
+    source: &str,
+    file: &str,
+    files: &Files,
+    warnings: &mut Vec<String>,
+) -> Result<Value, String> {
+    let mut includes = files::Includes::new(files);
+    let doc = &includes.load(source, file)?;
     if !doc["title"].is_string() {
         return Err(UNSUPPORTED.into());
     }
@@ -240,7 +233,7 @@ pub(super) fn read(source: &str, warnings: &mut Vec<String>) -> Result<Value, St
         }
         .into(),
         paths: Object::new(),
-        skipped: doc.get("uses").is_some() || source.contains("!include"),
+        skipped: includes.skipped,
         bytes: 0,
     };
     reader.resource("", &json!(roots(doc)), &[], 0)?;

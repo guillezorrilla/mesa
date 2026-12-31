@@ -45,15 +45,17 @@ On 2026-12-30 exports from the public repositories of Insomnia, Hoppscotch, Soap
 
 ## RAML, Smithy and AsyncAPI
 
-Each is read from one file, as OpenAPI is. Other files it names are not read, and the report says so.
+Choose a definition together with the files it names, loose, as a folder or in a ZIP. OpenAPI and AsyncAPI follow each `$ref` into them, RAML its `!include` and libraries, and Smithy files that share a namespace or use one another become one model. A file that another took in is listed as a part of it. Paths count from the file that names them. Mesa reads nothing outside the files you chose, on disk or online, and the report says what was missing. From a shell, pipe `{"files":[{"file":"api.raml","text":"..."}]}` to `mesa api archive --json`.
+
+A greedy Smithy label such as `{key+}` keeps its plus sign, also in the variable `{{key+}}`. Its value may hold several path segments, which are encoded one by one.
 
 | Format | What comes over | What does not |
 | --- | --- | --- |
-| RAML 0.8 and 1.0 (`.raml`) | Nested resources, required parameters, bodies from types, JSON schemas or examples, traits and resource types with their parameters, sign-in kinds | `!include`, libraries, overlays, a second media type |
-| Smithy 1 and 2, as `.smithy` or the JSON model | Operations with an `http` binding: labels, query, headers, payload, mixins, bearer, basic and API key sign-in | Operations of protocols without that binding, such as `rpcv2Json`, and AWS signing, which asks before sending |
+| RAML 0.8 and 1.0 (`.raml`) | Nested resources, required parameters, bodies from types, JSON schemas or examples, traits and resource types with their parameters, sign-in kinds | Overlays, a second media type |
+| Smithy 1 and 2, as `.smithy` or the JSON model | Operations with an `http` binding: labels, query, headers, payload, mixins, bearer, basic and API key sign-in | Operations of protocols without that binding, such as `rpcv2Json`, which are counted and get no made-up route, and AWS signing, which asks before sending |
 | AsyncAPI 2 and 3 | One request per operation for a WebSocket, MQTT, Kafka or HTTP server, with an example message. Mesa takes the other side: it sends what the application receives | Other protocols, which are counted, message headers, replies and a second server |
 
-On 2026-12-31 the built CLI read 38 models from Smithy's own OpenAPI converter tests. The methods and paths equal that converter's output in 35. In two, Mesa writes a greedy label without its `+`, and the last has only `rpcv2Json` operations. It also read the public RAML and AsyncAPI example files: those with operations of a supported kind became requests, and none was sent.
+On 2026-12-31 the built CLI read 38 models from Smithy's own OpenAPI converter tests. The methods and paths equal that converter's output in all 37 that have an HTTP binding, greedy labels included. The last has only `rpcv2Json` operations, and Mesa names its protocol and reports that there is nothing to import. It also read the public RAML and AsyncAPI example files: those with operations of a supported kind became requests, and none was sent. Read as whole folders, the public RAML examples gave more: the banking API 21 requests in place of 9, the shopping API 20 in place of 13. Three of the folders still report a skipped part.
 
 ## Apply and undo
 

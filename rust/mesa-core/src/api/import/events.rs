@@ -50,6 +50,15 @@ impl Events {
                 Check::JsonCompare { pointer, .. } => 64 + pointer.len(),
                 Check::JsonEquals { pointer, equals } => pointer.len() + equals.len(),
                 Check::JsonContains { pointer, contains } => pointer.len() + contains.len(),
+                Check::JsonMatches {
+                    pointer: at,
+                    pattern,
+                    ..
+                }
+                | Check::HeaderMatches {
+                    name: at, pattern, ..
+                } => at.len() + pattern.len(),
+                Check::JsonSchema { pointer, schema } => pointer.len() + schema.len(),
                 Check::JsonPointer(text) | Check::StatusIn(text) | Check::BodyContains(text) => {
                     text.len()
                 }
@@ -134,7 +143,7 @@ impl Events {
                 let bare = asserts(&cursor);
                 let jumps = self.hooks.jumps.len();
                 match event["listen"].as_str() {
-                    Some("prerequest") => self.before(&mut cursor)?,
+                    Some("prerequest") => self.before(&mut cursor, &mut scope)?,
                     Some("test") => self.after(&mut cursor, &mut scope)?,
                     _ => return Err(Script),
                 }
@@ -149,9 +158,12 @@ impl Events {
         Ok(())
     }
 
-    fn before(&mut self, c: &mut Cursor<'_>) -> Result<(), Unsupported> {
-        if logged(c, &Scope::default())? {
+    fn before(&mut self, c: &mut Cursor<'_>, scope: &mut Scope) -> Result<(), Unsupported> {
+        if logged(c, scope)? {
             return Ok(());
+        }
+        if c.word(&["const", "let", "var"]).is_some() {
+            return scope.require(c);
         }
         if let Some(rules) = control::skips(c)? {
             self.hooks.skips.extend(rules);
@@ -174,7 +186,7 @@ impl Events {
             c.need(")")?;
             self.hooks.input = Some(Binding { name, source });
         } else {
-            let value = fixed(c)?;
+            let value = fixed(c, scope)?;
             // The last one wins, as in a script.
             self.hooks.sets.retain(|set| set.name != name);
             self.hooks.sets.push(Fixed { name, value });
@@ -353,7 +365,16 @@ impl Events {
 }
 
 /// A literal, or one of the generated values Mesa also has.
-fn fixed(c: &mut Cursor<'_>) -> Result<String, Unsupported> {
+fn fixed(c: &mut Cursor<'_>, scope: &Scope) -> Result<String, Unsupported> {
+    if scope.calls(c, "uuid", ".v4()") || scope.calls(c, "v4", "()") {
+        return Ok("{{$guid}}".into());
+    }
+    if scope.calls(c, "moment", "().toISOString()") {
+        return Ok("{{$isoTimestamp}}".into());
+    }
+    if scope.calls(c, "moment", "().unix()") {
+        return Ok("{{$timestamp}}".into());
+    }
     if c.eat("pm.variables.replaceIn(") {
         let value = c.quoted()?.to_owned();
         c.need(")")?;

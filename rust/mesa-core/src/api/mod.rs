@@ -20,7 +20,9 @@ mod local;
 mod model;
 mod program;
 pub mod protocol;
+mod route;
 mod runner;
+mod schema;
 mod sharing;
 mod snippet;
 mod store;
@@ -250,9 +252,9 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             )
         }
         "api archive" => {
-            let bytes = crate::cli::piped::read_stdin_up_to(import::archive::INPUT_LIMIT + 1)
-                .ok_or_else(|| Failure::usage("Pipe a ZIP archive on stdin."))?;
-            let rows = import::archive::preview(&bytes).map_err(Failure::usage)?;
+            let bytes = crate::cli::piped::read_stdin_up_to(import::batch::INPUT_LIMIT + 1)
+                .ok_or_else(|| Failure::usage("Pipe a ZIP archive or files on stdin."))?;
+            let rows = import::batch::preview(&bytes).map_err(Failure::usage)?;
             let good = rows.iter().filter(|row| row.get("data").is_some()).count();
             let text = format!(
                 "{good} definitions, {} failed. Nothing saved.",

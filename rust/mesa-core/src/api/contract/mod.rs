@@ -21,6 +21,7 @@ use crate::profile::{config, context};
 use crate::shared::{hash::sha256, state::create_atomic};
 pub(super) use expect::{Promise, Target, expect, operation, same_path};
 use snapshot::Snapshot;
+pub(super) use snapshot::target;
 
 #[derive(Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

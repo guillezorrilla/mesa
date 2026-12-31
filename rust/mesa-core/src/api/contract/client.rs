@@ -48,7 +48,7 @@ fn described(label: &str, op: &Operation) -> Value {
     let inside: Vec<String> = path
         .split('{')
         .skip(1)
-        .filter_map(|part| Some(part.split_once('}')?.0.to_owned()))
+        .filter_map(|part| Some(part.split_once('}')?.0.trim_end_matches('+').to_owned()))
         .collect();
     let mut required: Vec<String> = inside.iter().map(|name| format!("path.{name}")).collect();
     let mut places = vec![];

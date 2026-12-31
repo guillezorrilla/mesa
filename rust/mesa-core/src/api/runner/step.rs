@@ -9,10 +9,14 @@ fn label(check: &Check, shown: &str) -> String {
         Check::Status(_) | Check::WithinMs(_) | Check::StatusIn(_) => shown.into(),
         Check::BodyContains(_) => "Body contains text".into(),
         Check::JsonPointer(_) => "JSON contains path".into(),
-        Check::Header { .. } | Check::HeaderContains { .. } => "Header check".into(),
+        Check::Header { .. } | Check::HeaderContains { .. } | Check::HeaderMatches { .. } => {
+            "Header check".into()
+        }
         Check::JsonType { .. } => "JSON type".into(),
         Check::JsonEquals { .. } => "JSON value".into(),
         Check::JsonContains { .. } => "JSON contains value".into(),
+        Check::JsonMatches { .. } => "JSON text pattern".into(),
+        Check::JsonSchema { .. } => "JSON schema".into(),
         Check::JsonCompare { length: true, .. } => "JSON length".into(),
         Check::JsonCompare { .. } => "JSON comparison".into(),
         Check::Not(inner) => format!(

@@ -35,11 +35,14 @@ function target(baseUrl, name, input, headers) {
       }
     }
   }
-  const path = operation.url.replace(/\{([^{}]+)\}/g, (_, key) => {
+  const path = operation.url.replace(/\{([^{}+]+)(\+?)\}/g, (_, key, greedy) => {
     const value = String(input.path[key]);
-    // Dots alone would climb to another path.
-    if (/^\.{1,2}$/.test(value)) throw new TypeError(`${name} cannot use path.${key} "${value}"`);
-    return encodeURIComponent(value);
+    // A greedy one takes several segments. Dots alone would climb to another path.
+    const parts = greedy ? value.split('/') : [value];
+    if (parts.some((part) => /^\.{1,2}$/.test(part))) {
+      throw new TypeError(`${name} cannot use path.${key} "${value}"`);
+    }
+    return parts.map(encodeURIComponent).join('/');
   });
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(input.query ?? {})) {

@@ -54,7 +54,7 @@ def summary(rows):
         and not result["secret_hits"]
     )
     if len(people) < 6:
-        result["claim"] = "nothing: fewer than six participants"
+        result["claim"] = "nothing in general: fewer than six participants, so these numbers only describe their sessions"
     else:
         result["claim"] = "assisted was better" if better else "assisted was not better"
     return result

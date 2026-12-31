@@ -1,7 +1,9 @@
 //! Evaluate saved expectations against the final response. No scripts or shell commands.
 mod evidence;
+pub(super) mod pattern;
 mod suggest;
 
+use super::schema::Schema;
 use super::{Check, JsonType, MASK, Outcome, Response, credential_text, sensitive};
 use serde_json::Value;
 
@@ -20,6 +22,8 @@ impl Check {
             | Self::JsonType { pointer, .. }
             | Self::JsonEquals { pointer, .. }
             | Self::JsonContains { pointer, .. }
+            | Self::JsonMatches { pointer, .. }
+            | Self::JsonSchema { pointer, .. }
             | Self::JsonCompare { pointer, .. } => Some(pointer),
             Self::Not(inner) => inner.pointer(),
             _ => None,
@@ -56,6 +60,7 @@ impl Check {
                 Self::Not(_) | Self::WithinMs(_) | Self::JsonCompare { .. } => {
                     Err("Turn around the comparison itself instead.".into())
                 }
+                Self::JsonSchema { .. } => Err("A schema check cannot be turned around.".into()),
                 _ => inner.validate(),
             },
             Self::JsonCompare {
@@ -101,6 +106,37 @@ impl Check {
                     return Err("Check only that a private header is present.".into());
                 }
                 Ok(())
+            }
+            Self::HeaderMatches {
+                name,
+                pattern: text,
+                ignore_case,
+            } => {
+                if !super::model::token(name) {
+                    return Err("Enter a valid header name.".into());
+                }
+                if sensitive(name) || credential_text(text) {
+                    return Err("Check only that a private header is present.".into());
+                }
+                pattern::compiled(text, *ignore_case).map(|_| ())
+            }
+            Self::JsonMatches {
+                pointer: p,
+                pattern: text,
+                ignore_case,
+            } => {
+                pointer(p)?;
+                if private(p, &Value::Null) || credential_text(text) {
+                    return Err("Check the type of a private field instead of its value.".into());
+                }
+                pattern::compiled(text, *ignore_case).map(|_| ())
+            }
+            Self::JsonSchema { pointer: p, schema } => {
+                pointer(p)?;
+                if credential_text(schema) {
+                    return Err("Leave credentials out of the schema.".into());
+                }
+                Schema::read(schema).map(|_| ())
             }
             Self::JsonPointer(p) if p.is_empty() => {
                 Err("Enter a JSON pointer such as /data/0/id.".into())
@@ -214,7 +250,9 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
             let found = outcome(inner, response, json);
             // `include` throws on a header that is not there, so its opposite fails as well.
             let named = match &**inner {
-                Check::HeaderContains { name, .. } => headers(response, name).next().is_some(),
+                Check::HeaderContains { name, .. } | Check::HeaderMatches { name, .. } => {
+                    headers(response, name).next().is_some()
+                }
                 _ => true,
             };
             let known = named
@@ -226,6 +264,8 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
                         && !value.is_some_and(imprecise)
                         && (!matches!(**inner, Check::JsonContains { .. })
                             || value.is_some_and(|v| v.is_string() || v.is_array()))
+                        && (!matches!(**inner, Check::JsonMatches { .. })
+                            || value.is_some_and(Value::is_string))
                 });
             (
                 format!("Not: {}", found.label),
@@ -339,6 +379,54 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
                 values.iter().any(|value| value.contains(contains)),
             )
         }
+        Check::HeaderMatches {
+            name,
+            pattern: text,
+            ignore_case,
+        } => {
+            let values: Vec<&str> = headers(response, name).collect();
+            let written = written(text, *ignore_case);
+            (
+                format!("Header {name} matches {}", clip(&written)),
+                clip(&written),
+                if values.is_empty() {
+                    "Missing".into()
+                } else {
+                    clip(&values.join(", "))
+                },
+                pattern::compiled(text, *ignore_case)
+                    .is_ok_and(|pattern| values.iter().any(|v| pattern::finds(&pattern, v))),
+            )
+        }
+        Check::JsonMatches {
+            pointer: p,
+            pattern: text,
+            ignore_case,
+        } => {
+            let written = written(text, *ignore_case);
+            (
+                format!("{} matches {}", place(p), clip(&written)),
+                clip(&written),
+                field(p).map_or_else(|| absent(p), |v| shown(p, v)),
+                field(p).and_then(Value::as_str).is_some_and(|value| {
+                    pattern::compiled(text, *ignore_case)
+                        .is_ok_and(|pattern| pattern::finds(&pattern, value))
+                }),
+            )
+        }
+        Check::JsonSchema { pointer: p, schema } => {
+            let fault = match (field(p), Schema::read(schema)) {
+                (None, _) => Some(absent(p)),
+                (_, Err(reason)) => Some(reason),
+                (Some(value), Ok(schema)) => schema.fault(value, ""),
+            };
+            (
+                format!("{} matches the schema", place(p)),
+                "The schema".into(),
+                clip(fault.as_deref().unwrap_or("Matches")),
+                fault.is_none(),
+            )
+        }
         Check::JsonPointer(p) => (
             format!("JSON contains {p}"),
             "Any value".into(),
@@ -385,6 +473,11 @@ fn outcome(check: &Check, response: &Response, json: Option<&Value>) -> Outcome 
         expected,
         actual,
     }
+}
+
+/// A pattern as JavaScript writes it.
+fn written(pattern: &str, ignore_case: bool) -> String {
+    format!("/{pattern}/{}", if ignore_case { "i" } else { "" })
 }
 
 fn place(pointer: &str) -> &str {

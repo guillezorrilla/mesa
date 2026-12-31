@@ -23,7 +23,9 @@ impl Source {
         let unavailable = match check {
             Check::Not(_) => return,
             Check::Status(_) | Check::StatusIn(_) | Check::WithinMs(_) => return,
-            Check::Header { name, .. } | Check::HeaderContains { name, .. } => {
+            Check::Header { name, .. }
+            | Check::HeaderContains { name, .. }
+            | Check::HeaderMatches { name, .. } => {
                 let mut present = false;
                 let mut hidden = false;
                 for header in &response.headers {
@@ -52,14 +54,25 @@ impl Source {
             | Check::JsonType { pointer: p, .. }
             | Check::JsonEquals { pointer: p, .. }
             | Check::JsonContains { pointer: p, .. }
+            | Check::JsonMatches { pointer: p, .. }
+            | Check::JsonSchema { pointer: p, .. }
             | Check::JsonCompare { pointer: p, .. } => {
                 let Some(body) = json else { return };
                 match body.pointer(p) {
                     Some(v) if v == MASK => !matches!(check, Check::JsonPointer(_)),
                     Some(_) if matches!(check, Check::JsonType { .. }) => return,
-                    Some(v) if contains_mask(v) => {
-                        matches!(check, Check::JsonEquals { .. } | Check::JsonContains { .. })
+                    // A mask may stand for what the pattern looks for.
+                    Some(Value::String(s))
+                        if matches!(check, Check::JsonMatches { .. }) && s.contains(MASK) =>
+                    {
+                        true
                     }
+                    Some(v) if contains_mask(v) => matches!(
+                        check,
+                        Check::JsonEquals { .. }
+                            | Check::JsonContains { .. }
+                            | Check::JsonSchema { .. }
+                    ),
                     None if hidden_parent(body, p) => true,
                     _ => return,
                 }
@@ -70,7 +83,9 @@ impl Source {
             result.actual = UNAVAILABLE.into();
         } else if result.actual != UNAVAILABLE {
             result.actual = match check {
-                Check::Header { name, .. } | Check::HeaderContains { name, .. }
+                Check::Header { name, .. }
+                | Check::HeaderContains { name, .. }
+                | Check::HeaderMatches { name, .. }
                     if !super::sensitive(name) =>
                 {
                     MASK

@@ -47,7 +47,6 @@ export function ImportDialog({
     destinationFor,
     assign,
     pending,
-    progress,
     error,
     disabled,
     inspect,
@@ -120,7 +119,7 @@ export function ImportDialog({
           pending && first
             ? 'Checking revision...'
             : pending
-              ? `Reading ${progress} of ${selection.files.length || 1}...`
+              ? 'Reading...'
               : label,
         disabled,
         variant: replace ? 'destructive' : 'default',

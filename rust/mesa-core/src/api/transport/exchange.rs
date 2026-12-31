@@ -277,6 +277,12 @@ fn project(
         | Check::HeaderContains {
             contains: equals, ..
         }
+        | Check::HeaderMatches {
+            pattern: equals, ..
+        }
+        | Check::JsonMatches {
+            pattern: equals, ..
+        }
         | Check::BodyContains(equals) = check
             && unsafe_text(equals)
         {

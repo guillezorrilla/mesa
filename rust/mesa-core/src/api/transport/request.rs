@@ -312,6 +312,8 @@ fn expand(
                 return Err("Request fields cannot contain NUL.".into());
             }
             append(&http::form_encode(value))?;
+        } else if matches!(field, Field::Url) && name.trim().ends_with('+') {
+            append(&crate::api::route::segments(value)?)?;
         } else {
             append(value)?;
             if matches!(field, Field::Url) && value.contains('?') {

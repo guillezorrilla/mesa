@@ -38,7 +38,9 @@ pub(in crate::api) fn parameter(text: &str) -> bool {
     text.strip_prefix(':')
         .or_else(|| text.strip_prefix("{{")?.strip_suffix("}}"))
         .or_else(|| text.strip_prefix('{')?.strip_suffix('}'))
-        .is_some_and(|name| identifier(name.trim()))
+        .map(str::trim)
+        // A greedy one takes several segments.
+        .is_some_and(|name| identifier(name.strip_suffix('+').unwrap_or(name)))
 }
 
 fn route(path: &str) -> String {

@@ -1,6 +1,9 @@
 import type { ApiCheck, ApiJsonType, ApiRelation } from '@mesa/core/browser';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { checkOf, denied, jsonTypes, kinds, relations } from './check';
 
 /** What one test expects. `n` tells its fields from those of the other tests. */
@@ -54,6 +57,41 @@ export function CheckFields({
         value={value}
         onChange={(e) => change({ kind, value: e.target.value })}
       />
+    );
+  const pattern = (kind === 'jsonMatches' || kind === 'headerMatches') && (
+    <>
+      <Input
+        {...field}
+        className="font-mono"
+        aria-label={`Pattern ${n}`}
+        placeholder="^[a-z]+$"
+        value={value.pattern}
+        onChange={(e) => change({ kind, value: { ...value, pattern: e.target.value } } as ApiCheck)}
+      />
+      <Label className="shrink-0 text-xs">
+        <Checkbox
+          checked={value.ignoreCase === true}
+          onCheckedChange={(on) =>
+            change({ kind, value: { ...value, ignoreCase: on === true } } as ApiCheck)
+          }
+        />
+        Ignore case
+      </Label>
+    </>
+  );
+  if (kind === 'headerMatches')
+    return (
+      <>
+        <Input
+          {...field}
+          className="font-mono"
+          aria-label={`Header name ${n}`}
+          placeholder="content-type"
+          value={value.name}
+          onChange={(e) => change({ kind, value: { ...value, name: e.target.value } })}
+        />
+        {pattern}
+      </>
     );
   if (kind === 'header' || kind === 'headerContains')
     return (
@@ -122,10 +160,33 @@ export function CheckFields({
         if (kind === 'jsonType') change({ kind, value: { ...value, pointer: next } });
         else if (kind === 'jsonEquals') change({ kind, value: { ...value, pointer: next } });
         else if (kind === 'jsonCompare') change({ kind, value: { ...value, pointer: next } });
+        else if (kind === 'jsonMatches') change({ kind, value: { ...value, pointer: next } });
+        else if (kind === 'jsonSchema') change({ kind, value: { ...value, pointer: next } });
         else change({ kind, value: { ...value, pointer: next } });
       }}
     />
   );
+  if (kind === 'jsonMatches')
+    return (
+      <>
+        {pointer}
+        {pattern}
+      </>
+    );
+  if (kind === 'jsonSchema')
+    return (
+      <>
+        {pointer}
+        <Textarea
+          aria-label={`Schema ${n}`}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? note : undefined}
+          className="max-h-40 font-mono text-xs"
+          value={value.schema}
+          onChange={(e) => change({ kind, value: { ...value, schema: e.target.value } })}
+        />
+      </>
+    );
   if (kind === 'jsonCompare')
     return (
       <>

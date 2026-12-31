@@ -70,13 +70,8 @@ pub(super) fn route(url: &str) -> (&str, Vec<(String, String)>) {
 
 /// One point per literal part, or none when the paths differ.
 fn path_score(saved: &str, asked: &str) -> Option<u32> {
-    let (saved, asked) = (saved.trim_end_matches('/'), asked.trim_end_matches('/'));
-    if saved.split('/').count() != asked.split('/').count() {
-        return None;
-    }
-    saved
-        .split('/')
-        .zip(asked.split('/'))
+    crate::api::route::aligned(saved.trim_end_matches('/'), asked.trim_end_matches('/'))?
+        .into_iter()
         .try_fold(0, |score, (saved, asked)| {
             if saved == asked {
                 Some(score + 1)

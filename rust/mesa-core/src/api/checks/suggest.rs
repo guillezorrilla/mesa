@@ -75,13 +75,16 @@ fn covers(old: &Check, new: &Check) -> bool {
     match (old, new) {
         (Check::Status(_) | Check::StatusIn(_), Check::Status(_)) => true,
         (
-            Check::Header { name: a, .. } | Check::HeaderContains { name: a, .. },
+            Check::Header { name: a, .. }
+            | Check::HeaderContains { name: a, .. }
+            | Check::HeaderMatches { name: a, .. },
             Check::Header { name: b, .. },
         ) => a.eq_ignore_ascii_case(b),
         (Check::JsonPointer(a), Check::JsonPointer(b))
         | (Check::JsonType { pointer: a, .. }, Check::JsonPointer(b))
         | (Check::JsonEquals { pointer: a, .. }, Check::JsonPointer(b))
-        | (Check::JsonContains { pointer: a, .. }, Check::JsonPointer(b)) => a == b,
+        | (Check::JsonContains { pointer: a, .. }, Check::JsonPointer(b))
+        | (Check::JsonMatches { pointer: a, .. }, Check::JsonPointer(b)) => a == b,
         (Check::JsonType { pointer: a, .. }, Check::JsonType { pointer: b, .. })
         | (Check::JsonEquals { pointer: a, .. }, Check::JsonType { pointer: b, .. })
         | (Check::JsonEquals { pointer: a, .. }, Check::JsonEquals { pointer: b, .. }) => a == b,

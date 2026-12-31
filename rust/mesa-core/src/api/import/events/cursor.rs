@@ -1,5 +1,6 @@
 //! Read tokens of the closed grammar. A comment is blank space and a string is taken as written.
 use crate::api::Unsupported::{self, Script};
+use serde_json::Value;
 
 pub(super) fn line_end(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
@@ -26,6 +27,22 @@ pub(super) fn uncommented(source: &str) -> Option<String> {
             }
         } else if matches!(c, '\'' | '"' | '`') {
             quote = Some(c);
+        } else if c == '/' && out.trim_end().ends_with("match(") {
+            // A pattern can hold quotes and slashes.
+            out.push(c);
+            let mut class = false;
+            loop {
+                let next = chars.next().filter(|c| !line_end(*c))?;
+                out.push(next);
+                match next {
+                    '\\' => out.push(chars.next().filter(|c| !line_end(*c))?),
+                    '[' => class = true,
+                    ']' => class = false,
+                    '/' if !class => break,
+                    _ => {}
+                }
+            }
+            continue;
         } else if c == '/' && chars.peek() == Some(&'/') {
             while chars.next_if(|c| !line_end(*c)).is_some() {}
             continue;
@@ -133,6 +150,67 @@ impl<'a> Cursor<'a> {
         }
         self.0 = &value[len..];
         value[..len].parse().map_err(|_| Script)
+    }
+
+    /// `/pattern/` or `/pattern/i`.
+    pub fn pattern(&mut self) -> Result<(&'a str, bool), Unsupported> {
+        self.need("/")?;
+        let (mut escaped, mut class) = (false, false);
+        let end = self.0.find(|c| {
+            let ends = c == '/' && !escaped && !class;
+            match c {
+                _ if escaped => {}
+                '[' => class = true,
+                ']' => class = false,
+                _ => {}
+            }
+            escaped = c == '\\' && !escaped;
+            ends
+        });
+        let (pattern, rest) = self.0.split_at(end.ok_or(Script)?);
+        self.0 = &rest[1..];
+        let ignore_case = self.0.starts_with('i');
+        self.0 = &self.0[usize::from(ignore_case)..];
+        if self.0.starts_with(word) {
+            return Err(Script);
+        }
+        Ok((pattern, ignore_case))
+    }
+
+    /// An object, a list or a literal, written out in full.
+    pub fn value(&mut self, depth: u8) -> Result<Value, Unsupported> {
+        if depth > 16 {
+            return Err(Script);
+        }
+        if self.eat("[") {
+            let mut items = vec![];
+            while !self.eat("]") {
+                items.push(self.value(depth + 1)?);
+                if !self.eat(",") {
+                    self.need("]")?;
+                    break;
+                }
+            }
+            return Ok(items.into());
+        }
+        if !self.eat("{") {
+            return serde_json::from_str(&self.literal()?).map_err(|_| Script);
+        }
+        let mut fields = serde_json::Map::new();
+        while !self.eat("}") {
+            let quoted = self.0.trim_start().starts_with(['\'', '"']);
+            let key = if quoted { self.quoted()? } else { self.name()? };
+            self.need(":")?;
+            let value = self.value(depth + 1)?;
+            if key == "__proto__" || fields.insert(key.into(), value).is_some() {
+                return Err(Script);
+            }
+            if !self.eat(",") {
+                self.need("}")?;
+                break;
+            }
+        }
+        Ok(fields.into())
     }
 
     /// One JavaScript literal as JSON text. Two spellings of a number would compare as text.

@@ -34,6 +34,7 @@ fn route(path: &str) -> bool {
             let name = part
                 .strip_prefix('{')
                 .and_then(|s| s.strip_suffix('}'))
+                .map(|s| s.strip_suffix('+').unwrap_or(s))
                 .unwrap_or(part);
             (!name.is_empty() || part.is_empty())
                 && name.len() <= 64

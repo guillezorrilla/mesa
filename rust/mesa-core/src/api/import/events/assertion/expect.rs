@@ -1,7 +1,9 @@
 //! What follows `pm.expect(...)`, in Chai's words.
 use super::super::cursor::Cursor;
 use super::super::scope::{Scope, child};
-use super::{Script, Subject, Unsupported, checked, compare, equals, negated, subject, within};
+use super::{
+    Script, Subject, Unsupported, checked, compare, equals, negated, subject, validated, within,
+};
 use crate::api::{Check, JsonType, Relation};
 
 /// A field, or with a second argument the field and its value.
@@ -19,12 +21,35 @@ pub(super) fn property(pointer: String, c: &mut Cursor<'_>) -> Result<Check, Uns
 pub(super) fn expected(c: &mut Cursor<'_>, scope: &Scope) -> Result<Vec<Check>, Unsupported> {
     c.need("pm.expect")?;
     c.need("(")?;
-    let subject = subject(c, scope)?;
+    if let Some(check) = validated(c, scope)? {
+        c.need(")")?;
+        c.need(".")?;
+        c.need("to.be.")?;
+        return c.word(&["true"]).map(|_| vec![check]).ok_or(Script);
+    }
+    let got = scope.got(c)?;
+    let gentle = got.is_some();
+    let subject = match got {
+        Some(pointer) => Subject::Json(pointer),
+        None => subject(c, scope)?,
+    };
     c.need(")")?;
     c.need(".")?;
+    if !gentle && c.eat("to.have.jsonSchema(") {
+        let Subject::Json(pointer) = subject else {
+            return Err(Script);
+        };
+        let schema = scope.schema(c)?;
+        c.need(")")?;
+        return Ok(vec![checked(Check::JsonSchema { pointer, schema })?]);
+    }
     let before = c.eat("not.");
     c.need("to.")?;
     let not = before || c.eat("not.");
+    // Nothing is not a value, and Mesa would call it missing.
+    if gentle && not {
+        return Err(Script);
+    }
     let exists = !not && c.word(&["exist"]).is_some();
     if exists || not && c.eat("be.undefined") {
         let Subject::Json(pointer) = subject else {
@@ -135,6 +160,7 @@ fn claim(subject: Subject, c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
             "includes",
             "contain",
             "contains",
+            "match",
         ])
         .ok_or(Script)?;
     c.need("(")?;
@@ -196,6 +222,23 @@ fn claim(subject: Subject, c: &mut Cursor<'_>) -> Result<Check, Unsupported> {
             checked(Check::JsonContains {
                 pointer,
                 contains: c.literal()?,
+            })?
+        }
+        ("match", subject) if !be => {
+            let (pattern, ignore_case) = c.pattern()?;
+            let pattern = pattern.into();
+            checked(match subject {
+                Subject::Json(pointer) => Check::JsonMatches {
+                    pointer,
+                    pattern,
+                    ignore_case,
+                },
+                Subject::Header(name) => Check::HeaderMatches {
+                    name,
+                    pattern,
+                    ignore_case,
+                },
+                _ => return Err(Script),
             })?
         }
         _ => return Err(Script),

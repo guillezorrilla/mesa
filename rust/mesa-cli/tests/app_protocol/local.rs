@@ -137,6 +137,66 @@ fn api_run_keeps_its_own_cookies_between_steps() {
     assert!(!live.home.join(".mesa/default/api-jar.json").exists());
 }
 
+/// A Smithy route whose last label takes several segments, imported and sent with the real curl.
+#[test]
+fn api_greedy_route_sends_every_segment() {
+    let live = Live::new();
+    let base = http::serve(&live, |req| {
+        Some((
+            200,
+            String::new(),
+            json!({"line":req.line}).to_string().into(),
+        ))
+    });
+    loopback_curl(&live);
+    let model = r#"$version: "2"
+namespace harbor
+service Charts { version: "1", operations: [ReadChart] }
+@readonly
+@http(method: "GET", uri: "/ports/{port}/charts/{chart+}/tiles")
+operation ReadChart { input := { @required @httpLabel port: String, @required @httpLabel chart: String } }
+"#;
+    let preview = live.said(&["api", "import", "--json"], model, &[]);
+    let request = &preview["data"]["collections"][0]["requests"][0];
+    assert_eq!(
+        request["url"], "{{baseUrl}}/ports/{{port}}/charts/{{chart+}}/tiles",
+        "{preview}"
+    );
+    let with = |chart: &str| {
+        let row = |key: &str, value: &str| json!({"key":key,"value":value,"enabled":true,"description":""});
+        let input = json!({"request":request,"variables":[
+            row("baseUrl", &base), row("port", "kelp"), row("chart+", chart)]});
+        send(&live, &input)
+    };
+    let sent = with("north/bay 7/a?b#c");
+    let body: Value =
+        serde_json::from_str(sent["data"]["body"].as_str().unwrap_or("null")).unwrap();
+    assert_eq!(
+        body["line"], "GET /ports/kelp/charts/north/bay%207/a%3Fb%23c/tiles HTTP/1.1",
+        "{sent}"
+    );
+    // A dot segment would reach another route, so nothing is sent.
+    let climbed = with("north/../../admin");
+    assert!(climbed.to_string().contains("segment"), "{climbed}");
+
+    let mut saved = request.clone();
+    saved["examples"] = json!([{"id":"a","name":"Chart","method":"GET","url":request["url"],"status":200,
+        "responseBody":"tiles"}]);
+    started(
+        &live,
+        &["api", "mock"],
+        json!({"requests":[saved]}),
+        |next, _| {
+            let url = next()["url"].as_str().unwrap().to_owned();
+            let get = |path: &str| ask(&url, &format!("GET {path} HTTP/1.1\r\nHost: HOST\r\n\r\n"));
+            assert!(get("/ports/kelp/charts/north/bay/7/tiles").ends_with("tiles"));
+            next();
+            assert!(get("/ports/kelp/charts/tiles").starts_with("HTTP/1.1 404"));
+            next();
+        },
+    );
+}
+
 #[test]
 fn api_unix_socket_reaches_a_real_socket() {
     let live = Live::new();

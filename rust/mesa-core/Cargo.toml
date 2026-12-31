@@ -40,6 +40,7 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled", 
 tokio-postgres = "0.7"
 tokio-postgres-rustls = "0.14"
 # Filters over a captured response.
+regex = "1"
 serde_json_path = "0.7"
 sxd-document = "0.3"
 sxd-xpath = "0.4"

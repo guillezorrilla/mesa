@@ -85,20 +85,17 @@ export const apiCommands = {
     () => ['api', 'import'],
     (source) => source,
   ),
-  'api.archive': commandWithStdin<string, ApiImportMember[]>(
+  /** A ZIP as base64, or files that may name one another. */
+  'api.archive': commandWithStdin<
+    { zip: string } | { files: { file: string; text: string }[] },
+    ApiImportMember[]
+  >(
     () => ['api', 'archive'],
-    (encoded) => `base64:${encoded}`,
+    (input) => ('zip' in input ? `base64:${input.zip}` : JSON.stringify(input)),
   ),
   'api.export': commandWithStdin<ApiCollection, object>(
     () => ['api', 'export'],
     (collection) => JSON.stringify(collection),
-  ),
-  'api.reconcile': commandWithStdin<
-    (Pick<ApiImport, 'sourceKind' | 'references'> & { postmanId?: string })[],
-    NonNullable<ApiImport['references']>[]
-  >(
-    () => ['api', 'plan'],
-    (sources) => JSON.stringify({ sources }),
   ),
   'api.plan': commandWithStdin<ApiPlanInput, ApiPlanRow[]>(
     () => ['api', 'plan'],

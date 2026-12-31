@@ -25,7 +25,11 @@ pub(super) fn prepare(
     let mut parameters = HashSet::new();
     for node in [op, item] {
         for param in node["parameters"].as_array().into_iter().flatten() {
-            let name = text(&param["name"]);
+            let place = text(&param["in"]);
+            let mut name = text(&param["name"]);
+            if place == "path" {
+                name = name.strip_suffix('+').unwrap_or(name);
+            }
             if name.is_empty()
                 || !name
                     .bytes()
@@ -34,12 +38,17 @@ pub(super) fn prepare(
                 warn(warnings, "Skipped unsupported or referenced parameters.");
                 continue;
             }
-            let input = format!("{{{{{name}}}}}");
-            if !parameters.insert((text(&param["in"]), name)) {
+            let mut input = format!("{{{{{name}}}}}");
+            if !parameters.insert((place, name)) {
                 continue;
             }
-            match text(&param["in"]) {
-                "path" => (),
+            match place {
+                "path" => {
+                    let greedy = format!("{{{{{name}+}}}}");
+                    if request.url.contains(&greedy) {
+                        input = greedy;
+                    }
+                }
                 "query" if param["required"] == true => {
                     request
                         .url

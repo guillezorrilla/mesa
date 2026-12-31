@@ -6,10 +6,13 @@ export const kinds: Record<ApiCheck['kind'], string> = {
   statusIn: 'Status is one of',
   header: 'Header equals',
   headerContains: 'Header contains',
+  headerMatches: 'Header matches pattern',
   jsonType: 'JSON type is',
   jsonEquals: 'JSON value equals',
   jsonContains: 'JSON value contains',
+  jsonMatches: 'JSON text matches pattern',
   jsonCompare: 'JSON number compares',
+  jsonSchema: 'JSON matches schema',
   jsonPointer: 'JSON contains path',
   bodyContains: 'Body contains',
   withinMs: 'Response within (ms)',
@@ -22,9 +25,11 @@ export const relations: Record<ApiRelation, string> = {
   atMost: 'is at most',
   equal: 'is',
 };
-/** The checks that may be turned around: a comparison has its own opposite, and time has none. */
+/** The checks that may be turned around: a comparison has its own opposite, time and a schema none. */
 export const denied = (kind: ApiCheck['kind']) =>
-  kind !== 'not' && kind !== 'withinMs' && kind !== 'jsonCompare';
+  !['not', 'withinMs', 'jsonCompare', 'jsonSchema'].includes(kind);
+const patternOf = (value: { pattern: string; ignoreCase?: boolean }) =>
+  `/${value.pattern}/${value.ignoreCase ? 'i' : ''}`;
 
 /** A check as a row reads it: what it looks at, how it compares, and what it expects. */
 export function wordsOf({
@@ -44,6 +49,8 @@ export function wordsOf({
       return value.equals ? [value.name, 'equals', value.equals] : [value.name, 'is present'];
     case 'headerContains':
       return [value.name, 'contains', value.contains];
+    case 'headerMatches':
+      return [value.name, 'matches', patternOf(value)];
     case 'jsonPointer':
       return [value, 'is present'];
     case 'jsonType':
@@ -52,6 +59,10 @@ export function wordsOf({
       return [value.pointer || 'Body', 'equals', value.equals];
     case 'jsonContains':
       return [value.pointer || 'Body', 'contains', value.contains];
+    case 'jsonMatches':
+      return [value.pointer || 'Body', 'matches', patternOf(value)];
+    case 'jsonSchema':
+      return [value.pointer || 'Body', 'matches schema', value.schema];
     case 'jsonCompare':
       return [
         `${value.length ? 'Length of ' : ''}${value.pointer || 'body'}`,
@@ -86,6 +97,8 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
       : from?.kind === 'jsonType' ||
           from?.kind === 'jsonEquals' ||
           from?.kind === 'jsonContains' ||
+          from?.kind === 'jsonMatches' ||
+          from?.kind === 'jsonSchema' ||
           from?.kind === 'jsonCompare'
         ? from.value.pointer
         : '/id';
@@ -104,6 +117,12 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
       return { kind, value: { name: 'content-type', equals: '' } };
     case 'headerContains':
       return { kind, value: { name: 'content-type', contains: 'application/json' } };
+    case 'headerMatches':
+      return { kind, value: { name: 'content-type', pattern: '^application/json' } };
+    case 'jsonMatches':
+      return { kind, value: { pointer, pattern: '^[a-z]+$' } };
+    case 'jsonSchema':
+      return { kind, value: { pointer: '', schema: '{"type":"object"}' } };
     case 'jsonType':
       return { kind, value: { pointer, type: 'string' } };
     case 'jsonEquals':
@@ -119,6 +138,15 @@ export function checkOf(kind: ApiCheck['kind'], from?: ApiCheck): ApiCheck {
 
 const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
 const badPath = (path: string) => !/^(\/([^~]|~[01])*)?$/.test(path) || path.length > 512;
+
+const badPattern = (pattern: string) => {
+  try {
+    new RegExp(pattern);
+    return pattern ? undefined : 'Enter a pattern such as ^[a-z]+$.';
+  } catch {
+    return 'Complete the pattern, such as ^[a-z]+$.';
+  }
+};
 
 /** What to correct as it is typed. Mesa's own rules have the last word when it runs or saves. */
 export function problemOf({ kind, value }: ApiCheck): string | undefined {
@@ -140,6 +168,9 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
     case 'headerContains':
       if (!/^[\w!#$%&'*+.^`|~-]+$/.test(value.name)) return 'Enter a valid header name.';
       return value.contains ? undefined : 'Enter text to find in the header.';
+    case 'headerMatches':
+      if (!/^[\w!#$%&'*+.^`|~-]+$/.test(value.name)) return 'Enter a valid header name.';
+      return badPattern(value.pattern);
     case 'jsonPointer':
       return !value || badPath(value) ? 'Use a path such as /items/0/id.' : undefined;
     case 'not':
@@ -151,9 +182,18 @@ export function problemOf({ kind, value }: ApiCheck): string | undefined {
     case 'jsonType':
     case 'jsonEquals':
     case 'jsonContains':
+    case 'jsonMatches':
+    case 'jsonSchema':
       if (badPath(value.pointer))
         return 'Use a path such as /items/0/id, or leave it empty for the whole body.';
-      if (kind !== 'jsonType') {
+      if (kind === 'jsonMatches') return badPattern(value.pattern);
+      if (kind === 'jsonSchema') {
+        try {
+          JSON.parse(value.schema);
+        } catch {
+          return 'Use JSON for the schema, such as {"type":"object"}.';
+        }
+      } else if (kind !== 'jsonType') {
         try {
           JSON.parse(kind === 'jsonEquals' ? value.equals : value.contains);
         } catch {

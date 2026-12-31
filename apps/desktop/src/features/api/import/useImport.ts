@@ -1,11 +1,10 @@
-import type { ApiWorkspace } from '@mesa/core/browser';
+import type { ApiImportMember, ApiWorkspace } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
 import { readBase64 } from '../readBase64';
 import type { SessionDraft } from '../sessionDraft';
 import type { locationFields } from '../sharing/HandoffFields';
 import { inventoryFiles, type Preview } from './inventory';
-import { protectBatch } from './review';
 import { usePlan } from './usePlan';
 
 type Source = 'files' | 'paste' | 'migration';
@@ -34,7 +33,6 @@ export function useImport(
   const files = visible.map(({ file }) => file);
   const text = mode === 'paste' ? pasted : '';
   const [preview, setPreview] = useState<Preview[] | undefined>(draft ? [draft] : undefined);
-  const [progress, setProgress] = useState(0);
 
   const plan = usePlan(workspace, preview, workspaces);
   const [allowPartial, setAllowPartial] = useState(false);
@@ -61,7 +59,6 @@ export function useImport(
     if (new Blob([text]).size > limits.perFileMiB * mib)
       return setError(`Paste a definition up to ${limits.perFileMiB} MiB.`);
     setError('');
-    setProgress(1);
     start(async () => {
       if (git) {
         const result = await call('api.handoff', {
@@ -81,13 +78,12 @@ export function useImport(
         ]);
         return;
       }
-      const results: Preview[] = [];
       const archive = files[0];
       if (archive && /\.zip$/i.test(archive.name)) {
         try {
           const bytes = await readBase64(archive);
           if (!form.isConnected) return;
-          const result = await call('api.archive', bytes);
+          const result = await call('api.archive', { zip: bytes });
           if (!result.ok) return setError(result.error.message);
           const entries = inventoryFiles(result.data);
           const handoff = entries.some((p) => p.data?.handoff);
@@ -103,65 +99,50 @@ export function useImport(
         return;
       }
       const decoder = new TextDecoder('utf-8', { fatal: true });
-      for (const input of files.length ? files : [text]) {
-        if (!form.isConnected) return;
-        const file = typeof input === 'string' ? 'Pasted definition' : path(input);
-        setProgress(results.length + 1);
-        if (
-          typeof input !== 'string' &&
-          !/\.(json|ya?ml|raml|smithy|xml|jmx|curl)$/i.test(input.name)
-        ) {
-          results.push({
-            file,
-            error: 'Expected a JSON, YAML, RAML, Smithy, XML, JMX or cURL file.',
-          });
-          continue;
-        }
+      const read: { file: string; text?: string }[] = [];
+      for (const input of files) {
         try {
-          const definition =
-            typeof input === 'string' ? input : decoder.decode(await input.arrayBuffer());
-          if (!form.isConnected) return;
-          const result = await call('api.import', definition);
-          if (result.ok) {
-            const data = result.data;
-            const empty =
-              !data.collections.length &&
-              !data.environments.length &&
-              data.sourceKind !== 'Workspace';
-            results.push({
-              file,
-              data,
-              definition: data.handoff ? definition : undefined,
-              error: empty ? 'No definitions found.' : undefined,
-            });
-          } else results.push({ file, error: result.error.message || 'Preview failed.' });
+          read.push({ file: path(input), text: decoder.decode(await input.arrayBuffer()) });
         } catch {
-          results.push({ file, error: 'Could not read this file as UTF-8.' });
+          read.push({ file: path(input) });
         }
       }
-      if (results.length > 1 && results.some(({ data }) => data?.references?.length)) {
-        if (!form.isConnected) return;
-        const result = await call(
-          'api.reconcile',
-          results.map(({ data }) => ({
-            sourceKind: data?.sourceKind,
-            postmanId:
-              data?.workspaceId ??
-              data?.collections[0]?.postmanId ??
-              data?.environments[0]?.postmanId,
-            references: data?.references,
-          })),
-        );
+      if (!files.length) read.push({ file: 'Pasted definition', text });
+      if (!form.isConnected) return;
+      const known = read.flatMap(({ file, text }) => (text === undefined ? [] : [{ file, text }]));
+      const [only] = known;
+      let rows: ApiImportMember[] = [];
+      // Files chosen together can name one another, so they are read together.
+      if (read.length > 1 && only) {
+        const result = await call('api.archive', { files: known });
         if (!result.ok) return setError(result.error.message);
-        for (const [i, { data }] of results.entries()) {
-          if (!data?.references) continue;
-          const resolved = result.data[i];
-          if (resolved?.length !== data.references.length)
-            return setError('Incomplete inventory. Preview again.');
-          data.references = resolved;
-        }
+        rows = result.data;
+      } else if (only) {
+        const result = await call('api.import', only.text);
+        rows = [
+          result.ok
+            ? { file: only.file, data: result.data }
+            : { file: only.file, error: result.error.message || 'Preview failed.' },
+        ];
       }
-      setPreview(inventoryFiles(protectBatch(results)));
+      let next = 0;
+      const results = read.map(({ file, text }): Preview => {
+        if (text === undefined) return { file, error: 'Could not read this file as UTF-8.' };
+        const { data, error } = rows[next++] ?? { error: 'Preview failed.' };
+        const empty =
+          data &&
+          !data.collections.length &&
+          !data.environments.length &&
+          data.sourceKind !== 'Workspace' &&
+          data.sourceKind !== 'Part';
+        return {
+          file,
+          data,
+          definition: data?.handoff ? text : undefined,
+          error: empty ? 'No definitions found.' : error,
+        };
+      });
+      setPreview(inventoryFiles(results));
     });
   }
 
@@ -273,7 +254,6 @@ export function useImport(
     pending,
     planning: plan.pending,
     error: error || plan.error,
-    progress,
     disabled,
     inspect,
     apply,

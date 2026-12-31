@@ -131,7 +131,7 @@ impl Unsupported {
         match self {
             Self::Script => "Unsupported script or hook",
             Self::Package => {
-                "Unavailable package. Only the built-in lodash.get mapping is supported"
+                "Unavailable package. Only lodash.get, uuid.v4, tv4.validate and the time from moment have a built-in equivalent"
             }
             Self::Visualizer => "Unsupported visualizer. Only the status template is supported",
             Self::Completion => "Unsupported completion. Use done() or setTimeout(done, 0 to 1000)",

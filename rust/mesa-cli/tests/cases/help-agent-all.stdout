@@ -97,7 +97,7 @@ Example: `cat collection.json | mesa api import --json`
 
 ### `mesa api archive`
 
-Preview a Postman ZIP on stdin in memory without sending or saving
+Preview a ZIP on stdin, or files that name one another, without sending or saving
 
 Example: `cat export.zip | mesa api archive --json`
 

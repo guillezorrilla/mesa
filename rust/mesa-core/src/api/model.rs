@@ -204,6 +204,32 @@ pub enum Check {
         relation: Relation,
         than: f64,
     },
+    /// Text that a JavaScript pattern finds something in.
+    JsonMatches {
+        pointer: String,
+        pattern: String,
+        #[serde(
+            default,
+            rename = "ignoreCase",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        ignore_case: bool,
+    },
+    HeaderMatches {
+        name: String,
+        pattern: String,
+        #[serde(
+            default,
+            rename = "ignoreCase",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        ignore_case: bool,
+    },
+    /// `schema` is the JSON text of a JSON Schema.
+    JsonSchema {
+        pointer: String,
+        schema: String,
+    },
     /// Passes when the inner check, read from the same response, does not.
     Not(Box<Check>),
 }

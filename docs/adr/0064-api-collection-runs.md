@@ -1,7 +1,7 @@
 # ADR-0064: API Studio translates a bounded subset of Postman events
 
 Status: accepted
-Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs. Amended again 2026-12-30: comparisons, lengths, `not`, and literal or generated pre-request values. Amended 2026-12-31: next and skipped requests, and more of the everyday assertions
+Date: 2026-12-29, amended 2026-12-30 (#1882): wider assertion grammar, captures that last for the run, private values for one origin, NDJSON, reports, repeated steps and load runs. Amended again 2026-12-30: comparisons, lengths, `not`, and literal or generated pre-request values. Amended 2026-12-31: next and skipped requests, more of the everyday assertions, patterns, JSON Schema and three more packages
 
 ## Context
 
@@ -20,7 +20,7 @@ Rust checks every selected request before starting curl. A blocked request stops
 | Pre-request hooks | One dataset column mapped to a variable, and up to 16 literal or generated values (a UUID, the time) for this run |
 | Next and skipped requests | `setNextRequest` and `skipRequest`, always or under one condition, as typed rules checked before the first send. At most 1000 requests a run |
 | Post-response hooks | Up to 32 assertions, named scalar captures, one status view and bounded completion waits |
-| Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
+| Packages | Built-in equivalents of single calls: `lodash.get`, `uuid.v4`, `tv4.validate` and the time from `moment`. No package installation or package code |
 | Async completion | A done callback immediately or after a constant delay. No event loop, promises or extra network calls |
 | Visualizers | One fixed status template rendered as a native Mesa badge. No HTML, custom templates or browser scripts |
 
@@ -66,17 +66,28 @@ The translator reads the common shapes below. Comments, optional semicolons, `co
 | `.to.not.` before any of the other body checks | Does not pass. It also fails when the value is missing or the body is not JSON, where Postman would throw |
 | `pm.test.skip(...)` | Nothing |
 | `pm.variables.set('id', pm.variables.replaceIn('{{$guid}}'))`, `new Date().toISOString()`, `Math.floor(Date.now() / 1000)` in a pre-request event | A new value for each request |
+| `.to.match(/^ship-\d+$/i)` on a body path or a header | JSON text or header matches a pattern |
+| `pm.response.to.have.jsonSchema(schema)`, `pm.expect(body).to.have.jsonSchema(schema)`, `tv4.validate(body, schema)` expected to be true, with the schema written out in the script | JSON matches schema |
+| `_.get(body, 'a.b')` as the value of an assertion without `not` | The check of that path |
+| `uuid.v4()`, `moment().toISOString()`, `moment().unix()` in a pre-request event, after `require` | A new value for each request |
 | `tests['name'] = responseCode.code === 200` | The matching check |
 | `pm.environment.set`, `pm.collectionVariables.set`, `pm.globals.set`, `pm.variables.set` from a body path | A capture for the rest of the run |
 | `console.log` with plain arguments | Nothing |
 
 Still blocked, each for a reason:
 
-- `match`: JavaScript's patterns differ from any engine Mesa has, and a pattern from someone else can take unbounded time.
+- A pattern with lookaround, back references, hex or named escapes, text outside ASCII or a flag other than `i`, and one on the raw body text.
+- A schema with a keyword outside the [list below](#patterns-and-schemas), one built by code, and the opposite of a schema check.
 - `pm.sendRequest`: a call that appears nowhere in the reviewed list. Add it as a request of the collection.
-- `pm.require` and packages other than lodash.get: code of a third party.
+- `pm.require` and packages or calls other than those above: code of a third party.
 - Assertions or captures under a condition, and loops: a check that did not run would look like one that passed.
 - A comparison after `not`, a comparison with a sensitive field, and a test that asserts nothing, as it would always pass.
+
+### Patterns and schemas
+
+`match` was blocked at first, as JavaScript's patterns differ from other engines and a pattern from someone else can take unbounded time. Both reasons now have an answer. Mesa rewrites a closed ASCII subset, character class by character class, for the Rust `regex` engine, which never backtracks. `$` stays the end of the text, `\d`, `\w` and `\b` stay ASCII, `\s` is JavaScript's own list and a character outside the basic plane counts as two. A pattern has at most 256 bytes and 1 MiB compiled. What the two engines could read differently is refused. A value that is not text fails, where JavaScript would turn it into text first.
+
+A schema is read as data, never run. It may use `type`, `required`, `properties`, `additionalProperties`, `items`, `minItems`, `maxItems`, `enum`, `minimum`, `maximum`, `minLength`, `maxLength` and `pattern`. Any other keyword that would check something is refused, so nothing passes that a full validator would fail. The Kafka client checks records with the same code.
 
 ### Next and skipped requests
 

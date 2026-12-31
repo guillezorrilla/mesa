@@ -770,3 +770,124 @@ printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$body"
         last.take(4)
     );
 }
+
+#[test]
+fn api_postman_scripts_match_patterns_schemas_and_packages() {
+    let live = Live::new();
+    live.tool(
+        "curl",
+        "cat >request; printf 'HTTP/1.1 200 OK\\r\\nContent-Type: application/json; charset=utf-8\\r\\n\\r\\n'; cat response",
+    );
+    fs::write(
+        live.cwd.join("response"),
+        r#"{"id":"SHIP-204","crew":4,"home":{"port":"Kelp Bay"},"site":"https://harbor.test/a"}"#,
+    )
+    .unwrap();
+    let run = |listen: &str, script: &str| {
+        let data = import(
+            &live,
+            json!([{"name":"One","request":if listen == "test" { "https://harbor.invalid/one" } else { "https://harbor.invalid/{{call}}/{{at}}" },
+                "event":[{"listen":listen,"script":{"exec":script}}]}]),
+            json!({}),
+        );
+        let plan = json!({"collection":data["collections"][0]});
+        let (code, out, _) = live.run(&["api", "run", "--json"], &plan.to_string(), &[]);
+        (code, serde_json::from_str::<Value>(&out).unwrap())
+    };
+    let ship = "{type: 'object', required: ['id'], properties: {id: {type: 'string', pattern: '^SHIP-'}, crew: {type: 'integer', maximum: 9,},}}";
+    for holds in [
+        r"pm.expect(pm.response.json().id).to.match(/^ship-\d{3}$/i);",
+        r"pm.expect(pm.response.json().site).to.match(/^https?:\/\/['a-z.]+\//); // a comment",
+        r"pm.expect(pm.response.json().id).to.not.match(/^ship/);",
+        "pm.expect(pm.response.headers.get('Content-Type')).to.match(/^application\\/json/);",
+        "pm.expect(_.get(pm.response.json(), 'home.port')).to.eql('Kelp Bay');",
+        &format!(
+            "const schema = {ship}; pm.test('t', () => {{ pm.response.to.have.jsonSchema(schema); }});"
+        ),
+        &format!("const body = pm.response.json(); pm.expect(body).to.have.jsonSchema({ship});"),
+        &format!("tests['t'] = tv4.validate(pm.response.json(), {ship});"),
+        &format!(
+            "const schema = {ship}; pm.test('t', () => {{ pm.expect(tv4.validate(pm.response.json(), schema)).to.be.true; }});"
+        ),
+    ] {
+        let (code, out) = run("test", holds);
+        assert_eq!(code, Some(0), "{holds}\n{out}");
+        assert!(out["data"]["steps"][0]["outcomes"][0]["passed"] == true);
+    }
+    // Each is the twin of one above that must fail.
+    for fails in [
+        r"pm.expect(pm.response.json().id).to.match(/^ship-\d{3}$/);",
+        r"pm.expect(pm.response.json().crew).to.not.match(/x/);",
+        "pm.expect(pm.response.headers.get('Content-Type')).to.match(/json$/);",
+        "pm.expect(pm.response.headers.get('X-Berth')).to.not.match(/a/);",
+        "pm.expect(_.get(pm.response.json(), 'home.berth')).to.eql('Kelp Bay');",
+        "pm.response.to.have.jsonSchema({type: 'object', required: ['berth']});",
+        "tests['t'] = tv4.validate(pm.response.json(), {properties: {crew: {type: 'string'}}});",
+    ] {
+        let (code, out) = run("test", fails);
+        assert_eq!(code, Some(1), "{fails}\n{out}");
+    }
+    for (listen, blocked) in [
+        (
+            "test",
+            r"pm.expect(pm.response.json().id).to.match(/(?=SHIP)/);",
+        ),
+        (
+            "test",
+            r"pm.expect(pm.response.json().id).to.match(/ship/gi);",
+        ),
+        ("test", "pm.expect(pm.response.text()).to.match(/ship/);"),
+        (
+            "test",
+            "pm.expect(_.get(pm.response.json(), 'home.berth')).to.not.eql(1);",
+        ),
+        (
+            "test",
+            "pm.expect(_.get(pm.response.json(), 'home.port', 'x')).to.eql('x');",
+        ),
+        ("test", "pm.response.to.have.jsonSchema({oneOf: []});"),
+        (
+            "test",
+            "pm.response.to.not.have.jsonSchema({type: 'object'});",
+        ),
+        (
+            "test",
+            "const schema = {type: kind()}; pm.response.to.have.jsonSchema(schema);",
+        ),
+        (
+            "test",
+            "pm.expect(tv4.validate(pm.response.json(), {})).to.be.false;",
+        ),
+        ("prerequest", "pm.variables.set('call', uuid.v4());"),
+        (
+            "prerequest",
+            "const uuid = require('uuid'); pm.variables.set('call', uuid.v1());",
+        ),
+        (
+            "prerequest",
+            "const moment = require('moment'); pm.variables.set('at', moment().add(1, 'day').unix());",
+        ),
+        (
+            "prerequest",
+            "pm.sendRequest('https://harbor.invalid/token', () => {});",
+        ),
+        (
+            "prerequest",
+            "const x = require('./local'); pm.variables.set('call', 'a');",
+        ),
+    ] {
+        let (code, out) = run(listen, blocked);
+        assert_eq!(code, Some(2), "{blocked}\n{out}");
+    }
+    for script in [
+        "const uuid = require('uuid'); const moment = require('moment'); pm.variables.set('call', uuid.v4()); pm.variables.set('at', moment().unix());",
+        "const { v4: made } = require('uuid'); pm.variables.set('call', made()); pm.variables.set('at', 1);",
+    ] {
+        run("prerequest", script);
+        let sent = fs::read_to_string(live.cwd.join("request")).unwrap();
+        let url = sent.split("harbor.invalid/").nth(1).unwrap();
+        let (call, at) = url.split_once('/').unwrap();
+        assert!(call.len() == 36 && call.as_bytes()[14] == b'4', "{url}");
+        assert!(at.starts_with(|c: char| c.is_ascii_digit()), "{url}");
+    }
+}
