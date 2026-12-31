@@ -18,7 +18,14 @@ import { SendDialog } from '../editor/SendDialog';
 import { sendDetails } from '../editor/send/sendDetails';
 import { UrlField } from '../editor/UrlField';
 import type { Offer } from './Catalog';
-import { acceptsMessages, addressHint, canDescribe, isProgram, signsIn } from './client';
+import {
+  acceptsMessages,
+  addressHint,
+  canDescribe,
+  isProgram,
+  signsIn,
+  tableQuery,
+} from './client';
 import { EventPanel } from './EventPanel';
 import { LiveMessage } from './LiveMessage';
 import { LoginSection } from './LoginSection';
@@ -96,7 +103,7 @@ export function ProtocolPanel({
       });
       setTab('request');
     } else if ('table' in offer) {
-      onChange({ ...request, body: `SELECT * FROM "${offer.table.replaceAll('"', '""')}"` });
+      onChange({ ...request, body: tableQuery(request.url, offer.table) });
       setTab('request');
     }
   }

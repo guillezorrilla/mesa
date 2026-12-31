@@ -66,6 +66,12 @@ export function StudioHeader({
   const openingRequest = useRef(false);
   const apart = !!studioWindow?.side;
   const tools = useId();
+  const more = useRef<HTMLButtonElement>(null);
+  /** From its button, as a dialog gives the keyboard back to what had it and a menu row is gone. */
+  const openFromTools = (kind: Parameters<typeof setDialog>[0]) => {
+    more.current?.focus();
+    setDialog(kind);
+  };
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 @max-[54rem]/studio:gap-1 @max-[54rem]/studio:px-2">
       <div className="mr-1 flex items-center gap-2 border-r pr-3">
@@ -166,6 +172,7 @@ export function StudioHeader({
           </Button>
         )}
         <IconButton
+          ref={more}
           icon={Ellipsis}
           label="More API tools"
           className="active:bg-picked"
@@ -182,7 +189,7 @@ export function StudioHeader({
                 key={kind}
                 popoverTarget={tools}
                 popoverTargetAction="hide"
-                onClick={() => setDialog(kind)}
+                onClick={() => openFromTools(kind)}
               >
                 <Icon /> {name}
               </MenuRow>
@@ -192,7 +199,7 @@ export function StudioHeader({
             popoverTarget={tools}
             popoverTargetAction="hide"
             disabled={s.busy}
-            onClick={() => (s.dirty ? setDialog('reload') : s.reload())}
+            onClick={() => (s.dirty ? openFromTools('reload') : s.reload())}
           >
             <RefreshCw /> Reload library
           </MenuRow>

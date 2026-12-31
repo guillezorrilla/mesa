@@ -55,6 +55,16 @@ export function addressHint(client: ApiProtocol) {
   }
 }
 
+const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+/** Reads one listed table. PostgreSQL lists each with its schema in front. */
+export function tableQuery(url: string, table: string) {
+  const dot = url.trim().startsWith('postgres:') ? table.indexOf('.') : -1;
+  const name =
+    dot < 0 ? quoted(table) : `${quoted(table.slice(0, dot))}.${quoted(table.slice(dot + 1))}`;
+  return `SELECT * FROM ${name}`;
+}
+
 /** What a confirmation is about, in words. */
 export function confirmation(client: ApiProtocol, url: string) {
   if (isProgram(client, url))

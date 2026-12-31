@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import type { LocalKind } from './localServer';
 import { useLocalServer } from './useLocalServer';
 
-const names = { mock: 'Mock server on', capture: 'Capture on' };
+const names = { mock: 'Mock on', capture: 'Capture on' };
 
 /** Says that a local server still runs, and opens it. */
 export function RunningServers({ open }: { open: (kind: LocalKind) => void }) {

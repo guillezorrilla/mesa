@@ -130,7 +130,7 @@ test('a saved response becomes an example the mock server answers with until it 
 
   // It runs on while the dialog is closed, and shows its state when opened again.
   await click(button('Close'));
-  await click(button('Mock server on'));
+  await click(button('Mock on'));
   expect(selectOf('Answer with')?.value).toBe('disconnect');
   await click(button('Stop'));
   expect(s.follows.calls.filter(([name]) => name === 'close')).toHaveLength(1);

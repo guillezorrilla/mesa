@@ -28,12 +28,14 @@ export function ServerBar({
       )}
       <ErrorLine>{server.error}</ErrorLine>
       <div className="flex flex-wrap items-center gap-2">
+        {/* Keyed, or a Stop that ends at once turns into the submit button under the same click. */}
         {stopped ? (
-          <Button type="submit" size="sm" disabled={disabled}>
+          <Button key="start" type="submit" size="sm" disabled={disabled}>
             {start}
           </Button>
         ) : (
           <Button
+            key="stop"
             type="button"
             size="sm"
             variant="outline"

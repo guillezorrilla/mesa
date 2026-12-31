@@ -16,6 +16,7 @@ import {
   tab,
 } from '@/lib/testing';
 import { initialSettings } from '../editor/settings';
+import { tableQuery } from './client';
 import { ProtocolPanel } from './ProtocolPanel';
 
 let current: ApiRequest;
@@ -62,6 +63,13 @@ async function panel(client: ApiProtocol, url: string, part: Partial<ApiRequest>
     });
   return { push, last: () => JSON.parse(sent.at(-1) ?? 'null') };
 }
+test('a listed table is read by its own name, with its schema on PostgreSQL', () => {
+  expect(tableQuery('postgres://127.0.0.1/port', 'public.ship')).toBe(
+    'SELECT * FROM "public"."ship"',
+  );
+  expect(tableQuery('sqlite:/tmp/port.db', 'a."b')).toBe('SELECT * FROM "a.""b"');
+});
+
 const text = () => document.body.textContent ?? '';
 
 test('a database is asked for its tables, then one becomes the query whose rows show', async () => {

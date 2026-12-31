@@ -2,6 +2,8 @@
 
 A request's tests run when it is sent. `mesa api check --json` and **Run on response** run them again on a captured response, without sending anything. Each one shows what it expects and what the response gave. The pencil opens its fields in the row.
 
+A test looks at the status (one, or a list such as `200, 2xx`), a header, the response time, text in the body or a JSON path. At a path it can check that it exists, its type, its value, what it contains, or compare a number or the length of a list or text. **Does not pass** turns a check around. It still fails when there is nothing to look at, such as a missing path or a body that is not JSON.
+
 ## Suggestions
 
 `mesa api check` also suggests tests, as **Generate tests** does in the app. Each has a `from`:
