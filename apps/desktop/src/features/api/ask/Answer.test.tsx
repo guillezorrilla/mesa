@@ -473,6 +473,18 @@ test('chat tabs keep one draft on A and three independent chats on B across anot
   expect(labelled('Remove response')).toBeUndefined();
   expect(button('Add response')).toBeDefined();
   expect(prompts).toHaveLength(1);
+  expect(labelled('Close Chat 1')).toBeUndefined();
+  // Closing one keeps the others' names, drafts and place.
+  await act(async () => switchEnvironment(''));
+  await attached();
+  await click(labelled('Close Chat 1'));
+  expect(tab('Chat 1')).toBeUndefined();
+  expect(tab('Chat 2')?.getAttribute('aria-selected')).toBe('true');
+  expect(goal()?.value).toBe('Second draft');
+  await click(labelled('Close Chat 2'));
+  expect(tab('Chat 3')?.getAttribute('aria-selected')).toBe('true');
+  expect(goal()?.value).toBe('Third draft');
+  expect(labelled('Close Chat 3')).toBeUndefined();
 });
 
 test('sidebar actions prepare editable proposals without sending or losing a follow-up', async () => {

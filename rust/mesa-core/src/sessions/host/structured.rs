@@ -11,6 +11,7 @@ use crate::agents::one_by_one::{self, OneByOne};
 use crate::agents::reading::prompt_readers::{
     Asked, asked_question, asked_questions, tool_summary,
 };
+use crate::agents::reading::turns;
 use crate::cli::dispatch::Call;
 use crate::sessions::answer::questions::{self, Replies};
 use crate::sessions::window::tmux::Failed;
@@ -360,6 +361,15 @@ fn prompt_of(id: &str, w: &Waiting, agent: &str) -> Value {
         && let Some(plan) = w.input["plan"].as_str()
     {
         p.insert("plan".into(), json!(plan));
+    }
+    if let Some(input) = w.input.as_object()
+        && let Some(Some((added, removed, hunk))) = turns::edit_of(&w.tool, input)
+    {
+        let all = input.get("replace_all") == Some(&Value::Bool(true));
+        p.insert(
+            "edit".into(),
+            json!({"added": added, "removed": removed, "hunk": hunk, "all": all}),
+        );
     }
     p.insert("options".into(), json!(options));
     Value::Object(p)

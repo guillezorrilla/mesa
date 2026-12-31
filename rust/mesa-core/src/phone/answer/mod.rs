@@ -481,6 +481,8 @@ fn prompt(call: &Call, id: &str, questions: bool) -> Result<Value, String> {
     }
     if let Some(map) = prompt.as_object_mut() {
         map.remove("session");
+        // The phone's card shows the file alone.
+        map.remove("edit");
     }
     Ok(prompt)
 }

@@ -779,4 +779,28 @@ mod tests {
                 .is_none()
         );
     }
+
+    #[test]
+    fn an_edit_to_allow_is_in_its_prompt() {
+        let asked = |tool: &str, input: Value| {
+            let line = json!({"at": "x", "event": {"type": "control_request", "request_id": "r1",
+                "request": {"subtype": "can_use_tool", "tool_name": tool, "input": input}}})
+            .to_string();
+            crate::sessions::host::structured::journal_prompt(&[&line], "s", "claude")
+                .unwrap()
+                .unwrap()
+        };
+        let edit = json!({"file_path": "/w/a.py", "old_string": "x\ny", "new_string": "x\nz", "replace_all": true});
+        let prompt = asked("Edit", edit);
+        assert_eq!(prompt["summary"], "/w/a.py");
+        assert_eq!(
+            prompt["edit"],
+            json!({"added": 1, "removed": 1, "hunk": [" x", "-y", "+z"], "all": true})
+        );
+        assert!(
+            asked("Bash", json!({"command": "ls"}))
+                .get("edit")
+                .is_none()
+        );
+    }
 }

@@ -197,6 +197,25 @@ test('a session not waiting shows no card and reads nothing', async () => {
   expect(calls.filter((c) => c[1] === 'prompt')).toEqual([]);
 });
 
+test('an edit to allow shows its lines, and says what they leave out', async () => {
+  const edit = {
+    added: 3,
+    removed: 1,
+    hunk: [' crew = 0', '-if not crew:', '+if crew is None:'],
+    all: true,
+  };
+  const { bridge } = fakeBridge({
+    prompt: () => envelope({ ...permission, tool: 'Edit', summary: '/w/ships.py', edit }),
+  });
+  const byTestId = await renderWithMesa(<PromptCard row={asking} />, bridge);
+  const card = byTestId('session-prompt')[0];
+  expect(card?.textContent).toContain('/w/ships.py');
+  const changes = card?.querySelector('[aria-label="Changes"]');
+  expect(changes?.textContent).toBe(edit.hunk.join(''));
+  expect(card?.textContent).toContain('Replaces every match in the file.');
+  expect(card?.textContent).toContain('Changed lines not shown: 2.');
+});
+
 test('a plan to start on reads as Markdown in its card', async () => {
   const plan = '## Paint the boat\n\n1. Sand it\n2. Paint it';
   const { bridge } = fakeBridge({

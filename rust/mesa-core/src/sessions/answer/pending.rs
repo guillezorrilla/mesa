@@ -181,6 +181,9 @@ fn said(data: &Value) -> String {
         ));
         return text.join("\n");
     }
+    for line in data["edit"]["hunk"].as_array().into_iter().flatten() {
+        text.push(format!("  {}", s(line)));
+    }
     for o in data["options"].as_array().into_iter().flatten() {
         text.push(format!("  {}: {}", s(&o["id"]), s(&o["label"])));
     }
