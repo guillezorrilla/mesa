@@ -7,6 +7,7 @@ import {
   click,
   deferred,
   envelope,
+  failure,
   fakeBridge,
   managedRow,
   PROJECTS,
@@ -23,7 +24,11 @@ const answer = 'The handler requires a note.';
 const other = 'Unrelated answer';
 
 let leave = () => {};
-function Draft(props: { checkout?: string; onSession: (id: string) => void }) {
+function Draft(props: {
+  checkout?: string;
+  unlinked?: boolean;
+  onSession: (id: string) => void;
+}) {
   const threads = useThreads(['draft']);
   const [left, setLeft] = useState(false);
   leave = () => setLeft(true);
@@ -32,7 +37,7 @@ function Draft(props: { checkout?: string; onSession: (id: string) => void }) {
     <AskDialog
       {...threads}
       thread={{ ...threads.thread, kind: 'investigate' }}
-      source={{ project: 'lantern-cove', checkout: props.checkout }}
+      source={props.unlinked ? undefined : { project: 'lantern-cove', checkout: props.checkout }}
       request={{
         id: 'a',
         name: 'Create order',
@@ -162,4 +167,69 @@ test.each([
   expect(opened[1]?.join(' ')).toContain('Make note optional');
   expect(opened[1]?.join(' ')).not.toContain('mode');
   expect(onSession.mock.calls).toEqual(leaves ? [] : [['mender']]);
+});
+
+test.each([
+  ['starts in the project the chat already has', false],
+  ['asks for the project when the chat has none', true],
+])('fix in code %s, without another question', async (_, unlinked) => {
+  const opened: string[][] = [];
+  const asks: { project: boolean; ask: Record<string, unknown> }[] = [];
+  const { bridge } = fakeBridge({
+    'api investigate': (args, input) => {
+      const ask = JSON.parse(input ?? '{}');
+      asks.push({ project: args.includes('--project=lantern-cove'), ask });
+      return envelope({
+        attachments: [],
+        suggestion: question,
+        revision: 'r1',
+        prompt: ask.question,
+      });
+    },
+    open: (args) => {
+      opened.push([...args]);
+      // The first try at a fix is refused.
+      if (opened.length === 2) return failure('No room for another session.');
+      return envelope({ id: opened.length === 1 ? 'reef' : 'mender' });
+    },
+    chat: () =>
+      envelope({
+        count: 2,
+        more: false,
+        messages: [
+          { id: 'ours', from: 'you', text: question, turnId: 't1', at },
+          { id: 'reply', from: 'agent', text: answer, turnId: 't1', at },
+        ],
+      }),
+    'api proposal': () => envelope({ kind: 'none' }),
+  });
+  const onSession = vi.fn();
+  await renderWithMesa(<Draft unlinked={unlinked} onSession={onSession} />, bridge);
+  await attached();
+  await click(button('Start session'));
+  await attached();
+  await click(button('Fix in code'));
+  if (unlinked) {
+    expect(opened).toHaveLength(1);
+    expect(button('Start fix session')?.disabled).toBe(true);
+    const dialog = document.querySelector('[data-testid="api-fix-project"]');
+    await click(dialog?.querySelector<HTMLButtonElement>('[aria-label^="Project"]') ?? undefined);
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) =>
+        each.textContent?.includes('lantern-cove'),
+      ),
+    );
+    await click(button('Start fix session'));
+  }
+  await attached();
+  expect(document.body.textContent).toContain('No room for another session.');
+  expect(onSession).not.toHaveBeenCalled();
+  await click(button(unlinked ? 'Start fix session' : 'Fix in code'));
+  await attached();
+  expect(asks.at(-1)).toMatchObject({ project: true, ask: { kind: 'fix', answer } });
+  const last = opened.at(-1)?.join(' ');
+  expect(last).toContain('--worktree -- lantern-cove');
+  expect(last).toContain(question);
+  expect(document.querySelectorAll('[role="tab"]')).toHaveLength(1);
+  expect(onSession.mock.calls).toEqual([['mender']]);
 });

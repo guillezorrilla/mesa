@@ -1,18 +1,17 @@
 import type { TreeRow } from '@mesa/core';
 import { type ApiProposal, type ApiRequest, GENERAL_PROJECT } from '@mesa/core/browser';
 import { Undo2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Notice } from '@/components/status/Notice';
-import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { useAct } from '@/lib/calls/useAct';
-import { useCall } from '@/lib/calls/useCommand';
 import type { Conversation, Turn } from './threads';
 import type { useProposal } from './useProposal';
+import { useStartFix } from './useStartFix';
 
 const same = (a: ApiRequest | undefined, b: ApiRequest) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -160,50 +159,18 @@ function FixTask(props: {
   onSession: (id: string) => void;
 }) {
   const { conversation, turn } = props;
-  const call = useCall();
   const { act, acting } = useAct();
   const tests = turn.kind === 'tests';
   const [task, setTask] = useState(props.task);
-  // Gone once the person closed or left this chat: the session then starts without taking them to it.
-  const panel = useRef<HTMLElement>(null);
-  const started = (id: string) => {
-    const here = !!panel.current;
-    props.onTurn({ fix: id });
-    if (here) props.onSession(id);
-  };
   const [error, setError] = useState<string>();
+  const startFix = useStartFix({ ...props, onError: setError });
   const start = () =>
     act(async () => {
       setError(undefined);
-      if (!(await props.confirm())) return undefined;
-      const { project, checkout, runsWith } = conversation;
-      // A linked checkout is already held by this session. Hand the approved task back to it.
-      if (checkout) {
-        const sent = await call('sessions.send', { id: conversation.session, prompt: task });
-        if (!sent.ok) {
-          setError(sent.error.message);
-          return undefined;
-        }
-        started(conversation.session);
-        return warningOf(sent.data);
-      }
-      const opened = await call('sessions.open', {
-        project,
-        worktree: true,
-        agent: runsWith.agent || undefined,
-        model: runsWith.model || undefined,
-        goal: task,
-      });
-      if (!opened.ok) {
-        setError(opened.error.message);
-        return undefined;
-      }
-      started(opened.data.id);
-      return warningOf(opened.data);
+      return (await props.confirm()) ? startFix(conversation, task) : undefined;
     });
   return (
     <section
-      ref={panel}
       aria-label={tests ? 'Test task' : 'Fix task'}
       className="grid gap-2 rounded-lg border bg-panel p-3"
     >

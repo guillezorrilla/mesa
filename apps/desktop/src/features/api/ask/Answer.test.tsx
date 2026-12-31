@@ -524,10 +524,8 @@ test('sidebar actions prepare editable proposals without sending or losing a fol
   await fill(goal(), 'Keep my question');
   await click(button('Fix request'));
   expect(goal()?.value).toContain('smallest correction');
-  await click(button('Generate regression test'));
+  await click(button('Regression test'));
   expect(goal()?.value).toContain('regression test');
-  await click(button('Fix in code'));
-  expect(goal()?.value).toContain('code fix');
   await click(button('Ask'));
   expect(goal()?.value).toBe('Keep my question');
   await fill(goal(), 'fix it');

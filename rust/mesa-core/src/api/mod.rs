@@ -450,7 +450,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
             };
             if call.name == "api investigate" {
                 let ask = serde_json::from_str(&input()?).map_err(|_| {
-                    Failure::usage("Pipe JSON with a kind (ask, investigate or tests) and optional question, request, response and error on stdin.")
+                    Failure::usage("Pipe JSON with a kind (ask, investigate, tests or fix) and optional question, request, response and error on stdin.")
                 })?;
                 let asked = investigate::ask(&ask, code.as_ref())?;
                 let text = asked["prompt"].as_str().map_or_else(

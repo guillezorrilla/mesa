@@ -29,6 +29,7 @@ import { AskComposer } from './ask/AskComposer';
 import { ChatTabs } from './ask/ChatTabs';
 import { ConversationPanel } from './ask/ConversationPanel';
 import { CoveragePanel } from './ask/CoveragePanel';
+import { FixInCode } from './ask/FixInCode';
 import { FollowUpActions } from './ask/FollowUpActions';
 import { changeTurn } from './ask/threads';
 import { type AskProps, useAsk } from './ask/useAsk';
@@ -76,6 +77,7 @@ export function AskDialog(
     go();
   };
   const openSession = (id: string) => leave(() => props.onSession(id));
+  const last = active?.turns.at(-1);
   const earlier = thread.conversations.filter((each) => each !== s.active);
   // In-memory exchanges disappear on restart. Keep their sessions reachable here.
   // Beside a conversation, only the ones still going, as a closed chat's may be.
@@ -287,7 +289,7 @@ export function AskDialog(
             onFile={(project, file) => leave(() => props.onFile(project, file))}
           />
         )}
-        {request && active?.turns.at(-1)?.reply && !s.earlierExchange && (
+        {request && active && last?.reply && !s.earlierExchange && (
           <FollowUpActions
             canEdit={s.canEditRequest}
             disabled={s.acting || s.waits || s.working}
@@ -296,7 +298,17 @@ export function AskDialog(
               else change(() => ({ kind }));
               goal.current?.focus();
             }}
-          />
+          >
+            <FixInCode
+              {...props}
+              key={last.id}
+              ask={s}
+              conversation={active}
+              turn={last}
+              onTurn={(patch) => change((now) => changeTurn(now, active.session, last.id, patch))}
+              onSession={openSession}
+            />
+          </FollowUpActions>
         )}
         {s.kind === 'tests' && s.preview && (
           <CoveragePanel
@@ -334,7 +346,7 @@ export function AskDialog(
           {request && (s.active || s.kind !== 'ask') && (
             <fieldset
               aria-label="Question type"
-              className="flex min-w-0 shrink-0 flex-wrap gap-1.5 px-3 pt-2"
+              className="flex min-w-0 shrink-0 flex-wrap gap-1.5 px-3 py-2"
             >
               {kinds.map(([kind, label, Icon]) => (
                 <Button

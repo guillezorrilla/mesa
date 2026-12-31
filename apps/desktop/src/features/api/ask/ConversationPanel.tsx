@@ -156,7 +156,14 @@ function TurnView({
               block={(code, language) =>
                 rendered &&
                 language === `mesa-${proposal}` &&
-                answer.trimEnd().endsWith([language, code, '```'].join('\n')) && <span hidden />
+                answer.trimEnd().endsWith([language, code, '```'].join('\n')) ? (
+                  <span hidden />
+                ) : (
+                  // Sentences, not code: they wrap.
+                  language === 'mesa-fix' && (
+                    <p className="whitespace-pre-wrap rounded-lg border bg-muted/40 p-3">{code}</p>
+                  )
+                )
               }
               link={(href, children) =>
                 /^https?:/i.test(href) ? (
