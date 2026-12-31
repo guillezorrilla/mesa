@@ -178,6 +178,13 @@ export const apiCommands = {
     () => ['api', 'filter'],
     (input) => JSON.stringify(input),
   ),
+  'api.browserTest': commandWithStdin<
+    ApiCollection,
+    { code: string; pages: number; calls: number }
+  >(
+    () => ['api', 'browser-test'],
+    (collection) => JSON.stringify(collection),
+  ),
   'api.jar': commandWithStdin<ApiJarAction, ApiJar>(
     () => ['api', 'jar'],
     (action) => JSON.stringify(action),

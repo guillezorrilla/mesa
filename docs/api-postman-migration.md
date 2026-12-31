@@ -2,7 +2,7 @@
 
 Open Import, then Migrate from Postman. Include one folder per source workspace under a common root, or select individual files. Mesa uses the first differing folder for bulk routing. The destination selector on each file overrides the folder. Folder names never grant access or identify a collection.
 
-Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 2.0 and 3, and cURL. Globals become an environment.
+Choose a ZIP or up to 200 files, 8 MiB each and 32 MiB total. A ZIP is limited to 8 MiB compressed, 200 entries and 10,000 requests. Mesa reads it in memory and rejects unsafe paths and nested archives. For one definition, Files and Paste text also accept Postman v2.x, OpenAPI 2.0 and 3, cURL and the exports of [other API tools](#other-api-tools). Globals become an environment.
 
 ## Inventory
 
@@ -26,6 +26,22 @@ Copy preview report includes planned outcomes even when no drafts can be added. 
 - Saved examples come with their status, headers and text body, up to 20 a request and 1 MiB each. Credentials are masked. Binary bodies and cookies are left out.
 - Redirect, protocol and timeout settings carry over. Turning TLS verification off does not, and is counted as unsupported.
 - An OpenAPI file gives required query and header inputs, a JSON body from its example or schema, sign-in and a status test. References inside the file are followed. References to other files or hosts are skipped with a warning.
+
+## Other API tools
+
+Files, Paste text and `mesa api import` also read these exports. Each becomes a collection by the rules above: credentials are cleared, file paths are dropped and nothing runs.
+
+| Tool | File | What comes over | What is only counted |
+| --- | --- | --- | --- |
+| Insomnia | Version 4 in JSON or YAML, version 5 in YAML | Folders, requests, path parameters, sign-in kinds. The base environment becomes the collection's variables, and each sub environment an environment | Cookies, folder variables, unit tests, API specifications, gRPC and WebSocket requests |
+| Hoppscotch | Collection or environment JSON, one or a list | Folders, requests, GraphQL, inherited headers. A request's own variables are written where it uses them | Folder variables, saved responses |
+| Thunder Client | Collection or environment JSON | Folders, base URL, path parameters, tests for one status code | Other tests hold the request for review |
+| SoapUI, ReadyAPI | Project XML in one file | SOAP envelopes with their action, REST resources with their parameters, project properties | Test case steps, assertions, mock services |
+| JMeter | Test plan `.jmx` | HTTP samplers with the defaults, headers and variables around them, status code assertions | Threads, loops, timers, listeners, disabled elements, requests under a condition |
+
+A request that needs the other tool to work, through a script, a template tag, a function or a value from another step, stays blocked until a person reviews it, as a Postman script does. XML with a DTD is refused.
+
+On 2026-12-30 exports from the public repositories of Insomnia, Hoppscotch, SoapUI and JMeter, and three public Thunder Client collections, were read with the built CLI. Every request in them was found, except one JMeter sampler whose method is a JMeter function, which the report counts. They were not sent. `api_tools_exports_import_and_run` imports and sends invented ones. No ReadyAPI file was available: its support rests on the shared project format. The name field of a Thunder Client environment was not checked against a real file.
 
 ## Apply and undo
 

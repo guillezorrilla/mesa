@@ -13,8 +13,9 @@ pub(super) mod plan;
 mod postman;
 #[cfg(test)]
 mod tests;
+mod tools;
 
-const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, or an OpenAPI 2.0 or 3 document in JSON or YAML.";
+const UNSUPPORTED: &str = "Expected a cURL command, Postman v2 collection, globals or environment in JSON, an OpenAPI 2.0 or 3 document, or an export from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI or JMeter.";
 
 const SOURCE_LIMIT: usize = 8 << 20;
 const EXPANSION_LIMIT: usize = 8 << 20;
@@ -90,7 +91,15 @@ fn definition(input: &str) -> Result<Import, String> {
         }
         return curl::parse(source);
     }
+    let mut preview = Import::default();
+    if source.starts_with('<') {
+        tools::read_xml(source, &mut preview)?;
+        return Ok(preview);
+    }
     let (doc, is_json) = document(input)?;
+    if let Some(read) = tools::read(&doc, &mut preview) {
+        return read.map(|()| preview);
+    }
     if is_json && let Some(handoff) = super::sharing::preview(&doc) {
         return handoff;
     }
@@ -102,7 +111,6 @@ fn definition(input: &str) -> Result<Import, String> {
     } else {
         &doc
     };
-    let mut preview = Import::default();
     let warnings = &mut preview.warnings;
     if doc.get("openapi").is_some() || doc.get("swagger").is_some() {
         preview.collections.push(openapi::import(doc, warnings)?);

@@ -101,6 +101,9 @@ test('a database is asked for its tables, then one becomes the query whose rows 
   expect(s.last()).toMatchObject({ describe: false });
   expect(text()).toContain('1 row, and more were left out');
   expect(text()).toContain('NULL');
+  // The file is what a collection run takes as its dataset.
+  await click(button('Save rows'));
+  expect(text()).toContain('rows.json');
 });
 
 test('a streamed model reply grows in place, and a stdio server names the command it starts', async () => {

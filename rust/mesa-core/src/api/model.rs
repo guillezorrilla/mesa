@@ -384,7 +384,7 @@ impl Default for Settings {
 pub(super) fn openapi_method(method: &str) -> bool {
     matches!(
         method,
-        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace"
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options" | "trace" | "query"
     )
 }
 

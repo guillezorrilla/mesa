@@ -43,6 +43,9 @@ pub(in crate::api) fn collection(
                 "Skipped OpenAPI references. No references are resolved.",
             );
         }
+        if item.get("additionalOperations").is_some() {
+            warn(warnings, "Skipped OpenAPI operations with custom methods.");
+        }
         for (method, op) in operations {
             if !super::super::model::openapi_method(method) {
                 continue;

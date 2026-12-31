@@ -101,7 +101,7 @@ export function ImportDialog({
               : `Preview what will be added to ${workspace.name}.`
             : selection.mode === 'migration'
               ? 'Preview your export locally, then assign files to workspaces.'
-              : `Preview a Mesa handoff, Postman v2, OpenAPI 3 or cURL in ${workspace.name}.`
+              : `Preview a Mesa handoff, OpenAPI, cURL or an export from another API tool in ${workspace.name}.`
       }
       onCancel={close}
       dirty={selection.dirty}

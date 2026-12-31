@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ApiRequest, ApiRun } from '@mesa/core/browser';
 import { act, useState } from 'react';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import {
   attached,
   button,
@@ -101,7 +101,9 @@ test('collection run sends only the selected requests with rows from a file', as
   expect(document.body.textContent).toContain('Leave this setup?');
   await click(button('Stay'));
   await load(new File(['ship'], 'rows.txt'));
-  expect(document.body.textContent).toContain('Choose a .csv, .json, .ndjson or .jsonl file.');
+  expect(document.body.textContent).toContain(
+    'Choose a .csv, .json, .ndjson, .jsonl or .xlsx file.',
+  );
   const text = '[{"ship":"one"},{"ship":"two"}]';
   await load(new File([' \n\t'], 'blank.csv'));
   expect(document.body.textContent).toContain('The dataset is empty.');
@@ -118,9 +120,15 @@ test('collection run sends only the selected requests with rows from a file', as
   await fill('api-run-data', 'ship\nTyped');
   expect(button('Run selection')?.disabled).toBe(false);
   await load(slow);
+  await load(new File(['PK'], 'rows.xlsx'));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain('first sheet of this workbook'),
+  );
   await load(new File([text], 'rows.json'));
   await act(async () => pending.resolve(undefined));
-  expect(document.body.textContent).not.toContain('Choose a .csv, .json, .ndjson or .jsonl file.');
+  expect(document.body.textContent).not.toContain(
+    'Choose a .csv, .json, .ndjson, .jsonl or .xlsx file.',
+  );
   expect(document.body.textContent).toContain('rows.json');
 
   await click(button('Run selection'));

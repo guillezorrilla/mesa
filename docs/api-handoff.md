@@ -22,6 +22,8 @@ printf '%s\n' '{"repository":"/work/fleet","spec":"openapi.yaml","base":"main","
 
 Repeat with the returned `data.snapshot` as `snapshot` and an `action` of `draft`, `append` or `export`. For `append`, an optional `selected` array names missing operations such as `POST /ships`. Use `exportHtml` for offline HTML, `exportSdk` for JavaScript and `exportCli` for curl. A changed input requires another review.
 
+On 2026-12-30 the exported JavaScript, run by Node, and the exported curl file, run by a shell, sent the same three calls to a loopback server: a GET, a DELETE with a path value and a POST with its JSON body.
+
 For working tree edits omit `target`. Supply `native` instead of `collection` to select a v3 folder. Repeat the same input with the snapshot and the fields below. A successful write returns `data.written`, the relative file to inspect with Git.
 
 | Action | Additional fields | Result |

@@ -26,25 +26,32 @@ export function RunDataPanel({ data }: { data: Dataset }) {
             <option value="csv">CSV</option>
             <option value="json">JSON</option>
             <option value="ndjson">NDJSON</option>
+            {data.format === 'xlsx' && <option value="xlsx">Excel</option>}
           </NativeSelect>
         </div>
       </div>
-      <Textarea
-        id="api-run-data"
-        rows={8}
-        spellCheck={false}
-        autoComplete="off"
-        className="max-h-72 bg-panel font-mono text-xs"
-        value={data.text}
-        onChange={(e) => data.setText(e.target.value)}
-        placeholder={
-          {
-            csv: 'ship,port\nKelp,West',
-            json: '[{"ship":"Kelp","port":"West"}]',
-            ndjson: '{"ship":"Kelp","port":"West"}',
-          }[data.format]
-        }
-      />
+      {data.format === 'xlsx' ? (
+        <p id="api-run-data" className="rounded-md border bg-panel p-3">
+          Rows come from the first sheet of this workbook. Its first row names the columns.
+        </p>
+      ) : (
+        <Textarea
+          id="api-run-data"
+          rows={8}
+          spellCheck={false}
+          autoComplete="off"
+          className="max-h-72 bg-panel font-mono text-xs"
+          value={data.text}
+          onChange={(e) => data.setText(e.target.value)}
+          placeholder={
+            {
+              csv: 'ship,port\nKelp,West',
+              json: '[{"ship":"Kelp","port":"West"}]',
+              ndjson: '{"ship":"Kelp","port":"West"}',
+            }[data.format]
+          }
+        />
+      )}
       <p className="text-xs text-muted-foreground">
         Use trusted data. Each row can change the destination URL and overrides matching variables
         for this run only. Leave blank to run once. Maximum 1,000 steps.

@@ -6,7 +6,7 @@ export type ApiRun = {
   folder: string;
   order: string[];
   captures: Record<string, string>;
-  dataset?: { format: 'csv' | 'json' | 'ndjson'; text: string };
+  dataset?: { format: 'csv' | 'json' | 'ndjson' | 'xlsx'; text: string };
   /** Private values for `connection.origin` only, never saved or reported. */
   once?: ApiPair[];
   connection?: ApiConnection;

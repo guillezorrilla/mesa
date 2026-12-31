@@ -239,3 +239,31 @@ test('a response filter shows the matches and says when a query is wrong', async
   await click(button('Filter'));
   expect(response()).toContain('Check the JSONPath.');
 });
+
+test('a collection with a captured page saves a browser test for it', async () => {
+  const seen = (name: string, type: string) => ({
+    ...ship,
+    examples: [
+      {
+        id: 'e',
+        name,
+        method: 'GET',
+        url: ship.url,
+        status: 200,
+        responseHeaders: [{ key: 'Content-Type', value: type, enabled: true, description: '' }],
+      },
+    ],
+  });
+  const asked: string[] = [];
+  const answers = {
+    'api browser-test': (_: unknown, input?: string) => {
+      asked.push(JSON.parse(input ?? '').id);
+      return envelope({ code: '// test', pages: 1, calls: 0 });
+    },
+  };
+  await studio(seen('Page', 'text/html; charset=utf-8'), answers);
+  await click(document.querySelector<HTMLElement>('[aria-label="Open Fleet"]') ?? button('Fleet'));
+  await click(button('Save browser test'));
+  expect(asked).toEqual(['c']);
+  expect(document.body.textContent).toContain('mesa-browser.spec.ts');
+});

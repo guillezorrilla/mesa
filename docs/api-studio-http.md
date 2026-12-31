@@ -39,6 +39,14 @@ A condition makes calls fail on purpose: `delayMs`, `status`, `malformed` (half 
 
 `mesa api capture` passes calls from this Mac to one approved origin for 1 to 60 minutes. It reads `{"origin":"https://api.example","minutes":10,"port":0}` after `ready`. Point the client at the printed address in place of the origin, or use it as a plain HTTP proxy for an http origin. Any other destination gets 403 and is only counted. Each exchange is printed as a request with an example. Credentials become variables and response secrets are masked, and nothing is saved until you add it to a collection.
 
+### A browser test from what was captured
+
+Open your app in a browser at the capture address, then add the calls to a collection. **Save browser test**, or `mesa api browser-test < collection.json > app.spec.ts`, writes a Playwright test. It opens each captured page again and expects the same JSON calls with the same statuses and top-level fields. Values are never written into it. Calls made after a click are listed as comments, as a capture does not see the click. Mesa writes the file and never runs it. `BASE_URL` chooses the app under test.
+
+On 2026-12-30 headless Chromium opened an invented app through a real capture. Playwright 1.66.1 passed the written test against the same app, and failed it with the missing field named after the app renamed one.
+
+### Limits
+
 It does not intercept HTTPS made for another address, install a certificate, change the Mac's proxy settings or follow WebSockets.
 
 ## Regression evidence

@@ -164,3 +164,13 @@ fn import_guard_limits_shared_paths_before_copying_them() {
     };
     assert!(budget.request(0).is_err());
 }
+
+#[test]
+fn openapi_3_2_query_imports_and_custom_methods_are_reported() {
+    let read = parse(
+        r#"{"openapi":"3.2.0","paths":{"/ships":{"query":{},"additionalOperations":{"LINK":{}}}}}"#,
+    )
+    .unwrap();
+    assert_eq!(read.collections[0].requests[0].method, "QUERY");
+    assert!(read.warnings.iter().any(|w| w.contains("custom methods")));
+}

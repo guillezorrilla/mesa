@@ -194,6 +194,11 @@
       "example": "echo '{\"origin\":\"http://127.0.0.1:3000\",\"minutes\":10}' | mesa api capture"
     },
     {
+      "name": "api browser-test",
+      "summary": "Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields",
+      "example": "cat collection.json | mesa api browser-test > app.spec.ts"
+    },
+    {
       "name": "api check",
       "summary": "Test a captured response against checks JSON from stdin and suggest more checks, without sending a request",
       "flags": {
@@ -210,7 +215,7 @@
     },
     {
       "name": "api run",
-      "summary": "Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation",
+      "summary": "Run a collection from stdin in order, with optional folder, dataset (csv, json, ndjson or xlsx), variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation",
       "example": "cat run.json | mesa api run --json"
     },
     {

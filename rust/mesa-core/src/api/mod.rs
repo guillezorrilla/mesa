@@ -1,6 +1,7 @@
 //! API Studio keeps a profile's definitions separate from each live request.
 
 pub(crate) mod automation;
+mod browser_test;
 mod checkout;
 mod checks;
 mod contract;
@@ -194,6 +195,7 @@ fn run(call: &Call) -> Result<ExitCode, Failure> {
         "api jar" => jar::command(&jars()?, &input()?)?,
         "api mock" => return local::mock(),
         "api capture" => return local::capture(),
+        "api browser-test" => browser_test::command(&input()?)?,
         "api schema" => return protocol::schema(call, &input()?),
         "api protocol" => return protocol::run(call),
         "api automation" => {

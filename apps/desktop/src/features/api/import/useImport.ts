@@ -1,6 +1,7 @@
 import type { ApiWorkspace } from '@mesa/core/browser';
 import { useState, useTransition } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import { readBase64 } from '../readBase64';
 import type { SessionDraft } from '../sessionDraft';
 import type { locationFields } from '../sharing/HandoffFields';
 import { inventoryFiles, type Preview } from './inventory';
@@ -10,14 +11,6 @@ import { usePlan } from './usePlan';
 type Source = 'files' | 'paste' | 'migration';
 
 export const limits = { files: 200, perFileMiB: 8, totalMiB: 32 };
-function encoded(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-    reader.onerror = () => reject(Error('Could not read ZIP.'));
-    reader.readAsDataURL(file);
-  });
-}
 
 const mib = 1024 * 1024;
 const path = (file: File) => file.webkitRelativePath || file.name;
@@ -92,7 +85,7 @@ export function useImport(
       const archive = files[0];
       if (archive && /\.zip$/i.test(archive.name)) {
         try {
-          const bytes = await encoded(archive);
+          const bytes = await readBase64(archive);
           if (!form.isConnected) return;
           const result = await call('api.archive', bytes);
           if (!result.ok) return setError(result.error.message);
@@ -114,8 +107,8 @@ export function useImport(
         if (!form.isConnected) return;
         const file = typeof input === 'string' ? 'Pasted definition' : path(input);
         setProgress(results.length + 1);
-        if (typeof input !== 'string' && !/\.(json|ya?ml|curl)$/i.test(input.name)) {
-          results.push({ file, error: 'Expected a JSON, YAML or cURL file.' });
+        if (typeof input !== 'string' && !/\.(json|ya?ml|xml|jmx|curl)$/i.test(input.name)) {
+          results.push({ file, error: 'Expected a JSON, YAML, XML, JMX or cURL file.' });
           continue;
         }
         try {
@@ -197,7 +190,7 @@ export function useImport(
           if (!prior) continue;
           try {
             const current = /\.zip$/i.test(file.name)
-              ? await encoded(file)
+              ? await readBase64(file)
               : new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
             if (current !== prior) return setError(changed);
           } catch {

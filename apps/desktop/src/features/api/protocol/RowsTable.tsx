@@ -1,5 +1,7 @@
 import type { ApiEvent } from '@mesa/core/browser';
+import { Download } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -8,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useSaveText } from '@/lib/calls/useSaveText';
 
 const shown = (value: unknown) =>
   value === null ? 'NULL' : typeof value === 'string' ? value : JSON.stringify(value);
@@ -15,6 +18,7 @@ const shown = (value: unknown) =>
 /** The rows of one statement, as the source sent them. */
 export function RowsTable({ event }: { event: Extract<ApiEvent, { type: 'rows' }> }) {
   const count = event.rows.length;
+  const save = useSaveText();
   return (
     <>
       <Muted>
@@ -22,6 +26,19 @@ export function RowsTable({ event }: { event: Extract<ApiEvent, { type: 'rows' }
           ? `${count} ${count === 1 ? 'row' : 'rows'}${event.truncated ? ', and more were left out' : ''}`
           : `${event.changed} ${event.changed === 1 ? 'row' : 'rows'} changed`}
       </Muted>
+      {count > 0 && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          title="Use the file as the dataset of a collection run"
+          onClick={() => void save('rows.json', JSON.stringify(event))}
+        >
+          <Download aria-hidden />
+          Save rows
+        </Button>
+      )}
       {event.columns.length > 0 && (
         <Table>
           <TableHeader>

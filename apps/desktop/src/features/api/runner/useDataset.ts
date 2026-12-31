@@ -1,5 +1,6 @@
 import type { ApiRun } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
+import { readBase64 } from '../readBase64';
 
 type Format = NonNullable<ApiRun['dataset']>['format'];
 
@@ -24,22 +25,26 @@ export function useDataset(fail: (message: string) => void) {
       setStatus('invalid');
       fail(message);
     }
-    const kind = /\.(csv|json|ndjson|jsonl)$/i.exec(picked.name)?.[1]?.toLowerCase();
-    if (!kind) return reject('Choose a .csv, .json, .ndjson or .jsonl file.');
+    const kind = /\.(csv|json|ndjson|jsonl|xlsx)$/i.exec(picked.name)?.[1]?.toLowerCase();
+    if (!kind) return reject('Choose a .csv, .json, .ndjson, .jsonl or .xlsx file.');
     if (!picked.size || picked.size > 8 << 20)
       return reject('Choose a nonempty data file up to 8 MiB.');
     setStatus('loading');
     fail('');
     try {
-      const read = new TextDecoder('utf-8', { fatal: true }).decode(await picked.arrayBuffer());
+      const read =
+        kind === 'xlsx'
+          ? await readBase64(picked)
+          : new TextDecoder('utf-8', { fatal: true }).decode(await picked.arrayBuffer());
       if (current !== revision.current) return;
       if (!read.trim()) return reject('The dataset is empty. Choose another file or enter rows.');
       setText(read);
-      setFormat(kind === 'csv' || kind === 'json' ? kind : 'ndjson');
+      setFormat(kind === 'jsonl' ? 'ndjson' : (kind as Format));
       setFile(picked);
       setStatus('ready');
     } catch {
-      if (current === revision.current) reject('Could not read this file as UTF-8.');
+      if (current === revision.current)
+        reject('Could not read this file. Use UTF-8 text or an Excel workbook.');
     }
   }
 
@@ -55,6 +60,11 @@ export function useDataset(fail: (message: string) => void) {
     format,
     setFormat: (next: Format) => {
       if (status === 'loading') edit();
+      // A workbook is no text to go on editing.
+      if (format === 'xlsx' && next !== 'xlsx') {
+        setText('');
+        setFile(undefined);
+      }
       setFormat(next);
     },
     file,

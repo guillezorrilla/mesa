@@ -16,7 +16,7 @@ Rust checks every selected request before starting curl. A blocked request stops
 | Capability | Desktop and local or user-run CI |
 | --- | --- |
 | Status, headers, elapsed time, JSON presence, type and equality | Shared API Studio checks in saved order |
-| HTTP application tests | CSV, JSON or NDJSON rows, scalar captures, bail, cancellation, time limit, repeated steps |
+| HTTP application tests | CSV, JSON, NDJSON or Excel rows, or the saved rows of a data request, scalar captures, bail, cancellation, time limit, repeated steps |
 | Pre-request hooks | One dataset column mapped to a variable, and up to 16 literal or generated values (a UUID, the time) for this run |
 | Post-response hooks | Up to 32 assertions, named scalar captures, one status view and bounded completion waits |
 | Packages | A built-in translation for the lodash.get dotted path pattern. No package installation or package code |
@@ -92,7 +92,7 @@ jq '{collection: ., folder: "Fleet", runId: "fixture-1", bail: true,
 
 - A folder includes descendants. Default order is the collection array. An explicit `order` lists every selected request ID once. Each row runs in that order. Without data there is one iteration.
 - To run a subset, replace `order` with `"selection": ["start-id", "finish-id"]`, using IDs from the same collection. This list sets both membership and execution order. Null, empty, duplicate, unknown or out-of-folder selections and supplying both lists are invalid. Only selected items undergo execution preflight. The complete input must still decode as a Mesa plan.
-- Enabled `variables` pairs override collection variables. Dataset columns override both. JSON dataset text is an array of objects with scalar string, boolean or number values. Use trusted data because variables can set destinations.
+- Enabled `variables` pairs override collection variables. Dataset columns override both. JSON dataset text is an array of objects with scalar string, boolean or number values, or the `rows` event of a data request. A run repeats those saved rows without the database, and refuses them when they were cut, masked or hold NULL. `xlsx` takes a workbook in base64 and reads its first visible sheet: formulas give the value Excel saved, numbers lose their display format, and a date or error cell is refused. Use trusted data because variables can set destinations.
 - `captures` maps request IDs to JSON pointers. A successful step can provide a scalar of up to 64 KiB as `{{previous}}` to the next step in that row. The capture cannot change its origin. It is cleared on failure and at row boundaries.
 - `once` holds private variables and `connection` holds sign-in, cookies, proxy, certificate or socket material, both for `connection.origin` only. Mesa checks before the first send that every request needing them goes to that origin, that sign-in values are usable and that each request resolves, and refuses the run otherwise. They are not saved or reported. A run starts without cookies. Requests with **Manage cookies** on keep what a server sets for the later steps of that run, and nothing is read from or added to the workspace's jar, so a run gives the same result again. Kept certificates are not used either: name the files in `connection`.
 - `retry` sends chosen steps again: `[{"row":2,"requestIndex":1}]`, as an earlier report of the same plan names them. Mesa adds the earlier steps of that row whose captures they read, and sends nothing else.
