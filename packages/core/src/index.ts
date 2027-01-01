@@ -31,6 +31,7 @@ export type {
   BotPreset,
   BotProactive,
   BotRuns,
+  BotWait,
 } from './bots/bots.js';
 export type {
   BotFixes,

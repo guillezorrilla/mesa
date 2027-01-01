@@ -1063,6 +1063,30 @@ Record how a bot's monitor check went, from inside the check; the person is told
 
 Example: `mesa bots checked "Read 4 builds on main, all passed"`
 
+### `mesa bots waits <name>`
+
+What a bot waits for once: a time, or something on a pull request, the next to end first; each ends by asking the bot its note in the chat that made it, and the run history keeps how it ended
+
+Example: `mesa bots waits scout`
+
+### `mesa bots waits add <name> <note> [--at <string>] [--pr <string>] [--for <string>] [--days <string>] [--item <string>]`
+
+Have a bot wait once and then get the note as its prompt: at a time, or when a pull request's checks finish, it gets a review or a comment, or it merges or closes; a bot adds its own. At most 10 are open at once, and a bot waits on one pull request at most 4 times with no word from the person
+
+- `--at <string>`: A local time, "YYYY-MM-DD HH:MM"
+- `--pr <string>`: The link of a pull request on GitHub or Bitbucket, with --for
+- `--for <string>`: What of the pull request: checks, review, comment or closed
+- `--days <string>`: With --pr, how many days until it expires and the bot is told so, 1 to 30; default 7
+- `--item <string>`: The bot's item it holds up, by number or id, which shows as waiting
+
+Example: `mesa bots waits add scout "Fix what failed, or ask for a review" --pr https://github.com/acme/web/pull/7 --for checks`
+
+### `mesa bots waits cancel <name> <wait>`
+
+End a wait of a bot before its time, with nothing sent to the bot
+
+Example: `mesa bots waits cancel scout a1b2c3d4`
+
 ### `mesa bots remember [words...]`
 
 Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out

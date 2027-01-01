@@ -152,6 +152,7 @@ mod tests {
                 json!({"managed":true,"id":"home0001","lastState":{"state":"waiting-question"}}),
                 json!({"managed":true,"id":"other001","lastState":{"state":"waiting-question"}}),
             ],
+            waits: vec![],
         };
         let row = home(
             &view,

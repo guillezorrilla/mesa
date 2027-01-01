@@ -32,6 +32,8 @@ pub(crate) struct View {
     reports: Value,
     crew: Crew,
     board: Vec<Value>,
+    /// What the bots wait for that holds an item up (bots/waits).
+    waits: Vec<Value>,
 }
 
 impl View {
@@ -67,6 +69,7 @@ impl View {
             reports,
             crew: Crew::load(call)?,
             board,
+            waits: crate::bots::waits::of_items(call)?,
         })
     }
 
@@ -156,6 +159,10 @@ impl View {
                 row["duplicateOf"] = of["number"].clone();
             }
         }
+        let wait = self.waits.iter().find(|w| w["item"] == item["id"]);
+        if let Some(wait) = wait.filter(|_| group != "closed") {
+            row["waiting"] = wait.clone();
+        }
         if let Some(fix) = items::fix::standing(&self.crew, item) {
             row["fix"] = fix;
         }
@@ -209,6 +216,9 @@ fn line(row: &Value) -> String {
     }
     if let Some(missed) = row["unconfirmed"].as_u64() {
         line.push_str(&format!("  (not seen by the last {missed} checks)"));
+    }
+    if let Some(why) = row["waiting"]["reason"].as_str() {
+        line.push_str(&format!("  ({why})"));
     }
     if row["fix"].is_object() {
         line.push_str(&format!("  ({})", items::fix::line(&row["fix"])));

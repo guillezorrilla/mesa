@@ -733,6 +733,22 @@
 <li><code>--blocked &lt;string&gt;</code>: A source it could not read, and the setup step</li>
 </ul>
 <p>Example: <code>mesa bots checked &quot;Read 4 builds on main, all passed&quot;</code></p>
+<h3 id="mesa-bots-waits"><code>mesa bots waits &lt;name&gt;</code></h3>
+<p>What a bot waits for once: a time, or something on a pull request, the next to end first; each ends by asking the bot its note in the chat that made it, and the run history keeps how it ended</p>
+<p>Example: <code>mesa bots waits scout</code></p>
+<h3 id="mesa-bots-waits-add"><code>mesa bots waits add &lt;name&gt; &lt;note&gt; [--at &lt;string&gt;] [--pr &lt;string&gt;] [--for &lt;string&gt;] [--days &lt;string&gt;] [--item &lt;string&gt;]</code></h3>
+<p>Have a bot wait once and then get the note as its prompt: at a time, or when a pull request's checks finish, it gets a review or a comment, or it merges or closes; a bot adds its own. At most 10 are open at once, and a bot waits on one pull request at most 4 times with no word from the person</p>
+<ul>
+<li><code>--at &lt;string&gt;</code>: A local time, &quot;YYYY-MM-DD HH:MM&quot;</li>
+<li><code>--pr &lt;string&gt;</code>: The link of a pull request on GitHub or Bitbucket, with --for</li>
+<li><code>--for &lt;string&gt;</code>: What of the pull request: checks, review, comment or closed</li>
+<li><code>--days &lt;string&gt;</code>: With --pr, how many days until it expires and the bot is told so, 1 to 30; default 7</li>
+<li><code>--item &lt;string&gt;</code>: The bot's item it holds up, by number or id, which shows as waiting</li>
+</ul>
+<p>Example: <code>mesa bots waits add scout &quot;Fix what failed, or ask for a review&quot; --pr https://github.com/acme/web/pull/7 --for checks</code></p>
+<h3 id="mesa-bots-waits-cancel"><code>mesa bots waits cancel &lt;name&gt; &lt;wait&gt;</code></h3>
+<p>End a wait of a bot before its time, with nothing sent to the bot</p>
+<p>Example: <code>mesa bots waits cancel scout a1b2c3d4</code></p>
 <h3 id="mesa-bots-remember"><code>mesa bots remember [words...]</code></h3>
 <p>Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out</p>
 <p>Example: <code>mesa bots remember scout &quot;tide heights are in metres&quot;</code></p>

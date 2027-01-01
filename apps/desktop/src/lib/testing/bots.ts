@@ -28,6 +28,7 @@ export const testBotDetail = (bot: Bot, extra: Partial<BotDetail> = {}): BotDeta
   note: `bots/${bot.name}.md`,
   goals: [],
   waiting: [],
+  waits: [],
   proactive: {
     heartbeat: { ...NO_RUNS, on: false },
     daily: { ...NO_RUNS, on: false },

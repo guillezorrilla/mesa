@@ -21,6 +21,7 @@ const MESA_WORK = [
   'mesa advisor plan',
   'mesa bots remember',
   'mesa bots items',
+  'mesa bots waits',
 ];
 /** Every Mesa command a session's agent runs unasked, as the app's Session details lists them. */
 export const MESA_SESSION_COMMANDS = [...MESA_READS, ...MESA_SAVES, ...MESA_WORK];

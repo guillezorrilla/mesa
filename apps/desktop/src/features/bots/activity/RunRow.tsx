@@ -6,7 +6,7 @@ import type { RunHeader } from './entryWords';
 /** Where a rule's run starts in its bot's chat: from where, which rule, what happened and when. */
 export function RunRow({ run, prompt }: { run: RunHeader; prompt?: string }) {
   const [open, setOpen] = useRowChoice(run.id, false);
-  const Icon = run.preset ? HeartPulse : run.source === 'Scheduled' ? Clock : Zap;
+  const Icon = run.preset ? HeartPulse : ['Scheduled', 'Wait'].includes(run.source) ? Clock : Zap;
   const line = (
     <>
       <Icon aria-hidden className="size-4 shrink-0" />

@@ -220,6 +220,10 @@ pub(crate) fn settled(mut bot: Value) -> Value {
     if let Some(at) = bot["paused"].get("at").cloned() {
         bot["paused"] = json!({"at": at});
     }
+    // And what it waits for, bots/waits'.
+    if let Some(bot) = bot.as_object_mut() {
+        bot.shift_remove("waits");
+    }
     bot["avatar"] = json!(crate::bots::record::avatar::of(&bot));
     bot
 }

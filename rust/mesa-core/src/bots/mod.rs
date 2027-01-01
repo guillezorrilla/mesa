@@ -19,3 +19,4 @@ pub mod suggest;
 pub mod templates;
 pub mod transfer;
 pub mod usage;
+pub(crate) mod waits;

@@ -64,6 +64,8 @@ fn schema() -> S {
         ("branch", opt(line())),
         ("paused", opt(paused())),
         ("goals", opt(crate::bots::goals::schema())),
+        // What it waits for once (bots/waits).
+        ("waits", opt(crate::bots::waits::schema())),
         // Its first chat still asks for what is missing (bots/home/setup_brief.rs).
         ("setup", opt(Enum(&["pending"]))),
     ]);

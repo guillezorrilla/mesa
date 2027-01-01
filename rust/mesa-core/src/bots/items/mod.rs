@@ -80,7 +80,7 @@ pub(crate) fn position(tasks: &[Value], id: &str) -> Result<usize, Failure> {
 }
 
 /// `text` without its outer space; refused when empty or longer than `max`.
-fn checked(text: &str, what: &str, max: usize) -> Result<String, Failure> {
+pub(crate) fn checked(text: &str, what: &str, max: usize) -> Result<String, Failure> {
     let text = js_trim(text);
     let chars = text.chars().count();
     if chars == 0 {
