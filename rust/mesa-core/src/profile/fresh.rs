@@ -135,7 +135,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
                 let mut bots = crate::bots::store::list(call)?;
                 crate::bots::waits::due::prune(call, &mut bots);
                 let held = crate::bots::advisor::advises::reviews(call, &mut rules, &bots)?;
-                rules.extend(bots.iter().filter_map(crate::bots::asks::settings::rule));
+                rules.extend(bots.iter().flat_map(crate::bots::asks::settings::rules));
                 rules.extend(bots.iter().flat_map(crate::bots::waits::due::rules));
                 Ok((rules, held, bots))
             });

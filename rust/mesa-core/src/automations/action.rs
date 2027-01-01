@@ -71,7 +71,12 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             cost: None,
         }
     };
+    let kept = rule["bot"]
+        .as_str()
+        .and_then(|bot| crate::bots::store::get(call, bot).ok())
+        .and_then(|bot| crate::bots::projects::keep(&bot, project, "run a rule").err());
     let built = match (rule["preset"].as_str(), rule["bot"].as_str()) {
+        _ if kept.is_some() => kept.map(Err),
         (Some(preset), Some(bot)) => Some(wake::prompt(call, bot, preset)),
         // Its ticket is read once the bot can take it.
         (None, Some(bot)) if run["trigger"]["kind"] == "asked" => Some(

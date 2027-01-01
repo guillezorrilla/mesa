@@ -213,7 +213,7 @@ fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
     if rule.get("guardrail").is_none() {
         rule["guardrail"] = bot_guardrail(rule).into();
     }
-    Ok(())
+    crate::bots::projects::keep_rule(&bot, rule)
 }
 
 /// The rules that ask the bot `name`.
@@ -260,10 +260,12 @@ pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Fail
         if rule.get("preset").is_some() || rule["when"] == "once" {
             rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
         }
-        if rule["when"] == "asked"
-            && let Some(asks) = crate::bots::asks::settings::rule(bot)
-        {
-            *rule = asks;
+        if rule["when"] == "asked" {
+            let mut asks = crate::bots::asks::settings::rules(bot);
+            let same = asks.iter().position(|a| a["project"] == rule["project"]);
+            if !asks.is_empty() {
+                *rule = asks.swap_remove(same.unwrap_or(0));
+            }
         }
     };
     change_of_bot(call, was, follow)?;
@@ -339,6 +341,9 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
                 }
                 let on = enable == "automations enable";
                 let bot = bots.iter().find(|b| b["name"] == rules[at]["bot"]);
+                if on && let Some(bot) = bot {
+                    crate::bots::projects::keep_rule(bot, &rules[at])?;
+                }
                 if on
                     && rules[at].get("preset").is_some()
                     && let Some(bot) = bot

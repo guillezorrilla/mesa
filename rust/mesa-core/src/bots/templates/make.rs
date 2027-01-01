@@ -7,12 +7,13 @@ use serde_json::{Value, json};
 
 use crate::agents::command::binary;
 use crate::automations::{rules, scheduler};
+use crate::bots::advisor::advises;
 use crate::bots::command::shown;
 use crate::bots::note::Recorded;
 use crate::bots::record::create::{self, New};
 use crate::bots::templates::catalog;
 use crate::bots::templates::needs::{self, Needs};
-use crate::bots::{bot_file, note, store};
+use crate::bots::{bot_file, note, projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -112,7 +113,15 @@ pub(crate) fn plan(
     if let Some(project) = project.filter(|p| !p.is_empty()) {
         crate::projects::registry::registered_failure(call, project)?;
     }
-    let states = Needs::on(call, project).of(template);
+    let others = given.fields.iter().find(|(key, _)| *key == "otherProjects");
+    let others = others.map_or(Value::Null, |(_, names)| advises::parsed(names));
+    for other in others.as_array().into_iter().flatten() {
+        let other = other.as_str().unwrap_or_default();
+        crate::projects::registry::registered_failure(call, other)?;
+    }
+    let more = others.as_array().into_iter().flatten();
+    let more = more.filter_map(Value::as_str).collect();
+    let states = Needs::on(call, project).and(more).of(template);
     // A saved view identifies its tracker even when the chat is in General.
     let waits = later && (project.is_some_and(|p| !p.is_empty()) || call.values.given("view"));
     if let [missing, ..] = needs::missing(&states)[..]
@@ -178,13 +187,15 @@ pub(crate) fn plan(
             rule[field] = json!(schedule);
         }
         rule["enabled"] = json!(enable.contains(&short));
-        let name = rule["name"].as_str().unwrap_or_default();
-        if rules::position(&here, name).is_some() {
-            return Err(Failure::usage(format!(
-                "there is a rule {name} already: name the bot something else"
-            )));
+        for rule in on_each(&bot, rule) {
+            let name = rule["name"].as_str().unwrap_or_default();
+            if rules::position(&here, name).is_some() {
+                return Err(Failure::usage(format!(
+                    "there is a rule {name} already: name the bot something else"
+                )));
+            }
+            made.push(rules::valid(call, &rule)?);
         }
-        made.push(rules::valid(call, &rule)?);
     }
     if let Some(name) = schedules.keys().next() {
         return Err(Failure::usage(format!("Unknown scheduled rule {name}")));
@@ -197,6 +208,26 @@ pub(crate) fn plan(
         rules: made,
         kept,
     })
+}
+
+/// `rule` for the main project of `bot` and, when it waits for a pull request or a ticket there, one like it
+/// for each other project.
+fn on_each(bot: &Value, rule: Value) -> Vec<Value> {
+    let own = ["pr", "ticket"].iter().any(|when| rule["when"] == *when)
+        && rule.get("view").is_none()
+        && rule.get("savedView").is_none()
+        && !advises::review_rule(&rule);
+    let others = projects::others(bot).into_iter().filter(|_| own);
+    let others: Vec<Value> = others
+        .map(|project| {
+            let mut other = rule.clone();
+            let name = format!("{} {project}", rule["name"].as_str().unwrap_or_default());
+            other["name"] = json!(name);
+            other["project"] = json!(project);
+            other
+        })
+        .collect();
+    std::iter::once(rule).chain(others).collect()
 }
 
 fn borrowed(fields: &[(String, String)]) -> Vec<(&str, &str)> {
