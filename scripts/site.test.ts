@@ -48,6 +48,15 @@ test('published pages, screenshots and docs search results link to existing dest
   }
 });
 
+test('a feature built over many notes is one entry in the changelog, with its notes folded', () => {
+  const [, feature, rest] = read('site/changelog/1.9.0.html').split(/(?=<section data-kind=)/);
+  expect(feature).toContain('data-kind="New feature"');
+  expect(feature.match(/class="launch"/g)).toHaveLength(1);
+  expect(feature).toContain('<b>API Studio');
+  expect(rest).toContain('data-kind="New"');
+  expect(rest).not.toContain('API Studio');
+});
+
 test('each guide is reachable in the sidebar and each CLI command has a search result', () => {
   const sidebar = read('site/docs.html').split('id="chapters"')[1].split('</nav>')[0];
   for (const file of readdirSync('site/docs').filter((f) => f.endsWith('.md'))) {
