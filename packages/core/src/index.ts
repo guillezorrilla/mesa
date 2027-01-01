@@ -42,6 +42,7 @@ export type {
   ItemGroup,
   ItemNeed,
 } from './bots/items.js';
+export type { BotLook, LookEvery, LookSuggestion } from './bots/look.js';
 export type {
   BotMemory,
   MemoryChange,

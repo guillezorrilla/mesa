@@ -57,6 +57,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots remember" => crate::bots::note::memory::remember(call),
         "bots forget" => crate::bots::note::memory::forget(call),
         name if name.starts_with("bots memory") => crate::bots::memory::command::answer(call),
+        name if name == "bots look" || name.starts_with("bots look ") => {
+            crate::bots::look_around::command::answer(call)
+        }
         "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
             crate::bots::record::remove::remove(call, bot)
         }),

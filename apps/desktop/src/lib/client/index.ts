@@ -2,6 +2,7 @@ import type { Result } from '@mesa/core';
 import { answerWithin } from '../calls/answerWithin';
 import { oneAtATime } from '../calls/oneAtATime';
 import { automationsCommands } from './bots/automations';
+import { botLookCommands } from './bots/botLook';
 import { botMemoryCommands } from './bots/botMemory';
 import { botsCommands } from './bots/bots';
 import { botWorkCommands } from './bots/botWork';
@@ -75,6 +76,7 @@ const COMMANDS = {
   ...movesCommands,
   ...automationsCommands,
   ...botsCommands,
+  ...botLookCommands,
   ...botMemoryCommands,
   ...botWorkCommands,
   ...companyCommands,

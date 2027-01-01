@@ -12,6 +12,8 @@ Inside a bot's own sessions, `mesa bots remember "<fact>"` saves one short fact 
 
 Bots are also asked from Slack, through one app the person connects: `mesa slack status --json` says whether it is connected and what is wrong. `mesa slack manifest --link` prints the page that makes the app, and `mesa slack connect --me <member id>` takes its two tokens at hidden prompts; only the person runs it, and never ask for a token in a chat. `mesa slack askers list --json` names who may ask from Slack; only the person adds or removes one, or turns asks off. A bot that was asked there answers with `mesa slack reply <ask id> "<text>"` before its turn ends, which posts in the thread of that ask and nowhere else. Each Slack thread has a session of its own under the bot, beside its Home: `mesa bots show <name> --json` gives it with `slack`, and `mesa slack asks --json` as `threadSession`. `mesa slack asks --json` lists what was asked, with its state and why one failed, and `mesa slack default` says which bot gets a mention that names none.
 
+`mesa bots look <name> --json` lists what a bot suggests the person does next, each with why and a link, and when it looks around. A look only reads. Only the person turns it on, starts one, or starts or dismisses a suggestion.
+
 A bot's goals and their milestones are `mesa bots goals <name> --json`; inside its own sessions it records what a milestone measures now with `mesa bots reading <name> <milestone> <value>`. A bot that wants its setup changed proposes it, and the answer comes back as its next prompt:
 
 ```sh

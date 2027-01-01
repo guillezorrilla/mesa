@@ -768,6 +768,25 @@
 <h3 id="mesa-bots-memory-tidy"><code>mesa bots memory tidy &lt;name&gt;</code></h3>
 <p>Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/&lt;name&gt;/memory-archive.md</p>
 <p>Example: <code>mesa bots memory tidy scout</code></p>
+<h3 id="mesa-bots-look"><code>mesa bots look &lt;name&gt;</code></h3>
+<p>What a bot suggests the person does next, each with why and a link, when it looks around, how the last look went and what it costs a week. A look only reads: the bot's agent gets no tools, and nothing starts by itself</p>
+<p>Example: <code>mesa bots look scout</code></p>
+<h3 id="mesa-bots-look-schedule"><code>mesa bots look schedule &lt;name&gt; &lt;every&gt; [--weekdays &lt;string&gt;] [--focus &lt;string&gt;]</code></h3>
+<p>Have a bot look around by itself for what waits on you: 4h (every 4 hours from 8:00 to 20:00), twice (8:00 and 13:00), morning (8:00), or off, the default. Each look uses the bot's agent and counts as its usage; one is skipped while the bot is paused, past its weekly budget, or while 5 suggestions wait</p>
+<ul>
+<li><code>--weekdays &lt;string&gt;</code>: on: Monday to Friday only, the default; off: every day</li>
+<li><code>--focus &lt;string&gt;</code>: What to look for, in your words; empty for anything that waits on you</li>
+</ul>
+<p>Example: <code>mesa bots look schedule scout morning --focus &quot;reviews first&quot;</code></p>
+<h3 id="mesa-bots-look-now"><code>mesa bots look now &lt;name&gt;</code></h3>
+<p>Have a bot look around now: Mesa reads your tickets, pull requests, sessions and the bot's items, and its agent, with no tools, picks up to 5 next steps</p>
+<p>Example: <code>mesa bots look now scout</code></p>
+<h3 id="mesa-bots-look-start"><code>mesa bots look start &lt;name&gt; &lt;id&gt;</code></h3>
+<p>Take up a suggestion: print what to ask the bot and take it off the list. Nothing is sent</p>
+<p>Example: <code>mesa bots look start scout s2</code></p>
+<h3 id="mesa-bots-look-dismiss"><code>mesa bots look dismiss &lt;name&gt; &lt;id&gt;</code></h3>
+<p>Dismiss a suggestion; the bot suggests nothing about the same thing again</p>
+<p>Example: <code>mesa bots look dismiss scout s2</code></p>
 <h3 id="mesa-bots-forget"><code>mesa bots forget &lt;name&gt; &lt;line&gt; [--was &lt;string&gt;]</code></h3>
 <p>Take one line out of a bot's memory, by its number in mesa bots show</p>
 <ul>

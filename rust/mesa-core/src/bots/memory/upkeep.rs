@@ -10,11 +10,9 @@ use crate::automations::{cron, holder, to_bot};
 use crate::bots::memory::reply::{self, Line};
 use crate::bots::memory::{archive, changes, log};
 use crate::bots::note::{self, Change, Recorded, text};
-use crate::bots::{crew, home::brief, store, usage};
+use crate::bots::{home::brief, own_run, store, usage};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::sessions::run::skill::{self, RunInput};
-use crate::sessions::start::launch::GENERAL;
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::{Lock, now_iso};
 
@@ -52,7 +50,7 @@ fn skip(
 
 /// What the agent is given: its rules, then the memory as data.
 fn input(lines: &[Line], left_out: usize, most: usize) -> String {
-    let rules = RULES.splitn(3, "---\n").last().unwrap_or_default().trim();
+    let rules = own_run::rules(RULES);
     let shown = lines.iter().enumerate().map(|(at, line)| {
         let keep = if line.fixed { " (keep)" } else { "" };
         format!("{}{keep}. {}", at + 1, line.text)
@@ -68,42 +66,6 @@ fn input(lines: &[Line], left_out: usize, most: usize) -> String {
         lines.len(),
         crate::git::recipes::data_fence("memory", &shown)
     )
-}
-
-/// The agent's answer. Its session is the bot's, so what it costs counts as the bot's.
-fn asked(call: &Call, config: &Value, bot: &Value, input: String) -> Result<String, Failure> {
-    let run = RunInput {
-        skill: SKILL,
-        project: Some(GENERAL),
-        session: None,
-        agent: bot["agent"].as_str(),
-        args: &[],
-        input: Some(input),
-        code: None,
-        model: None,
-        flags: false,
-        detached: false,
-        yes: false,
-        automation: None,
-    };
-    let owned = |id: &str| {
-        // Without it the answer is as good, and only the bot's usage misses the run.
-        let _ = crate::sessions::record::store::edit(&crew::sessions(call), id, |record| {
-            record.insert("bot".into(), bot["name"].clone());
-            true
-        });
-        Some(())
-    };
-    let ran = skill::run_text(call, config.clone(), &run, &owned)
-        .ok_or_else(|| Failure::internal("the run did not start"))??;
-    let text = |key: &str| ran.get(key).and_then(Value::as_str).unwrap_or_default();
-    match ran.get("ok") == Some(&json!(true)) {
-        true => Ok(text("output").to_owned()),
-        false => Err(Failure::internal(format!(
-            "the run failed: {}",
-            text("reason")
-        ))),
-    }
 }
 
 /// Tidies the memory of `bot` once, or says why not: how it went, as the log keeps it.
@@ -138,7 +100,8 @@ pub(crate) fn tidy(call: &Call, config: &Value, bot: &Value) -> Result<(Value, R
     }
     let left_out = brief::left_out(call, config, bot)?;
     let most = lines.len().div_ceil(5).max(left_out);
-    let steps = asked(call, config, bot, input(&lines, left_out, most))
+    let input = input(&lines, left_out, most);
+    let steps = own_run::answer(call, config, bot, SKILL, input, &|_| {})
         .and_then(|answer| reply::read(&answer, &lines, most));
     let steps = steps.or_else(|failure| failed(call, bot, failure))?;
     // Renamed or removed while the agent thought.
@@ -258,11 +221,7 @@ fn ended(call: &Call, bot: &Value, outcome: &str, said: Option<&str>) -> Result<
 /// The scheduler's turn: the first bot whose upkeep is due is tidied, and the next ones at the next
 /// ticks, so that no rule waits for more than one run.
 pub(crate) fn scheduled(call: &Call) {
-    if !log::file(call).is_file()
-        || !crate::automations::scheduler::installed(call).unwrap_or(false)
-        || crate::profile::managed::rules::off("bots.enabled")
-        || crate::signin::may_work().is_err()
-    {
+    if !log::file(call).is_file() || !own_run::may_start(call) {
         return;
     }
     if let Err(failure) = turn(call) {

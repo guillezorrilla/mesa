@@ -156,6 +156,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                     work={work}
                     only={only}
                     onRun={props.onRun}
+                    suggest={props.suggest}
                     onSchedule={() => setOver({ settings: 'schedule', direct: true })}
                   />
                 )}

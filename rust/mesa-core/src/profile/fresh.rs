@@ -128,6 +128,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "automations tick" => {
             // First, as it can take minutes and the rules are then read as they are after it.
             crate::bots::memory::upkeep::scheduled(call);
+            crate::bots::look_around::look::scheduled(call);
             // A proposals file that does not read stops no rule: mesa bots proposals says why.
             let _ = crate::bots::proposals::store::expire(call);
             let rules = rules(&path("automations")).and_then(|mut rules| {

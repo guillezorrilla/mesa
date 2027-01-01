@@ -1,4 +1,4 @@
-export { itemGroups, NO_RUNS, testBot, testBotDetail, testItem } from './bots';
+export { itemGroups, NO_RUNS, testBot, testBotDetail, testItem, testLook } from './bots';
 export {
   attached,
   authType,
