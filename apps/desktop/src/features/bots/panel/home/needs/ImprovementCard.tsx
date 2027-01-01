@@ -46,14 +46,9 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
   ];
   return (
     <NeedCard
-      calm={news.waits.length === 0}
+      mark={news.waits.length ? undefined : <Building2 aria-hidden />}
       label={title}
-      title={
-        <>
-          <Building2 aria-hidden className="size-4 shrink-0" />
-          <span className="font-medium text-foreground text-sm">{title}</span>
-        </>
-      }
+      title={<span className="text-foreground">{title}</span>}
     >
       {news.gone && <p>{bot} stays here as it is, and is yours from now on.</p>}
       {from && <Muted size="xs">{from.filter(Boolean).join(', ')}</Muted>}

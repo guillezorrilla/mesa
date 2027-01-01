@@ -33,6 +33,7 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
             format!("proposal:{id}"),
             "inbox",
         );
+        item["bot"] = json!(bot);
         if let Some(home) = home {
             item["session"] = json!(home);
             item["target"] = json!({"kind": "session", "id": home});

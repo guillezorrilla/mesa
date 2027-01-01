@@ -15,7 +15,7 @@ export function BotScheduleDialog({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { detail, refresh } = useBotSchedule(bot.name, onChanged);
+  const { detail, refresh } = useBotSchedule(bot, onChanged);
   return (
     <ActionDialog
       testId="bot-schedule"

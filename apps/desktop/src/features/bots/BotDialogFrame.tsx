@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { useTypedGuard } from '@/lib/window/useTypedGuard';
 
 /**
- * The frame of New bot and Edit bot: one form in two columns, what the bot is at the left and its
+ * The frame of New bot: one form in two columns, what the bot is at the left and its
  * settings at the right, which scroll over their own footer.
  */
 export function BotDialogFrame(props: {

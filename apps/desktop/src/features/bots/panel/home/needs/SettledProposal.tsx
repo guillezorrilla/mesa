@@ -13,10 +13,7 @@ export function SettledProposal(props: { proposal: BotProposal; onDone: () => Pr
   const Icon = applied ? Check : Hourglass;
   const said = `${applied ? 'Applied' : 'Expired'}: ${summary}`;
   return (
-    <div
-      data-testid="settled-proposal"
-      className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${applied ? '' : 'border-dashed'}`}
-    >
+    <div data-testid="settled-proposal" className="flex min-h-8 items-center gap-2.5 text-sm">
       <Icon
         aria-hidden
         className={`size-4 shrink-0 ${applied ? 'text-state-idle' : 'text-muted-foreground'}`}

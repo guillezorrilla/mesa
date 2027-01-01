@@ -62,6 +62,7 @@ const BY_KIND: Record<SearchHit['kind'], LucideIcon> = {
   action: Zap,
   setting: SlidersHorizontal,
   project: Folder,
+  bot: Bot,
   session: Bot,
   prompt: MessageSquareText,
   vault: Search,

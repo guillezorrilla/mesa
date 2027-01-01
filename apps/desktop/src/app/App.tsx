@@ -173,6 +173,7 @@ function AppShell() {
                 onMode={search.openSearch}
                 onClose={search.closeSearch}
                 projects={projects.data ?? []}
+                bots={bots.bots}
                 sessions={sessions}
                 prompts={view.kind === 'session' ? prompts.data : undefined}
                 canShare={view.kind === 'session'}

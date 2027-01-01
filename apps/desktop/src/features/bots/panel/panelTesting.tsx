@@ -5,6 +5,7 @@ import { SidePane } from '@/features/sessions/pane/SidePane';
 import { useSidePane } from '@/features/sessions/pane/useSidePane';
 import { useSidePanel } from '@/features/sessions/pane/useSidePanel';
 import {
+  click,
   envelope,
   fakeBridge,
   itemGroups,
@@ -96,5 +97,10 @@ export const button = (text: string, within: ParentNode = document) =>
 export const panel = () => named("Scout's panel");
 export const group = (name: string) =>
   document.querySelector<HTMLElement>(`[data-group="${name}"]`);
+/** Opens a page of the bot's settings, by the gear. */
+export async function openPage(name: string) {
+  await click(named('Settings'));
+  await click(button(name, document.querySelector('[data-testid="bot-settings"]') ?? undefined));
+}
 /** Opens a tab of the panel: with automatic activation, focus picks it. */
 export const openTab = (name: string) => act(async () => button(name, named('Bot'))?.focus());

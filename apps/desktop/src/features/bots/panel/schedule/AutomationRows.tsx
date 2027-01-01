@@ -20,9 +20,7 @@ export function AutomationRows({
   bot,
   scheduler,
   onChanged,
-  editing,
 }: {
-  editing?: boolean;
   bot: BotDetail;
   scheduler: Scheduler;
   onChanged: () => Promise<void>;
@@ -56,35 +54,8 @@ export function AutomationRows({
                 icon={rule.when === 'cron' || rule.changes ? CalendarClock : Zap}
                 name={rule.name}
                 note={rule.monitor && connections(rule.monitor)}
-                edit={
-                  editing &&
-                  rule.when !== 'asked' && (
-                    <div className="mb-2 ml-6 flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        disabled={acting}
-                        onClick={() => edit({ kind: 'rule', rule })}
-                      >
-                        {rule.monitor ? 'Edit monitor' : 'Edit rule'}
-                      </Button>
-                      {rule.monitor && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          disabled={acting}
-                          onClick={() => edit({ kind: 'timing', rule })}
-                        >
-                          Edit schedule
-                        </Button>
-                      )}
-                    </div>
-                  )
-                }
                 when={
-                  monitorStats && !editing
+                  monitorStats
                     ? [
                         startWords(rule),
                         monitorStats.sources.some((s) => s.result === 'unavailable')
@@ -99,25 +70,36 @@ export function AutomationRows({
                 sentence={describeAutomation(rule)}
                 runs={{ next, last, weeklyCost }}
                 control={
-                  rule.monitor && (
+                  rule.when !== 'asked' && (
                     <div className="flex flex-wrap gap-2">
                       {monitorStats && <MonitorResults stats={monitorStats} />}
-                      {!editing && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={acting}
-                          onClick={() => edit({ kind: 'rule', rule })}
-                        >
-                          Edit monitor
-                        </Button>
-                      )}
-                      <RunAutomationButton
-                        rule={rule}
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
                         disabled={acting}
-                        onChanged={() => void onChanged()}
-                      />
+                        onClick={() => edit({ kind: 'rule', rule })}
+                      >
+                        {rule.monitor ? 'Edit monitor' : 'Edit rule'}
+                      </Button>
+                      {rule.monitor && (
+                        <>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={acting}
+                            onClick={() => edit({ kind: 'timing', rule })}
+                          >
+                            Edit schedule
+                          </Button>
+                          <RunAutomationButton
+                            rule={rule}
+                            disabled={acting}
+                            onChanged={() => void onChanged()}
+                          />
+                        </>
+                      )}
                     </div>
                   )
                 }

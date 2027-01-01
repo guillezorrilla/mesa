@@ -2,7 +2,7 @@
 import type { BotMemory } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { choose, click, envelope, fill } from '@/lib/testing';
-import { button, named, panel, showPanel } from '../panelTesting';
+import { button, named, openPage, panel, showPanel } from '../panelTesting';
 
 beforeEach(() => localStorage.clear());
 
@@ -61,8 +61,7 @@ async function open(first: BotMemory = memory, later = first) {
       },
     },
   );
-  await click(named('Scout menu'));
-  await click(button('Memory'));
+  await openPage('Memory');
   return page;
 }
 
@@ -75,6 +74,7 @@ test('shows each line, those that no longer fit apart, and the note they are in'
   expect(panel()?.textContent).toContain('replaced on 2026-01-03 by: metres');
   await click(button('Open note'));
   expect(views).toEqual([{ kind: 'vault', path: 'bots/scout.md' }]);
+  await click(button('Back to settings'));
   await click(button('Back to Scout'));
   expect(named('Bot')).toBeDefined();
 });

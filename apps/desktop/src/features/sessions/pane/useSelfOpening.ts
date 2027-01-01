@@ -2,14 +2,18 @@ import type { TreeRow } from '@mesa/core';
 import { exited } from '@mesa/core/browser';
 import { useEffect, useEffectEvent } from 'react';
 import { useBotsTourContext } from '@/features/bots/tour/useBotsTour';
+import { useBotsContext } from '@/features/bots/useBots';
+import type { PanelTarget, SidePanelId } from './panelTypes';
 import type { useSidePanel } from './useSidePanel';
 
-/** Opens the panels that show by themselves: a bot's, a shared conversation, the bots tour's. */
+/** Opens the panels that show by themselves: a bot's, a shared conversation, the bots tour's, a bot's settings. */
 export function useSelfOpening(props: {
   row: TreeRow | undefined;
   /** The bot whose session it is. */
   bot: { name: string } | undefined;
   side: ReturnType<typeof useSidePanel>;
+  /** Shows a panel, also where the file area is over the column. */
+  pick: (panel: SidePanelId, target?: PanelTarget) => void;
   chat: boolean;
   narrow: boolean;
 }) {
@@ -34,4 +38,15 @@ export function useSelfOpening(props: {
   useEffect(() => {
     if (touring) greet();
   }, [touring]);
+  // A bot's settings, asked for where its panel was not shown: its row in the sidebar.
+  const bots = useBotsContext();
+  const asked = row?.managed && row.home ? bots?.settingsAsked : undefined;
+  const settings = asked && asked.name === bot?.name ? asked : undefined;
+  const openSettings = useEffectEvent(() => {
+    props.pick('bot', { botTarget: { settings: settings?.page ?? 'all' } });
+    bots?.settingsOpened();
+  });
+  useEffect(() => {
+    if (settings) openSettings();
+  }, [settings]);
 }

@@ -35,7 +35,14 @@ const isNotYet = (place: BotPlace): place is BotPlace & BotPlaceGap =>
   place.state !== 'ready' && place.state !== 'cannot';
 
 /** Where the bot can be asked beside its chat: Slack, and every Source and forge that can ask. */
-export function ConnectorsTab({ work }: { work: Pick<BotWork, 'bot' | 'detail' | 'refresh'> }) {
+export function ConnectorsTab({
+  work,
+  onProject,
+}: {
+  work: Pick<BotWork, 'bot' | 'detail' | 'refresh'>;
+  /** Opens the setting of its project. */
+  onProject: () => void;
+}) {
   const { bot, detail, refresh } = work;
   const { change, acting } = useChange(refresh);
   const scheduler = useScheduler();
@@ -107,9 +114,12 @@ export function ConnectorsTab({ work }: { work: Pick<BotWork, 'bot' | 'detail' |
           ),
       )}
       {!project && (
-        <Muted>
-          {name} has no project. Give it one in Edit bot to ask it on tickets and pull requests.
-        </Muted>
+        <div className="space-y-2">
+          <Muted>{name} has no project. Give it one to ask it on tickets and pull requests.</Muted>
+          <Button type="button" size="sm" variant="outline" onClick={onProject}>
+            Choose a project
+          </Button>
+        </div>
       )}
     </div>
   );
