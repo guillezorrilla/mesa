@@ -163,6 +163,8 @@ fn a_bot_comes_with_its_goal_and_rules_that_are_off() {
 #[test]
 fn the_newer_templates_make_a_bot_whose_every_rule_is_off() {
     let live = on_github();
+    // One that can only read, as some of them do.
+    live.tool("claude", "echo '\"dontAsk\"'");
     let listed = done(&live, &[&["templates"], &COVE[..]].concat());
     let optional = |t: &&Value| t["rules"][0]["optional"] == true;
     let newer: Vec<&Value> = listed["templates"].as_array().unwrap().iter().collect();
