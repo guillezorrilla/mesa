@@ -23,6 +23,9 @@ pub fn create(call: &Call) -> Option<ExitCode> {
     let json = call.json;
     let (project, branch) = (call.arg("project"), call.arg("branch"));
     let base = call.values.value("base");
+    if let Err(failure) = crate::bots::projects::keep_caller(call, project, "make a worktree") {
+        return Some(failure.answer(json));
+    }
     let config = match crate::profile::config::loaded(call) {
         Ok(config) => config,
         Err(code) => return Some(code),
