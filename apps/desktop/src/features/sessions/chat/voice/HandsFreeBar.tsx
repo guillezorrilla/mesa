@@ -1,4 +1,4 @@
-import { Loader, Mic, MousePointerClick, Volume2 } from 'lucide-react';
+import { Hourglass, Mic, MousePointerClick, Volume2 } from 'lucide-react';
 import { use } from 'react';
 import { Kbd } from '@/components/text/Kbd';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import type { HandsFree } from './useHandsFree';
 
 const ICON = {
   listening: Mic,
-  waiting: Loader,
+  waiting: Hourglass,
   speaking: Volume2,
   held: MousePointerClick,
   blocked: MousePointerClick,
@@ -20,8 +20,8 @@ const words = ({ phase, heard }: HandsFree) => {
     return heard || 'Listening. Pause to send.';
   }
   return {
-    waiting: 'Waiting for the reply. The microphone is off.',
-    speaking: 'Reading the reply. The microphone is off.',
+    waiting: 'Waiting for the reply. Microphone off.',
+    speaking: 'Reading the reply. Microphone off.',
     held: 'Press Send to send this, or clear it to go on.',
     blocked: 'Answer above with a click to go on.',
   }[phase];
@@ -49,7 +49,7 @@ export function HandsFreeBar() {
       <span className="shrink-0 font-medium">Hands-free</span>
       <span
         role="status"
-        className={cn('min-w-0 flex-1 truncate', !handsFree.heard && 'text-muted-foreground')}
+        className={cn('min-w-0 flex-1 break-words', !handsFree.heard && 'text-muted-foreground')}
       >
         {words(handsFree)}
       </span>

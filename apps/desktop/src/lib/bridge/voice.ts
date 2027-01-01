@@ -2,11 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { VoiceHost } from './platform';
 
-/** A voice that is kept on this Mac; undefined leaves macOS its own, which is one. */
+/** A voice that is kept on this Mac; undefined leaves macOS its own, which is one. Throws when there is none. */
 function localVoice(all: readonly SpeechSynthesisVoice[]) {
   if (all.every((voice) => voice.localService)) return undefined;
   const local = all.filter((voice) => voice.localService);
-  return local.find((voice) => voice.default) ?? local[0];
+  const voice = local.find((each) => each.default) ?? local[0];
+  if (!voice) throw new Error('This Mac has no voice of its own. Add one in System Settings.');
+  return voice;
 }
 
 /** Speech by macOS: read by the web view's voices, heard by the Rust `listen_*`. */

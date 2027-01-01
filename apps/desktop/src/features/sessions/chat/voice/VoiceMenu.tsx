@@ -4,6 +4,9 @@ import { IconButton } from '@/components/controls/IconButton';
 import { DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 import { VoiceContext } from './useChatVoice';
 
+/** Its tick at the end, so that its icon lines up with those of the plain items beside it. */
+const ITEM = 'pr-8 pl-2 [&>span]:right-2 [&>span]:left-auto';
+
 /** Speak replies and hands-free, in the tools of a bot's message box. */
 export function VoiceItems() {
   const voice = use(VoiceContext);
@@ -11,11 +14,16 @@ export function VoiceItems() {
   const { handsFree } = voice;
   return (
     <>
-      <DropdownMenuCheckboxItem checked={voice.replies} onCheckedChange={voice.speakReplies}>
+      <DropdownMenuCheckboxItem
+        className={ITEM}
+        checked={voice.replies}
+        onCheckedChange={voice.speakReplies}
+      >
         <Volume2 />
         Speak replies
       </DropdownMenuCheckboxItem>
       <DropdownMenuCheckboxItem
+        className={ITEM}
         checked={handsFree.on}
         onCheckedChange={(on) => (on ? handsFree.start() : handsFree.end())}
       >

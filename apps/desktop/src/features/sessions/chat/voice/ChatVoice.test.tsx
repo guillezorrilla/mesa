@@ -174,7 +174,7 @@ test('hands-free listens, sends after a pause, reads the reply with the micropho
   await reply('It blows.');
   expect(voice.said).toEqual([['It blows.']]);
   expect(voice.listening()).toBe(false);
-  expect(bar()).toContain('The microphone is off');
+  expect(bar()).toContain('Microphone off');
   await act(async () => voice.finish());
   expect(voice.listening()).toBe(true);
   await press(document.body, 'Escape');
