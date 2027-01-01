@@ -21,6 +21,8 @@ import { WorkingRow } from './WorkingRow';
 
 /** How many recent sessions show before the rest is asked for. */
 const RECENT = 5;
+/** The findings put aside, out of sight until they are asked for. */
+const SNOOZED = 'Snoozed';
 
 /**
  * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
@@ -107,14 +109,17 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
         ))}
       </ul>,
     ]);
-  if (items?.findings?.length && shows('findings'))
+  const findings = items?.findings?.filter(({ snoozedUntil }) => !snoozedUntil) ?? [];
+  const snoozed = items?.findings?.filter(({ snoozedUntil }) => snoozedUntil) ?? [];
+  if (findings.length && shows('findings'))
     groups.push([
       'Findings',
       <div key="findings">
         <Muted size="xs">Reported for review. None of these starts work by itself.</Muted>
-        {rows(items.findings)}
+        {rows(findings)}
       </div>,
     ]);
+  if (snoozed.length && shows('findings')) groups.push([SNOOZED, rows(snoozed)]);
   if (items?.planned.length && shows('planned')) groups.push(['Planned', rows(items.planned)]);
   if (items?.closedCount && shows('closed'))
     groups.push(['Closed', <ClosedItems key="c" items={items} />]);
@@ -135,7 +140,7 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
       )}
       {!items && !work.failed && <Muted>Loading its work...</Muted>}
       {groups.map(([name, children]) => (
-        <FoldGroup key={name} name={name}>
+        <FoldGroup key={name} name={name} folded={name === SNOOZED}>
           {children}
         </FoldGroup>
       ))}

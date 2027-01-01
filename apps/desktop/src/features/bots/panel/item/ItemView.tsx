@@ -3,8 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useAct } from '@/lib/calls/useAct';
-import { useCall, useCommand, useRun } from '@/lib/calls/useCommand';
+import { useCall, useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { cn } from '@/lib/utils';
 import { botLabel } from '../../botName';
@@ -20,6 +19,7 @@ import { ItemLinks } from './ItemLinks';
 import { ItemSection } from './ItemSection';
 import { StateMenu } from './StateMenu';
 import { Timeline } from './Timeline';
+import { useItemActions } from './useItemActions';
 
 /**
  * One item in the place of the panel's lists: what it is, where it stands, who works on it, and all
@@ -35,8 +35,6 @@ export function ItemView(props: {
   const { bots, work, id } = props;
   const { data: item, error, refresh } = useCommand('bots.item', { id });
   const call = useCall();
-  const run = useRun();
-  const { act, acting } = useAct();
   const [discarding, setDiscarding] = useState(false);
   useSessionEvents(() => void refresh());
   // Seen once shown, and again when something new happened while it shows.
@@ -52,6 +50,8 @@ export function ItemView(props: {
     ...work,
     refresh: async () => void (await Promise.all([refresh(), work.refresh()])),
   };
+  const actions = useItemActions(work.bot, id, both.refresh);
+  const findings = work.items?.findings?.filter((each) => each.id !== item?.id) ?? [];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-2 px-2 pt-2 pb-1">
@@ -92,23 +92,7 @@ export function ItemView(props: {
               item={item}
               work={work}
               state={
-                <StateMenu
-                  item={item}
-                  disabled={acting}
-                  onDiscard={() => setDiscarding(true)}
-                  onKind={(kind) =>
-                    void act(async () => {
-                      if (await run('bots.itemKind', { id, kind })) await both.refresh();
-                      return undefined;
-                    })
-                  }
-                  onMove={(state) =>
-                    void act(async () => {
-                      if (await run('bots.itemState', { id, state })) await both.refresh();
-                      return undefined;
-                    })
-                  }
-                />
+                <StateMenu item={item} actions={actions} onDiscard={() => setDiscarding(true)} />
               }
             />
             <FindingNews item={item} />
@@ -117,6 +101,7 @@ export function ItemView(props: {
                 key={id}
                 item={item}
                 bot={work.bot}
+                onCheck={actions.acting ? undefined : actions.check}
                 onDiscard={() => setDiscarding(true)}
               />
             )}
@@ -138,6 +123,7 @@ export function ItemView(props: {
           {discarding && (
             <DiscardFinding
               item={item}
+              others={findings}
               onClose={() => setDiscarding(false)}
               onDone={both.refresh}
             />

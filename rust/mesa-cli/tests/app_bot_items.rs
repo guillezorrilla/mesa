@@ -780,3 +780,136 @@ esac
     ];
     assert_eq!(refused(&live, &page, &[]).0, "usage");
 }
+
+#[test]
+fn a_finding_is_confirmed_doubted_and_snoozed() {
+    let live = Live::new();
+    scout(&live);
+    let check = |id: &str, run: &str| {
+        let of = json!({"rule": "tides", "run": run});
+        live.session(id, json!({"bot": "scout", "automation": of}));
+    };
+    check("chek0001", "01KCG00000000000000000TYD1");
+    check("chek0002", "01KCG00000000000000000TYD2");
+    // The same run, handed off.
+    check("chek0003", "01KCG00000000000000000TYD2");
+    check("chek0004", "01KCG00000000000000000TYD4");
+    // A check that gave no next step reported a finding all the same.
+    add(&live, "High water", &[], &inside("chek0001"));
+    let unseen = |by: &str| mesa(&live, &["bots", "items", "unseen", "1"], &inside(by));
+    for by in ["chek0001", "chek0002", "chek0003"] {
+        assert!(unseen(by).get("unconfirmed").is_none(), "{by}");
+    }
+    assert_eq!(unseen("chek0004")["unconfirmed"], 3);
+
+    let bot = inside("chek0001");
+    let confirm = ["bots", "items", "confirm", "1", "--reason", "Run 9 failed"];
+    let confirmed = mesa(&live, &confirm, &bot);
+    assert_eq!(confirmed["confirmed"]["text"], "Run 9 failed");
+    assert!(confirmed.get("unconfirmed").is_none());
+
+    let snooze = ["bots", "items", "snooze", "1"];
+    let days = |n| [&snooze[..], &["--days", n]].concat();
+    for wrong in [&snooze[..], &days("0"), &days("91")] {
+        assert_eq!(refused(&live, wrong, &[]).0, "usage");
+    }
+    refused(&live, &days("7"), &bot);
+    let snoozed = mesa(&live, &days("7"), &[]);
+    assert!(snoozed["snoozedUntil"].is_string());
+    assert_eq!(snoozed["group"], "findings");
+    let back = mesa(&live, &[&snooze[..], &["--off"]].concat(), &[]);
+    assert!(back.get("snoozedUntil").is_none());
+
+    // It outlives work on the finding, and not its end.
+    mesa(&live, &days("7"), &[]);
+    let state = |to| mesa(&live, &["bots", "items", "set", "1", "state", to], &[]);
+    state("running");
+    let back = state("pending");
+    assert!(back["snoozedUntil"].is_string() && back["confirmed"].is_object());
+    mesa(&live, &["bots", "items", "close", "1"], &[]);
+    assert_eq!(refused(&live, &confirm, &bot).0, "usage");
+    let again = mesa(&live, &["bots", "items", "reopen", "1"], &[]);
+    assert_eq!(
+        (again.get("snoozedUntil"), again.get("confirmed")),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_duplicate_gives_its_links_and_fixes_to_the_finding_it_repeats() {
+    let live = Live::new();
+    finding(&live);
+    add(&live, "Low water", &["--next", "Look"], &[]);
+    add(&live, "Plan the tables", &[], &[]);
+    let url = "https://github.com/acme/lantern-cove/pull/12";
+    mesa(&live, &["bots", "items", "link", "2", url, "--fix"], &[]);
+    let close = ["bots", "items", "close", "2", "--as"];
+    for wrong in [
+        ["duplicate", "--of", "2"],
+        ["duplicate", "--of", "3"],
+        ["fixed", "--of", "1"],
+    ] {
+        let wrong = [&close[..], &wrong].concat();
+        assert_eq!(refused(&live, &wrong, &[]).0, "usage", "{wrong:?}");
+    }
+    let closed = mesa(
+        &live,
+        &[&close[..], &["duplicate", "--of", "1"]].concat(),
+        &[],
+    );
+    assert_eq!(
+        (&closed["outcome"], &closed["duplicateOf"]),
+        (&json!("duplicate"), &json!(1))
+    );
+    let kept = mesa(&live, &["bots", "items", "show", "1"], &[]);
+    assert_eq!(kept["links"][0]["url"], url);
+    assert_eq!(kept["fix"], json!({"state": "open", "url": url}));
+
+    // The fixes each has before they are merged, and what the kept one has then.
+    let path = ".mesa/default/tasks.json";
+    let merged = |kept: Value, other: Value| {
+        mesa(&live, &["bots", "items", "reopen", "2"], &[]);
+        let mut file: Value = serde_json::from_str(&live.read(path)).unwrap();
+        for (number, fixes) in [(1, kept), (2, other)] {
+            let mut tasks = file["tasks"].as_array_mut().unwrap().iter_mut();
+            tasks.find(|t| t["number"] == number).unwrap()["fixes"] = fixes;
+        }
+        live.write(path, &file.to_string());
+        let close = [&close[..], &["duplicate", "--of", "1"]].concat();
+        mesa(&live, &close, &[]);
+        let file: Value = serde_json::from_str(&live.read(path)).unwrap();
+        let mut tasks = file["tasks"].as_array().unwrap().iter();
+        tasks.find(|t| t["number"] == 1).unwrap()["fixes"].clone()
+    };
+    let started = json!({"session": "fixr0001", "project": "lantern-cove"});
+    let mut review = started.clone();
+    review["url"] = json!(url);
+    review["state"] = json!("open");
+    assert_eq!(
+        merged(json!([started]), json!([review.clone()])),
+        json!([review])
+    );
+    // One that merged before the kept finding came back did not hold.
+    mesa(&live, &["bots", "items", "close", "1"], &[]);
+    mesa(&live, &["bots", "items", "reopen", "1"], &[]);
+    let old = json!({"url": url, "state": "merged", "mergedAt": "2026-01-01T10:00:00.000Z"});
+    assert_eq!(merged(json!([]), json!([old])), json!([]));
+}
+
+#[test]
+fn one_finding_is_checked_again_by_its_number_only() {
+    let live = Live::new();
+    finding(&live);
+    mesa(&live, &["bots", "pause", "scout"], &[]);
+    refused(&live, &["bots", "items", "check", "1"], &inside("chek0001"));
+    let asked = mesa(&live, &["bots", "items", "check", "1"], &[]);
+    assert!(asked["waiting"].is_string(), "{asked}");
+    let held = mesa(&live, &["bots", "show", "scout"], &[])["waiting"].to_string();
+    assert!(
+        held.contains("mesa bots items confirm 1") && !held.contains("High water"),
+        "{held}"
+    );
+    mesa(&live, &["bots", "items", "close", "1"], &[]);
+    let (code, _) = refused(&live, &["bots", "items", "check", "1"], &[]);
+    assert_eq!(code, "usage");
+}

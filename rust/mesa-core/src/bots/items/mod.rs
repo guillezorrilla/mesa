@@ -1,11 +1,14 @@
-//! `mesa bots items add|set|link|fix|fixes|close|reopen|seen`: the work a bot owns, each item a Task in the bot's own
+//! `mesa bots items add|set|link|fix|fixes|close|reopen|confirm|unseen|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
+mod duplicate;
 pub(crate) mod findings;
 pub(crate) mod fix;
 pub mod home_activity;
 pub(crate) mod outcome;
+mod recheck;
+mod snooze;
 pub mod view;
 
 use std::path::PathBuf;
@@ -143,9 +146,29 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             })
         }
         "bots items fixes" => fix::refresh(call),
-        "bots items close" => edit(call, |item, _| outcome::end(item, call)),
+        "bots items close" => edit_among(call, |tasks, at, _| {
+            let into = duplicate::other(tasks, at, call)?;
+            outcome::end(&mut tasks[at], call)?;
+            into.map_or(Ok(()), |into| duplicate::merge(tasks, at, into))
+        }),
         "bots items reopen" => outcome::reopen(call),
-        // The person's only: bots/crew/guard.rs.
+        "bots items confirm" => edit(call, |item, _| {
+            recheck::open_finding(call, item)?;
+            recheck::confirm(call, item)
+        }),
+        "bots items unseen" => {
+            let crew = Crew::load(call)?;
+            edit(call, |item, _| {
+                recheck::open_finding(call, item)?;
+                recheck::unseen(&crew, item)
+            })
+        }
+        // The rest is the person's only: bots/crew/guard.rs.
+        "bots items check" => recheck::check(call),
+        "bots items snooze" => edit(call, |item, _| {
+            recheck::open_finding(call, item)?;
+            snooze::set(item, call)
+        }),
         "bots items seen" => edit(call, |item, _| {
             item["seen"] = json!(activity::entries(item).len());
             Ok(())
@@ -221,10 +244,18 @@ fn edit(
     call: &Call,
     f: impl FnOnce(&mut Value, &[Value]) -> Result<(), Failure>,
 ) -> Result<ExitCode, Failure> {
+    edit_among(call, |tasks, at, gates| f(&mut tasks[at], gates))
+}
+
+/// `edit` for a change that reaches another item too: `f` gets them all, and where the named one is.
+fn edit_among(
+    call: &Call,
+    f: impl FnOnce(&mut [Value], usize, &[Value]) -> Result<(), Failure>,
+) -> Result<ExitCode, Failure> {
     let id = owned(call)?;
     change(call, &file(call), |mut tasks, gates| {
         let at = position(&tasks, &id)?;
-        f(&mut tasks[at], &gates)?;
+        f(&mut tasks, at, &gates)?;
         Ok((with_states(tasks), gates, ()))
     })?;
     view::said(call, &id)
@@ -248,6 +279,7 @@ fn close(item: &mut Value, state: &str, reason: Option<String>) {
     if let Some(task) = item.as_object_mut() {
         task.shift_remove("reason");
         task.shift_remove("outcome");
+        task.shift_remove("duplicateOf");
     }
     if let Some(reason) = reason {
         item["reason"] = json!(reason);

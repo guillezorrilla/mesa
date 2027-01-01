@@ -118,6 +118,10 @@ const TaskSchema = z.strictObject({
     .array(z.strictObject({ url: z.string(), kind: z.enum(['pull-request', 'ticket', 'link']) }))
     .optional(),
   outcome: z.enum(['recovered', 'fixed', 'not-valid', 'wont-fix', 'duplicate']).optional(),
+  duplicateOf: z.string().optional(),
+  confirmed: z.strictObject({ at: z.string(), text: z.string() }).optional(),
+  unseen: z.strictObject({ count: z.number().int().positive(), run: z.string() }).optional(),
+  snoozedUntil: z.string().optional(),
   fixes: z
     .array(
       z.strictObject({

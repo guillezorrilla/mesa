@@ -85,10 +85,21 @@ pub(crate) fn may_return(item: &Value) -> Result<(), Failure> {
     )))
 }
 
-/// Takes from `item`, open again, what only its last end said.
+/// Takes from the closed `item`, about to open again, what was true of it until its end.
 pub(crate) fn forget(item: &mut Value) {
+    if !is_closed(item) {
+        return;
+    }
     if let Some(item) = item.as_object_mut() {
-        item.shift_remove("outcome");
+        for key in [
+            "outcome",
+            "duplicateOf",
+            "confirmed",
+            "unseen",
+            "snoozedUntil",
+        ] {
+            item.shift_remove(key);
+        }
     }
     super::fix::drop_merged(item);
 }
@@ -123,20 +134,24 @@ pub(super) fn reopen(call: &Call) -> Result<ExitCode, Failure> {
     view::said(call, &id)
 }
 
-/// When and why `item`, open now, last came back; none for one never closed, or opened again with
-/// no reason.
-pub(super) fn came_back(item: &Value) -> Option<Value> {
+/// How `item`, open now, was last opened again; none for one never closed.
+pub(super) fn reopened(item: &Value) -> Option<&Value> {
     let ended = |e: &&Value| {
         matches!(
             e["from"].as_str(),
             Some("succeeded" | "failed" | "cancelled")
         )
     };
-    let last = activity::entries(item)
+    activity::entries(item)
         .iter()
         .rev()
         .filter(|e| e["kind"] == "state")
-        .find(ended)?;
-    let text = last.get("text").filter(|_| !is_closed(item))?;
-    Some(json!({"at": last["at"], "text": text}))
+        .find(ended)
+        .filter(|_| !is_closed(item))
+}
+
+/// When and why `item` last came back, when that was said.
+pub(super) fn came_back(item: &Value) -> Option<Value> {
+    let last = reopened(item)?;
+    Some(json!({"at": last["at"], "text": last.get("text")?}))
 }

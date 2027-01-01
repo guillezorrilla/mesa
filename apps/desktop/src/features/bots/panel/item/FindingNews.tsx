@@ -3,7 +3,8 @@ import { ExternalLink } from '@/components/controls/ExternalLink';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { linkName } from '../../activity/entryWords';
-import { stamp } from '../../when';
+import { useOpenItem } from '../../activity/openItem';
+import { nextAt, stamp } from '../../when';
 
 const LINK =
   'font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring';
@@ -12,12 +13,24 @@ const LINK =
 export function FindingNews({ item }: { item: BotItem }) {
   const now = useNow();
   const navigate = useNavigate();
-  const { fix, cameBack } = item;
+  const openItem = useOpenItem();
+  const { fix, cameBack, confirmed, unconfirmed, snoozedUntil, duplicateOf } = item;
   if (item.group === 'closed')
-    return item.reason ? (
-      <p className="whitespace-pre-wrap break-words leading-relaxed">{item.reason}</p>
+    return item.reason || duplicateOf ? (
+      <div className="space-y-1.5 leading-relaxed">
+        {duplicateOf && (
+          <p>
+            It repeats{' '}
+            <button type="button" className={LINK} onClick={() => openItem?.(String(duplicateOf))}>
+              #{duplicateOf}
+            </button>
+            , which has its links and fixes.
+          </p>
+        )}
+        {item.reason && <p className="whitespace-pre-wrap break-words">{item.reason}</p>}
+      </div>
     ) : null;
-  if (!fix && !cameBack) return null;
+  if (!fix && !cameBack && !confirmed && !unconfirmed && !snoozedUntil) return null;
   return (
     <div className="space-y-1.5 leading-relaxed">
       {cameBack && (
@@ -25,6 +38,13 @@ export function FindingNews({ item }: { item: BotItem }) {
           Came back {stamp(cameBack.at, now)}: {cameBack.text}
         </p>
       )}
+      {confirmed && (
+        <p className="break-words">
+          Last confirmed {stamp(confirmed.at, now)}: {confirmed.text}
+        </p>
+      )}
+      {unconfirmed && <p>The last {unconfirmed} checks did not see it. It may be gone.</p>}
+      {snoozedUntil && <p>Snoozed until {nextAt(snoozedUntil, now)}.</p>}
       {fix?.state === 'started' && (
         <p>
           <button

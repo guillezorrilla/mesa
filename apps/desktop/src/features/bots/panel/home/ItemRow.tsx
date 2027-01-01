@@ -1,5 +1,6 @@
 import type { BotItem } from '@mesa/core';
 import { AgoTime } from '@/components/figures/AgoTime';
+import { useNow } from '@/lib/time/useNow';
 import { useOpenItem } from '../../activity/openItem';
 import { UnreadDot } from '../../unread/UnreadDot';
 import { findingNote } from '../item/fixWords';
@@ -12,6 +13,7 @@ import { HomeRow } from './HomeRow';
  */
 export function ItemRow({ item, doing }: { item: BotItem; doing?: string }) {
   const openItem = useOpenItem();
+  const now = useNow();
   const { icon: Icon, ink, label } = itemMark(item);
   return (
     <li>
@@ -20,7 +22,7 @@ export function ItemRow({ item, doing }: { item: BotItem; doing?: string }) {
         mark={<Icon role="img" aria-label={label} className={ink} />}
         number={item.number}
         title={item.title}
-        note={doing ?? findingNote(item)}
+        note={doing ?? findingNote(item, now)}
         quiet={item.group === 'closed'}
         onClick={() => openItem?.(item.id)}
       >
