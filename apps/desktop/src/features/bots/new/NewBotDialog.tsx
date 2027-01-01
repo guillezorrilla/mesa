@@ -12,6 +12,7 @@ import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { BotDialogFrame } from '../BotDialogFrame';
 import { TourNote } from '../tour/TourNote';
 import { useBotsTourContext } from '../tour/useBotsTour';
+import { useAgentBots } from '../useAgentBots';
 import type { Bots } from '../useBots';
 import { CompanyBotPanel } from './CompanyBotPanel';
 import { CompanyBotsPanel } from './CompanyBotsPanel';
@@ -42,6 +43,7 @@ export function NewBotDialog(props: {
   const { choice, template, suggestion, project } = bot;
   const [runsWith, setRunsWith] = useState<RunsWith>({ agent: '', model: '' });
   const defaultAgent = useDefaultAgent(project);
+  const noRead = useAgentBots(runsWith.agent || defaultAgent)?.read.why;
   /** A look at the sessions: there is no bot to set up until one it found is opened. */
   const looks = choice?.kind === 'sessions';
   /** The company's: nothing of one is switched on here, and its file says what it runs on. */
@@ -93,7 +95,7 @@ export function NewBotDialog(props: {
                 <ModelField
                   compact
                   label="Agent"
-                  agents="bot"
+                  agents
                   // An advisor gets another agent than its authors'.
                   {...(bot.advisor
                     ? { unset: 'Mesa picks the agent and the model' }
@@ -155,6 +157,7 @@ export function NewBotDialog(props: {
           onDismiss={dismiss}
           onLeave={leave}
           projects={(props.projects ?? []).map(({ name }) => name)}
+          noRead={noRead}
         />
       ) : choice?.kind === 'scratch' ? (
         <ScratchPanel bot={bot} />

@@ -197,9 +197,6 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
     if let Some(why) = crate::agents::permission_modes::refusal(&agent, permission.as_deref()) {
         return Some(fail(json, "agent_unavailable", &why));
     }
-    if let Some(why) = crate::bots::apps::refusal(&agent, carried.get("appsOff")) {
-        return Some(fail(json, "agent_unavailable", &why));
-    }
     let reads = crate::bots::home::reads::of(&from);
     let mut as_was = carried.clone();
     as_was.insert("agent".into(), json!(agent));

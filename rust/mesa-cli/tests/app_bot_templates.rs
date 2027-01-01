@@ -194,10 +194,17 @@ fn the_newer_templates_make_a_bot_whose_every_rule_is_off() {
     );
 }
 
-/// Antigravity has no mode that only reads, so such a template asks there.
+/// One that is too old for it would stop and wait for the person, so its template asks.
 #[test]
-fn a_template_that_only_reads_asks_on_an_agent_that_cannot() {
+fn a_template_that_only_reads_does_so_on_each_agent_that_can() {
     let live = on_github();
+    let agy = |help: &str| {
+        live.tool(
+            "agy",
+            &format!("case \"$1\" in --version) echo 1.6.7 ;; *) echo '{help}' ;; esac"),
+        )
+    };
+    agy("auto, plan");
     let args = [
         "create",
         "day",
@@ -205,10 +212,16 @@ fn a_template_that_only_reads_asks_on_an_agent_that_cannot() {
         "personal-assistant",
         "--agent",
     ];
+    live.tool("claude", "echo '\"dontAsk\"'");
     let dry = |agent| done(&live, &[&args[..], &[agent, "--dry-run"]].concat());
     assert_eq!(dry("claude")["permissionMode"], "read");
     assert_eq!(dry("antigravity")["permissionMode"], "ask");
-    assert_eq!(dry("codex")["permissionMode"], "ask");
+    let agents = live.json(&["agents", "--json"], &[])["data"].clone();
+    let why = agents["antigravity"]["bots"]["read"]["why"].as_str();
+    assert!(why.unwrap().contains("1.6.7"), "{agents}");
+    agy("--gemini-dir");
+    assert_eq!(dry("antigravity")["permissionMode"], "read");
+    assert_eq!(dry("codex")["permissionMode"], "read");
 }
 
 #[test]

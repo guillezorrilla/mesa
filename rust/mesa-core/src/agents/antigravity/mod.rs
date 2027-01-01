@@ -5,7 +5,9 @@ pub(crate) mod guarded;
 pub mod hooks;
 pub(crate) mod lines;
 pub mod mounts;
+pub(crate) mod own;
 mod questions;
+pub(crate) mod servers;
 
 use std::path::{Path, PathBuf};
 

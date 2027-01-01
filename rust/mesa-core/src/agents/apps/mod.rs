@@ -2,6 +2,7 @@
 //! keep one from it. They are read from the agent's own files: no server is started or asked, and
 //! only names leave this module.
 
+mod antigravity;
 mod claude;
 mod codex;
 
@@ -46,6 +47,8 @@ pub(crate) struct App {
     id: Option<String>,
     /// Codex's: a server at an address, not a command.
     remote: bool,
+    /// Codex's: the settings that undo what it was told to let the app do unasked.
+    approved: Vec<String>,
 }
 
 /// What an agent has, and why a file of its did not read.
@@ -72,7 +75,11 @@ impl Listed {
     }
 
     fn json(&mut self, file: &Path) -> Value {
-        self.read(file, |text| serde_json::from_str(text).ok())
+        // Antigravity's own is empty until a server is added.
+        self.read(file, |text| match text.trim().is_empty() {
+            true => Some(Value::Null),
+            false => serde_json::from_str(text).ok(),
+        })
     }
 
     fn servers(&mut self, servers: &Value, origin: Origin) {
@@ -84,6 +91,7 @@ impl Listed {
                 disabled: set["enabled"] == false || set["disabled"] == true,
                 id: None,
                 remote: set.get("url").is_some(),
+                approved: codex::approved(set),
             });
         }
     }
@@ -94,20 +102,13 @@ pub(crate) fn listed(agent: &str, folders: &[&str]) -> Result<Listed, Failure> {
     match agent {
         "claude" => Ok(claude::listed(folders, false)),
         "codex" => Ok(codex::listed(folders)),
-        "antigravity" => {
-            let mut found = Listed::default();
-            let home = crate::profile::context::home();
-            let file = crate::agents::antigravity::mounts::mcp_path(Path::new(&home));
-            let servers = found.json(&file)["mcpServers"].take();
-            found.servers(&servers, Origin::User);
-            Ok(found)
-        }
+        "antigravity" => Ok(antigravity::listed(folders)),
         _ => Err(Failure::usage("No MCP configuration for this agent")),
     }
 }
 
 /// Each of `folders` and every folder above it, once.
-fn upward<'a>(folders: &[&'a str]) -> Vec<&'a Path> {
+pub(crate) fn upward<'a>(folders: &[&'a str]) -> Vec<&'a Path> {
     let mut all: Vec<&Path> = Vec::new();
     for dir in folders
         .iter()
@@ -174,11 +175,9 @@ pub(crate) fn kept(app: &App) -> Value {
     off
 }
 
-/// Why no app can be kept from a session of `agent`.
-pub(crate) fn no_switch(agent: &str) -> Option<&'static str> {
-    (agent == "antigravity").then_some(
-        "Antigravity has no setting that keeps an app from one session, so Mesa cannot turn one off",
-    )
+/// Why `app` cannot be kept from a session of `agent`, when its others can.
+pub(crate) fn fixed(agent: &str, app: &App) -> Option<String> {
+    (agent == "antigravity").then(|| antigravity::fixed(app))?
 }
 
 /// What an agent's start is given so that it has none of some apps.
@@ -209,30 +208,33 @@ impl Denied {
     }
 }
 
-/// What keeps the apps `off`, an `appsOff`, from `agent` started in `folders`; refused when nothing
-/// does. Nothing is read when none is off.
+/// What keeps the apps `off`, an `appsOff`, from `agent` started in `folders`, and from one that only reads
+/// (`only_reads`) what Codex was once told to let an app do unasked; refused when nothing does.
+/// Antigravity's is its own folder, which only its host gives it. Nothing is read with neither.
 pub(crate) fn denied(
     agent: &str,
     folders: &[&str],
     off: Option<&Value>,
+    only_reads: bool,
 ) -> Result<Denied, Failure> {
-    let off = off.and_then(Value::as_array).map(Vec::as_slice);
-    let Some(off) = off.filter(|off| !off.is_empty()) else {
+    let off = off.and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    if off.is_empty() && !(only_reads && agent == "codex") {
         return Ok(Denied::default());
-    };
+    }
     match agent {
         "claude" => Ok(Denied {
             claude: Some(claude::denied(folders, off)),
             ..Denied::default()
         }),
         "codex" => Ok(Denied {
-            codex: codex::denied(folders, off)?,
+            codex: codex::denied(folders, off, only_reads)?,
             ..Denied::default()
         }),
+        "antigravity" => antigravity::checked(folders, off).map(|()| Denied::default()),
         "terminal" => Ok(Denied::default()),
         _ => Err(Failure::new(
             "agent_unavailable",
-            no_switch(agent).unwrap_or("this agent's apps cannot be turned off"),
+            "this agent's apps cannot be turned off",
         )),
     }
 }
@@ -255,14 +257,20 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_given_with_nothing_off_and_an_agent_without_a_way_is_refused() {
-        let off = json!([{"name": "tide-desk"}]);
+    fn nothing_is_given_with_nothing_off() {
         for none in [None, Some(&json!([]))] {
-            let given = denied("antigravity", &["/"], none).unwrap();
+            let given = denied("codex", &["/"], none, false).unwrap();
             assert!(given.claude.is_none() && given.codex.is_empty());
         }
-        let refused = denied("antigravity", &["/"], Some(&off)).unwrap_err();
-        assert!(refused.message.contains("Antigravity has no setting"));
+        assert!(
+            denied(
+                "other",
+                &["/"],
+                Some(&json!([{"name": "tide-desk"}])),
+                false
+            )
+            .is_err()
+        );
     }
 
     #[test]

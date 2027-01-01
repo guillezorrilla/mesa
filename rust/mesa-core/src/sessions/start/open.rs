@@ -666,8 +666,9 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         return refuse("agent_unavailable", &why);
     }
     let off = bot.and_then(|bot| bot.get("appsOff"));
-    if let Some(why) = crate::bots::apps::refusal(&agent, off) {
-        return refuse("agent_unavailable", &why);
+    let needs_chat = crate::agents::command::needs_chat(&agent, permission, off);
+    if let Some(why) = needs_chat.as_ref().filter(|_| o.view == Some("terminal")) {
+        return refuse("agent_unavailable", why);
     }
     let defaults = permission_modes::session_defaults(&ctx.config["agents"], permission);
     if let Some(g) = goal.as_mut().filter(|_| brief && bot.is_some()) {
@@ -762,6 +763,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         _ => Vec::new(),
     };
     let structured = o.view == Some("structured")
+        || needs_chat.is_some()
         || (o.view.is_none()
             && !o.background
             && match bot {

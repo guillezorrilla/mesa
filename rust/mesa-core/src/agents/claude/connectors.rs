@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 /// A server's or a tool's name as it is in `mcp__<server>__<tool>`.
-fn in_tool(name: &str) -> String {
+pub(crate) fn in_tool(name: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     let kept: String = name
         .chars()

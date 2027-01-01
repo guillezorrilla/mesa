@@ -1,7 +1,6 @@
 import type { Bot, BotApp, BotApps } from '@mesa/core';
 import { AGENT_LABELS } from '@mesa/core/browser';
 import { useOptimistic, useTransition } from 'react';
-import { Notice } from '@/components/status/Notice';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Switch } from '@/components/ui/switch';
@@ -9,6 +8,7 @@ import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../../botName';
 import { SettingLine, Waits } from '../../edit/SettingLine';
+import { useAgentBots } from '../../useAgentBots';
 
 const FROM: Record<BotApp['servers'][number]['from'], string> = {
   connector: 'Connector',
@@ -22,6 +22,7 @@ const FROM: Record<BotApp['servers'][number]['from'], string> = {
 export function AppsPage({ bot, onChanged }: { bot: Bot; onChanged: () => Promise<void> }) {
   const { data, error, refresh } = useCommand('bots.apps', { name: bot.name });
   const label = botLabel(bot.name);
+  const chatOnly = useAgentBots(bot.agent)?.appsOff.chatOnly;
   return (
     <div className="space-y-5 px-4 pt-1">
       {error && !data && (
@@ -31,15 +32,8 @@ export function AppsPage({ bot, onChanged }: { bot: Bot; onChanged: () => Promis
       {data && (
         <>
           <Muted>
-            {data.noSwitch
-              ? `The apps ${AGENT_LABELS[data.agent]} has here. ${label} and its workers can use them all.`
-              : `The apps ${AGENT_LABELS[data.agent]} has here. ${label} and its workers start without one that is off.`}
+            {`The apps ${AGENT_LABELS[data.agent]} has here. ${label} and its workers start without one that is off.`}
           </Muted>
-          {data.noSwitch && (
-            <Notice tone="warning" title="These cannot be turned off for a bot">
-              <p>{data.noSwitch}.</p>
-            </Notice>
-          )}
           {data.problem && (
             <RetryAlert title="Some apps may be missing" message={data.problem} onRetry={refresh} />
           )}
@@ -59,7 +53,8 @@ export function AppsPage({ bot, onChanged }: { bot: Bot; onChanged: () => Promis
           )}
           <Muted size="xs">
             A worker in another project also gets that project's own servers.
-            {!data.noSwitch && ` A command ${label} runs itself is not covered by these switches.`}
+            {` A command ${label} runs itself is not covered by these switches.`}
+            {chatOnly && ` With one off, its sessions always open as a Chat.`}
           </Muted>
         </>
       )}
@@ -83,9 +78,14 @@ function Apps(props: { name: string; data: BotApps; refresh: () => Promise<void>
           <SettingLine
             label={app.name}
             htmlFor={`bot-app-${app.name}`}
-            hint={<Where app={app} />}
+            hint={
+              <>
+                <Where app={app} />
+                {app.fixed && <span className="block">Cannot be turned off: {app.fixed}.</span>}
+              </>
+            }
             control={
-              !data.noSwitch && (
+              (!app.fixed || !app.on) && (
                 <Switch
                   id={`bot-app-${app.name}`}
                   checked={app.on}

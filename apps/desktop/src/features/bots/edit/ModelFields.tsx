@@ -25,7 +25,7 @@ export function ModelFields(props: {
           framed
           follow
           label={bot ? 'Agent and model' : 'Worker model'}
-          {...(bot && { agents: 'bot', defaultAgent: props.defaultAgent })}
+          {...(bot && { agents: true, defaultAgent: props.defaultAgent })}
           value={{ agent: props.agent, model: props.model }}
           onChange={props.onModel}
         />

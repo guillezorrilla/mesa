@@ -127,7 +127,7 @@ export function SessionStart(props: {
             <ModelField
               id="session-start-agent"
               label="Agent"
-              agents="session"
+              agents
               defaultAgent={defaultAgent}
               value={runsWith}
               disabled={disabled}

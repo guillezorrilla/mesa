@@ -85,6 +85,11 @@ pub(super) fn switch(
     if view == to && model.is_none() {
         return Ok((found, false, None));
     }
+    let needs_chat =
+        crate::agents::command::needs_chat(&agent, text("permissionMode"), found.get("appsOff"));
+    if let Some(why) = needs_chat.filter(|_| to == "terminal") {
+        return Err(Failure::new("agent_unavailable", why));
+    }
     // Before the agent is stopped: its start again would be refused.
     crate::profile::managed::agents::starts(&agent)?;
     let r = Value::Object(found.clone());

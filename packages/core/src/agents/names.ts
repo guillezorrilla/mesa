@@ -38,7 +38,7 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-and-listing',
   },
   codex: {
-    verifiedVersion: '0.179.0',
+    verifiedVersion: '0.180.0',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -56,7 +56,7 @@ export const AGENT_CAPABILITIES = {
     nativeState: 'hook-or-screen',
   },
   antigravity: {
-    verifiedVersion: '1.6.4',
+    verifiedVersion: '1.6.7',
     interactive: true,
     headless: true,
     nativeId: true,
@@ -111,8 +111,16 @@ export function agentCapabilityReport(
   ) as Record<Agent, AgentCapabilityResult>;
 }
 
-/** What `mesa agents --json` gives: per agent, installed, its version, and its qualified operations. */
-export type AgentCapabilityReport = ReturnType<typeof agentCapabilityReport>;
+/** What a bot can have on an agent. */
+type AgentBots = {
+  /** To only read: why the installed one cannot, and what the person should know where it can. */
+  read: { chatOnly: boolean; note?: string; why?: string };
+  /** To start without an app. */
+  appsOff: { chatOnly: boolean };
+};
+
+/** What `mesa agents --json` gives: per agent, installed, its version, its qualified operations, and what a bot can have on it. */
+export type AgentCapabilityReport = Record<Agent, AgentCapabilityResult & { bots: AgentBots }>;
 
 /** The permission modes `claude -p --permission-mode` takes (Claude Code 2.1.283). */
 export const CLAUDE_PERMISSION_MODES = [

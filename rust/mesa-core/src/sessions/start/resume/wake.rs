@@ -160,6 +160,9 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         if let Some(mode) = &kept {
             current.insert("agentMode".into(), json!(mode));
         }
+        if let Some(view) = crate::agents::command::needed_view(current) {
+            current.insert("view".into(), json!(view));
+        }
         restart::prepare(ctx, &found, current, &folder);
         if let Some(Value::Array(events)) = current.get_mut("events") {
             events.push(json!({"type": "woke", "at": at}));

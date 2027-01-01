@@ -1,7 +1,9 @@
 //! MCP over streamable HTTP or stdio: one session, one request, then the session ends.
+mod listed;
 mod stdio;
 
 use super::{Emit, Resolved, sse, wire};
+pub(crate) use listed::listed_tools;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Read;

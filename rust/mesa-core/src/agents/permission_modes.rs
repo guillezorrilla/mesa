@@ -94,7 +94,7 @@ const BOT_MODES: [BotMode; 4] = [
         codex_policy: "never",
         codex_sandbox: "read-only",
         codex_reviewer: "user",
-        // It has none that refuses rather than asks (`no_mode`).
+        // Each request is refused by Mesa: its hook, then its host (agents/only_reads.rs).
         antigravity: "default",
     },
     BotMode {
@@ -225,7 +225,7 @@ pub(crate) const CODEX_SANDBOX_NOTE: &str = "Your sandbox has no network and can
 pub(crate) const ANTIGRAVITY_SANDBOX_NOTE: &str = "In auto mode your sandbox has no network and cannot write .git or Mesa's own files. Run git commit, git push, gh, mesa and any command that needs the network with run_command's BypassSandbox set to true; Could not resolve host or Operation not permitted is the sandbox, not a real result.";
 
 /// What a Codex session of a bot in `READ` is told in its place.
-const CODEX_READ_NOTE: &str = "Your sandbox only reads, with no network, and nobody is asked for more: a refusal, a DNS failure or Operation not permitted is the sandbox and final. Answer from the files you can read, and say what you could not do. You cannot answer in Slack or on a ticket or pull request, so give that answer here.";
+const CODEX_READ_NOTE: &str = "Your sandbox only reads, with no network, and nobody is asked for more: a refusal, a DNS failure or Operation not permitted is the sandbox and final. Answer from the files you can read and from your connectors' tools that only read. Run mesa commands with the mesa_read tool when you have it: mesa tickets show <key> reads a ticket. Say what you could not do, and never try it another way.";
 
 /// The note of a bot's Codex session in `mode`.
 pub(crate) fn codex_note(mode: &str) -> &'static str {
@@ -235,18 +235,18 @@ pub(crate) fn codex_note(mode: &str) -> &'static str {
     }
 }
 
-/// Why no version of `agent` has the bot mode `mode`.
-pub(crate) fn no_mode(agent: &str, mode: &str) -> Option<String> {
-    (agent == "antigravity" && mode == READ).then(|| {
-        "Antigravity has no mode that only reads and asks nobody: use permissionMode ask, or claude or codex".to_owned()
-    })
-}
-
 /// Why the installed `agent` cannot start in `permission`, when it cannot.
 pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
-    if let Some(why) = no_mode(agent, permission?) {
-        return Some(why);
-    }
+    lacking(agent, permission).map(|(said, _)| said)
+}
+
+/// What the installed `agent` needs before a bot on it can only read, in words for a screen.
+pub(crate) fn read_needs(agent: &str) -> Option<String> {
+    lacking(agent, Some(READ)).map(|(_, needed)| format!("it needs {needed} or later"))
+}
+
+/// What is said of an installed agent that has no such mode, and the version that has.
+fn lacking(agent: &str, permission: Option<&str>) -> Option<(String, &'static str)> {
     let mode = session_mode(permission?)?;
     let sets = match mode.name {
         SHARED => "a session started from a share needs".to_owned(),
@@ -257,18 +257,40 @@ pub(crate) fn refusal(agent: &str, permission: Option<&str>) -> Option<String> {
         "codex" if mode.codex_reviewer == AUTO_REVIEW => {
             ("--approve-for-me".to_owned(), "Codex 0.169.0")
         }
+        "antigravity" if mode.name == READ => (OWN_FOLDER.to_owned(), ANTIGRAVITY_OWN),
         // `auto` came last of what its modes need.
         "antigravity" => ("auto, plan".to_owned(), "Antigravity CLI 1.6"),
         _ => return None,
     };
+    lacks(agent, &word, needed, &sets).map(|said| (said, needed))
+}
+
+/// Why an app cannot be kept from a session of the installed Antigravity.
+pub(crate) fn no_own_folder() -> Option<String> {
+    lacks(
+        "antigravity",
+        OWN_FOLDER,
+        ANTIGRAVITY_OWN,
+        "a bot with an app off needs",
+    )
+}
+
+const OWN_FOLDER: &str = "--gemini-dir";
+const ANTIGRAVITY_OWN: &str = "Antigravity CLI 1.6.7";
+
+fn lacks(agent: &str, word: &str, needed: &str, sets: &str) -> Option<String> {
     let (program, _) = crate::agents::command::binary(agent)?;
-    let help = crate::shared::process::run(program, &["--help"], 20);
+    let asks: &[&str] = match word {
+        OWN_FOLDER => &["acp", "--help"],
+        _ => &["--help"],
+    };
+    let help = crate::shared::process::run(program, asks, 20);
     // `agy` prints its help on stderr.
-    if help.is_some_and(|ran| ran.ok && [ran.stdout, ran.stderr].concat().contains(&word)) {
+    if help.is_some_and(|ran| ran.ok && [ran.stdout, ran.stderr].concat().contains(word)) {
         return None;
     }
     Some(format!(
-        "the installed {agent} has no {word} mode, which {sets}: it needs {needed} or later"
+        "the installed {agent} has no {word}, which {sets}: it needs {needed} or later"
     ))
 }
 
@@ -305,8 +327,8 @@ mod tests {
         assert_eq!(flags("antigravity", "ask"), asks_agy);
         assert_eq!(flags("antigravity", SHARED), asks_agy);
         assert_eq!(flags("claude", READ), "--permission-mode dontAsk");
-        let never = "--ask-for-approval=never -c approvals_reviewer=user --sandbox=read-only";
-        assert_eq!(flags("codex", READ), never);
+        let never = "--ask-for-approval=never -c approvals_reviewer=user --sandbox=read-only -c web_search=\"disabled\"";
+        assert!(flags("codex", READ).starts_with(never));
         assert_eq!(flags("claude", SHARED), "--permission-mode manual");
         assert_eq!(flags("codex", SHARED), format!("{asks}workspace-write"));
         let profile = json!({"claude": {"skipPermissions": true}});

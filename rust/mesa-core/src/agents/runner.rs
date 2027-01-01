@@ -40,6 +40,8 @@ pub struct Launch<'a> {
     pub fork_point: Option<&'a str>,
     pub fork: Option<&'a str>,
     pub args: Vec<String>,
+    /// Codex's: its host runs Mesa's own reads for it (agents/codex/own_reads.rs).
+    pub own_reads: bool,
     /// What Antigravity's session starts with that `args` cannot say; the conversation and the
     /// folder are filled in here.
     pub acp: Start,
@@ -68,6 +70,7 @@ impl Message {
 #[derive(Default)]
 struct Codex {
     cwd: String,
+    own_reads: bool,
     resume: Option<String>,
     /// `resume` is the thread to fork.
     fork: bool,
@@ -200,6 +203,7 @@ pub fn start(agent: &str, launch: &Launch) -> Arc<Runner> {
     let state = codex.then(|| {
         Mutex::new(Codex {
             cwd,
+            own_reads: launch.own_reads,
             resume,
             fork,
             fork_point: launch.fork_point.map(str::to_owned),
@@ -582,6 +586,14 @@ impl Runner {
                 if runner.acp.is_some() {
                     return runner.read_acp(line, &mut on_line);
                 }
+                if runner.codex().is_some_and(|c| c.own_reads)
+                    && let Some(asked) = codex::own_reads::asked(line)
+                {
+                    // Beside the turn, which can still be stopped.
+                    let runner = runner.clone();
+                    std::thread::spawn(move || runner.write(&codex::own_reads::answered(&asked)));
+                    return;
+                }
                 let signal = runner.read(line);
                 on_line(line, signal);
                 let told = runner.codex().map(|mut c| (c.told.take(), c.unopened));
@@ -681,7 +693,13 @@ impl Runner {
                             }
                             self.request(c, method, params)
                         }
-                        None => self.request(c, "thread/start", json!({"cwd": cwd})),
+                        None => {
+                            let mut params = json!({"cwd": cwd});
+                            if c.own_reads {
+                                params["dynamicTools"] = codex::own_reads::tools();
+                            }
+                            self.request(c, "thread/start", params)
+                        }
                     };
                 } else if method == "turn/steer" {
                     if let Some(verdict) = c.verdicts.remove(&text("id")) {

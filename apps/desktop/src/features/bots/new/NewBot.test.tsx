@@ -148,6 +148,17 @@ test('it opens on a template that fills the bot in, its work on and its check-in
   expect(asked('bots create')).toEqual([]);
 });
 
+test('a template that only reads says when its agent would stop and ask', async () => {
+  const reads = template('ci-failures', { permissionMode: 'read' });
+  const why = 'it needs Antigravity CLI 1.6.7 or later';
+  const { dialog } = await opened({
+    'bots templates': () => envelope({ templates: [reads], broken: [] }),
+    agents: () => envelope({ claude: { bots: { read: { chatOnly: false, why } } } }),
+  });
+  expect(dialog()?.textContent).toContain('Its runs may stop and wait for you');
+  expect(dialog()?.textContent).toContain(why);
+});
+
 test('a template of no project starts in General, says what it reads, and waits to be turned on', async () => {
   const brief = template('personal-assistant', {
     group: 'Personal',

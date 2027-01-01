@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use crate::agents::antigravity::lines::{model_and_effort, tool};
 use crate::agents::antigravity::questions::{Filled, Form, declined};
+use crate::agents::only_reads::OnlyReads;
 use crate::agents::unasked::Unasked;
+use crate::bots::advisor::only_reads::ONLY_READS;
 
 /// The conversation, and what it starts with; an unset one is Antigravity's own.
 #[derive(Clone, Default)]
@@ -23,6 +25,8 @@ pub struct Start {
     pub mode: Option<String>,
     /// The commands it runs with no one asked.
     pub unasked: Unasked,
+    /// Of a bot that only reads: what it may do, and nobody is asked for more.
+    pub only_reads: Option<OnlyReads>,
 }
 
 /// What one line of its came to.
@@ -660,8 +664,12 @@ impl Acp {
                 ..Said::default()
             };
         }
-        let Some(form) = Form::of(rpc, params) else {
-            let refusal = declined("Mesa cannot show this question");
+        let nobody = self.start.only_reads.is_some();
+        let Some(form) = Form::of(rpc, params).filter(|_| !nobody) else {
+            let refusal = declined(match nobody {
+                true => ONLY_READS,
+                false => "Mesa cannot show this question",
+            });
             let id = text(&params["toolCallId"]);
             if let Some(call) = self.calls.iter_mut().find(|c| c.id == id) {
                 call.answered = Some((refusal.said, true));
@@ -721,6 +729,22 @@ impl Acp {
             return Said {
                 events,
                 send: self.allow(&id, &Value::Null, false),
+                failed: false,
+            };
+        }
+        // Its hook refused the rest already, and its turn goes on; a denial here ends the turn.
+        if let Some(own) = &self.start.only_reads {
+            let may = own.may(text(&call["name"]), arguments(call), |tool| own.knows(tool));
+            if !may && let Some(call) = self.calls.iter_mut().find(|c| call["toolCallId"] == c.id) {
+                call.answered = Some((ONLY_READS.to_owned(), true));
+            }
+            let send = match may {
+                true => self.allow(&id, &Value::Null, false),
+                false => self.deny(&id),
+            };
+            return Said {
+                events,
+                send,
                 failed: false,
             };
         }

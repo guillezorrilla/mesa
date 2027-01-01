@@ -168,6 +168,25 @@ test('what lets it do more unasked is saved only after a yes', async () => {
   expect(saved()).toEqual([['--widen', '--', 'scout', 'permissionMode', 'read']]);
 });
 
+const reads = (read: object): Answers => ({
+  agents: () => envelope({ claude: { bots: { read, appsOff: { chatOnly: false } } } }),
+});
+
+test('read only says what its agent does differently in it', async () => {
+  const note = 'A command you once allowed still runs';
+  await show({ ...scout, permissionMode: 'read' }, {}, reads({ chatOnly: true, note }));
+  await openPage('Permissions');
+  expect(panel()?.textContent).toContain(`${note}.`);
+  expect(panel()?.textContent).toContain('its sessions always open as a Chat');
+});
+
+test('read only is not offered where the installed agent cannot start in it', async () => {
+  await show(scout, {}, reads({ chatOnly: false, why: 'it needs a later version' }));
+  await openPage('Permissions');
+  expect(button('Read only')).toBeUndefined();
+  expect(panel()?.textContent).toContain('Read only is not offered: it needs a later version.');
+});
+
 test('a change taken back while it is being saved is saved back too', async () => {
   const first = deferred();
   const sent: string[] = [];

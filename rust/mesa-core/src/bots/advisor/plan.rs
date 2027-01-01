@@ -7,16 +7,13 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::permission_modes::READ;
 use crate::bots::advisor::link::{self, Link};
-use crate::bots::advisor::{reads, store};
+use crate::bots::advisor::{only_reads, reads, store};
 use crate::bots::crew::Crew;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data, usage_error};
 
 /// The tools of Claude Code that change files or run a command.
 const TOOLS: &str = "Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell|Monitor";
-
-/// Why a session of a bot that only reads is refused.
-const ONLY_READS: &str = "you only read: this could change something, and the person chose not to be asked. Do not try it another way. Read with the Read, Grep and Glob tools or one plain command, or say what you could not do";
 
 /// How much of a session's events a file change reads for a new goal.
 /// shortcut: one further back, with no file change tried since, is missed; keep the goal's time on
@@ -174,15 +171,6 @@ fn scratch(path: &str, cwd: &str) -> bool {
         && own.is_some_and(|own| !folder.starts_with(own))
 }
 
-/// Whether the connector tool `tool` of session `id` says it only reads, asked of its host; in
-/// Terminal view it has none, so none does.
-fn connector_reads(call: &Call, id: &str, tool: &str) -> bool {
-    let hosts = crate::profile::context::path_of(call, "hosts");
-    let socket = Path::new(&hosts).join(format!("{id}.sock"));
-    let ask = json!({"type": "reads", "tool": tool}).to_string();
-    crate::sessions::host::client::ask(&socket, &ask).is_some_and(|r| r["reads"] == true)
-}
-
 /// `mesa hook plan-guard`: exit 2, which Claude Code takes as a refusal, for a file change of a
 /// session whose plan has no go or whose bot only reads, and for anything that cannot be read to tell.
 pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
@@ -193,26 +181,14 @@ pub(crate) fn guard(call: &Call, payload: &str) -> ExitCode {
     let payload = crate::shared::formats::js_json::parse(payload)
         .flatten()
         .unwrap_or_default();
+    // Only a session whose bot only reads has this hook on Antigravity (agents/antigravity/hooks.rs).
+    let antigravity = payload["toolCall"].is_object();
     let input = &payload["tool_input"];
     let command = input["command"].as_str();
     let crew = Crew::load(call);
     let record = crew.as_ref().ok().and_then(|crew| crew.record(&id));
-    if record.is_some_and(|r| r["permissionMode"] == READ) {
-        let tool = payload["tool_name"].as_str().unwrap_or_default();
-        if tool.starts_with("mcp__") {
-            if crate::bots::home::reads::names_secrets(input) || !connector_reads(call, &id, tool) {
-                return usage_error(call.json, ONLY_READS);
-            }
-            // Its mode refuses what no rule names, so the hook itself says yes.
-            let yes = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                "permissionDecision": "allow", "permissionDecisionReason": "it only reads"}});
-            let said = crate::shared::formats::js_json::compact(&yes);
-            return say_data(call.json, &json!({"allowed": true}), &said);
-        }
-        return match command.is_some_and(reads::only_unasked) {
-            true => allowed(),
-            false => usage_error(call.json, ONLY_READS),
-        };
+    if antigravity || record.is_some_and(|r| r["permissionMode"] == READ) {
+        return only_reads::guard(call, &id, record, &payload);
     }
     if command.is_some_and(reads::only) {
         return allowed();

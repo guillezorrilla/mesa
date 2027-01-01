@@ -13,6 +13,7 @@ pub mod first_run;
 pub mod instructions;
 pub mod models;
 pub(crate) mod one_by_one;
+pub(crate) mod only_reads;
 pub mod permission_modes;
 pub mod reading;
 pub mod runner;
