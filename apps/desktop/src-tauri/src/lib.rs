@@ -6,6 +6,7 @@ mod events;
 mod follow;
 mod gate;
 mod install_location;
+mod listen;
 mod machines;
 mod main_only;
 pub use main_only::main_only;
@@ -155,6 +156,8 @@ pub fn run() {
             machines::machine_connect,
             awake::awake_hold,
             awake::awake_release,
+            listen::listen_start,
+            listen::listen_stop,
             profile::profile_switch,
             terminal::term_open,
             terminal::install_open,

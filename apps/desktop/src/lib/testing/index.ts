@@ -37,6 +37,7 @@ export {
   fakeStudioWindow,
   fakeTerminals,
   fakeUpdates,
+  fakeVoice,
 } from './fakePlatform';
 export { fileListing, filesFound, shownAsText, textFound } from './files';
 export {

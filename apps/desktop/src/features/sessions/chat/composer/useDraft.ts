@@ -30,6 +30,8 @@ const parse = (value?: string): Draft => {
   }
 };
 const occupied = (d: Draft) => Boolean(d.text.trim() || d.files.length || d.quote);
+/** Whether what is kept of a message box holds something to send. */
+export const draftHeld = (kept: string | undefined) => occupied(parse(kept));
 const code =
   /^\s*(?:import |export |function |class |def |fn |const |let |var |#include |[{}]\s*$|<\/?\w+[^>]*>)/m;
 function fence(body: string) {

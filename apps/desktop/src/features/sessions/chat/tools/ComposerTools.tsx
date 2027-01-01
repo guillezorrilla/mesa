@@ -28,6 +28,7 @@ import {
 import { MessageContext } from '../actions/useMessageActions';
 import type { useAttachments } from '../composer/useAttachments';
 import type { useDraft } from '../composer/useDraft';
+import { SpeakingReplies, VoiceItems } from '../voice/VoiceMenu';
 import { GoalPopover } from './GoalPopover';
 import { PromptReviewDialog } from './PromptReviewDialog';
 import { SketchDialog } from './SketchDialog';
@@ -168,6 +169,7 @@ export function ComposerTools({
             <Mic />
             Dictation
           </DropdownMenuItem>
+          <VoiceItems />
           <DropdownMenuItem disabled={disabled || unavailable} onSelect={rewrite}>
             <Sparkles />
             Optimize prompt{unavailable && ' (Claude or Codex)'}
@@ -203,6 +205,7 @@ export function ComposerTools({
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="ml-auto flex flex-wrap justify-end items-center gap-0.5">
+        <SpeakingReplies />
         <IconButton icon={Mic} label="Dictation" disabled={disabled} onClick={voice} />
         <IconButton
           icon={Sparkles}

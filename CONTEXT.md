@@ -315,6 +315,11 @@ A Bot's read-only look at what waits for the person, which ends in at most five 
 A Suggestion is one next step: a title, why, a link that Mesa takes from what it read, and what to ask the bot. Start (`mesa bots look start`) gives the ask, which the app puts in the message box unsent; Dismiss (`mesa bots look dismiss`) keeps the same thing away for good. Nothing starts by itself, a thing that stands as it did is not suggested twice, and a Suggestion whose thing no longer waits goes. They are kept in the profile's `bot-look-around.yaml`.
 Not: Heartbeat (a turn of the Home chat, with its tools), Bot proposal, bot suggestion (an idea for a new bot, `mesa bots suggest`).
 
+## Hands-free
+
+A conversation by voice in a Bot's chat, in the desktop app (ADR-0067): it listens with the microphone, sends after a pause, reads the reply aloud and listens again, until Escape, a hidden window or a locked Mac. It is off until turned on and is not kept. Speech becomes text on this Mac or not at all. It never answers a Pending prompt, and a short answer to a question of the reply waits in the message box for a click. **Speak replies** is the smaller half, kept for one chat: each new reply is read aloud, and the microphone is never on.
+Not: Dictation (a text field for macOS's own shortcut).
+
 ## Ask
 
 A prompt that reaches a Bot from where the work is, found by each scheduler tick for a bot with a project: the label (in ClickUp the tag) `bot:<name>` put on a ticket of a view the project follows, or a comment that starts with `@mesa <name>` on such a ticket or on an open pull request. It is sent once to the bot's Home chat as `mesa bots ask` sends it, with the ticket loaded as `mesa open --from` loads it, and waits in the run ledger while the Home works or the bot is paused; its run's rule, `<name> asks` on trigger `asked`, is Mesa's and never in the rules file. The first look at a view or a project's pull requests is a baseline, and so is the first after asks are turned on, so nothing said before asks. `mesa bots set <name> asks off` turns every ask off, and `asks.<jira|github|clickup|linear|bitbucket> off` those of one place (GitHub is both its issues and its pull requests). `mesa bots show` has under `asks` each place, those the project uses first, whether it can ask and why not, and the `problem` of a look that did not read everything.

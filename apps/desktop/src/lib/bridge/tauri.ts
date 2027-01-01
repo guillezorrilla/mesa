@@ -7,6 +7,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type { Bridge } from '../client';
 import { fromBase64 } from './bytes';
 import type { BrowserSelection, Platform, PreviewWants, UpdateStatus } from './platform';
+import { macVoice } from './voice';
 
 /** The real bridge: the Rust `run_mesa` command, which runs the mesa CLI here or on `machine`. */
 export const tauriBridge =
@@ -196,6 +197,7 @@ export const tauriPlatform = (machine?: string): Platform => ({
   clipboard: { write: (text) => invoke('clipboard_write', { text }) },
   downloads: { save: (name, text) => invoke('download_save', { name, text }) },
   awake: { hold: () => invoke('awake_hold'), release: () => invoke('awake_release') },
+  voice: macVoice,
   updates: {
     status: () => invoke('update_status'),
     onStatus: (listener) =>
