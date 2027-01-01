@@ -1,9 +1,11 @@
-//! `mesa bots items add|set|link|close|seen`: the work a bot owns, each item a Task in the bot's own
+//! `mesa bots items add|set|link|fix|fixes|close|reopen|seen`: the work a bot owns, each item a Task in the bot's own
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
 pub(crate) mod findings;
+pub(crate) mod fix;
 pub mod home_activity;
+pub(crate) mod outcome;
 pub mod view;
 
 use std::path::PathBuf;
@@ -19,7 +21,7 @@ use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
 use crate::tasks::activity::{self, is_item};
 use crate::tasks::commands::{change, peek};
-use crate::tasks::file::{is_live, is_open, retried, with_states};
+use crate::tasks::file::{is_open, retried, with_states};
 
 pub(crate) const TITLE_CHARS: usize = 200;
 const DONE_CHARS: usize = 3_000;
@@ -128,30 +130,21 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             item["spec"] = spec(item);
             Ok(())
         }),
-        "bots items link" => edit(call, |item, _| link(item, call.arg("url"))),
-        "bots items close" => edit(call, |item, _| {
-            if !is_live(item) {
-                let state = item["state"].as_str().unwrap_or_default();
-                return Err(Failure::usage(format!(
-                    "{} is closed already: {state}",
-                    label(item)
-                )));
+        "bots items link" => edit(call, |item, _| {
+            if call.values.given("fix") {
+                fix::by_pull_request(item, call.arg("url"))?;
             }
-            free(item)?;
-            let reason = call.values.value("reason");
-            let reason = reason.map(|r| checked(r, "the reason", REASON_CHARS));
-            let reason = reason.transpose()?;
-            close(
-                item,
-                if reason.is_some() {
-                    "cancelled"
-                } else {
-                    "succeeded"
-                },
-                reason,
-            );
-            Ok(())
+            link(item, call.arg("url"))
         }),
+        "bots items fix" => {
+            let crew = Crew::load(call)?;
+            edit(call, |item, _| {
+                fix::by_session(&crew, item, call.arg("session"))
+            })
+        }
+        "bots items fixes" => fix::refresh(call),
+        "bots items close" => edit(call, |item, _| outcome::end(item, call)),
+        "bots items reopen" => outcome::reopen(call),
         // The person's only: bots/crew/guard.rs.
         "bots items seen" => edit(call, |item, _| {
             item["seen"] = json!(activity::entries(item).len());
@@ -209,11 +202,8 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
     view::said(call, &id)
 }
 
-/// `f` on the item the command names, for its bot's own sessions and the person.
-fn edit(
-    call: &Call,
-    f: impl FnOnce(&mut Value, &[Value]) -> Result<(), Failure>,
-) -> Result<ExitCode, Failure> {
+/// The task id of the item the command names, for its bot's own sessions and the person.
+fn owned(call: &Call) -> Result<String, Failure> {
     let (tasks, _) = peek(&file(call))?;
     let item = &tasks[position(&tasks, call.arg("id"))?];
     let Some(bot) = bot_of(call, item)? else {
@@ -223,13 +213,21 @@ fn edit(
         ));
     };
     memory::named(call, bot["name"].as_str())?;
-    let id = item["id"].as_str().unwrap_or_default();
+    Ok(item["id"].as_str().unwrap_or_default().to_owned())
+}
+
+/// `f` on the item the command names, for its bot's own sessions and the person.
+fn edit(
+    call: &Call,
+    f: impl FnOnce(&mut Value, &[Value]) -> Result<(), Failure>,
+) -> Result<ExitCode, Failure> {
+    let id = owned(call)?;
     change(call, &file(call), |mut tasks, gates| {
-        let at = position(&tasks, id)?;
+        let at = position(&tasks, &id)?;
         f(&mut tasks[at], &gates)?;
         Ok((with_states(tasks), gates, ()))
     })?;
-    view::said(call, id)
+    view::said(call, &id)
 }
 
 /// Refuses to move an item under the worker that is on it.
@@ -249,6 +247,7 @@ fn close(item: &mut Value, state: &str, reason: Option<String>) {
     item["state"] = json!(state);
     if let Some(task) = item.as_object_mut() {
         task.shift_remove("reason");
+        task.shift_remove("outcome");
     }
     if let Some(reason) = reason {
         item["reason"] = json!(reason);
@@ -259,7 +258,11 @@ fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure
     free(item)?;
     match state {
         "pending" if is_open(item) => {}
-        "pending" => *item = retried(item.clone()),
+        "pending" => {
+            outcome::may_return(item)?;
+            *item = retried(item.clone());
+            outcome::forget(item);
+        }
         "running" if item["state"] == "running" => {}
         "running" => {
             let id = item["id"].as_str().unwrap_or_default();

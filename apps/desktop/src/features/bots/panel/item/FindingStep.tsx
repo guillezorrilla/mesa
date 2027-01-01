@@ -9,12 +9,18 @@ import { useRun } from '@/lib/calls/useCommand';
 import { FixFinding } from './FixFinding';
 
 /** Ask by number only. Neither a title nor a proposed step is a trusted instruction. */
-export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
+export function FindingStep(props: { item: BotItemDetail; bot: Bot; onDiscard: () => void }) {
+  const { item, bot } = props;
   const { copy, copied, failed } = useCopied();
   const { act, acting } = useAct();
   const run = useRun();
   const [asked, setAsked] = useState(false);
-  const step = item.nextStep;
+  // Advice from before the fix merged is out of date.
+  const merged = item.fix?.state === 'merged';
+  const step = merged
+    ? 'Wait for the next check. If the problem is still there, the finding stays open.'
+    : item.nextStep;
+  const open = item.itemKind === 'finding' && item.group !== 'closed';
   const ask = () =>
     void act(async () => {
       const n = item.number;
@@ -44,8 +50,8 @@ export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
       )}
       <div className="flex flex-wrap gap-2 pt-1">
         {/* In one place whatever is suggested meanwhile, so its open dialog stays. */}
-        {item.itemKind === 'finding' && item.group !== 'closed' && <FixFinding item={item} />}
-        {step ? (
+        {open && <FixFinding item={item} />}
+        {merged ? null : step ? (
           <Button size="sm" variant="outline" onClick={() => copy(step)}>
             {copied ? 'Copied' : 'Copy suggestion'}
           </Button>
@@ -55,6 +61,11 @@ export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
               {bot.paused ? 'Resume bot to ask' : 'Ask for a suggestion'}
             </Button>
           )
+        )}
+        {open && (
+          <Button size="sm" variant="ghost" onClick={props.onDiscard}>
+            Discard
+          </Button>
         )}
       </div>
       {step && failed && <ErrorLine>Could not copy the suggestion.</ErrorLine>}

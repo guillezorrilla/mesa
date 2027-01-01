@@ -26,7 +26,7 @@ function FixDialog({ item, onClose }: { item: BotItemDetail; onClose: () => void
     <ActionDialog
       testId="fix-finding"
       title={`Fix finding #${item.number}`}
-      description="A new session checks the finding, fixes it and tests the fix in its own worktree. The finding stays as it is."
+      description="A new session checks the finding, fixes it and tests the fix in its own worktree. The finding stays open and shows its pull request."
       error={fix.failed}
       submit={{
         label: fix.acting ? 'Starting...' : 'Start session',

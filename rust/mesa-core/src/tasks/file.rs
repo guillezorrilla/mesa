@@ -509,6 +509,9 @@ fn schema() -> S {
                 ("kind", Enum(&["pull-request", "ticket", "link"])),
             ]))),
         ),
+        // How a closed finding ended, and what fixes an open one (bots/items/outcome.rs, fix.rs).
+        ("outcome", opt(Enum(crate::bots::items::outcome::NAMES))),
+        ("fixes", opt(crate::bots::items::fix::schema())),
         ("activity", opt(activity::schema())),
         ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),
         (

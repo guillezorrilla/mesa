@@ -24,7 +24,12 @@ export function StateMenu(props: {
   disabled: boolean;
   onMove: (state: string) => void;
   onKind: (kind: 'finding' | 'planned') => void;
+  /** Asks why a finding needs no fix. */
+  onDiscard: () => void;
 }) {
+  const finding = props.item.itemKind === 'finding';
+  // A finding is not work that fails, and one is discarded with a reason.
+  const states = TO.filter(([state]) => !finding || (state !== 'failed' && state !== 'cancelled'));
   const { icon: Icon, ink, label } = itemMark(props.item);
   return (
     <DropdownMenu>
@@ -44,7 +49,7 @@ export function StateMenu(props: {
             Move to Findings
           </DropdownMenuItem>
         )}
-        {TO.map(([state, mark]) =>
+        {states.map(([state, mark]) =>
           state === 'pending' && props.item.group === 'findings' ? (
             <DropdownMenuItem key={state} onSelect={() => props.onKind('planned')}>
               Move to Planned
@@ -61,6 +66,11 @@ export function StateMenu(props: {
                 : mark.label}
             </DropdownMenuItem>
           ),
+        )}
+        {finding && props.item.group !== 'closed' && (
+          <DropdownMenuItem onSelect={props.onDiscard}>
+            <MARKS.cancelled.icon aria-hidden className={MARKS.cancelled.ink} /> Discard...
+          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

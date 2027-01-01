@@ -1,6 +1,7 @@
 import type {
   Advice,
   BotDashboard,
+  BotFixes,
   BotGoal,
   BotItem,
   BotItemDetail,
@@ -8,6 +9,7 @@ import type {
   BotMilestone,
   BotProposal,
   BotReport,
+  FindingOutcome,
 } from '@mesa/core';
 import { commandWith, type Recorded } from '../spec';
 
@@ -47,6 +49,34 @@ export const botWorkCommands = {
     id,
     'state',
     state,
+  ]),
+  'bots.itemClose': commandWith<{ id: string; as: FindingOutcome; reason?: string }, BotItem>(
+    ({ id, as, reason }) => [
+      'bots',
+      'items',
+      'close',
+      `--as=${as}`,
+      ...(reason ? [`--reason=${reason}`] : []),
+      '--',
+      id,
+    ],
+  ),
+  /** `session` works on the finding's fix. */
+  'bots.itemFix': commandWith<{ id: string; session: string }, BotItem>(({ id, session }) => [
+    'bots',
+    'items',
+    'fix',
+    '--',
+    id,
+    session,
+  ]),
+  /** Asks the forge what became of the pull requests that fix its findings. */
+  'bots.itemFixes': commandWith<{ name: string }, BotFixes>(({ name }) => [
+    'bots',
+    'items',
+    'fixes',
+    '--',
+    name,
   ]),
   /** The person has seen what happened to it. */
   'bots.itemSeen': commandWith<{ id: string }, BotItem>(({ id }) => [

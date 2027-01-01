@@ -142,13 +142,21 @@ impl View {
             "deps": item["deps"], "links": item.get("links").unwrap_or(&json!([])),
             "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
             "unread": activity::unread(item)});
-        for key in ["reason", "follows", "worker", "nextStep", "itemKind"] {
+        for key in [
+            "reason", "outcome", "follows", "worker", "nextStep", "itemKind",
+        ] {
             if let Some(value) = item.get(key) {
                 row[key] = value.clone();
             }
         }
         if group == "closed" {
             row["closedAt"] = closed_at(item);
+        }
+        if let Some(fix) = items::fix::standing(&self.crew, item) {
+            row["fix"] = fix;
+        }
+        if let Some(back) = items::outcome::came_back(item) {
+            row["cameBack"] = back;
         }
         row
     }
@@ -164,13 +172,21 @@ fn closed_at(item: &Value) -> Value {
 fn line(row: &Value) -> String {
     let text = |key: &str| row[key].as_str().unwrap_or_default();
     let new = if row["unread"] == true { "  (new)" } else { "" };
-    format!(
+    let mut line = format!(
         "{}  {}  {}  {}{new}",
         items::label(row),
         text("id"),
-        text("state"),
+        items::outcome::said(row).unwrap_or(text("state")),
         text("title")
-    )
+    );
+    // Whoever compares what it sees now with what was closed needs to know why.
+    if row["group"] == "closed" && row["reason"].is_string() {
+        line.push_str(&format!("  ({})", text("reason")));
+    }
+    if row["fix"].is_object() {
+        line.push_str(&format!("  ({})", items::fix::line(&row["fix"])));
+    }
+    line
 }
 
 /// What of `bot` waits on the person beside a prompt its sessions show: how many things, and the

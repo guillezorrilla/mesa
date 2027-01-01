@@ -111,7 +111,7 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
     groups.push([
       'Findings',
       <div key="findings">
-        <Muted size="xs">Reported for review. No work is queued on these items.</Muted>
+        <Muted size="xs">Reported for review. None of these starts work by itself.</Muted>
         {rows(items.findings)}
       </div>,
     ]);
