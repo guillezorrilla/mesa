@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 pub(crate) const BOT_TURNS: usize = 10;
 /// The most bots that wait for each other in one chain of asks, the first included.
 pub(crate) const DEPTH: usize = 3;
+/// A post's `to` when it is for all of them, whose answers the lead sums up.
+pub(crate) const EVERYONE: [&str; 1] = ["everyone"];
 
 /// A group as its rounds need it: its members' ids and names, and its lead's id.
 pub(crate) struct Team {
@@ -81,17 +83,18 @@ fn add(state: &mut Value, post: &Value, bot: &str, why: &str, chain: &[&str]) {
     push(state, "turns", turn);
 }
 
-/// The person's `text` to everyone, to one member, or with none to the lead: its turns wait.
-pub(crate) fn post(state: &mut Value, team: &Team, to: Option<&str>, text: &str) {
+/// The person's `text` to everyone, to some members, or with none to the lead: its turns wait.
+pub(crate) fn post(state: &mut Value, team: &Team, to: &[&str], text: &str) {
     let n = json!(state["posts"].as_u64().unwrap_or_default() + 1);
     state["posts"] = n.clone();
-    let to = to.unwrap_or(&team.lead);
+    let lead = [team.lead.as_str()];
+    let to = if to.is_empty() { &lead } else { to };
     say(state, &n, "person", text, json!({"to": to}));
-    if to != "everyone" {
-        return add(state, &n, to, "post", &[to]);
-    }
-    for (id, _) in team.members.iter().filter(|(id, _)| *id != team.lead) {
-        add(state, &n, id, "post", &[id.as_str()]);
+    let others = team.members.iter().map(|(id, _)| id.as_str());
+    let others: Vec<&str> = others.filter(|id| *id != team.lead).collect();
+    let asked = if to == EVERYONE { &others } else { to };
+    for id in asked {
+        add(state, &n, id, "post", &[id]);
     }
 }
 
@@ -275,7 +278,7 @@ fn close(state: &mut Value, team: &Team, post: &Value) {
     let everyone = list(state, "messages")
         .iter()
         .filter(of)
-        .any(|m| m["to"] == "everyone");
+        .any(|m| m["to"] == json!(EVERYONE));
     let led = turns.iter().filter(of).any(|t| t["why"] == "final");
     if !over || closed || state["stopped"] == *post {
         return;
@@ -326,14 +329,14 @@ mod tests {
     #[test]
     fn a_post_goes_to_the_lead_to_one_or_to_all_with_the_lead_last() {
         let mut state = empty();
-        post(&mut state, &team(), None, "Ready?");
+        post(&mut state, &team(), &[], "Ready?");
         is(&state, &[("a", "post")]);
         answer(&mut state, "Yes");
         is(&state, &[]);
-        post(&mut state, &team(), Some("b"), "And you?");
+        post(&mut state, &team(), &["b"], "And you?");
         answer(&mut state, "Yes");
         is(&state, &[]);
-        post(&mut state, &team(), Some("everyone"), "All?");
+        post(&mut state, &team(), &EVERYONE, "All?");
         is(&state, &[("b", "post"), ("c", "post"), ("d", "post")]);
         answer(&mut state, "Yes");
         let id = next(&state).unwrap()["id"].as_str().unwrap().to_owned();
@@ -342,12 +345,18 @@ mod tests {
         is(&state, &[("a", "final")]);
         answer(&mut state, "All are, scout aside");
         is(&state, &[]);
+        // Each of those named answers the person, and nobody sums up.
+        post(&mut state, &team(), &["c", "b"], "You two?");
+        is(&state, &[("c", "post"), ("b", "post")]);
+        answer(&mut state, "Yes");
+        answer(&mut state, "Yes");
+        is(&state, &[]);
     }
 
     #[test]
     fn an_ask_comes_back_to_the_bot_that_asked_once_all_answered() {
         let mut state = empty();
-        post(&mut state, &team(), None, "Ready?");
+        post(&mut state, &team(), &[], "Ready?");
         answer(
             &mut state,
             "I ask them, as @tern would.\n@reef is it built?\n@scout is it tested?\n```\n@tern no\n```",
@@ -368,7 +377,7 @@ mod tests {
     #[test]
     fn bots_that_keep_asking_end_with_the_leads_last_word() {
         let mut state = empty();
-        post(&mut state, &team(), None, "Go");
+        post(&mut state, &team(), &[], "Go");
         for turn in 0..50 {
             let Some(next) = next(&state) else { break };
             assert!(turn < 20, "{state}");
@@ -390,14 +399,14 @@ mod tests {
     #[test]
     fn a_stop_ends_every_turn_and_a_late_word_starts_none() {
         let mut state = empty();
-        post(&mut state, &team(), Some("everyone"), "Go");
+        post(&mut state, &team(), &EVERYONE, "Go");
         let first = next(&state).unwrap()["id"].as_str().unwrap().to_owned();
         turn_mut(&mut state, &first).unwrap()["state"] = json!("running");
         assert_eq!(stop(&mut state).len(), 1);
         answered(&mut state, &team(), &first, "@maya late", 1);
         volunteered(&mut state, &team(), "b", "@maya my worker is done");
         is(&state, &[]);
-        post(&mut state, &team(), None, "Again");
+        post(&mut state, &team(), &[], "Again");
         is(&state, &[("a", "post")]);
     }
 }

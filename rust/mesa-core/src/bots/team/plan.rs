@@ -4,14 +4,15 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::agents::permission_modes::READ;
+use crate::agents::permission_modes::DEFAULT_BOT_MODE;
 use crate::bots::crew::Crew;
 use crate::bots::record::avatar;
-use crate::bots::record::create::New;
+use crate::bots::record::create::{self, New};
 use crate::bots::templates::{catalog, make};
 use crate::bots::{cost::Costs, groups, note, store, usage};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::sessions::record::store::GENERAL_PROJECT;
 
 const LEAD: &str = "lead";
 
@@ -61,6 +62,44 @@ fn roles(call: &Call, all: &Value) -> Result<Vec<String>, Failure> {
     }
 }
 
+/// What `--flag role=value,...` says of `roles`.
+fn pairs(call: &Call, flag: &str, roles: &[String]) -> Result<Vec<(String, String)>, Failure> {
+    let given = call.values.value(flag).unwrap_or_default();
+    let pair = |pair: String| {
+        let (role, value) = pair
+            .split_once('=')
+            .filter(|(role, _)| roles.iter().any(|r| r == role))
+            .ok_or_else(|| {
+                Failure::usage(format!(
+                    "--{flag} is role=value of the team's own roles ({}), not {pair}",
+                    roles.join(", ")
+                ))
+            })?;
+        Ok((role.to_owned(), value.trim().to_owned()))
+    };
+    let all = crate::tasks::create::comma_list(given);
+    all.into_iter().map(|each| pair(each.to_string())).collect()
+}
+
+/// The agent the bot of `role` runs on, and its model when one was picked: the person's choice, as
+/// `codex` or `codex:<model>`, else the default agent of `project` or of Mesa.
+fn runs(
+    call: &Call,
+    config: &Value,
+    project: &str,
+    role: &str,
+    chosen: &[(String, String)],
+) -> Result<(String, Option<String>), Failure> {
+    let Some((_, picked)) = chosen.iter().find(|(r, _)| r == role) else {
+        return Ok((create::default_agent(call, config, Some(project))?, None));
+    };
+    let (agent, model) = picked.split_once(':').unwrap_or((picked, ""));
+    Ok((
+        agent.to_owned(),
+        (!model.is_empty()).then(|| model.to_owned()),
+    ))
+}
+
 /// The name of each of `roles`: the person's, else the role's, with a number when a bot or the memory of
 /// one that was removed has it.
 fn names(
@@ -69,20 +108,7 @@ fn names(
     roles: &[String],
     bots: &[Value],
 ) -> Result<Vec<String>, Failure> {
-    let given = call.values.value("names").unwrap_or_default();
-    let mut chosen = Vec::new();
-    for pair in crate::tasks::create::comma_list(given) {
-        let (role, name) = pair
-            .split_once('=')
-            .filter(|(role, _)| roles.iter().any(|r| r == role))
-            .ok_or_else(|| {
-                Failure::usage(format!(
-                    "--names is role=name of the team's own roles ({}), not {pair}",
-                    roles.join(", ")
-                ))
-            })?;
-        chosen.push((role.to_owned(), name.trim().to_owned()));
-    }
+    let chosen = pairs(call, "names", roles)?;
     let mut names: Vec<String> = Vec::new();
     for role in roles {
         let own = chosen.iter().find(|(r, _)| r == role);
@@ -130,7 +156,8 @@ fn template(call: &Call, name: &str, role: &Value) -> Result<Value, Failure> {
     let Some(id) = role["template"].as_str() else {
         return Ok(
             json!({"id": name, "name": name, "purpose": purpose, "goals": [], "rules": [],
-            "permissionMode": role["permissionMode"], "needs": []}),
+            "permissionMode": DEFAULT_BOT_MODE,
+            "needs": []}),
         );
     };
     let mut template = catalog::get(call, id)?;
@@ -143,11 +170,20 @@ fn template(call: &Call, name: &str, role: &Value) -> Result<Value, Failure> {
 pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
     let all = shipped()?;
     let name = groups::store::free_name(call, call.arg("name"))?;
-    let project = call.flag("project");
-    crate::projects::registry::registered_failure(call, project)?;
+    // General is no project: its workers start in the one an item names.
+    let project = call.values.value("project").unwrap_or_default();
+    let project = if project == GENERAL_PROJECT {
+        ""
+    } else {
+        project
+    };
+    if !project.is_empty() {
+        crate::projects::registry::registered_failure(call, project)?;
+    }
     let bots = store::list(call)?;
     let roles = roles(call, &all)?;
     let names = names(call, config, &roles, &bots)?;
+    let agents = pairs(call, "agents", &roles)?;
     let budget = budget(call)?;
     let shared = budget.filter(|_| call.values.given("shared"));
     // To the cent, and never more than the whole.
@@ -163,6 +199,7 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
     let mut members = Vec::new();
     for (role, name) in roles.into_iter().zip(names) {
         let of = &all["roles"][&role];
+        let (agent, model) = runs(call, config, project, &role, &agents)?;
         let template = template(call, &name, of)?;
         let wanted = of["avatar"].as_str().or(template["avatar"].as_str());
         let face = match wanted.filter(|face| !taken.iter().any(|t| t == face)) {
@@ -181,8 +218,9 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
             ("project", project),
             ("avatar", face.as_str()),
             ("maxWorkers", workers.as_str()),
+            ("agent", agent.as_str()),
         ];
-        fields.extend(of["agent"].as_str().map(|agent| ("agent", agent)));
+        fields.extend(model.as_deref().map(|model| ("model", model)));
         fields.extend(usd.as_deref().map(|usd| ("budgetUsdPerWeek", usd)));
         let given = New {
             name: Some(&name),
@@ -191,7 +229,8 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
         };
         let plan = make::plan(call, config, &template, given, &[], false)
             .map_err(|failure| said_of(&role, failure));
-        let mut row = json!({"role": role, "name": name, "does": of["does"], "avatar": face});
+        let mut row = json!({"role": role, "name": name, "does": of["does"], "avatar": face,
+            "agent": agent});
         let (bot, _) = match &plan {
             Ok(plan) => plan.said(),
             Err(failure) => {
@@ -205,15 +244,11 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
                 continue;
             }
         };
-        let reads = bot["permissionMode"] == READ;
-        if of["readOnly"] == true && !reads {
-            return Err(Failure::internal(format!("the {role} must only read")));
-        }
         let expected = costs
             .as_ref()
             .and_then(|(costs, crew)| usage::like(costs, crew, &bots, &bot));
-        let more = json!({"agent": bot["agent"], "model": bot.get("model"),
-            "permissionMode": bot["permissionMode"], "readOnly": reads,
+        let more = json!({"model": bot.get("model"),
+            "permissionMode": bot["permissionMode"],
             "maxWorkers": bot["maxWorkers"], "budgetUsdPerWeek": each,
             "expectedUsdPerWeek": expected, "purpose": bot["purpose"],
             "rules": bot["rules"].as_array().map_or(0, Vec::len)});
@@ -245,7 +280,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_role_of_a_team_is_there_and_who_only_reads_runs_where_that_is_enforced() {
+    fn every_role_of_a_team_is_there_with_its_words_and_a_limit() {
         let all = shipped().unwrap();
         let rules = all["rules"].as_str().unwrap();
         assert!(rules.chars().count() <= groups::store::RULES_CHARS);
@@ -257,19 +292,10 @@ mod tests {
                     "{role}"
                 );
                 assert!(of["maxWorkers"].as_u64() > Some(0), "{role} has no limit");
-                if of["readOnly"] == true {
-                    assert_eq!(
-                        (&of["permissionMode"], &of["agent"]),
-                        (&json!(READ), &json!("claude"))
-                    );
-                }
                 if let Some(face) = of["avatar"].as_str() {
                     avatar::checked(&Value::Null, face).unwrap();
                 }
             }
-        }
-        for reads in ["reviewer", "designer"] {
-            assert_eq!(all["roles"][reads]["readOnly"], true);
         }
     }
 }

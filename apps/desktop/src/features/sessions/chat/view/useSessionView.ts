@@ -44,7 +44,8 @@ export function useSessionView(row: TreeRow | undefined, fallback: SessionView, 
   }, [resumedFrom]);
   const [switching, setSwitching] = useState<ShownView>();
   const [asking, setAsking] = useState<ShownView>();
-  const chosen = inherited ?? fallback;
+  // One that stopped, such as a closed chat of a bot, goes on showing the view it had.
+  const chosen = inherited ?? (row?.managed && row.view === 'structured' ? row.view : fallback);
   const view: ShownView = switches
     ? row?.managed && row.view === 'structured'
       ? 'chat'

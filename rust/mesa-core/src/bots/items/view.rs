@@ -1,6 +1,7 @@
 //! `mesa bots items` and `mesa bots items show`: a bot's items as the person reads them, by what
 //! each needs, and one with everything that happened to it.
 
+pub(crate) mod group;
 pub(crate) mod home;
 
 use std::process::ExitCode;

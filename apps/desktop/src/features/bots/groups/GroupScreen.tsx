@@ -100,7 +100,10 @@ function Messages({ group, bots }: Of) {
   const end = useRef<HTMLDivElement>(null);
   const last = group.messages.at(-1)?.n;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new message is what scrolls.
-  useEffect(() => end.current?.scrollIntoView?.({ block: 'end' }), [last, group.open.length]);
+  // In braces: newer browsers return a promise, which React would take for a cleanup.
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: 'end' });
+  }, [last, group.open.length]);
   if (!group.messages.length)
     return (
       <div className="min-h-0 flex-1">

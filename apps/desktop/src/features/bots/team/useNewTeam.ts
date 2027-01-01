@@ -1,9 +1,14 @@
 import type { ProjectRow } from '@mesa/core';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
+import type { RunsWith } from '@/features/models/modelItems';
 import { useCommandWhen, useOptional } from '@/lib/calls/useCommand';
 import type { NewTeam } from '@/lib/client/bots/team';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { botName, freeTitle } from '../botName';
+
+/** How a team's spending is held: not at all, as one budget, or as one of each bot's own. */
+export type Limit = 'none' | 'shared' | 'split';
 
 const TITLES = { dev: 'Dev team', small: 'Small team' } as const;
 
@@ -17,13 +22,14 @@ export function useNewTeam(props: {
   const [picked, setProject] = useState(props.project);
   const [without, setWithout] = useState<readonly string[]>([]);
   const [names, setNames] = useState<Readonly<Record<string, string>>>({});
+  const [agents, setAgents] = useState<Readonly<Record<string, RunsWith>>>({});
   const [dollars, setDollars] = useState('50');
-  const [shared, setShared] = useState(true);
+  const [limit, setLimit] = useState<Limit>('shared');
   const groups = (useOptional('bots.groups').data?.groups ?? []).map(({ name }) => name);
   const there = props.projects?.filter((row) => row.exists) ?? [];
-  const project = there.find((row) => row.name === picked)?.name ?? there[0]?.name ?? '';
+  const project = there.find((row) => row.name === picked)?.name ?? GENERAL_PROJECT;
   const name = typed ?? freeTitle(TITLES[kind], groups.map(botName));
-  const budget = Number(dollars);
+  const budget = limit === 'none' ? 0 : Number(dollars);
   const slugs = Object.entries(names).flatMap(([role, text]) =>
     botName(text) && !without.includes(role) ? [[role, botName(text)] as const] : [],
   );
@@ -34,15 +40,16 @@ export function useNewTeam(props: {
     : twice
       ? 'Two bots cannot have the same name'
       : undefined;
-  const ready = !problem && !!name.trim() && !!project && dollars.trim() !== '' && budget >= 0;
+  const ready = !problem && !!name.trim() && (limit === 'none' || budget > 0);
   const team: NewTeam = {
     name: name.trim(),
     kind,
     project,
     without,
     names: Object.fromEntries(slugs),
+    agents: Object.fromEntries(Object.entries(agents).filter(([role]) => !without.includes(role))),
     budget,
-    shared,
+    shared: limit === 'shared',
   };
   // One string, so that typing waits and nothing else makes it another.
   const asked = JSON.stringify(team);
@@ -64,15 +71,19 @@ export function useNewTeam(props: {
       !read.error &&
       read.data.members.every((member) => !member.problem),
     dollars,
+    limit,
     names,
+    picked: agents,
     setName,
     setProject,
     setDollars,
-    setShared,
+    setLimit,
     setKind: (next: NewTeam['kind']) => {
       setKind(next);
       setWithout([]);
+      setAgents({});
     },
+    runOn: (role: string, runsWith: RunsWith) => setAgents({ ...agents, [role]: runsWith }),
     rename: (role: string, text: string) => setNames({ ...names, [role]: text }),
     leaveOut: (role: string) => setWithout([...without, role]),
     putBack: (role: string) => setWithout(without.filter((each) => each !== role)),

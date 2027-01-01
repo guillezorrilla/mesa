@@ -166,6 +166,36 @@ fn a_paused_bot_does_not_answer_and_a_stop_ends_the_rest() {
 }
 
 #[test]
+fn a_post_names_several_and_what_is_worked_on_there_shows_in_the_group() {
+    let live = crew();
+    post(&live, "You two?", &["--to", "scout, @reef"]);
+    let (scout, reef) = (turn(&live, "scout"), turn(&live, "reef"));
+    say(&live, &reef, "Yes.");
+    assert_eq!(group(&live)["messages"][0]["to"], json!(["scout", "reef"]));
+    let env = inside(&scout);
+    let add = |title| ["bots", "items", "add", "scout", title, "--done", "Merged"];
+    let n = mesa(&live, &add("Tide chart"), &env)["number"].to_string();
+    let hand = ["bots", "items", "hand", &n, "--to", "reef"];
+    mesa(&live, &[&hand[..], &["--note", "In metres"]].concat(), &env);
+    // What scout does in its own chat is not the group's.
+    let (home, _) = chat(&live);
+    mesa(&live, &add("Its own"), &inside(&home));
+    let now = group(&live);
+    let items = now["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{now}");
+    assert_eq!(
+        (&items[0]["title"], &items[0]["bot"]),
+        (&json!("Tide chart"), &json!("reef"))
+    );
+    let handed = now["activity"].as_array().unwrap().iter();
+    let handed: Vec<_> = handed.filter(|e| e["kind"] == "handed").collect();
+    assert_eq!(
+        (&handed[0]["who"], &handed[0]["bot"], &handed[0]["text"]),
+        (&json!("scout"), &json!("reef"), &json!("In metres"))
+    );
+}
+
+#[test]
 fn only_a_shared_group_lets_a_bot_hand_its_item_to_another() {
     let live = crew();
     let (home, _) = chat(&live);

@@ -20,7 +20,9 @@ export function useSelfOpening(props: {
   const { row, bot, side, chat, narrow } = props;
   // A bot's chat opens with its panel beside it, once: closed, it stays closed. A narrow window's
   // pane would cover the chat.
-  const greets = Boolean(bot && row?.managed && row.home && !side.current && !narrow);
+  const greets = Boolean(
+    bot && row?.managed && (row.home || row.botChat) && !side.current && !narrow,
+  );
   const greet = useEffectEvent(() => side.show('bot'));
   useEffect(() => {
     if (greets) greet();

@@ -202,6 +202,7 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
           id="group-rules"
           name="rules"
           rows={4}
+          className="max-h-56"
           maxLength={2000}
           defaultValue={group?.rules ?? ''}
           placeholder="What every bot of the group keeps to"

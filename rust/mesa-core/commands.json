@@ -1389,7 +1389,7 @@
     },
     {
       "name": "bots groups show",
-      "summary": "A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, and the turns under way. A person's command",
+      "summary": "A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command",
       "args": [
         "group"
       ],
@@ -1463,7 +1463,7 @@
     },
     {
       "name": "bots groups post",
-      "summary": "Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command",
+      "summary": "Say something in a group: to its lead, to the bots you name or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command",
       "args": [
         "group",
         "text"
@@ -1471,7 +1471,7 @@
       "flags": {
         "to": {
           "type": "string",
-          "description": "A bot of the group, or everyone; its lead without it"
+          "description": "Bots of the group, a comma-separated list, or everyone; its lead without it"
         }
       },
       "example": "mesa bots groups post \"Launch crew\" \"Are we ready?\" --to everyone"
@@ -1502,15 +1502,14 @@
     },
     {
       "name": "bots team create",
-      "summary": "Make a team of bots on one project and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer only read, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command",
+      "summary": "Make a team of bots, on one project or any, and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer change no code, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command",
       "args": [
         "name"
       ],
       "flags": {
         "project": {
           "type": "string",
-          "required": true,
-          "description": "The project the team works on"
+          "description": "The project the team works on; without it the team is in General and each item names its project"
         },
         "budget": {
           "type": "string",
@@ -1532,6 +1531,10 @@
         "names": {
           "type": "string",
           "description": "Names other than the roles, such as developer=reef,reviewer=gull"
+        },
+        "agents": {
+          "type": "string",
+          "description": "Agents other than your default one, with a model if you like, such as developer=codex,reviewer=claude:opus."
         },
         "dry-run": {
           "type": "boolean",

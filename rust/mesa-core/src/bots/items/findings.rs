@@ -38,7 +38,7 @@ pub(crate) fn ready(call: &Call, mut tasks: Vec<Value>) -> Result<Vec<Value>, Fa
     Ok(tasks)
 }
 
-fn added_by(item: &Value) -> Option<&str> {
+pub(super) fn added_by(item: &Value) -> Option<&str> {
     let added = activity::entries(item)
         .iter()
         .find(|e| e["kind"] == "added")?;

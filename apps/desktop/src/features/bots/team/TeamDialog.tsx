@@ -1,4 +1,5 @@
-import type { ProjectRow } from '@mesa/core';
+import type { ProjectRow, TeamMember } from '@mesa/core';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
@@ -12,9 +13,19 @@ import { Label } from '@/components/ui/label';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
+import { MODES } from '../edit/modes';
 import type { Bots } from '../useBots';
-import { roleLabel, TeamMemberRow } from './TeamMemberRow';
+import { TeamMemberRow } from './TeamMemberRow';
 import { useNewTeam } from './useNewTeam';
+
+/** What the bots may do unasked, and how many workers each may run at once. */
+function freedom(members: readonly TeamMember[]) {
+  const modes = new Set(members.map(({ permissionMode }) => permissionMode));
+  const said = MODES.filter(([mode]) => modes.has(mode)).map(([, , line]) => line);
+  const more = members.filter(({ maxWorkers = 1 }) => maxWorkers > 1);
+  const workers = more.map(({ role, maxWorkers }) => `the ${role} up to ${maxWorkers}`);
+  return `${said.join(' ')} Each can run one worker at a time${workers.length ? `, ${workers.join(', ')}` : ''}.`;
+}
 
 /** Makes a few bots that hand work to each other, and their group, in one step. */
 export function TeamDialog(props: {
@@ -79,71 +90,91 @@ export function TeamDialog(props: {
           <ProjectField
             id="team-project"
             framed
+            general
             projects={props.projects}
             value={team.project}
             onChange={form.setProject}
           />
+          {team.project === GENERAL_PROJECT && (
+            <Muted size="xs">They can work on any of your projects. Each item names its own.</Muted>
+          )}
         </div>
       </div>
-      <section aria-label="Bots">
-        {members.length === 0 && <Working>Working out the team</Working>}
-        <ul className="divide-y">
-          {members.map((member) => (
-            <TeamMemberRow
-              key={member.role}
-              member={member}
-              typed={form.names[member.role]}
-              onRename={(name) => form.rename(member.role, name)}
-              onRemove={
-                member.role === 'lead' || members.length <= 2
-                  ? undefined
-                  : () => form.leaveOut(member.role)
-              }
-            />
-          ))}
-        </ul>
+      <section aria-label="Bots" className="space-y-2">
+        {members.length === 0 ? (
+          <Working>Working out the team</Working>
+        ) : (
+          <ul className="divide-y rounded-lg border bg-card/60">
+            {members.map((member) => (
+              <TeamMemberRow
+                key={member.role}
+                member={member}
+                typed={form.names[member.role]}
+                picked={form.picked[member.role]}
+                onPick={(runsWith) => form.runOn(member.role, runsWith)}
+                onRename={(name) => form.rename(member.role, name)}
+                onRemove={
+                  member.role === 'lead' || members.length <= 2
+                    ? undefined
+                    : () => form.leaveOut(member.role)
+                }
+              />
+            ))}
+          </ul>
+        )}
         {team.without.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          <div className="flex flex-wrap gap-1.5">
             {team.without.map((role) => (
               <Button
                 key={role}
                 type="button"
-                variant="ghost"
-                size="xs"
+                variant="outline"
+                size="sm"
                 onClick={() => form.putBack(role)}
               >
-                <Plus aria-hidden /> {roleLabel(role)}
+                <Plus aria-hidden /> Add {role}
               </Button>
             ))}
           </div>
         )}
+        {members.length > 0 && <Muted size="xs">{freedom(members)}</Muted>}
       </section>
       <div className="space-y-2">
-        <Label htmlFor="team-budget">Budget a week, in dollars</Label>
+        <h3 className="font-medium text-sm">Weekly budget</h3>
         <div className="flex flex-wrap items-center gap-3">
-          <Input
-            id="team-budget"
-            type="number"
-            min={0}
-            step="any"
-            className="w-28"
-            value={form.dollars}
-            onChange={({ target }) => form.setDollars(target.value)}
-          />
           <SegmentedControl
-            label="How the budget is used"
+            label="Weekly budget"
             options={[
+              ['none', 'No limit'],
               ['shared', 'Shared by all'],
               ['split', 'Split evenly'],
             ]}
-            value={team.shared ? 'shared' : 'split'}
-            onChange={(how) => form.setShared(how === 'shared')}
+            value={form.limit}
+            onChange={form.setLimit}
           />
+          {form.limit !== 'none' && (
+            <span className="flex items-center gap-1.5 text-muted-foreground text-sm">
+              $
+              <Input
+                id="team-budget"
+                aria-label="Dollars a week"
+                type="number"
+                min={0}
+                step="any"
+                className="w-24"
+                value={form.dollars}
+                onChange={({ target }) => form.setDollars(target.value)}
+              />
+              a week
+            </span>
+          )}
         </div>
         <Muted size="xs">
-          {team.budget === 0
-            ? 'No limit. '
-            : 'Once it is spent, they start nothing by themselves until the week has passed. '}
+          {form.limit === 'none'
+            ? 'Nothing holds back what they spend. You can set a budget later in the team settings. '
+            : team.budget > 0
+              ? 'Once it is spent, they start nothing by themselves until the week has passed. '
+              : 'Type an amount, or choose No limit. '}
           {expected
             ? `Going by your other bots on the same models, this team costs about $${expected.toFixed(2)} a week.`
             : 'What it will cost is not known until it has worked.'}

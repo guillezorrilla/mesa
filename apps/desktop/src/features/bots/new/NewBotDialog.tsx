@@ -103,7 +103,7 @@ export function NewBotDialog(props: {
                 <ModelField
                   compact
                   label="Agent"
-                  agents="bot"
+                  agents
                   // An advisor gets another agent than its authors'.
                   {...(bot.advisor
                     ? { unset: 'Mesa picks the agent and the model' }

@@ -6,6 +6,7 @@ import {
   fakeBridge,
   fill,
   PROJECTS,
+  pick,
   renderWithMesa,
   testBot,
 } from '@/lib/testing';
@@ -22,8 +23,7 @@ const member = (role: string, name: string, extra: object = {}) => ({
   avatar: 'owl-blue',
   agent: 'claude',
   model: null,
-  permissionMode: 'read',
-  readOnly: true,
+  permissionMode: 'trust',
   maxWorkers: 1,
   ...extra,
 });
@@ -60,8 +60,8 @@ async function show() {
       const members = [
         member('lead', 'lead'),
         member('developer', 'developer', {
-          permissionMode: 'trust',
-          readOnly: false,
+          // Mesa's default, until the person picks another.
+          agent: 'codex',
           maxWorkers: 2,
         }),
         member('tester', 'tester', { problem: 'the tester: needs GitHub' }),
@@ -102,12 +102,13 @@ async function show() {
 
 const settle = () => new Promise((done) => setTimeout(done, 400));
 
-test('a team shows what each bot may do, waits for one that cannot be made, and is made whole', async () => {
+test('a team shows what its bots may do, waits for one that cannot be made, and is made whole', async () => {
   const { byTestId, views, team } = await show();
   await click(byTestId('new-team')[0]);
   await expect.poll(() => byTestId('team-developer').length).toBe(1);
-  expect(byTestId('team-lead')[0]?.textContent).toContain('Read only · no workers');
-  expect(byTestId('team-developer')[0]?.textContent).toContain('Trust · up to 2 workers');
+  expect(byTestId('team-dialog')[0]?.textContent).toContain(
+    'Works without asking you. Each can run one worker at a time, the developer up to 2.',
+  );
   expect(byTestId('team-tester')[0]?.textContent).toContain('needs GitHub');
   const create = () => byTestId('create-team')[0] as HTMLButtonElement;
   expect(create().disabled).toBe(true);
@@ -118,6 +119,10 @@ test('a team shows what each bot may do, waits for one that cannot be made, and 
     document.querySelector('[aria-label="Name of the developer"]') as HTMLInputElement,
     'Reef',
   );
+  // Any role runs on any agent, picked with its model.
+  const runsOn = (role: string) => document.getElementById(`team-${role}-agent`) as HTMLElement;
+  expect(runsOn('developer').textContent).toContain('Codex');
+  await pick(runsOn('lead'), 'GPT-9-Gull');
   await settle();
   await expect.poll(() => create().disabled).toBe(false);
   await click(create());
@@ -128,6 +133,7 @@ test('a team shows what each bot may do, waits for one that cannot be made, and 
   expect(made).toContain('--budget=50');
   expect(flag(made ?? [], 'without')).toBe('tester');
   expect(flag(made ?? [], 'names')).toBe('developer=reef');
+  expect(flag(made ?? [], 'agents')).toBe('lead=codex:gpt-9-gull');
 });
 
 test('a team is removed with its bots unless the person keeps them', async () => {

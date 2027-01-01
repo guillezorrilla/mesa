@@ -52,27 +52,34 @@ fn item_entries(call: &Call, bot: &Value) -> Result<Vec<Value>, Failure> {
     let (tasks, _) = crate::tasks::commands::read(call, &items::file(call))?;
     let crew = Crew::load(call)?;
     let graph = items::graph(bot);
-    let mut all = Vec::new();
     let own = |t: &&Value| activity::is_item(t) && t["graph"] == graph;
-    for item in tasks.iter().filter(own) {
-        let of = json!({"id": item["id"], "number": item["number"], "title": item["title"]});
-        let entries = view::named(activity::entries(item).to_vec(), &crew);
-        for (at, mut entry) in entries.into_iter().enumerate() {
-            // Between pending and ready it stays Planned.
-            let planned = |key: &str| entry[key] == "pending" || entry[key] == "ready";
-            if entry["kind"] == "state" && planned("from") && planned("to") {
-                continue;
-            }
-            // The person's comment is a message of the chat already.
-            if entry["kind"] == "comment" && entry["by"] == activity::PERSON {
-                continue;
-            }
-            entry["id"] = json!(format!("{}:{at}", item["number"]));
-            entry["item"] = of.clone();
-            all.push(entry);
+    Ok(tasks
+        .iter()
+        .filter(own)
+        .flat_map(|item| entries(item, &crew))
+        .collect())
+}
+
+/// What happened to `item` that a chat shows, each with the item it is of.
+pub(crate) fn entries(item: &Value, crew: &Crew) -> Vec<Value> {
+    let of = json!({"id": item["id"], "number": item["number"], "title": item["title"]});
+    let all = view::named(activity::entries(item).to_vec(), crew);
+    let mut shown = Vec::new();
+    for (at, mut entry) in all.into_iter().enumerate() {
+        // Between pending and ready it stays Planned.
+        let planned = |key: &str| entry[key] == "pending" || entry[key] == "ready";
+        if entry["kind"] == "state" && planned("from") && planned("to") {
+            continue;
         }
+        // The person's comment is a message of the chat already.
+        if entry["kind"] == "comment" && entry["by"] == activity::PERSON {
+            continue;
+        }
+        entry["id"] = json!(format!("{}:{at}", item["number"]));
+        entry["item"] = of.clone();
+        shown.push(entry);
     }
-    Ok(all)
+    shown
 }
 
 /// A header for each run of a rule that asked the Home `record`, or one it was resumed from, as

@@ -124,7 +124,8 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
 
 fn show(call: &Call) -> Result<ExitCode, Failure> {
     let group = store::get(call, call.arg("group"))?;
-    let team = store::team(&group, &bots::list(call)?);
+    let bots = bots::list(call)?;
+    let team = store::team(&group, &bots);
     let state = turns::settled(call, &group)?;
     let all = state["messages"]
         .as_array()
@@ -139,14 +140,26 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
                 message["bot"] = json!(team.name(&from));
                 message["from"] = json!("bot");
             }
-            if let Some(to) = message["to"].as_str().filter(|to| *to != "everyone") {
-                message["to"] = json!(team.name(to));
+            for to in message["to"].as_array_mut().into_iter().flatten() {
+                if to != "everyone" {
+                    *to = json!(team.name(to.as_str().unwrap_or_default()));
+                }
             }
             message
         })
         .collect();
     let mut data = named(&group, &team);
     data["open"] = json!(open(&state, &team));
+    let members: Vec<&Value> = (team.members.iter())
+        .filter_map(|(id, _)| bots::by_id(&bots, &json!(id)))
+        .collect();
+    let work = crate::bots::items::view::group::of(call, &group, &members)?;
+    // With the older messages left out, what happened between those is too.
+    let since = messages.first().filter(|_| all.len() > SHOWN);
+    let since = since.and_then(|m| m["at"].as_str()).unwrap_or_default();
+    let shown = |e: &&Value| e["at"].as_str().is_some_and(|at| at >= since);
+    data["activity"] = work.activity.iter().filter(shown).cloned().collect();
+    data["items"] = json!(work.items);
     data["messages"] = json!(messages);
     let line = |m: &Value| {
         let who = m["bot"].as_str().or(m["from"].as_str()).unwrap_or_default();
@@ -179,21 +192,22 @@ fn post(call: &Call) -> Result<ExitCode, Failure> {
         );
         return Err(Failure::usage(message));
     }
-    let to = match call.values.value("to").map(|to| to.trim_start_matches('@')) {
-        None => None,
-        Some("everyone") => Some("everyone"),
-        Some(to) => {
-            let member = team
-                .members
-                .iter()
-                .find(|(_, name)| name.eq_ignore_ascii_case(to));
-            let (id, _) =
-                member.ok_or_else(|| Failure::usage(format!("{to} is not in {}", name(&group))))?;
-            Some(id.as_str())
+    let mut to = Vec::new();
+    for asked in crate::tasks::create::comma_list(call.values.value("to").unwrap_or_default()) {
+        let asked = asked.trim_start_matches('@');
+        if asked == "everyone" {
+            to = round::EVERYONE.to_vec();
+            break;
         }
-    };
+        let member = |(_, name): &&(String, String)| name.eq_ignore_ascii_case(asked);
+        let (id, _) = (team.members.iter().find(member))
+            .ok_or_else(|| Failure::usage(format!("{asked} is not in {}", name(&group))))?;
+        if !to.contains(&id.as_str()) {
+            to.push(id);
+        }
+    }
     let waits = log::change(call, &group, |state| {
-        round::post(state, &team, to, text);
+        round::post(state, &team, &to, text);
         open(state, &team)
     })?;
     turns::begin(call, &group);

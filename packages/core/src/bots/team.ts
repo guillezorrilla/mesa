@@ -1,3 +1,5 @@
+import type { Agent } from '../agents/names.js';
+
 /** A bot of a team that is planned or made (`mesa bots team create`). */
 export type TeamMember = {
   role: 'lead' | 'developer' | 'reviewer' | 'tester' | 'designer';
@@ -5,14 +7,12 @@ export type TeamMember = {
   /** What the role does, in a few words. */
   does: string;
   avatar: string;
+  agent: Agent;
   /** Why it cannot be made; the fields after it are missing then. */
   problem?: string;
-  agent?: string;
   /** Null for its agent's own default. */
   model?: string | null;
   permissionMode?: string;
-  /** Its permission mode refuses everything but reading. */
-  readOnly?: boolean;
   maxWorkers?: number;
   /** Its part of a split budget. */
   budgetUsdPerWeek?: number | null;

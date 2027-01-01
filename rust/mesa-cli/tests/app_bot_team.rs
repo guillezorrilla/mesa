@@ -55,9 +55,6 @@ fn a_team_is_shown_first_then_made_whole_with_its_group() {
     .concat();
     done(&live, &args);
     let bot = |name: &str| done(&live, &["show", name]);
-    for reads in ["lead", "reviewer"] {
-        assert_eq!(bot(reads)["permissionMode"], "read", "{reads}");
-    }
     let developer = bot("reef");
     assert_eq!(
         (
@@ -82,6 +79,46 @@ fn a_team_is_shown_first_then_made_whole_with_its_group() {
             &json!(true)
         )
     );
+}
+
+#[test]
+fn every_role_runs_on_mesas_default_agent_or_the_one_chosen() {
+    let live = with_claude();
+    let runs = |more: &[&str]| {
+        let dry = done(&live, &[&SMALL[..], more, &["--dry-run"]].concat());
+        let members = dry["members"].as_array().unwrap().iter();
+        let agents: Vec<String> = members
+            .map(|m| {
+                let model = m["model"].as_str().unwrap_or_default();
+                format!("{} {model}", m["agent"].as_str().unwrap())
+                    .trim()
+                    .to_owned()
+            })
+            .collect();
+        agents.join(", ")
+    };
+    assert_eq!(runs(&[]), "claude, claude, claude");
+    mesa(&live, &["config", "set", "defaultAgent", "codex"], &[]);
+    assert_eq!(runs(&[]), "codex, codex, codex");
+    let picked = ["--agents", "lead=claude:opus,reviewer=antigravity"];
+    assert_eq!(runs(&picked), "claude opus, codex, antigravity");
+    let wrong = [&["bots"], &SMALL[..], &["--agents", "painter=codex"]].concat();
+    let (_, why) = refused(&live, &wrong, &[]);
+    assert!(why.contains("painter=codex"), "{why}");
+}
+
+#[test]
+fn a_team_in_general_works_on_any_project() {
+    let live = with_claude();
+    let args = [
+        "team", "create", "Any crew", "--kind", "small", "--budget", "0",
+    ];
+    done(&live, &args);
+    for name in ["lead", "developer", "reviewer"] {
+        let bot = done(&live, &["show", name]);
+        let project = bot["project"].as_str().unwrap_or_default();
+        assert!(project.is_empty() && bot["onlyProjects"] != true, "{bot}");
+    }
 }
 
 #[test]

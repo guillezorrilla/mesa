@@ -140,7 +140,7 @@ export function StartChooser(props: {
           <ModelField
             {...row('agent', 'A')}
             label="Agent"
-            agents="session"
+            agents
             defaultAgent={defaultAgent}
             value={runsWith}
             onChange={setRunsWith}
