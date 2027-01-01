@@ -10,14 +10,27 @@ import {
 } from '../../activity/entryWords';
 import { stamp } from '../../when';
 
+/** Links added in a row as one entry, at the last one's time: ItemLinks lists each with its own. */
+function linksAsOne(entries: readonly ItemEntry[]) {
+  const shown: (ItemEntry & { links?: number })[] = [];
+  for (const entry of entries) {
+    const last = shown.at(-1);
+    if (entry.kind === 'link' && last?.kind === 'link')
+      shown[shown.length - 1] = { ...entry, links: (last.links ?? 1) + 1 };
+    else shown.push(entry);
+  }
+  return shown;
+}
+
 /** Everything that happened to an item, oldest first, each line with its time. */
 export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
   const now = useNow();
   const navigate = useNavigate();
-  const part = (entry: ItemEntry, each: Part) => {
+  const part = (entry: ItemEntry & { links?: number }, each: Part) => {
     if (typeof each === 'string') return each;
     if (each.of === 'item') return 'this item';
-    const { worker, url } = entry;
+    const { worker, url, links } = entry;
+    if (links) return `${links} pages`;
     if (each.of === 'worker')
       return (
         <button
@@ -36,7 +49,7 @@ export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
       )
     );
   };
-  const entries = telling(activity, () => '');
+  const entries = linksAsOne(telling(activity, () => ''));
   return (
     <ol aria-label="Activity">
       {entries.map((entry, at) => {

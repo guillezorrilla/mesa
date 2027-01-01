@@ -31,10 +31,10 @@ export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
       return undefined;
     });
   return (
-    <section aria-label="Suggested next step" className="space-y-2">
+    <section aria-label="Suggested next step" className="space-y-2 rounded-lg border bg-card p-3.5">
       <h3 className="font-medium">Suggested next step</h3>
       {step ? (
-        <p className="whitespace-pre-wrap break-words">{step}</p>
+        <p className="whitespace-pre-wrap break-words leading-relaxed">{step}</p>
       ) : (
         <Muted>
           {asked
@@ -42,16 +42,16 @@ export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
             : 'No suggestion yet. Ask in Home chat for advice only.'}
         </Muted>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 pt-1">
         {/* In one place whatever is suggested meanwhile, so its open dialog stays. */}
         {item.itemKind === 'finding' && item.group !== 'closed' && <FixFinding item={item} />}
         {step ? (
-          <Button size="xs" variant="outline" onClick={() => copy(step)}>
+          <Button size="sm" variant="outline" onClick={() => copy(step)}>
             {copied ? 'Copied' : 'Copy suggestion'}
           </Button>
         ) : (
           !asked && (
-            <Button size="xs" variant="outline" disabled={acting || !!bot.paused} onClick={ask}>
+            <Button size="sm" variant="outline" disabled={acting || !!bot.paused} onClick={ask}>
               {bot.paused ? 'Resume bot to ask' : 'Ask for a suggestion'}
             </Button>
           )

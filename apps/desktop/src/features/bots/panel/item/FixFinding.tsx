@@ -12,7 +12,7 @@ export function FixFinding({ item }: { item: BotItemDetail }) {
   const [asking, setAsking] = useState(false);
   return (
     <>
-      <Button size="xs" onClick={() => setAsking(true)}>
+      <Button size="sm" onClick={() => setAsking(true)}>
         <CodeXml aria-hidden /> Fix in session
       </Button>
       {asking && <FixDialog item={item} onClose={() => setAsking(false)} />}
