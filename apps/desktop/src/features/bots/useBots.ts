@@ -16,7 +16,10 @@ type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' }
   | { kind: 'pause-several' }
-  | { kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat'; name: string }
+  | {
+      kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat' | 'like';
+      name: string;
+    }
   /** By its id, as it can be renamed there. */
   | { kind: 'settings'; id: string; page?: SettingsPage };
 
@@ -155,7 +158,7 @@ export function useBots(props: {
         });
       },
       openDialog: (view: BotDialogView) =>
-        off && ['new', 'import', 'chat'].includes(view.kind) ? toast(off) : setDialog(view),
+        off && ['new', 'import', 'chat', 'like'].includes(view.kind) ? toast(off) : setDialog(view),
       closeDialog: () => setDialog(undefined),
       /** The bot whose settings its panel opens, once its Home shows (useSelfOpening). */
       settingsAsked,

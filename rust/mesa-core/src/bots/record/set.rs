@@ -8,7 +8,7 @@ use crate::bots::command::{shown, taken, words};
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
 use crate::bots::record::fields;
-use crate::bots::store;
+use crate::bots::{projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -27,6 +27,7 @@ pub(crate) fn changed(
         }
         fields::put(&mut next, key, value)?;
     }
+    projects::settle(&mut next);
     let now = words(&next["name"]);
     if store::position(bots, &now).is_some_and(|other| other != at) {
         return Err(taken(&now));
@@ -169,6 +170,13 @@ pub(crate) fn changed_to(
     }
     let keys: Vec<&str> = pairs.iter().map(|(key, _)| *key).collect();
     crate::bots::asks::settings::start_again(call, &bot, &keys)?;
+    let stopped = match ["project", "otherProjects", "onlyProjects"]
+        .iter()
+        .any(|key| keys.contains(key))
+    {
+        true => projects::stopped(&bot, &crate::automations::rules::of_bot(call, &name)?),
+        false => Vec::new(),
+    };
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::crew::workers::permission(&bot);
         // Read again: a session may have started since.
@@ -209,6 +217,13 @@ pub(crate) fn changed_to(
         })
         .collect();
     data["changes"] = json!(changes);
+    if !stopped.is_empty() {
+        let names = stopped.join(", ");
+        text.push(format!(
+            "note: these rules are for another project and no longer run: {names}"
+        ));
+        data["stopped"] = json!(stopped);
+    }
     if let Some(unheld) = unheld {
         text.push(format!("note: {unheld}"));
         data["unheld"] = json!(unheld);

@@ -694,3 +694,37 @@ fn bots_that_ask_each_other_without_the_mark_are_held_at_the_fourth_with_one_not
     assert_eq!(held(), []);
     assert!(!notices().contains("wait for you"), "{}", notices());
 }
+
+#[test]
+fn a_bot_kept_to_its_projects_changes_only_a_ticket_its_views_list() {
+    let live = tracked(
+        "jira",
+        "site: acme, jql: project = LC",
+        "LC-12",
+        "https://acme.atlassian.net/browse/LC-12",
+    );
+    set(&live, &["onlyProjects", "true"]);
+    live.session(
+        "home0001",
+        json!({"bot": "scout", "project": "lantern-cove"}),
+    );
+    let env = common::bots::inside("home0001");
+    let listed = json!({"issues": [{"key": "LC-13", "fields": {"summary": "Tides", "labels": [], "updated": "a"}}]});
+    serve(
+        &live,
+        &[
+            ("/search/jql", listed),
+            ("/comment", json!({"id": "9"})),
+            ("/field", json!([])),
+        ],
+    );
+    // One imported, and one only its view lists.
+    for own in ["LC-12", "LC-13"] {
+        let key = format!("jira:{own}");
+        let said = live.json(&["tickets", "comment", &key, "Seen", "--json"], &env);
+        assert!(!said["data"]["receipt"].is_null(), "{said}");
+    }
+    let other = ["tickets", "comment", "jira:HBR-1", "Seen"];
+    let (_, message) = refused(&live, &other, &env);
+    assert!(message.contains("kept to its projects"), "{message}");
+}

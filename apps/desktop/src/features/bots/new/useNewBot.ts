@@ -65,6 +65,7 @@ export function useNewBot(props: {
     props.template ? { kind: 'template', id: props.template } : undefined,
   );
   const [chosen, setProject] = useState(props.project);
+  const [picks, setOthers] = useState<readonly string[]>([]);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
   // Most templates work on a project, so with none in view they start on the first one.
@@ -162,6 +163,12 @@ export function useNewBot(props: {
     item,
     project,
     setProject,
+    /** The other projects it works on, for a start that can have them. */
+    others:
+      !general && (choice?.kind === 'scratch' || choice?.kind === 'template')
+        ? picks.filter((name) => name !== project)
+        : undefined,
+    setOthers,
     choose,
     /** The name as it is in its field, and the slug it gives. */
     typed,

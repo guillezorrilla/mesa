@@ -1,5 +1,5 @@
 //! Where a bot can be asked and by whom, as `mesa bots set` keeps it on the bot's record, and the
-//! rule the scheduler runs it by.
+//! rules the scheduler runs it by.
 
 use std::path::Path;
 
@@ -134,14 +134,18 @@ pub(crate) fn may_ask(bot: &Value, place: &str, by: Option<&Person>) -> bool {
     by.mine || askers.iter().any(named)
 }
 
-/// The rule the scheduler runs the asks of `bot` by, never in the rules file: none for a bot with no
-/// project, or whose asks are off.
-pub(crate) fn rule(bot: &Value) -> Option<Value> {
-    let (name, project) = (bot["name"].as_str()?, bot["project"].as_str()?);
-    is_on(bot, "all").then(|| {
-        json!({"name": format!("{name} asks"), "project": project, "enabled": true, "when": "asked",
-            "run": "ask", "bot": name, "prompt": "Do what you are asked.", "guardrail": "allow"})
-    })
+/// The rules the scheduler runs the asks of `bot` by, one for each of its projects and never in the
+/// rules file: none for a bot with no project, or whose asks are off.
+pub(crate) fn rules(bot: &Value) -> Vec<Value> {
+    let name = bot["name"].as_str().unwrap_or_default();
+    let projects = crate::bots::projects::of(bot).into_iter();
+    projects
+        .filter(|_| is_on(bot, "all"))
+        .map(|project| {
+            json!({"name": format!("{name} asks"), "project": project, "enabled": true, "when": "asked",
+                "run": "ask", "bot": name, "prompt": "Do what you are asked.", "guardrail": "allow"})
+        })
+        .collect()
 }
 
 /// What was said while `bot` could not be asked is not for it: after `changed`, the fields set, each
@@ -155,7 +159,13 @@ pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<
                 .any(|what| what == "all" || what == place)
     };
     let places = PLACES.iter().filter(|(place, _)| again(place));
-    let keys: Vec<Keys> = places.map(|(place, _)| Keys::of(bot, place)).collect();
+    let keys = places.map(|(place, _)| Keys::of(bot, place, None).prefix().to_owned());
+    let mut keys: Vec<String> = keys.collect();
+    // A project it got again is looked at from now; its main one is not touched.
+    if changed.contains(&"otherProjects") {
+        let others = PLACES.iter().map(|(place, _)| Keys::others(bot, place));
+        keys.extend(others);
+    }
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
     if keys.is_empty() || !file.exists() {
@@ -166,7 +176,7 @@ pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<
             .get_mut("observations")
             .and_then(Value::as_object_mut)
         {
-            seen.retain(|k, _| !keys.iter().any(|key| k.starts_with(key.prefix())));
+            seen.retain(|k, _| !keys.iter().any(|key| k.starts_with(key)));
         }
     })
     .ok_or_else(|| crate::automations::scheduler::refusal(file))
@@ -203,7 +213,7 @@ mod tests {
         let record = bot.as_object_mut().unwrap();
         assert!(put(record, "asks", "maybe").is_err());
         assert!(!put(record, "model", "on").unwrap());
-        assert!(rule(&bot).is_some());
+        assert_eq!(rules(&bot).len(), 1);
     }
 
     #[test]

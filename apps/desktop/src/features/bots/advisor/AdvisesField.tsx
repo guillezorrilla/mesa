@@ -1,10 +1,8 @@
 import type { Bot } from '@mesa/core';
-import { useState } from 'react';
-import { FilterField } from '@/components/controls/FilterField';
 import { Notice } from '@/components/status/Notice';
 import { Muted } from '@/components/text/Muted';
-import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { ProjectTicks } from '@/features/sessions/fields/ProjectTicks';
 
 /** null is an unfinished selection. The empty string explicitly leaves assignment to projects. */
 export function AdvisesField(props: {
@@ -18,18 +16,7 @@ export function AdvisesField(props: {
   const { value, project, projects, id, onChange } = props;
   const kind = value === 'this' || value === 'all' || value === '' ? value : 'chosen';
   const chosen = kind === 'chosen' && value ? value.split(',') : [];
-  const [filter, setFilter] = useState('');
-  const visible = projects.filter((name) =>
-    name.toLowerCase().includes(filter.trim().toLowerCase()),
-  );
-  const pick = (next: string) => {
-    setFilter('');
-    onChange(next === 'chosen' ? (project ?? null) : next);
-  };
-  const tick = (name: string, on: boolean) =>
-    onChange(
-      projects.filter((each) => (each === name ? on : chosen.includes(each))).join(',') || null,
-    );
+  const pick = (next: string) => onChange(next === 'chosen' ? (project ?? null) : next);
 
   return (
     <section aria-label="Advises" className="w-full min-w-0 space-y-3">
@@ -50,47 +37,13 @@ export function AdvisesField(props: {
       </div>
       {kind === 'chosen' &&
         (projects.length ? (
-          <div className="rounded-md border">
-            <div className="flex items-center gap-3 border-b p-2">
-              <FilterField
-                label="Search projects to advise"
-                placeholder="Search projects"
-                value={filter}
-                onChange={setFilter}
-              />
-              <Muted role="status" size="xs" className="shrink-0 pr-1 tabular-nums">
-                {chosen.length} selected
-              </Muted>
-            </div>
-            <ul
-              aria-label="Projects to advise"
-              className="max-h-48 overflow-y-auto overscroll-contain p-1"
-            >
-              {visible.map((name) => (
-                <li
-                  key={name}
-                  className="flex min-h-10 items-center gap-3 rounded-sm px-3 text-sm has-[[aria-checked=true]]:bg-picked hover:bg-accent active:bg-picked"
-                >
-                  <Checkbox
-                    id={`${id}-${name}`}
-                    checked={chosen.includes(name)}
-                    onCheckedChange={(on) => tick(name, on === true)}
-                  />
-                  <label
-                    className="min-w-0 flex-1 cursor-pointer py-2.5 [overflow-wrap:anywhere]"
-                    htmlFor={`${id}-${name}`}
-                  >
-                    {name}
-                  </label>
-                </li>
-              ))}
-              {!visible.length && (
-                <li className="p-3 text-sm text-muted-foreground">
-                  No matching projects. Try another name.
-                </li>
-              )}
-            </ul>
-          </div>
+          <ProjectTicks
+            id={id}
+            label="Projects to advise"
+            projects={projects}
+            chosen={chosen}
+            onChange={(next) => onChange(next.join(',') || null)}
+          />
         ) : (
           <Muted>Add a project in Mesa or choose Only when assigned to start a chat.</Muted>
         ))}

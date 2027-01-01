@@ -38,6 +38,7 @@ mod app_bot_memory;
 mod app_bot_pause;
 mod app_bot_places;
 mod app_bot_proactive;
+mod app_bot_projects;
 mod app_bot_proposals;
 mod app_bot_rules;
 mod app_bot_setup;

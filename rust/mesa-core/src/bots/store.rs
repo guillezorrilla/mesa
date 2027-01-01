@@ -30,6 +30,9 @@ fn schema() -> S {
         // One this version does not know shows as the name's (bots/record/avatar.rs).
         ("avatar", opt(line())),
         ("project", opt(line())),
+        // The others it works on, and whether Mesa keeps it to them all (bots/projects.rs).
+        ("otherProjects", opt(List(Box::new(line())))),
+        ("onlyProjects", opt(Bool)),
         ("agent", Enum(crate::profile::config::AGENTS)),
         ("model", opt(line())),
         ("effort", opt(line())),

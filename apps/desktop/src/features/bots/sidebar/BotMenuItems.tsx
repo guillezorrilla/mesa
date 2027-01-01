@@ -4,6 +4,7 @@ import {
   BellOff,
   CirclePause,
   CirclePlay,
+  CopyPlus,
   Mail,
   MailOpen,
   MessageCirclePlus,
@@ -98,6 +99,9 @@ export function BotMenuItems({
       </Item>
       <Item onSelect={() => bots.openDialog({ kind: 'fresh', name })}>
         <RotateCcw aria-hidden /> Fresh start
+      </Item>
+      <Item onSelect={() => bots.openDialog({ kind: 'like', name })}>
+        <CopyPlus aria-hidden /> New bot like this one
       </Item>
       <Separator />
       <Item variant="destructive" onSelect={() => bots.openDialog({ kind: 'remove', name })}>

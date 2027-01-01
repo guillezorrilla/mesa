@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::bots::asks::seen::Keys;
 use crate::bots::asks::settings::{self, PLACES, askers_in, is_on, name_of};
@@ -131,25 +131,13 @@ fn unused(call: &Call, place: &str, project: &str, uses: &Uses) -> (&'static str
     )
 }
 
-/// The `asks` of `bot`: the words that ask it, who may, and every place, those its project uses first.
-pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
-    let name = bot["name"].as_str().unwrap_or_default();
-    let askers = bot.get("askers").cloned().unwrap_or(json!([]));
-    let mut block = json!({"on": is_on(bot, "all"), "label": format!("bot:{name}"),
-        "mention": format!("@mesa {name}"), "askers": askers, "places": []});
-    let Some(project) = bot["project"].as_str() else {
-        block["reason"] = json!(format!(
-            "{name} has no project, so it is asked only in its chat"
-        ));
-        return Ok(block);
-    };
-    let file = crate::profile::context::path_of(call, "automationState");
-    let ledger = crate::automations::scheduler::ledger(Path::new(&file))?;
-    if ledger["installed"] != true {
-        let reason =
-            "The scheduler looks for asks, and it is not installed: mesa automations install";
-        block["reason"] = json!(reason);
-    }
+/// What of `project` asks `bot`: a row for each place it uses, and one for each of the others.
+fn places(
+    call: &Call,
+    bot: &Value,
+    project: &str,
+    ledger: &Map<String, Value>,
+) -> Result<(Vec<Value>, Vec<Value>), Failure> {
     let uses = uses(call, project)?;
     let (mut places, mut others) = (Vec::new(), Vec::new());
     for (place, name) in PLACES {
@@ -189,7 +177,7 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
             ));
         }
         // Of one ticket, or of the whole place: its views or its pull requests did not read.
-        let problem = Keys::of(bot, place).problem();
+        let problem = Keys::of(bot, place, Some(project)).problem();
         let whole = ["trackers", "forges"].into_iter().find_map(|read| {
             let state = ledger.get(read)?.get(project)?;
             let failed = state["provider"] == *place && state["state"] == "unavailable";
@@ -204,15 +192,51 @@ pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
             others.push(row);
         }
     }
-    places.extend(others);
     for (source, name, reason) in NO_ASKS {
         if uses.has(source) {
-            places.push(
+            others.push(
                 json!({"place": source, "name": name, "on": false, "asks": [],
                 "state": "cannot", "reason": reason, "askers": []}),
             );
         }
     }
+    Ok((places, others))
+}
+
+/// The `asks` of `bot`: the words that ask it, who may, and every place, those its project uses first.
+pub(crate) fn block(call: &Call, bot: &Value) -> Result<Value, Failure> {
+    let name = bot["name"].as_str().unwrap_or_default();
+    let askers = bot.get("askers").cloned().unwrap_or(json!([]));
+    let mut block = json!({"on": is_on(bot, "all"), "label": format!("bot:{name}"),
+        "mention": format!("@mesa {name}"), "askers": askers, "places": []});
+    let Some(project) = bot["project"].as_str() else {
+        block["reason"] = json!(format!(
+            "{name} has no project, so it is asked only in its chat"
+        ));
+        return Ok(block);
+    };
+    let file = crate::profile::context::path_of(call, "automationState");
+    let ledger = crate::automations::scheduler::ledger(Path::new(&file))?;
+    if ledger["installed"] != true {
+        let reason =
+            "The scheduler looks for asks, and it is not installed: mesa automations install";
+        block["reason"] = json!(reason);
+    }
+    let (mut places, others) = self::places(call, bot, project, &ledger)?;
+    places.extend(others);
     block["places"] = json!(places);
+    let others = crate::bots::projects::others(bot);
+    if !others.is_empty() {
+        let used = |project: &&str| {
+            let (used, _) = self::places(call, bot, project, &ledger)?;
+            Ok(json!({"project": project, "places": used}))
+        };
+        block["others"] = json!(
+            others
+                .iter()
+                .map(used)
+                .collect::<Result<Vec<_>, Failure>>()?
+        );
+    }
     Ok(block)
 }

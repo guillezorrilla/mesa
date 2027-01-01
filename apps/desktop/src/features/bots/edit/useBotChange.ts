@@ -12,6 +12,8 @@ const wordsOf = (bot: BotDetail) => ({
   avatar: bot.avatar,
   purpose: bot.purpose,
   project: bot.project ?? '',
+  otherProjects: (bot.otherProjects ?? []).join(','),
+  onlyProjects: String(bot.onlyProjects ?? false),
   agent: bot.agent as string,
   model: bot.model ?? '',
   effort: bot.effort ?? '',

@@ -1,6 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
 import { NewChatDialog } from './chats/NewChatDialog';
 import { FreshBotDialog } from './FreshBotDialog';
+import { LikeBotDialog } from './new/LikeBotDialog';
 import { NewBotDialog } from './new/NewBotDialog';
 import { BotSettingsDialog } from './panel/settings/BotSettingsDialog';
 import { PauseBotDialog } from './pause/PauseBotDialog';
@@ -44,5 +45,7 @@ export function BotDialogs(props: {
   if (open.kind === 'chat') return <NewChatDialog bots={bots} bot={bot} />;
   if (open.kind === 'export') return <ExportBotDialog bots={bots} bot={bot} />;
   if (open.kind === 'propose') return <ProposeBotDialog bots={bots} bot={bot} />;
+  if (open.kind === 'like')
+    return <LikeBotDialog bots={bots} bot={bot} projects={props.projects} />;
   return <RenameBotDialog bots={bots} bot={bot} />;
 }

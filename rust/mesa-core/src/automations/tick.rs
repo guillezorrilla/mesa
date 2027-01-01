@@ -197,7 +197,10 @@ fn observe(
             }
             "asked" => {
                 // A bot gone since the rules were read asks nothing.
-                let Some(look) = looks.iter().find(|l| l.bot["name"] == rule["bot"]) else {
+                let Some(look) = looks
+                    .iter()
+                    .find(|l| l.bot["name"] == rule["bot"] && rule["project"] == *l.project)
+                else {
                     continue;
                 };
                 let (views, pulls) = (

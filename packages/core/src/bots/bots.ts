@@ -21,6 +21,10 @@ export type Bot = {
   agent: Agent;
   /** Where its chat runs; none in General. */
   project?: string;
+  /** The others it works on. */
+  otherProjects?: string[];
+  /** Mesa refuses it a worker, a rule or a ticket change in any project but its own. */
+  onlyProjects?: boolean;
   model?: string;
   effort?: string;
   permissionMode: BotMode;
@@ -142,7 +146,10 @@ export type BotAsks = {
   /** What a comment that asks it starts with, `@mesa scout`. */
   mention: string;
   askers: string[];
+  /** Those of its main project. */
   places: BotPlace[];
+  /** Those each of its other projects uses. */
+  others?: { project: string; places: BotPlace[] }[];
   /** Why nothing asks it anywhere, when that is so. */
   reason?: string;
 };

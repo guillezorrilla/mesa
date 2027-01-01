@@ -70,6 +70,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(statuses(json, &key, &found));
     }
     // tickets assign, comment, progress and move.
+    if let Err(refused) = crate::tickets::kept::check(call, &src, provider, &key, at) {
+        return Some(refused.answer(json));
+    }
     write(call, &src, provider, &key, at)
 }
 

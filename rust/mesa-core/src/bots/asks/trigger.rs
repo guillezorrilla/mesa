@@ -38,14 +38,15 @@ struct Place<'a> {
 }
 
 impl<'a> Place<'a> {
-    /// The asks of `bot` in `place`; none, and what was seen of them forgotten, where it is off.
+    /// The asks of the bot of `look` in `place`; none, and what was seen of them forgotten, where it is off.
     fn on(
         seen: &'a mut Map<String, Value>,
-        bot: &'a Value,
+        look: &'a Look,
         place: &'a str,
         at: &'a str,
     ) -> Option<Place<'a>> {
-        let keys = Keys::of(bot, place);
+        let bot = &look.bot;
+        let keys = Keys::of(bot, place, Some(&look.project));
         if !is_on(bot, place) {
             seen.retain(|k, _| !k.starts_with(keys.prefix()));
             return None;
@@ -135,12 +136,12 @@ pub fn triggers(
     let at = crate::shared::state::iso(now);
     let mut found = Vec::new();
     if let Some((provider, views)) = views
-        && let Some(mut place) = Place::on(seen, &look.bot, provider, &at)
+        && let Some(mut place) = Place::on(seen, look, provider, &at)
     {
         found.extend(of_tickets(&mut place, look, views, now));
     }
     if let Some((provider, pulls)) = pulls
-        && let Some(mut place) = Place::on(seen, &look.bot, provider, &at)
+        && let Some(mut place) = Place::on(seen, look, provider, &at)
     {
         found.extend(of_pulls(&mut place, pulls));
     }
@@ -265,6 +266,7 @@ mod tests {
     fn look(remarks: Vec<(&str, Result<Remarks, String>)>) -> Look {
         Look {
             bot: json!({"id": "b1", "name": "scout"}),
+            project: "lantern-cove".into(),
             remarks: remarks.into_iter().map(|(k, r)| (k.into(), r)).collect(),
         }
     }

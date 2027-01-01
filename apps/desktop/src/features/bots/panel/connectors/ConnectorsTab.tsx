@@ -105,6 +105,19 @@ export function ConnectorsTab({
             ))}
         {!slackAsks && slackRow}
       </Group>
+      {project &&
+        asks.others?.map((other) => (
+          <Group key={other.project} name={`Also in ${other.project}`}>
+            {other.places.map((place) => {
+              const shared = { key: place.place, project: other.project, onChanged: refresh };
+              if (isReady(place))
+                return (
+                  <ReadyRow {...shared} place={place} asks={asks} acting={acting} onSet={set} />
+                );
+              return isNotYet(place) && <NotYetRow {...shared} place={place} />;
+            })}
+          </Group>
+        ))}
       {places.map(
         (place) =>
           place.state === 'cannot' && (

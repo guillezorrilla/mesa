@@ -14,6 +14,7 @@ pub mod list;
 pub mod memory;
 pub mod note;
 pub(crate) mod pins;
+pub(crate) mod projects;
 pub mod proposals;
 pub mod record;
 pub mod store;
