@@ -187,6 +187,85 @@ fn a_look_waits_while_five_suggestions_do_and_says_what_it_could_not_read() {
 }
 
 #[test]
+fn what_waits_again_is_suggested_again_and_what_was_not_read_is_kept() {
+    let live = cove();
+    answers(&live, &json!({"steps": [step(3, "Review 7")]}));
+    done(&live, &["look", "now", "scout"]);
+    // Signed out, nothing is known of the pull request.
+    live.tool("gh", "exit 1");
+    answers(&live, &json!({"steps": []}));
+    let look = done(&live, &["look", "now", "scout"]);
+    assert_eq!(titles(&look), ["Review 7"], "{look}");
+    let unread = look["last"]["unread"][0].as_str().unwrap();
+    assert!(
+        unread.starts_with("pull requests: lantern-cove"),
+        "{unread}"
+    );
+    live.tool("gh", GH);
+    prs(&live, &[]);
+    assert_eq!(titles(&done(&live, &["look", "now", "scout"])), [""; 0]);
+    prs(&live, &[pr(7, "me")]);
+    answers(&live, &json!({"steps": [step(3, "Review 7 again")]}));
+    let look = done(&live, &["look", "now", "scout"]);
+    assert_eq!(titles(&look), ["Review 7 again"], "{look}");
+}
+
+#[test]
+fn more_than_one_look_shows_are_reached_once_the_first_are_settled() {
+    let live = cove();
+    let many: Vec<Value> = (10..40).map(|n| pr(n, "me")).collect();
+    prs(&live, &many);
+    answers(&live, &json!({"steps": [step(3, "The first")]}));
+    let look = done(&live, &["look", "now", "scout"]);
+    let shown = || live.read("asked").matches("Tide change").count();
+    let first = live.read("asked");
+    assert_eq!(shown(), 25);
+    let id = look["suggestions"][0]["id"].as_str().unwrap();
+    done(&live, &["look", "dismiss", "scout", id]);
+    done(&live, &["look", "now", "scout"]);
+    assert_eq!(shown(), 25);
+    assert_ne!(live.read("asked"), first);
+}
+
+#[test]
+fn a_look_that_cannot_start_says_so_and_holds_up_no_other_bot() {
+    let live = cove();
+    let create = [
+        "create",
+        "kelp",
+        "--project",
+        "lantern-cove",
+        "--purpose",
+        "Boats",
+    ];
+    done(&live, &create);
+    for bot in ["scout", "kelp"] {
+        done(&live, &["look", "schedule", bot, "4h", "--weekdays", "off"]);
+    }
+    scheduled(&live);
+    let log = live.read(LOOK);
+    let old = log
+        .lines()
+        .map(|line| match line.trim_start().starts_with("since:") {
+            true => "  since: 2026-01-01T10:00:00.000Z",
+            false => line,
+        });
+    live.write(LOOK, &old.collect::<Vec<_>>().join("\n"));
+    live.write("vault/bots/scout.md", "---\nname: [\n---\n");
+    answers(&live, &json!({"steps": [step(1, "Count the boats")]}));
+    tick(&live);
+    tick(&live);
+    assert_eq!(live.read("ran").lines().count(), 1);
+    let kelp = done(&live, &["look", "kelp"]);
+    assert_eq!(kelp["last"]["outcome"], "found", "{kelp}");
+    assert!(
+        live.read(LOOK).contains("outcome: failed"),
+        "{}",
+        live.read(LOOK)
+    );
+}
+
+#[test]
 fn a_bot_with_no_project_reads_the_persons_tickets_too() {
     let live = Live::new();
     live.tool("claude", HEADLESS);
@@ -202,6 +281,11 @@ fn a_bot_with_no_project_reads_the_persons_tickets_too() {
         look["suggestions"][0]["url"],
         "https://tide.example.com/browse/HBR-1"
     );
+    // With its tracker disconnected it may still wait.
+    trackers.disconnect(&live, "atlassian");
+    answers(&live, &json!({"steps": []}));
+    let look = trackers.json(&live, &["bots", "look", "now", "kelp"]);
+    assert_eq!(titles(&look), ["Start HBR-1"], "{look}");
 }
 
 #[test]

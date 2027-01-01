@@ -11,7 +11,7 @@ use crate::shared::formats::schema::*;
 use crate::shared::formats::yaml_list;
 
 const HEADER: &str = "When each bot looks around and what it suggested: see mesa bots look <name>.";
-/// How many settled suggestions of a bot are kept, so that none is made twice.
+/// How many settled suggestions of a bot are kept, so that none is made twice; each dismissed one is.
 const SETTLED: usize = 300;
 
 /// When it looks: each choice with its hours. None is at night.
@@ -128,10 +128,12 @@ pub(crate) fn open(entry: &Value) -> Vec<Value> {
 }
 
 /// Whether `entry` had a suggestion about `thing` as it stands now, or the person wants none about it.
+/// One that stopped waiting unanswered may be made again, as what waits again is news.
 pub(crate) fn had(entry: &Value, thing: &Value) -> bool {
     let mut all = entry["suggestions"].as_array().into_iter().flatten();
     all.any(|each| {
         each["thing"] == thing["thing"]
+            && each["answer"] != "passed"
             && (each["answer"] == "dismissed" || each["stands"] == thing["stands"])
     })
 }
@@ -144,7 +146,9 @@ pub(crate) fn add(entry: &mut Value, found: Vec<Value>) {
         each["at"] = json!(crate::shared::state::now_iso());
         all.push(each);
     }
-    yaml_list::keep_newest(&mut all, SETTLED, is_open);
+    yaml_list::keep_newest(&mut all, SETTLED, |each| {
+        is_open(each) || each["answer"] == "dismissed"
+    });
     entry["suggestions"] = json!(all);
 }
 

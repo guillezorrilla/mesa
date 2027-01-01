@@ -2,7 +2,7 @@ import type { ChatItem, ChatMessage } from '@mesa/core';
 import { useEffect, useEffectEvent, useRef } from 'react';
 
 /** The reply a turn ended with; none while the agent works or the person wrote last. */
-export function endReply(messages: readonly ChatItem[], working: boolean): ChatMessage | undefined {
+function endReply(messages: readonly ChatItem[], working: boolean): ChatMessage | undefined {
   const last = messages.at(-1);
   return !working && last?.from === 'agent' && !last.streaming ? last : undefined;
 }

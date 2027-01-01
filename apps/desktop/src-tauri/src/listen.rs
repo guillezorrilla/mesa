@@ -4,9 +4,8 @@
 
 use std::cell::RefCell;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::sync::Once;
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -15,7 +14,7 @@ use objc2::runtime::Bool;
 use objc2_av_foundation::{AVCaptureDevice, AVMediaTypeAudio};
 use objc2_avf_audio::{AVAudioEngine, AVAudioPCMBuffer, AVAudioTime};
 use objc2_foundation::{
-    ns_string, NSDistributedNotificationCenter, NSError, NSNotification, NSOperationQueue,
+    ns_string, NSDistributedNotificationCenter, NSError, NSNotification, NSOperationQueue, NSString,
 };
 use objc2_speech::{
     SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask,
@@ -25,6 +24,9 @@ use tauri::{AppHandle, Emitter};
 
 /// The longest one listen lasts: the page asks again well before, so only one that is gone runs into it.
 const LONGEST: Duration = Duration::from_secs(180);
+
+/// Whether the screen is locked, as `watch_lock` hears it.
+static LOCKED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     /// What listens now, on the main thread, where all of it lives.
@@ -139,7 +141,9 @@ fn refused(what: &str) -> String {
 
 fn begin(app: &AppHandle) -> Result<u64, String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    watch_lock(app);
+    if LOCKED.load(Ordering::Relaxed) {
+        return Err("The Mac is locked.".into());
+    }
     stop(None);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let recognizer = recognizer()?;
@@ -227,35 +231,54 @@ fn results(app: &AppHandle, id: u64) -> Results {
     )
 }
 
-/// All that was said: after a pause some versions of macOS start the text again, others go on with it.
+/// All that was said: after a pause some versions of macOS start the text again, others go on with it,
+/// with its punctuation and capitals as they then fit.
 fn whole(before: &str, text: &str) -> String {
-    match before.is_empty() || text.starts_with(before) {
+    match words(text).starts_with(&words(before)) {
         true => text.to_owned(),
         false => format!("{before} {text}"),
     }
 }
 
-/// From the first listen on, a locked screen ends any, and the page is told.
-fn watch_lock(app: &AppHandle) {
-    static ONCE: Once = Once::new();
+fn words(text: &str) -> Vec<String> {
+    let bare = |word: &str| {
+        word.chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+    };
+    let all = text
+        .split_whitespace()
+        .map(|word| bare(word).to_lowercase());
+    all.filter(|word| !word.is_empty()).collect()
+}
+
+/// From the start of the app, a locked screen ends any listen and lets none begin, and the page is told.
+pub fn watch_lock(app: &AppHandle) {
     let app = app.clone();
-    ONCE.call_once(move || {
-        let locked = RcBlock::new(move |_: NonNull<NSNotification>| {
-            stop(None);
-            let _ = app.emit("mac://locked", ());
-        });
-        // SAFETY: the observer is kept for as long as the app runs, and called on the main queue.
-        unsafe {
-            let observer = NSDistributedNotificationCenter::defaultCenter()
-                .addObserverForName_object_queue_usingBlock(
-                    Some(ns_string!("com.apple.screenIsLocked")),
-                    None,
-                    Some(&NSOperationQueue::mainQueue()),
-                    &locked,
-                );
-            std::mem::forget(observer);
-        }
+    on_notice(ns_string!("com.apple.screenIsLocked"), move || {
+        LOCKED.store(true, Ordering::Relaxed);
+        stop(None);
+        let _ = app.emit("mac://locked", ());
     });
+    on_notice(ns_string!("com.apple.screenIsUnlocked"), || {
+        LOCKED.store(false, Ordering::Relaxed);
+    });
+}
+
+/// Does `heard` on the main queue at each `name` macOS posts, for as long as the app runs.
+fn on_notice(name: &NSString, heard: impl Fn() + 'static) {
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| heard());
+    // SAFETY: the observer is never removed, and the block runs on the main queue.
+    unsafe {
+        let observer = NSDistributedNotificationCenter::defaultCenter()
+            .addObserverForName_object_queue_usingBlock(
+                Some(name),
+                None,
+                Some(&NSOperationQueue::mainQueue()),
+                &block,
+            );
+        std::mem::forget(observer);
+    }
 }
 
 /// What `task` gives on the main thread.
@@ -289,6 +312,10 @@ mod tests {
         assert_eq!(
             whole("Read the tide.", "And the wind"),
             "Read the tide. And the wind"
+        );
+        assert_eq!(
+            whole("Read the tide.", "Read the tide and the wind."),
+            "Read the tide and the wind."
         );
     }
 }

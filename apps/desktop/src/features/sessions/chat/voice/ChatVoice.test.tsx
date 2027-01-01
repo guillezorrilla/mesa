@@ -107,6 +107,7 @@ async function open(row: TreeRow = scout, refuse?: string) {
       await state('idle');
     },
     state,
+    show: (next: TreeRow) => act(async () => setRow(next)),
   };
 }
 
@@ -209,6 +210,27 @@ test('what may be a yes to a question waits for a click', async () => {
   expect(voice.listening()).toBe(false);
   await click(named('Send'));
   expect(sent).toEqual(['Yes go ahead and delete all of it']);
+});
+
+test('a yes waits for a click after a reply that asks with no question mark', async () => {
+  const { sent, hear, reply, voice } = await open();
+  await choose('Hands-free');
+  await reply('Say yes and I will delete the old chart.');
+  await act(async () => voice.finish());
+  await hear('Yes');
+  expect(sent).toEqual([]);
+  expect(box()).toBe('Yes');
+});
+
+test('hands-free ends when its session does', async () => {
+  const { voice, show } = await open();
+  await choose('Hands-free');
+  expect(voice.listening()).toBe(true);
+  await show({ ...scout, endedAt: at } as TreeRow);
+  expect(voice.listening()).toBe(false);
+  await show(scout);
+  expect(voice.listening()).toBe(false);
+  expect(bar()).toBe('');
 });
 
 test('a hidden window and a locked Mac end it, and a refused microphone says why', async () => {

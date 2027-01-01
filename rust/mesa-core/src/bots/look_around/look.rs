@@ -13,6 +13,10 @@ use crate::cli::output::Failure;
 use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::{Lock, now_iso};
 
+/// The most of one source that the agent is shown.
+// shortcut: the first 25 of each that are new, in the order of their command; rank them if a person
+// has more that waits.
+const EACH: usize = 25;
 const SKILL: &str = "bot-look";
 const RULES: &str = include_str!("../../../../../skills/bot-look/SKILL.md");
 
@@ -44,15 +48,15 @@ pub(crate) fn look(call: &Call, config: &Value, bot: &Value) -> Result<Value, Fa
     if room == 0 {
         return ended(call, bot, "skipped", Some("full"), &waiting.unread);
     }
-    let things = waiting.things.iter().filter(|t| !store::had(&entry, t));
-    let things: Vec<Value> = things.cloned().collect();
+    let things = fresh(&entry, &waiting.things);
     if things.is_empty() {
-        return match waiting.read.is_empty() {
-            true => failed(call, bot, Failure::internal(waiting.unread.join("; "))),
-            false => ended(call, bot, "nothing", None, &waiting.unread),
+        return match waiting.read {
+            false => failed(call, bot, Failure::internal(waiting.unread.join("; "))),
+            true => ended(call, bot, "nothing", None, &waiting.unread),
         };
     }
-    let input = input(config, bot, &entry, &things, room)?;
+    let input =
+        input(config, bot, &entry, &things, room).or_else(|failure| failed(call, bot, failure))?;
     let started = |session: &str| {
         let ran = json!({"at": now_iso(), "session": session});
         // Without it only what a look costs stays unknown.
@@ -79,6 +83,18 @@ fn skip(call: &Call, bot: &Value) -> Result<Option<&'static str>, Failure> {
     })
 }
 
+/// The first `EACH` of each source that `entry` had no suggestion about.
+fn fresh(entry: &Value, things: &[Value]) -> Vec<Value> {
+    let mut all: Vec<Value> = Vec::new();
+    for thing in things.iter().filter(|thing| !store::had(entry, thing)) {
+        let of_it = all.iter().filter(|each| each["source"] == thing["source"]);
+        if of_it.count() < EACH {
+            all.push(thing.clone());
+        }
+    }
+    all
+}
+
 /// Lets go of each open suggestion of `entry` whose thing no longer waits as it did.
 fn pass(entry: &mut Value, waiting: &gather::Waiting) {
     let all = entry["suggestions"].as_array_mut().into_iter().flatten();
@@ -86,7 +102,7 @@ fn pass(entry: &mut Value, waiting: &gather::Waiting) {
         let now = waiting.things.iter().find(|t| t["thing"] == each["thing"]);
         let gone = match now {
             Some(now) => now["stands"] != each["stands"],
-            None => waiting.read.iter().any(|source| each["source"] == *source),
+            None => waiting.is_gone(each["thing"].as_str().unwrap_or_default()),
         };
         if gone {
             each["answer"] = json!("passed");
@@ -174,8 +190,14 @@ fn turn(call: &Call) -> Result<(), Failure> {
         if due.flatten().is_none() {
             continue;
         }
-        if look(call, &config, bot)?["outcome"] != "skipped" {
-            break;
+        match look(call, &config, bot) {
+            Ok(last) if last["outcome"] == "skipped" => {}
+            Ok(_) => break,
+            Err(failure) => {
+                // One that cannot look waits for its next time, and holds up no other bot.
+                store::update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
+                return Err(failure);
+            }
         }
     }
     Ok(())

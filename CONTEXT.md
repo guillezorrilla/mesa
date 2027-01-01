@@ -317,7 +317,7 @@ Not: Heartbeat (a turn of the Home chat, with its tools), Bot proposal, bot sugg
 
 ## Hands-free
 
-A conversation by voice in a Bot's chat, in the desktop app (ADR-0067): it listens with the microphone, sends after a pause, reads the reply aloud and listens again, until Escape, a hidden window or a locked Mac. It is off until turned on and is not kept. Speech becomes text on this Mac or not at all. It never answers a Pending prompt, and a short answer to a question of the reply waits in the message box for a click. **Speak replies** is the smaller half, kept for one chat: each new reply is read aloud, and the microphone is never on.
+A conversation by voice in a Bot's chat, in the desktop app (ADR-0067): it listens with the microphone, sends after a pause, reads the reply aloud and listens again, until Escape, a hidden window or a locked Mac. It is off until turned on and is not kept. Speech becomes text on this Mac or not at all. It never answers a Pending prompt, and a yes or a short answer to a question of the reply waits in the message box for a click. **Speak replies** is the smaller half, kept for one chat: each new reply is read aloud, and the microphone is never on.
 Not: Dictation (a text field for macOS's own shortcut).
 
 ## Ask

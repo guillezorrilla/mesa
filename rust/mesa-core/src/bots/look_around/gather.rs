@@ -8,43 +8,50 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::text::untrusted::short;
 
-/// The most of one source that a look reads.
-// shortcut: 25 of each, newest or most urgent first; page them if a person has more that waits.
-const EACH: usize = 25;
 const TITLE_CHARS: usize = 160;
 
 /// What was read: each `{thing, stands, source, title, facts}` with its `url`, `session` or `item`.
 #[derive(Default)]
 pub(crate) struct Waiting {
     pub things: Vec<Value>,
-    /// The sources read whole: what of them is not in `things` no longer waits.
-    pub read: Vec<&'static str>,
-    /// Why the others were not, in words.
+    /// How each `thing` begins that was not read whole: one that is not in `things` may still wait.
+    pub partial: Vec<String>,
+    /// Why they were not, in words.
     pub unread: Vec<String>,
+    /// Whether any source answered.
+    pub read: bool,
 }
 
 impl Waiting {
-    fn put(&mut self, source: &'static str, what: &str, found: Result<Found, String>) {
-        match found {
-            Ok(Found { things, unread }) => {
-                let mut things = things;
-                // One left out here is still waiting, so the source then says nothing of the rest.
-                if unread.is_empty() && things.len() <= EACH {
-                    self.read.push(source);
-                }
-                things.truncate(EACH);
-                self.things.extend(things);
-                self.unread
-                    .extend(unread.into_iter().map(|why| format!("{what}: {why}")));
+    fn put(&mut self, source: &str, what: &str, found: Result<Found, String>) {
+        let found = match found {
+            Ok(found) => {
+                self.read = true;
+                found
             }
-            Err(why) => self.unread.push(format!("{what}: {why}")),
-        }
+            Err(why) => Found {
+                partial: vec![format!("{source}:")],
+                unread: vec![why],
+                ..Default::default()
+            },
+        };
+        self.things.extend(found.things);
+        self.partial.extend(found.partial);
+        let told = found.unread.into_iter().map(|why| format!("{what}: {why}"));
+        self.unread.extend(told);
+    }
+
+    /// Whether `thing` surely waits no more: it is not here, and its source was read whole.
+    pub fn is_gone(&self, thing: &str) -> bool {
+        !self.things.iter().any(|each| each["thing"] == thing)
+            && !self.partial.iter().any(|part| thing.starts_with(part))
     }
 }
 
 #[derive(Default)]
 struct Found {
     things: Vec<Value>,
+    partial: Vec<String>,
     unread: Vec<String>,
 }
 
@@ -165,12 +172,17 @@ fn pull_requests(call: &Call, project: Option<&str>) -> Result<Found, String> {
             why.or(row["state"].as_str()).unwrap_or("not ready")
         )
     };
-    let unread = ["problems", "missing"]
+    let unread: Vec<&Value> = ["blocked", "problems", "missing"]
         .iter()
-        .flat_map(|key| rows(&data, key));
+        .flat_map(|key| rows(&data, key))
+        .collect();
+    let partial = unread.iter().filter_map(|row| row["project"].as_str());
     Ok(Found {
         things: things.collect(),
-        unread: unread.map(said).collect(),
+        partial: partial
+            .map(|project| format!("pull-request:{project}#"))
+            .collect(),
+        unread: unread.into_iter().map(said).collect(),
     })
 }
 
@@ -192,14 +204,42 @@ fn tickets(call: &Call, project: Option<&str>) -> Result<Found, String> {
             "url": ticket["url"]}),
         )
     });
-    // A tracker that was never connected is no trouble to tell of at each look.
-    let failed = ["trackers", "views"]
+    let (mut partial, mut unread) = (Vec::new(), Vec::new());
+    for entry in ["trackers", "views"]
         .iter()
         .flat_map(|key| rows(&data, key))
-        .filter(|entry| entry.get("connect").is_none());
-    let unread = failed.filter_map(|entry| entry["error"].as_str().map(str::to_owned));
+    {
+        // Of every tracker each entry names its own; a project has one, with its views.
+        let tracker = entry["tracker"].as_str().or(data["tracker"].as_str());
+        let error = entry["error"].as_str();
+        if error.is_some() || entry["more"] == true {
+            partial.push(format!("ticket:{}:", tracker.unwrap_or_default()));
+        }
+        // One that was never connected is no trouble to tell of at each look.
+        let never = entry["connect"]
+            .as_str()
+            .map(|source| crate::sources::fetch::not_connected(source).message);
+        unread.extend(
+            error
+                .filter(|why| never.as_deref() != Some(why))
+                .map(str::to_owned),
+        );
+    }
+    // Without the account none reads as the person's, and nothing says so.
+    let mut trackers: Vec<&str> = rows(&data, "tickets")
+        .filter_map(|ticket| ticket["provider"].as_str())
+        .collect();
+    trackers.sort_unstable();
+    trackers.dedup();
+    for tracker in trackers {
+        let mut theirs = rows(&data, "tickets").filter(|ticket| ticket["provider"] == tracker);
+        if !theirs.any(|ticket| ticket["mine"] == true) {
+            partial.push(format!("ticket:{tracker}:"));
+        }
+    }
     Ok(Found {
         things: things.collect(),
-        unread: unread.collect(),
+        partial,
+        unread,
     })
 }

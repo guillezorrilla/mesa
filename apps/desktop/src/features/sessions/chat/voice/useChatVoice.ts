@@ -1,10 +1,10 @@
 import type { SessionChat } from '@mesa/core';
-import { createContext, type RefObject } from 'react';
+import { createContext, type RefObject, useEffect, useEffectEvent } from 'react';
 import { useKeptLive, writeKept } from '@/lib/keptValue';
 import { draftHeld } from '../composer/useDraft';
 import { useEscape } from './useEscape';
 import { useHandsFree } from './useHandsFree';
-import { endReply, useNewReply } from './useNewReply';
+import { useNewReply } from './useNewReply';
 import { useReader } from './useReader';
 
 /**
@@ -34,7 +34,8 @@ export function useChatVoice(props: {
     working: working || props.sending,
     speaking: reader.reading !== undefined,
     drafted,
-    reply: endReply(chat?.messages ?? [], working)?.text,
+    // The last it said, whatever row came after.
+    reply: chat?.messages.filter((each) => each.from === 'agent').at(-1)?.text,
     write: (text) => props.insert.current?.(text),
     // Once the box has drawn the text; it sends nothing while a prompt waits for an answer.
     send: () => requestAnimationFrame(() => props.field.current?.form?.requestSubmit()),
@@ -47,6 +48,11 @@ export function useChatVoice(props: {
   useEscape(handsFree.on || reader.reading !== undefined, () =>
     handsFree.on ? handsFree.end() : reader.stop(),
   );
+  // A run shown in its place or an ended session takes the bar away, so the microphone goes too.
+  const leave = useEffectEvent(() => handsFree.end());
+  useEffect(() => {
+    if (!props.available) leave();
+  }, [props.available]);
   if (!props.available) return null;
   return {
     reader,

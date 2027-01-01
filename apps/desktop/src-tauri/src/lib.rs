@@ -118,6 +118,7 @@ pub fn run() {
             menu::install(app)?;
             install_location::warn(app.handle());
             updater::start(app.handle());
+            listen::watch_lock(app.handle());
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 if updater::asks_to_install(&event.urls()) {

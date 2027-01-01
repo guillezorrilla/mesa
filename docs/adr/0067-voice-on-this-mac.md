@@ -19,8 +19,8 @@ Checked on macOS 27.2, 2027-01-01, in a throwaway program that asked for no perm
 - **Reading aloud uses the web view's `speechSynthesis`,** which is macOS's own voices. When the list of voices has one that is not on the Mac, Mesa picks one that is.
 - **Listening is native and on the device or not at all.** `listen.rs` gives the microphone to `SFSpeechRecognizer` with `requiresOnDeviceRecognition`, and refuses a Mac or a language without it before it asks for anything. The web view's own speech recognition is not used: it does not promise that.
 - **All of it is off until the person turns it on.** macOS asks for the microphone and for speech recognition at the first hands-free, not before. Speak replies is kept for its chat; hands-free is not kept and ends with the chat.
-- **The microphone is on only while it listens.** It is off while the agent works and while a reply is read, so Mesa does not hear itself. Escape, a hidden window and a locked Mac end hands-free. The lock is also heard in Rust, which stops the microphone whatever the page does.
-- **Voice sends messages and nothing else.** A permission prompt or a question of the agent stops the listening until it is answered by a click. After a reply that asks something, a short answer, or one that starts with a yes, is left in the message box for the person to send: a word misheard must not approve.
+- **The microphone is on only while it listens.** It is off while the agent works and while a reply is read, so Mesa does not hear itself. Escape, a hidden window and a locked Mac end hands-free. The lock is also heard in Rust from the app's start, which stops the microphone and starts none while locked, whatever the page does.
+- **Voice sends messages and nothing else.** A permission prompt or a question of the agent stops the listening until it is answered by a click. What starts with a yes, and a short answer to a reply that asks something, is left in the message box for the person to send: a word misheard must not approve.
 
 ## Alternatives
 
