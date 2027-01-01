@@ -18,7 +18,10 @@ pub fn with_event(text: &str, trigger: &Value) -> String {
         Some("pr") if trigger["event"] == "released" => {
             let text_of = |key: &str| trigger[key].as_str().unwrap_or_default();
             let (tag, url) = (text_of("tag"), text_of("url"));
-            format!("{text}\n\n[mesa] New release, tagged {tag} ({url}).{}", look(trigger))
+            format!(
+                "{text}\n\n[mesa] New release, tagged {tag} ({url}).{}",
+                look(trigger)
+            )
         }
         Some("pr") => {
             let mut e = trigger.clone();

@@ -45,6 +45,18 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
             fields.push((key.to_owned(), value));
         }
     }
+    // An agent with no mode that only reads gets the one that asks.
+    if let Some(at) = fields.iter().position(|(key, _)| key == "permissionMode") {
+        let own = |name: &str| given.fields.iter().find(|(key, _)| *key == name);
+        let agent = own("agent").map(|(_, agent)| (*agent).to_owned());
+        let project = own("project").map(|(_, project)| *project);
+        let agent = agent.or_else(|| create::default_agent(call, config, project).ok());
+        if crate::agents::permission_modes::no_mode(&agent.unwrap_or_default(), &fields[at].1)
+            .is_some()
+        {
+            fields[at].1 = "ask".to_owned();
+        }
+    }
     let skills = template["skills"].as_array().into_iter().flatten();
     let skills: Vec<&str> = skills.filter_map(Value::as_str).collect();
     if !skills.is_empty() {

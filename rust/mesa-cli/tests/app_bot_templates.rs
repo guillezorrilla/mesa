@@ -43,15 +43,36 @@ fn the_list_says_what_a_project_is_missing() {
             "pr-review",
             "bug-investigation",
             "advisor",
+            "acceptance-tester",
+            "agent-work",
+            "dependency-updates",
+            "security-check",
             "ci-failures",
             "release-readiness",
+            "release-assistant",
+            "release-watcher",
             "ticket-triage",
             "docs-upkeep",
+            "daily-standup",
+            "work-coach",
             "e2e-guardian",
             "ci-guardian",
             "incident-triage",
-            "infrastructure-watch"
+            "infrastructure-watch",
+            "replies-owed",
+            "personal-assistant",
+            "research",
+            "content",
+            "hiring",
+            "finance"
         ]
+    );
+    // Each group is one run, as the app folds it.
+    let mut groups: Vec<&str> = all.iter().map(|t| t["group"].as_str().unwrap()).collect();
+    groups.dedup();
+    assert_eq!(
+        groups,
+        ["Code", "Releases", "Planning", "Monitoring", "Personal"]
     );
     let review = &template(&listed, "pr-review")["rules"];
     assert_eq!(review.as_array().unwrap().len(), 1);
@@ -136,6 +157,57 @@ fn a_bot_comes_with_its_goal_and_rules_that_are_off() {
         ]
     );
     live.json(&["automations", "enable", "ci failed-check", "--json"], &[]);
+}
+
+/// The templates of 2027: none of their rules runs until the person turns it on, a monitor's neither.
+#[test]
+fn the_newer_templates_make_a_bot_whose_every_rule_is_off() {
+    let live = on_github();
+    let listed = done(&live, &[&["templates"], &COVE[..]].concat());
+    let optional = |t: &&Value| t["rules"][0]["optional"] == true;
+    let newer: Vec<&Value> = listed["templates"].as_array().unwrap().iter().collect();
+    let newer: Vec<&Value> = newer.into_iter().filter(optional).collect();
+    assert_eq!(newer.len(), 14);
+    for template in newer {
+        let id = template["id"].as_str().unwrap();
+        let args = ["create", id, "--template", id];
+        let made = match template["general"] == true {
+            true => done(&live, &args),
+            false => done(&live, &[&args[..], &COVE].concat()),
+        };
+        assert_eq!(made["permissionMode"], template["permissionMode"], "{id}");
+        for rule in made["rules"].as_array().unwrap() {
+            assert_eq!(rule["enabled"], false, "{id}");
+            assert!(rule.get("optional").is_none(), "{rule}");
+        }
+    }
+    let watcher = template(&listed, "release-watcher");
+    assert_eq!(
+        watcher["rules"][0]["says"],
+        "When lantern-cove has a new release or tag, and again 2, 8 and 24 hours later"
+    );
+    let (code, text, _) = live.run(&["bots", "templates"], "", &[]);
+    assert_eq!(code, Some(0));
+    assert!(
+        text.contains("own connectors: Calendar, Mail, Tasks"),
+        "{text}"
+    );
+}
+
+/// Antigravity has no mode that only reads, so such a template asks there.
+#[test]
+fn a_template_that_only_reads_asks_on_an_agent_that_cannot() {
+    let live = on_github();
+    let args = [
+        "create",
+        "day",
+        "--template",
+        "personal-assistant",
+        "--agent",
+    ];
+    let dry = |agent| done(&live, &[&args[..], &[agent, "--dry-run"]].concat());
+    assert_eq!(dry("claude")["permissionMode"], "read");
+    assert_eq!(dry("antigravity")["permissionMode"], "ask");
 }
 
 #[test]

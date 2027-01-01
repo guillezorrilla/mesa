@@ -1,6 +1,6 @@
 import type { BotSuggestion } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
-import { BookOpen, Check, History, Pencil } from 'lucide-react';
+import { BookOpen, Check, History, Pencil, Plug } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { MonitorScope } from '@/features/automations/rules/monitors/MonitorScope';
@@ -33,6 +33,7 @@ export function TemplatePanel(props: {
   const { bot, start } = props;
   const { monitor } = bot;
   const { template, suggestion } = start;
+  const connectors = template.connectors ?? [];
   const pickView = bot.tickets && !bot.view && bot.project === GENERAL_PROJECT;
   const missing = template.needs.filter((need) => !need.ready && !pickView);
   const timed = template.rules.some(({ checkIn, when }) => !checkIn && when === 'cron');
@@ -141,7 +142,9 @@ export function TemplatePanel(props: {
           ))}
         </ul>
       </section>
-      {(template.rules.length > 0 || template.skills.length > 0 || template.needs.length > 0) && (
+      {[template.rules, template.skills, template.needs, connectors].some(
+        (all) => all.length > 0,
+      ) && (
         <section aria-label="Comes with" className="space-y-2">
           <div className="flex items-baseline justify-between gap-4">
             <h3 className="font-semibold text-sm">Comes with</h3>
@@ -162,6 +165,18 @@ export function TemplatePanel(props: {
               template.needs.map((need) => (
                 <NeedRow key={need.need} need={need} project={bot.project} />
               ))}
+            {connectors.length > 0 && (
+              <li className="flex items-center gap-3 px-3 py-2.5" data-testid="bot-connectors">
+                <Plug aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-sm">{connectors.join(', ')}</p>
+                  <Muted size="xs">
+                    Read with the connectors your agent has. It says which are missing and works
+                    without them.
+                  </Muted>
+                </div>
+              </li>
+            )}
             {template.skills.map((skill) => (
               <li key={skill} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />

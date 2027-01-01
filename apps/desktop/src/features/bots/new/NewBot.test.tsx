@@ -110,8 +110,11 @@ async function opened(answers: Parameters<typeof show>[2] = {}, names: string[] 
   );
   await click(named('New bot'));
   await settled();
-  const start = (id: string) =>
-    click(shown.byTestId('new-bot-start').find((each) => each.dataset.start === id));
+  const start = async (id: string) => {
+    for (const folded of document.querySelectorAll('[data-group] [aria-expanded="false"]'))
+      await click(folded as HTMLElement);
+    await click(shown.byTestId('new-bot-start').find((each) => each.dataset.start === id));
+  };
   const create = () => shown.byTestId('new-bot-create')[0] as HTMLButtonElement;
   const dialog = () => shown.byTestId('new-bot-dialog')[0];
   return { ...shown, start, create, dialog };
@@ -120,14 +123,14 @@ const value = (id: string) => (document.getElementById(id) as HTMLInputElement).
 
 test('it opens on a template that fills the bot in, its work on and its check-in off', async () => {
   const { byTestId, asked } = await opened();
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
+  expect(groups.map(({ dataset }) => dataset.group)).toEqual(['Code', 'Releases', 'Planning']);
   expect(
     byTestId('new-bot-start').map((each) => [each.textContent, each.getAttribute('aria-current')]),
   ).toEqual([
     ['From scratch', null],
     ['From my sessions', null],
-    ['Pull request review', null],
     ['CI failures', 'true'],
-    ['Ticket triage, Setup', null],
   ]);
   expect([value('new-bot-name'), value('new-bot-goal')]).toEqual([
     'CI failures',
@@ -143,6 +146,35 @@ test('it opens on a template that fills the bot in, its work on and its check-in
   // Opening it reads, and starts or makes nothing.
   expect(asked('bots suggest')).toEqual([['--json', 'bots', 'suggest', '--dry-run']]);
   expect(asked('bots create')).toEqual([]);
+});
+
+test('a template of no project starts in General, says what it reads, and waits to be turned on', async () => {
+  const brief = template('personal-assistant', {
+    group: 'Personal',
+    name: 'Personal assistant',
+    rules: [
+      {
+        name: 'morning-brief',
+        says: 'Weekdays at 07:30',
+        note: 'Writes your brief',
+        when: 'cron',
+        schedule: '30 7 * * 1-5',
+        checkIn: false,
+        optional: true,
+      },
+    ],
+    needs: [],
+    general: true,
+    connectors: ['Calendar', 'Mail'],
+  });
+  const { start, byTestId, create, asked } = await opened({
+    'bots templates': () => envelope({ templates: [...TEMPLATES, brief], broken: [] }),
+  });
+  await start('personal-assistant');
+  expect(byTestId('bot-connectors')[0]?.textContent).toContain('Calendar, Mail');
+  expect(document.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
+  await click(create());
+  expect(asked('bots create')[0]).toContain('--project=');
 });
 
 test('the sidebar has the local catalog while a project connection is still being checked', async () => {

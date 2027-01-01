@@ -1,4 +1,4 @@
-import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
+import type { BotSuggestion, BotTemplate, BotTemplates, ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT, type MonitorSource, monitorSources } from '@mesa/core/browser';
 import { useState } from 'react';
 import { sourcesReady } from '@/features/automations/rules/monitors/sources';
@@ -9,7 +9,7 @@ import type { Bots } from '../useBots';
 import { useCompanyBots } from './useCompanyBots';
 
 /** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
-const FIRST = 'ci-failures';
+export const FIRST = 'ci-failures';
 const GUIDED = 'pr-review';
 const ADVISOR = 'advisor';
 const watchesTickets = (id: string) => id === 'ticket-triage' || id === 'bug-investigation';
@@ -64,12 +64,17 @@ export function useNewBot(props: {
   const [picked, setPicked] = useState<Choice | undefined>(
     props.template ? { kind: 'template', id: props.template } : undefined,
   );
-  const [chosen, setProject] = useState(props.project);
+  const [chosen, setProject] = useState<string>();
+  const [templates, setTemplates] = useState<BotTemplates>();
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
+  const known = templates?.templates ?? props.bots.catalog ?? [];
   // Most templates work on a project, so with none in view they start on the first one.
   const project =
     chosen ??
+    (picked?.kind === 'template' && known.find(({ id }) => id === picked.id)?.general
+      ? GENERAL_PROJECT
+      : props.project) ??
     props.guided?.connected ??
     (picked?.kind === 'scratch' ||
     (picked?.kind === 'template' && (picked.id === ADVISOR || watchesTickets(picked.id)))
@@ -81,7 +86,6 @@ export function useNewBot(props: {
     project: project === GENERAL_PROJECT ? undefined : project,
   });
   // Another project's answer takes a moment: the list stays meanwhile.
-  const [templates, setTemplates] = useState(read.data);
   if (read.data && read.data !== templates) setTemplates(read.data);
 
   const listed = templates?.templates ?? [];
@@ -149,7 +153,7 @@ export function useNewBot(props: {
       ? `There is a bot named ${name} already.`
       : undefined;
   return {
-    templates: templates?.templates ?? props.bots.catalog ?? [],
+    templates: known,
     checking: !read.data && !read.error,
     broken: templates?.broken ?? [],
     look,
