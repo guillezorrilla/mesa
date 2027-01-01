@@ -1,4 +1,4 @@
-import type { Bot, TreeRow } from '@mesa/core';
+import type { Bot, GroupRow, TreeRow } from '@mesa/core';
 import { exited } from '@mesa/core/browser';
 import { Play } from 'lucide-react';
 import { createContext, use, useMemo, useState } from 'react';
@@ -16,8 +16,8 @@ type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' }
   | { kind: 'pause-several' }
-  /** A group of bots: a new one, or the one with this id. */
-  | { kind: 'group'; id?: string }
+  | { kind: 'group' }
+  | { kind: 'group-remove'; id: string }
   | { kind: 'team'; project?: string }
   | {
       kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat' | 'like';
@@ -72,6 +72,7 @@ export function chatsOf(name: string, sessions: readonly TreeRow[]) {
 export const closedChat = (row: BotSession) => Boolean(row.sleeping?.closed || row.endedAt);
 
 const NONE: readonly Bot[] = [];
+const NO_GROUPS: readonly GroupRow[] = [];
 
 /**
  * The profile's bots, read with the sessions' looks, so a bot made or changed from the CLI shows
@@ -87,7 +88,10 @@ export function useBots(props: {
   const toast = useToast();
   // Optional: before a profile exists there is no bot to list, and that is no failure.
   const { data, error, refresh, mutate } = useOptional('bots.list');
-  useSessionEvents(() => void refresh());
+  const grouped = useOptional('bots.groups');
+  const groups = grouped.data?.groups ?? NO_GROUPS;
+  const refreshGroups = grouped.refresh;
+  useSessionEvents(() => void Promise.all([refresh(), refreshGroups()]));
   // Load the local catalog once. Project-specific connection checks can take seconds.
   const catalog = useOptional('bots.templates', {}).data?.templates;
   const config = useCommand('config.get');
@@ -97,7 +101,7 @@ export function useBots(props: {
   const [starting, setStarting] = useState<readonly string[]>([]);
   // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
   const bots = data ?? (error ? NONE : undefined);
-  const places = useBotPlaces(bots ?? NONE, { mutate, refresh }, config);
+  const places = useBotPlaces(bots ?? NONE, groups, { mutate, refresh }, config);
   // Whose each session is, by the bot's id: after a rename one of the two lists has the other name
   // until it is read again, and the session's panel stays as it is meanwhile.
   const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
@@ -113,6 +117,8 @@ export function useBots(props: {
     const named = (name: string | undefined) => bots?.find((bot) => bot.name === name);
     return {
       bots,
+      /** Its groups, each a chat with a few of them. */
+      groups,
       catalog,
       /** Where each is in the sidebar. */
       places,
@@ -179,10 +185,13 @@ export function useBots(props: {
         navigateLatest({ kind: 'session', id: home.id });
       },
       openView: navigateLatest,
-      refresh,
+      /** Reads the bots and their groups again. */
+      refresh: async () => void (await Promise.all([refresh(), refreshGroups()])),
     };
   }, [
     bots,
+    groups,
+    refreshGroups,
     places,
     owners,
     catalog,

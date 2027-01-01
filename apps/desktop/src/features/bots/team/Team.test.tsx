@@ -50,6 +50,8 @@ async function show() {
                   team: true,
                   open: [],
                   lastAt: null,
+                  last: null,
+                  roles: {},
                 },
               ],
             },
@@ -87,8 +89,8 @@ async function show() {
         />
         <button
           type="button"
-          data-testid="settings"
-          onClick={() => bots.openDialog({ kind: 'group', id: 'g1' })}
+          data-testid="remove-team"
+          onClick={() => bots.openDialog({ kind: 'group-remove', id: 'g1' })}
         />
         <BotDialogs projects={PROJECTS} />
       </BotsContext>
@@ -138,8 +140,7 @@ test('a team shows what its bots may do, waits for one that cannot be made, and 
 
 test('a team is removed with its bots unless the person keeps them', async () => {
   const { byTestId, team } = await show();
-  await click(byTestId('settings')[0]);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove'));
+  await click(byTestId('remove-team')[0]);
   expect(byTestId('remove-team-bots')[0]?.getAttribute('aria-checked')).toBe('true');
   await click(byTestId('confirm-remove-group')[0]);
   await expect.poll(() => team('remove').length).toBe(1);

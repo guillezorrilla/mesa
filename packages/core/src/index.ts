@@ -34,7 +34,16 @@ export type {
   BotRuns,
   BotWait,
 } from './bots/bots.js';
-export type { BotGroup, GroupDetail, GroupMessage, GroupRow, GroupTurn } from './bots/groups.js';
+export type {
+  BotGroup,
+  GroupChat,
+  GroupDetail,
+  GroupEntry,
+  GroupItem,
+  GroupMessage,
+  GroupRow,
+  GroupTurn,
+} from './bots/groups.js';
 export type {
   BotFixes,
   BotItem,

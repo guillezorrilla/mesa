@@ -76,7 +76,15 @@ fn named(group: &Value, team: &Team) -> Value {
         "name": group["name"], "members": names, "lead": lead,
         "replies": group["replies"].as_str().unwrap_or("lead"),
         "rules": group.get("rules"), "budgetUsdPerWeek": group.get("budgetUsdPerWeek"),
-        "team": group.get("team").is_some()})
+        "team": group.get("team").is_some(), "roles": roles(group, team)})
+}
+
+/// What each bot of a team is in it, by the bot's name; of another group nothing.
+fn roles(group: &Value, team: &Team) -> Value {
+    let role = |(id, name): &(String, String)| {
+        Some((name.clone(), group["team"].get(id)?.clone()))
+    };
+    Value::Object(team.members.iter().filter_map(role).collect())
 }
 
 fn said(call: &Call, group: &Value, what: &str) -> Result<ExitCode, Failure> {

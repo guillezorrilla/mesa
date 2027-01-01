@@ -1,144 +1,52 @@
-import type { BotGroup } from '@mesa/core';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/calls/useAct';
-import { useCall, useOptional } from '@/lib/calls/useCommand';
+import { useCall } from '@/lib/calls/useCommand';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
+import { FEWEST, MOST } from './limits';
 
-/** The fewest and the most bots of a group (rust/mesa-core/src/bots/groups/store.rs). */
-const FEWEST = 2;
-const MOST = 5;
-
-/** Makes a group, or changes the one with `id`. */
-export function GroupDialog({ bots, id }: { bots: Bots; id?: string }) {
-  const groups = useOptional('bots.groups');
-  const group = groups.data?.groups.find((each) => each.id === id);
-  if (id && !group) return null;
-  return <Fields key={id} bots={bots} group={group} onChanged={groups.refreshEverywhere} />;
-}
-
-function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<void> }) {
-  const { bots, group } = props;
+/** Makes a group of bots there are; its settings are beside its chat (GroupSettings). */
+export function GroupDialog({ bots }: { bots: Bots }) {
   const call = useCall();
   const { act, acting } = useAct();
-  const [members, setMembers] = useState<readonly string[]>(group?.members ?? []);
-  const [picked, setLead] = useState(group?.lead ?? '');
-  const [name, setName] = useState(group?.name ?? '');
+  const [members, setMembers] = useState<readonly string[]>([]);
+  const [picked, setLead] = useState('');
+  const [typed, setName] = useState<string>();
   const [error, setError] = useState<string>();
-  const [removing, setRemoving] = useState(false);
-  /** A team goes whole unless the person keeps its bots. */
-  const [botsToo, setBotsToo] = useState(group?.team ?? false);
   const lead = members.includes(picked) ? picked : (members[0] ?? '');
-  const close = () => bots.closeDialog();
-
-  const save = async (rules: string, budget: string) => {
-    if (!group) {
-      const made = await call('bots.groupCreate', { name, members, lead, rules });
-      if (!made.ok) return made.error.message;
-      bots.openView({ kind: 'bot-group', id: made.data.id });
-      return undefined;
-    }
-    // The lead last: a new one is a member by then.
-    const changes = [
-      ['name', name, group.name],
-      ['members', members.join(','), group.members.join(',')],
-      ['rules', rules, group.rules ?? ''],
-      ['budget', budget, String(group.budgetUsdPerWeek ?? 0)],
-      ['lead', lead, group.lead ?? ''],
-    ] as const;
-    for (const [key, value, was] of changes) {
-      if (value === was) continue;
-      const set = await call('bots.groupSet', { id: group.id, key, value });
-      if (!set.ok) return set.error.message;
-    }
-    return undefined;
-  };
-
-  if (removing && group)
-    return (
-      <ActionDialog
-        testId="remove-group"
-        title={`Remove ${group.name}?`}
-        description={
-          botsToo
-            ? 'What was said in it is deleted, and its bots stop and go. Their memory notes stay in your vault.'
-            : 'What was said in it is deleted and its turns stop. Its bots stay, with their memory.'
-        }
-        error={error}
-        submit={{
-          label: 'Remove',
-          testId: 'confirm-remove-group',
-          disabled: acting,
-          variant: 'destructive',
-        }}
-        onCancel={() => setRemoving(false)}
-        onSubmit={() =>
-          void act(async () => {
-            const removed = await call(botsToo ? 'bots.teamRemove' : 'bots.groupRemove', {
-              id: group.id,
-            });
-            if (!removed.ok) {
-              setError(removed.error.message);
-              return undefined;
-            }
-            await Promise.all([props.onChanged(), bots.refresh()]);
-            close();
-            bots.openView({ kind: 'sessions' });
-            const { warning } = removed.data;
-            return warning ? { text: warning, tone: 'alert' } : undefined;
-          })
-        }
-      >
-        {group.team && (
-          // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is the control
-          <label className="flex items-center gap-2.5 text-sm">
-            <Checkbox
-              data-testid="remove-team-bots"
-              checked={botsToo}
-              onCheckedChange={(on) => setBotsToo(on === true)}
-            />
-            Remove its bots too
-          </label>
-        )}
-      </ActionDialog>
-    );
+  // Until the person types one, its bots name it.
+  const name = typed ?? members.map(botLabel).join(', ').slice(0, 40);
   return (
     <ActionDialog
       testId="group-dialog"
       size="medium"
-      title={group ? 'Group settings' : 'New group'}
+      title="New group"
       description="One chat with a few bots. They can ask each other there and hand each other work, each at its own cost."
       error={error}
-      aside={
-        group && (
-          <Button type="button" variant="ghost" onClick={() => setRemoving(true)}>
-            Remove
-          </Button>
-        )
-      }
       submit={{
-        label: group ? 'Save' : 'Create',
+        label: 'Create',
         testId: 'save-group',
         disabled: acting || !name.trim() || members.length < FEWEST || members.length > MOST,
       }}
-      onCancel={close}
+      onCancel={() => bots.closeDialog()}
       onSubmit={(form) => {
-        const typed = new FormData(form);
-        const rules = String(typed.get('rules') ?? '').trim();
-        const budget = String(typed.get('budget') || 0);
+        const rules = String(new FormData(form).get('rules') ?? '').trim();
         void act(async () => {
-          const refused = await save(rules, budget);
-          await props.onChanged();
-          setError(refused);
-          if (!refused) close();
+          const made = await call('bots.groupCreate', { name, members, lead, rules });
+          if (!made.ok) {
+            setError(made.error.message);
+            return undefined;
+          }
+          await bots.refresh();
+          bots.closeDialog();
+          bots.openView({ kind: 'bot-group', id: made.data.id });
           return undefined;
         });
       }}
@@ -204,24 +112,9 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
           rows={4}
           className="max-h-56"
           maxLength={2000}
-          defaultValue={group?.rules ?? ''}
           placeholder="What every bot of the group keeps to"
         />
       </div>
-      {group && (
-        <div className="space-y-2">
-          <Label htmlFor="group-budget">Shared budget a week, in dollars (optional)</Label>
-          <Input
-            id="group-budget"
-            name="budget"
-            type="number"
-            min={0}
-            step="any"
-            className="w-28"
-            defaultValue={group.budgetUsdPerWeek || ''}
-          />
-        </div>
-      )}
     </ActionDialog>
   );
 }

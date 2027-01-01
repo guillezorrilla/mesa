@@ -32,6 +32,8 @@ export function ItemView(props: {
   work: BotWork;
   id: string;
   onRun?: OpenRun;
+  /** What Back goes to, when that is not the bot's panel. */
+  back?: string;
   onBack: () => void;
 }) {
   const { bots, work, id } = props;
@@ -65,7 +67,7 @@ export function ItemView(props: {
           onClick={props.onBack}
         >
           <ArrowLeft aria-hidden />
-          <span className="truncate">Back to {botLabel(work.bot.name)}</span>
+          <span className="truncate">Back to {props.back ?? botLabel(work.bot.name)}</span>
         </Button>
         <Button
           size="sm"

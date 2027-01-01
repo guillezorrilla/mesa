@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { AgentMark } from '@/components/figures/AgentMark';
 import { useNavigate } from '@/lib/window/useNavigate';
+import { BotAvatar } from '../avatar/BotAvatar';
+import { botLabel } from '../botName';
 import { useBotsContext } from '../useBots';
 import { type ChatEntry, entryWords, itemStateMark, linkName, type Part } from './entryWords';
 import { LinkIcon } from './LinkIcon';
@@ -40,12 +42,18 @@ function Chip(props: {
   );
 }
 
-/** One thing that happened to an item, as a line between the messages of its bot's chat. */
-export function EntryRow({ entry }: { entry: ChatEntry }) {
+/**
+ * One thing that happened to an item, as a line between the messages of its bot's chat, or of its
+ * group's, where `who` did it has its picture there. `said`: with what was said with it under it.
+ */
+export function EntryRow(props: { entry: ChatEntry & { who?: string }; said?: boolean }) {
+  const { entry } = props;
   const openItem = useOpenItem();
   const navigate = useNavigate();
-  const sessions = useBotsContext()?.sessions;
-  const { icon: Icon, ink = '', parts } = entryWords(entry);
+  const bots = useBotsContext();
+  const sessions = bots?.sessions;
+  const who = bots?.named(entry.who);
+  const { icon: Icon, ink = '', parts, said } = entryWords(entry);
   const { item, worker, url } = entry;
   const agent = sessions?.find(({ id }) => id === worker)?.agent;
   const failed = entry.kind === 'finished' && entry.outcome === 'failed';
@@ -90,12 +98,18 @@ export function EntryRow({ entry }: { entry: ChatEntry }) {
       data-testid="chat-activity"
       className="-my-2 flex min-w-0 flex-wrap items-center gap-2 text-[15px] text-muted-foreground"
     >
+      {who && (
+        <span title={botLabel(who.name)} className="mr-1 flex w-6 justify-center">
+          <BotAvatar avatar={who.avatar} size={16} />
+          <span className="sr-only">{botLabel(who.name)}:</span>
+        </span>
+      )}
       {ofWorker && agent && !failed ? (
         <AgentMark agent={agent} className="size-4" />
       ) : ofWorker ? (
         <Icon aria-hidden className={`size-4 shrink-0 ${ink}`} />
       ) : (
-        <List aria-hidden className="size-4 shrink-0" />
+        !who && <List aria-hidden className="size-4 shrink-0" />
       )}
       {parts.map((each, at) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed line
@@ -103,6 +117,9 @@ export function EntryRow({ entry }: { entry: ChatEntry }) {
           {part(each)}
         </span>
       ))}
+      {props.said && said && (
+        <p className="line-clamp-3 w-full whitespace-pre-wrap break-words pl-9 text-sm">{said}</p>
+      )}
     </li>
   );
 }

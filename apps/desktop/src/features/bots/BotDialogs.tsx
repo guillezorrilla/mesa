@@ -2,6 +2,7 @@ import type { ProjectRow } from '@mesa/core';
 import { NewChatDialog } from './chats/NewChatDialog';
 import { FreshBotDialog } from './FreshBotDialog';
 import { GroupDialog } from './groups/GroupDialog';
+import { RemoveGroupDialog } from './groups/RemoveGroupDialog';
 import { LikeBotDialog } from './new/LikeBotDialog';
 import { NewBotDialog } from './new/NewBotDialog';
 import { BotSettingsDialog } from './panel/settings/BotSettingsDialog';
@@ -35,7 +36,8 @@ export function BotDialogs(props: {
     );
   if (open.kind === 'import') return <ImportBotDialog bots={bots} projects={props.projects} />;
   if (open.kind === 'pause-several') return <PauseSeveralDialog bots={bots} />;
-  if (open.kind === 'group') return <GroupDialog bots={bots} id={open.id} />;
+  if (open.kind === 'group') return <GroupDialog bots={bots} />;
+  if (open.kind === 'group-remove') return <RemoveGroupDialog bots={bots} id={open.id} />;
   if (open.kind === 'team')
     return (
       <TeamDialog bots={bots} projects={props.projects} project={open.project ?? props.project} />

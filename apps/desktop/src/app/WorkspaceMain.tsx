@@ -263,7 +263,13 @@ export function WorkspaceMain(props: {
         />
       )}
       {view.kind === 'needs-you' && <NeedsYouScreen />}
-      {view.kind === 'bot-group' && <GroupScreen key={view.id} id={view.id} />}
+      {view.kind === 'bot-group' && (
+        <GroupScreen
+          key={`${view.id} ${view.settings ?? ''}`}
+          id={view.id}
+          settings={view.settings}
+        />
+      )}
       {view.kind === 'office' && (
         <OfficeScreen
           sessions={props.sessions}

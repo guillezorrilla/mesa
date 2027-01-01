@@ -219,7 +219,16 @@ export function BotsGroup(props: {
               No bot matches
             </Muted>
           )}
-          {!words && !only.length && <GroupRows view={view} onView={props.onView} />}
+          {!words && !only.length && (
+            <GroupRows
+              bots={bots}
+              view={view}
+              onView={props.onView}
+              shown={shown}
+              open={open}
+              onArchive={props.onArchiveSession}
+            />
+          )}
         </div>
       )}
     </SidebarGroup>
