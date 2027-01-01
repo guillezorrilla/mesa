@@ -1369,8 +1369,44 @@ time {
 .changes summary svg {
   flex: none;
 }
-.changes[open] summary svg {
+.changes[open] > summary svg,
+.launch details[open] svg {
   transform: rotate(180deg);
+}
+.lede a {
+  color: var(--accent);
+}
+.launch {
+  margin-top: 12px;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.launch b {
+  font-size: 20px;
+  color: var(--text);
+}
+.launch small {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.launch p {
+  margin: 8px 0 12px;
+}
+.launch > a {
+  color: var(--accent);
+}
+.launch details {
+  padding: 0;
+  margin-top: 12px;
+  border: none;
+}
+.changes .launch summary {
+  width: fit-content;
+  color: var(--text-2);
 }
 .changes [data-kind] {
   margin: 28px 0;
@@ -1780,6 +1816,10 @@ a:not(.button):hover {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 6px;
+}
+.changes summary [data-count="New feature"] {
+  color: var(--text);
+  border-color: var(--accent);
 }
 .changes summary [data-count="New"] {
   color: var(--new);

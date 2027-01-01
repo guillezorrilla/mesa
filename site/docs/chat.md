@@ -6,6 +6,8 @@ Search a long conversation, open a tool call and inspect the file edits. Switch 
 
 Use the Chat and Terminal controls or Cmd+Shift+J. If the agent is busy, wait for the turn to finish or confirm the interruption. In Chat, expand a group of steps, then a command to inspect the input and output the agent recorded. Review file changes in the side pane.
 
+While the agent works, its updates appear between the steps, each command says what it is for and a timer runs until the turn ends. Select a file a step read or changed to open it beside the chat.
+
 ## Check queued messages
 
 Open **Session actions** to check messages waiting for an agent hook. You can remove a message before delivery. If you see **Check delivery**, inspect the conversation before sending again.

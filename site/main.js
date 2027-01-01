@@ -186,6 +186,8 @@ if (filter) {
           !(version.includes(query) || group.textContent.toLowerCase().includes(query));
         if (!group.hidden) found = true;
       }
+      for (const notes of release.querySelectorAll('.launch details'))
+        notes.open = Boolean(query) && notes.textContent.toLowerCase().includes(query);
       for (const total of release.querySelectorAll('[data-count]')) {
         total.hidden = category !== 'All' && total.dataset.count !== category;
       }
