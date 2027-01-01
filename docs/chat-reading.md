@@ -50,7 +50,7 @@ Tap the magnifier beside Back to search the messages and work summaries on the p
 
 Under a message, copy its Markdown, quote it into your current draft or pin it on this phone. On a reply, the code button switches between Markdown and formatted text. Hold Quote to open the line picker. The phone reconstructs code fences from the Mac's segments, so the original fence style and language tag can differ.
 
-Open a work summary for its steps. Tap a command to read its output and, when available, its input. Edits and failures remain visible when the summary closes. Tap the plan to inspect its checklist. Step details travel only when opened. Model, time and token counts appear when the Structured session provides them.
+Open a work summary for its steps. Tap a command to read its output and, when available, its input. Edits remain visible when the summary closes; a command that failed folds with the rest, marked in red. Tap the plan to inspect its checklist. Step details travel only when opened. Model, time and token counts appear when the Structured session provides them.
 
 Tap the session title to jump to a recent prompt. The list shows the latest recorded prompt first with a preview of its reply. An updated Mac includes slash commands as separate turns. Load earlier turns to include more of the live window. Tap Latest to follow new messages again.
 

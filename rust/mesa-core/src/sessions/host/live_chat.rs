@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::reading::codex_command;
 use crate::agents::reading::turns::{
-    Event, HUNK_LINES, Inspection, Step, StepKind, first_line_of, keep,
+    Event, HUNK_LINES, Inspection, Step, StepKind, first_line_of, in_folder, keep,
 };
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
@@ -47,7 +47,7 @@ impl Stream {
     /// closeRun: the open run closed into an item.
     fn close_run(&mut self, at: &str) {
         let steps: Vec<&Step> = self.run.iter().collect();
-        if let Some(run) = crate::sessions::native::chat::chat_run(&steps, Some(at), false) {
+        if let Some(run) = crate::sessions::native::chat::chat_run(&steps, Some(at)) {
             let steps = std::mem::take(&mut self.run);
             if steps.iter().any(|s| s.status == "running") {
                 self.going.push((self.items.len(), steps, at.to_owned()));
@@ -69,7 +69,7 @@ impl Stream {
         for (item, steps, at) in &mut self.going {
             steps.iter_mut().try_for_each(&mut change)?;
             let steps: Vec<&Step> = steps.iter().collect();
-            self.items[*item] = crate::sessions::native::chat::chat_run(&steps, Some(at), false)?;
+            self.items[*item] = crate::sessions::native::chat::chat_run(&steps, Some(at))?;
         }
         Some(())
     }
@@ -160,6 +160,11 @@ impl Stream {
     fn claude(&mut self, e: &Value, at: &str) -> Option<()> {
         if e["sidechain"] == true {
             return Some(());
+        }
+        // It can start a turn by itself, as when a task it left in the background ends.
+        if matches!(e["type"].as_str(), Some("delta" | "assistant")) && self.stats.started.is_none()
+        {
+            self.stats.start(at);
         }
         match e["type"].as_str() {
             Some("delta") if e["kind"] == "text" => self.live.push_str(e["text"].as_str()?),
@@ -295,6 +300,7 @@ impl Stream {
                             id.to_owned()
                         },
                         change,
+                        &self.cwd,
                     )
                 })
                 .collect(),
@@ -317,24 +323,13 @@ impl Stream {
         let id = item["id"].as_str()?;
         let text = item["text"].as_str().unwrap_or("");
         match item["kind"].as_str() {
-            Some("agentMessage") if item["phase"] == "commentary" => {
-                self.live.clear();
-                if !js_trim(text).is_empty() {
-                    let mut step = crate::agents::reading::turns::tool(
-                        id,
-                        "notice",
-                        "Commentary",
-                        first_line_of(text),
-                        "done",
-                    );
-                    step.inspect.result = keep(text);
-                    step.at = Some(at.into());
-                    self.begin(step);
-                }
-            }
+            // What it says mid-turn (`phase` commentary) is a message too, as Claude's is.
             // A plan is what its Plan mode says in the end.
             Some("agentMessage") => {
                 self.live.clear();
+                if js_trim(text).is_empty() {
+                    return Some(());
+                }
                 self.close_run(at);
                 self.add(at, text, "agent");
             }
@@ -369,11 +364,21 @@ impl Stream {
     fn into_snapshot(self) -> Snapshot {
         let mut items = self.items;
         let steps: Vec<&Step> = self.run.iter().collect();
-        items.extend(crate::sessions::native::chat::chat_run(&steps, None, true));
+        items.extend(crate::sessions::native::chat::chat_run(&steps, None));
         if !self.live.is_empty() {
             let id = format!("stream:{}", self.seq);
             items.push(json!({"id": id, "at": null, "text": self.live, "from": "agent", "streaming": true}));
         }
+        if let (Some(first), Some(started)) = (items.get_mut(self.turn_start), self.stats.started) {
+            first["turnStartedAt"] = json!(crate::shared::state::iso(started));
+        }
+        // What the agent says splits a turn's steps into runs: the newest stay open across them.
+        crate::sessions::native::work::show_newest(
+            items[self.turn_start..]
+                .iter_mut()
+                .filter_map(|item| item.get_mut("steps")?.as_array_mut())
+                .flatten(),
+        );
         Snapshot {
             items,
             hosted: self.hosted,
@@ -413,7 +418,8 @@ fn raw(block: &Value) -> Option<Value> {
 }
 
 /// changeEdit: a file change's diff as an edit, a new file's whole text as added.
-fn change_edit(id: String, change: &Value) -> Step {
+fn change_edit(id: String, change: &Value, cwd: &str) -> Step {
+    let path = change["path"].as_str().unwrap_or_default();
     let diff = change["diff"].as_str().unwrap_or_default();
     let lines: Vec<&str> = diff
         .split('\n')
@@ -436,7 +442,7 @@ fn change_edit(id: String, change: &Value) -> Step {
         id,
         status: "running",
         kind: StepKind::Edit {
-            path: change["path"].as_str().unwrap_or_default().to_owned(),
+            path: in_folder(cwd, path).unwrap_or_else(|| path.to_owned()),
             added,
             removed,
             hunk,
@@ -521,8 +527,11 @@ fn append(s: &mut Stream, lines: &[&str], agent: &str) -> Option<()> {
             } else if kind == Some("model") && agent == "claude" {
                 // `/model` (claude answers its control request, not the chat), then `/effort`.
                 if let Some(model) = sent["model"].as_str() {
+                    let started = s.stats.started;
                     s.sent(&format!("/model {model}"), &at);
                     s.command = None;
+                    // It is no turn: claude answers nothing in the chat.
+                    s.stats.started = started;
                 }
                 if let Some(effort) = sent["effort"].as_str() {
                     s.sent(&format!("/effort {effort}"), &at);
@@ -731,6 +740,88 @@ mod tests {
         assert_eq!(items.len(), 2, "{items:?}");
         assert_eq!(items[0]["steps"][0]["status"], "failed");
         assert_eq!(items[1]["text"], "Leave it");
+    }
+
+    #[test]
+    fn a_turn_keeps_its_newest_steps_open_between_what_claude_says() {
+        let says = |block: Value| json!({"type": "assistant", "message": {"role": "assistant", "content": [block]}});
+        let mut entries = vec![sent(
+            "10:00:00",
+            json!({"type": "user", "text": "Paint it"}),
+        )];
+        for n in 1..=6 {
+            let call = json!({"type": "tool_use", "id": format!("c{n}"), "name": "Bash",
+                "input": {"command": "ls", "description": format!("Look {n}")}});
+            let done =
+                json!({"type": "tool_result", "tool_use_id": format!("c{n}"), "content": "ok"});
+            let at = format!("10:00:0{n}");
+            entries.push(event(&at, says(call)));
+            entries.push(event(
+                &at,
+                json!({"type": "user", "message": {"role": "user", "content": [done]}}),
+            ));
+            entries.push(event(
+                &at,
+                says(json!({"type": "text", "text": format!("Saw {n}")})),
+            ));
+        }
+        let open = |entries: &[String]| -> Vec<Value> {
+            let items = journal_items(&lines(entries), "/w", "claude").unwrap();
+            let steps = items.iter().filter_map(|i| i["steps"].as_array()).flatten();
+            steps
+                .filter(|s| s["visible"] == true)
+                .map(|s| s["purpose"].clone())
+                .collect()
+        };
+        assert_eq!(
+            open(&entries),
+            ["Look 2", "Look 3", "Look 4", "Look 5", "Look 6"]
+        );
+        entries.push(event(
+            "10:00:09",
+            json!({"type": "result", "subtype": "success", "is_error": false, "result": "", "num_turns": 7}),
+        ));
+        assert!(open(&entries).is_empty());
+    }
+
+    #[test]
+    fn a_turn_says_when_it_started_until_it_ends() {
+        let says = |text: &str| json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}});
+        let done = json!({"type": "result", "subtype": "success", "is_error": false, "result": "", "num_turns": 1, "duration_ms": 9000});
+        let started = |entries: &[String]| -> Vec<Value> {
+            let items = journal_items(&lines(entries), "/w", "claude").unwrap();
+            items
+                .iter()
+                .filter_map(|i| i.get("turnStartedAt").cloned())
+                .collect()
+        };
+        let mut entries = vec![
+            sent("09:00:00", json!({"type": "model", "model": "tern"})),
+            sent("10:00:00", json!({"type": "user", "text": "Paint it"})),
+            event("10:00:05", says("Painting")),
+            sent("10:00:06", json!({"type": "user", "text": "And the mast"})),
+        ];
+        assert_eq!(started(&entries), ["2026-12-01T10:00:00.000Z"]);
+        entries.push(event("10:00:09", done.clone()));
+        assert!(started(&entries).is_empty());
+        // Woken by a task of its own, with no prompt: both turns keep their time.
+        entries.push(event("12:00:00", says("The coat is dry")));
+        assert_eq!(started(&entries), ["2026-12-01T12:00:00.000Z"]);
+        entries.push(event("12:00:09", done));
+        let mut items = journal_items(&lines(&entries), "/w", "claude").unwrap();
+        crate::sessions::native::chat::identify(&mut items);
+        let closed = items.iter().filter(|i| i["footer"]["elapsedMs"] == 9000);
+        assert_eq!(closed.count(), 2);
+    }
+
+    #[test]
+    fn a_blank_codex_message_is_none() {
+        let item = json!({"type": "agentMessage", "id": "m", "phase": "commentary", "text": " "});
+        let entry = event(
+            "10:00:01",
+            json!({"method": "item/completed", "params": {"item": item}}),
+        );
+        assert!(journal_items(&[&entry], "/w", "codex").unwrap().is_empty());
     }
 
     #[test]

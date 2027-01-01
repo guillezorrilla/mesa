@@ -12,6 +12,8 @@ export type ChatMessage = {
   streaming?: true;
   /** The prompt id shared by a turn. Older clients and shared conversations omit it. */
   turnId?: string;
+  /** On the first item of the turn that runs: when it started. */
+  turnStartedAt?: string;
   /** Only present for a completed native turn that supports a bounded fork. */
   forkPoint?: string;
   sendId?: string;
@@ -56,6 +58,10 @@ export type ChatStepLine = {
   kind?: string;
   name?: string;
   target?: string;
+  /** The file of a read or an edit as its agent named it, to open; `target` is how it shows. */
+  file?: string;
+  /** What a command is for, as its agent described it; none when it did not. */
+  purpose?: string;
   input?: string;
   output?: string;
   thinking?: string;
@@ -88,6 +94,7 @@ export type ChatStepLine = {
  */
 export type ChatRun = {
   turnId?: string;
+  turnStartedAt?: string;
   id: string;
   at: string | null;
   text: string;
