@@ -1081,6 +1081,10 @@
           "type": "string",
           "description": "With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)"
         },
+        "overview": {
+          "type": "string",
+          "description": "true lets it see how your other bots stand, in titles and states (mesa bots overview); default: false"
+        },
         "advises": {
           "type": "string",
           "description": "With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project"
@@ -1391,6 +1395,39 @@
         "value"
       ],
       "example": "mesa bots groups set \"Launch crew\" lead reef"
+    },
+    {
+      "name": "bots needs",
+      "summary": "List what waits on you from every bot, the oldest first: what its items ask, questions and permission prompts of its sessions, proposals and advice, each with what an answer needs (--json). A person's command",
+      "args": [],
+      "example": "mesa bots needs --json"
+    },
+    {
+      "name": "bots overview",
+      "summary": "Say how the bots stand: waiting on the person, stuck, working, paused or idle, with the titles of what waits, is stuck, is worked on and was done since a time. No chat and no memory of a bot is in it. From a bot's session it lists the others, once the person turned its overview setting on",
+      "args": [],
+      "flags": {
+        "since": {
+          "type": "string",
+          "description": "What was done or failed since then: an ISO time or an age such as 24h, the default"
+        }
+      },
+      "example": "mesa bots overview --since 24h --json"
+    },
+    {
+      "name": "bots pass",
+      "summary": "From a bot's session: pass a request to another bot that the person picked for it (mesa bots set <name> passTo <bots>). The other works on it in a separate chat, at its own cost, and its answer comes as the next prompt. At most 3 bots wait one for the other, and a bot passes 20 requests in 24 hours",
+      "args": [
+        "name",
+        "text"
+      ],
+      "example": "mesa bots pass reef \"Is the tide chart build fixed?\""
+    },
+    {
+      "name": "bots passes",
+      "summary": "List the requests bots passed to each other, the newest first, each with its state and its answer, and give each answer that waits to the bot that asked. A bot sees its own",
+      "args": [],
+      "example": "mesa bots passes --json"
     },
     {
       "name": "bots groups post",

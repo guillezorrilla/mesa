@@ -32,6 +32,10 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
     // The app delivers with no scheduler on: a bot hears here that its proposal expired. One that
     // cannot be read holds up no report: mesa bots proposals says why.
     let _ = crate::bots::proposals::store::expire(call);
+    // And the answer of another bot it asked.
+    if crate::profile::context::window_id().is_none() {
+        let _ = crate::bots::passes::turns::settle(call);
+    }
     let file = PathBuf::from(crate::profile::context::path_of(call, "reports"));
     let events = PathBuf::from(crate::profile::context::path_of(call, "events"));
     let Some(records) = ledger::reporting_records(dir) else {

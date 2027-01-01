@@ -17,17 +17,21 @@ pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) ->
     // In words, the project a rule names when none is picked.
     let project = project.unwrap_or("the project");
     let bot = json!({"name": "bot", "project": project});
-    let notes = template["rules"].as_array().into_iter().flatten();
-    let notes: Vec<&Value> = notes.map(|rule| &rule["note"]).collect();
+    let own = template["rules"].as_array().into_iter().flatten();
+    let own: Vec<&Value> = own.collect();
     let rules = catalog::rules_of(template, &bot);
     let rules = rules.iter().zip(catalog::rule_names(template)).enumerate();
     let rules: Vec<Value> = rules
         .map(|(at, (rule, name))| {
             let preset = format!("Looks at its goals and writes to you, {name}");
-            let note = notes.get(at).map_or(json!(preset), |note| (*note).clone());
+            let given = own.get(at);
+            let note = given.map_or(json!(preset), |given| given["note"].clone());
             let says = crate::profile::fresh::when_words(rule);
-            let check_in = at >= notes.len();
+            let check_in = at >= own.len();
             let mut row = json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in});
+            if given.is_some_and(|given| given["optional"] == true) {
+                row["optional"] = json!(true);
+            }
             if let Some(monitor) = rule.get("monitor") {
                 row["monitor"] = monitor.clone();
             }

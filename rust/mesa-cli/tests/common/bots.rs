@@ -151,6 +151,23 @@ pub fn hook(live: &Live, id: &str, event: &str) {
     assert_eq!(status, Some(0), "{out}{err}");
 }
 
+/// The claude in chat `id` takes the last prompt typed there that starts with `mark`, and ends its turn
+/// with `text`.
+pub fn turned(live: &Live, id: &str, mark: &str, text: &str) {
+    started(live, id);
+    let typed = once(live, &format!("typed-{id}"), mark);
+    let prompt = typed.rfind(mark).map(|at| &typed[at..]);
+    let prompt = prompt.unwrap_or_else(|| panic!("{id} was not told {mark}: {typed}"));
+    let conversation = record(live, id)["agentSessionId"].clone();
+    for said in [
+        json!({"hook_event_name": "UserPromptSubmit", "session_id": conversation, "prompt": prompt}),
+        json!({"hook_event_name": "Stop", "session_id": conversation, "last_assistant_message": text}),
+    ] {
+        let (status, out, err) = live.run(&["hook", "claude"], &said.to_string(), &inside(id));
+        assert_eq!(status, Some(0), "{out}{err}");
+    }
+}
+
 pub const LEDGER: &str = ".mesa/default/automation-state.yaml";
 
 /// The scheduler marked installed, its last look long enough ago for every cron to be due.

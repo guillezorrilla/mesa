@@ -3,11 +3,13 @@ import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { BookOpen, Check, History, Pencil } from 'lucide-react';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { MonitorScope } from '@/features/automations/rules/monitors/MonitorScope';
 import { AS_TYPED } from '@/lib/text/asTyped';
 import { AdvisesField } from '../advisor/AdvisesField';
 import { AdvisorModeField } from '../advisor/AdvisorModeField';
 import { AvatarButton } from '../avatar/AvatarPicker';
+import { SettingLine } from '../edit/SettingLine';
 import type { Bots } from '../useBots';
 import { longDay } from '../when';
 import { GoalField } from './GoalField';
@@ -129,6 +131,20 @@ export function TemplatePanel(props: {
           project={bot.project === GENERAL_PROJECT ? undefined : bot.project}
           projects={props.projects}
           onChange={(advises) => bot.edit({ advises })}
+        />
+      )}
+      {template.overview && (
+        <SettingLine
+          label="See how your other bots stand"
+          htmlFor="new-bot-overview"
+          hint="It needs this for its summary. It sees titles and states, never their chats or memory."
+          control={
+            <Switch
+              id="new-bot-overview"
+              checked={bot.overview}
+              onCheckedChange={(overview) => bot.edit({ overview })}
+            />
+          }
         />
       )}
       <section aria-label="What it does" className="space-y-2">

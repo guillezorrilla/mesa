@@ -30,6 +30,7 @@ import { useBotUnread } from '../unread/useBotUnread';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
 import { GroupRows } from './GroupRows';
+import { NeedsYouRow } from './NeedsYouRow';
 import { NoBotsYet } from './NoBotsYet';
 
 /** How many avatars the folded group shows; the rest are a number. */
@@ -172,6 +173,11 @@ export function BotsGroup(props: {
               {bots.off}
             </Muted>
           )}
+          <NeedsYouRow
+            count={all.reduce((sum, { activity }) => sum + activity.needs, 0)}
+            view={view}
+            onView={props.onView}
+          />
           {search !== undefined && (
             <Input
               autoFocus

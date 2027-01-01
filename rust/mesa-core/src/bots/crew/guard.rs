@@ -1,5 +1,7 @@
 //! One bot's sessions never control another's: what `mesa` refuses when a bot's session runs it.
 
+use serde_json::Value;
+
 use crate::bots::crew::{self, Crew};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -65,6 +67,7 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots memory tidy", ""),
     ("bots memory undo", ""),
     ("bots memory upkeep", ""),
+    ("bots needs", ""),
     ("bots milestones add", MILESTONES),
     ("bots milestones done", MILESTONES),
     ("bots milestones edit", MILESTONES),
@@ -90,7 +93,7 @@ const MILESTONES: &str =
 /// Refuses work given to `bot` by a session, unless that is of a bot that shares a group with it
 /// (ADR-0067): the person gives one bot's work to another, by hand or by putting both in a group.
 /// Asks within a group need no check here, as its rounds ask its own members alone (groups/round.rs).
-pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &serde_json::Value) -> Result<(), Failure> {
+pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &Value) -> Result<(), Failure> {
     if crate::profile::context::window_id().is_none() {
         return Ok(());
     }
@@ -106,6 +109,37 @@ pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &serde_json::Value) -> Res
     Err(Failure::usage(format!(
         "{own} cannot give work to {other}: only the person hands one bot's work to another, or a bot of the same group"
     )))
+}
+
+/// The bot whose session gives `to` a request, when the person lets it pass work there (`passTo`).
+/// With `may_give`, this is all that says which bot may ask which.
+pub(crate) fn may_pass(crew: &Crew, bots: &[Value], to: &Value) -> Result<Value, Failure> {
+    let Some(own) = crew.caller_bot() else {
+        let message = "only a bot passes a request, from its own sessions: ask a bot yourself with mesa bots ask";
+        return Err(Failure::usage(message));
+    };
+    let at = crate::bots::store::position(bots, own);
+    let own = at.map(|at| &bots[at]).unwrap_or(&Value::Null);
+    let mut picked = own["passTo"].as_array().into_iter().flatten();
+    if picked.any(|id| *id == to["id"]) {
+        return Ok(own.clone());
+    }
+    let (own, to) = (&own["name"], &to["name"]);
+    Err(Failure::usage(format!(
+        "{} may not pass work to {}: only the person picks the bots it may ask, in its settings",
+        own.as_str().unwrap_or_default(),
+        to.as_str().unwrap_or_default()
+    )))
+}
+
+/// Whether what the sessions of other bots do may be told to this process: to the person and their
+/// own sessions always, to a bot once the person turned its `overview` on.
+pub(crate) fn sees_others(crew: &Crew, bots: &[Value]) -> bool {
+    let Some(own) = crew.caller_bot() else {
+        return true;
+    };
+    let at = crate::bots::store::position(bots, own);
+    at.is_some_and(|at| bots[at]["overview"] == true)
 }
 
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.

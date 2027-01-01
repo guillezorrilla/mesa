@@ -17,6 +17,7 @@ export const PAGE_TITLES = {
   schedule: 'Schedule',
   connectors: 'Connectors',
   askers: 'Who can ask',
+  others: 'Other bots',
   skills: 'Skills',
   notifications: 'Notifications',
 } as const;

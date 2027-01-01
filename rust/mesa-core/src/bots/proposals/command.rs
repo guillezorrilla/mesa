@@ -44,13 +44,27 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
 
 /// `proposal` of `bot` as its card needs it; an open one says whether it is `stale`.
 fn shown(call: &Call, bot: &Value, proposal: &Value) -> Result<Value, Failure> {
-    let mut shown = proposal.clone();
-    shown["bot"] = bot["name"].clone();
-    shown["summary"] = json!(summary(proposal));
+    let mut shown = named(bot, proposal);
     if proposals::is_open(proposal) {
         shown["stale"] = json!(is_stale(call, bot, proposal)?);
     }
     Ok(shown)
+}
+
+/// `proposal` with the name of its bot, `bot`, and what it asks for in words.
+pub(crate) fn named(bot: &Value, proposal: &Value) -> Value {
+    let mut named = proposal.clone();
+    named["bot"] = bot["name"].clone();
+    named["summary"] = json!(summary(proposal));
+    named
+}
+
+/// Says in the open proposal `named` of one of `bots` whether it is `stale`.
+pub(crate) fn staled(call: &Call, bots: &[Value], named: &mut Value) -> Result<(), Failure> {
+    if let Some(bot) = bots.iter().find(|bot| bot["name"] == named["bot"]) {
+        named["stale"] = json!(is_stale(call, bot, named)?);
+    }
+    Ok(())
 }
 
 /// Whether the record changed under `proposal`: it no longer holds its `from`.

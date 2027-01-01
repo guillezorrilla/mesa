@@ -297,7 +297,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         fields.extend(from.get("name").map(|name| ("name".into(), name.clone())));
     }
     // What its bot was given in it.
-    for key in ["from", "pull", "botGroup"] {
+    for key in ["from", "pull", "botGroup", "botPass"] {
         if let Some(given) = from.get(key).filter(|_| from.contains_key("botChat")) {
             fields.insert(key.into(), given.clone());
         }

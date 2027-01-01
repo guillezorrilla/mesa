@@ -43,6 +43,9 @@ fn schema() -> S {
         ("showInSessions", opt(Bool)),
         // Its notices make no banner, sound or phone push (notifications/muted.rs).
         ("muted", opt(Bool)),
+        // Whether it may see how the person's other bots stand, and by id those it may pass work to.
+        ("overview", opt(Bool)),
+        ("passTo", opt(List(Box::new(line())))),
         // Its advisor and what that checks, both when it does not say; and of an advisor, the most
         // lines it signs off without the person (bots/advisor/).
         ("advisor", opt(line())),

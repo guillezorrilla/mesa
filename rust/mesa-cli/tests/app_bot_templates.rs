@@ -47,6 +47,7 @@ fn the_list_says_what_a_project_is_missing() {
             "release-readiness",
             "ticket-triage",
             "docs-upkeep",
+            "chief-of-staff",
             "e2e-guardian",
             "ci-guardian",
             "incident-triage",

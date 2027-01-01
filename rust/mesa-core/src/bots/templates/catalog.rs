@@ -28,6 +28,7 @@ const SHIPPED: &[(&str, &str)] = shipped![
     "release-readiness",
     "ticket-triage",
     "docs-upkeep",
+    "chief-of-staff",
     "e2e-guardian",
     "ci-guardian",
     "incident-triage",
@@ -53,6 +54,8 @@ fn schema() -> S {
     ]);
     let mut rule = vec![("name", Pattern(store::is_name, "a rule's name is a slug"))];
     rule.push(("note", line()));
+    // Off in New bot until the person turns it on, though it is what the bot is for.
+    rule.push(("optional", opt(Only(true.into()))));
     rule.push(("prompt", long()));
     rule.push(("monitor", opt(crate::automations::monitor::schema())));
     rule.push(("when", line()));
@@ -76,6 +79,8 @@ fn schema() -> S {
         ("needs", def(list(Enum(NEEDS)), json!([]))),
         ("skills", def(list(line()), json!([]))),
         ("avatar", opt(line())),
+        // Asks in New bot whether it may see how the other bots stand; it never says yes itself.
+        ("overview", opt(Only(true.into()))),
         ("advisorMode", opt(Enum(crate::bots::advisor::mode::MODES))),
         ("advisorLines", opt(PosInt)),
     ])

@@ -26,7 +26,9 @@ pub(crate) struct New<'a> {
 }
 
 /// The flags of `mesa bots create` that are fields of the bot.
-const FLAGS: &[&str] = &["avatar", "project", "agent", "model", "effort", "advises"];
+const FLAGS: &[&str] = &[
+    "avatar", "project", "agent", "model", "effort", "advises", "overview",
+];
 
 impl<'a> New<'a> {
     /// What the flags of `call` say, for the bot `name`.

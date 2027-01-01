@@ -37,6 +37,7 @@ mod app_bot_groups;
 mod app_bot_item_words;
 mod app_bot_items;
 mod app_bot_memory;
+mod app_bot_passes;
 mod app_bot_pause;
 mod app_bot_proactive;
 mod app_bot_proposals;

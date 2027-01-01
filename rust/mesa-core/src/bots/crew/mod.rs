@@ -94,6 +94,12 @@ impl Crew {
         self.under(id).any(|r| r["agent"] != "terminal")
     }
 
+    /// The sessions of an agent under `id` that have not ended.
+    pub(crate) fn open_workers<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> {
+        let agents = self.under(id).filter(|r| r["agent"] != "terminal");
+        agents.filter_map(|r| r["id"].as_str())
+    }
+
     /// Whether a session under `id` works or waits on the person, by the board's `rows`.
     pub(crate) fn at_work_under(&self, id: &str, rows: &[Value]) -> bool {
         self.under(id).any(|r| {

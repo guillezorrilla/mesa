@@ -676,7 +676,7 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--watch <string>] [--schedules <string>] [--update-tickets] [--sources <string>] [--channel <string>] [--advisor-mode <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--watch <string>] [--schedules <string>] [--update-tickets] [--sources <string>] [--channel <string>] [--advisor-mode <string>] [--overview <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
@@ -695,6 +695,7 @@ Make a bot: a named agent with goals, a purpose and a memory of its own, kept in
 - `--sources <string>`: Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel
 - `--channel <string>`: Read a monitor template's alerts from this Slack channel through the agent
 - `--advisor-mode <string>`: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)
+- `--overview <string>`: true lets it see how your other bots stand, in titles and states (mesa bots overview); default: false
 - `--advises <string>`: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project
 - `--view <string>`: With a ticket template, watch this saved view independently of the chat project
 - `--connect-later`: With --template, make it though something it needs is not connected yet: its rules that are on start once it is
@@ -856,6 +857,32 @@ Example: `mesa bots groups create "Launch crew" --members scout,reef --lead scou
 Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command
 
 Example: `mesa bots groups set "Launch crew" lead reef`
+
+### `mesa bots needs`
+
+List what waits on you from every bot, the oldest first: what its items ask, questions and permission prompts of its sessions, proposals and advice, each with what an answer needs (--json). A person's command
+
+Example: `mesa bots needs --json`
+
+### `mesa bots overview [--since <string>]`
+
+Say how the bots stand: waiting on the person, stuck, working, paused or idle, with the titles of what waits, is stuck, is worked on and was done since a time. No chat and no memory of a bot is in it. From a bot's session it lists the others, once the person turned its overview setting on
+
+- `--since <string>`: What was done or failed since then: an ISO time or an age such as 24h, the default
+
+Example: `mesa bots overview --since 24h --json`
+
+### `mesa bots pass <name> <text>`
+
+From a bot's session: pass a request to another bot that the person picked for it (mesa bots set <name> passTo <bots>). The other works on it in a separate chat, at its own cost, and its answer comes as the next prompt. At most 3 bots wait one for the other, and a bot passes 20 requests in 24 hours
+
+Example: `mesa bots pass reef "Is the tide chart build fixed?"`
+
+### `mesa bots passes`
+
+List the requests bots passed to each other, the newest first, each with its state and its answer, and give each answer that waits to the bot that asked. A bot sees its own
+
+Example: `mesa bots passes --json`
 
 ### `mesa bots groups post <group> <text> [--to <string>]`
 

@@ -5,7 +5,7 @@ use crate::common;
 
 use common::Live;
 use common::bots::{
-    brief, chat, done, hook, inside, mesa, once, record, refused, started, with_claude,
+    brief, chat, done, hook, inside, mesa, once, record, refused, turned, with_claude,
 };
 use serde_json::{Value, json};
 
@@ -68,26 +68,7 @@ fn turn(live: &Live, bot: &str) -> String {
 
 /// The agent in chat `id` takes the turn typed last there and ends it with `text`.
 fn say(live: &Live, id: &str, text: &str) {
-    started(live, id);
-    let typed = once(live, &format!("typed-{id}"), "[mesa] Group turn");
-    let prompt = typed.rfind("[mesa] Group turn").map(|at| &typed[at..]);
-    event(
-        live,
-        id,
-        "UserPromptSubmit",
-        json!({"prompt": prompt.unwrap()}),
-    );
-    event(live, id, "Stop", json!({"last_assistant_message": text}));
-}
-
-fn event(live: &Live, id: &str, event: &str, more: Value) {
-    let mut said =
-        json!({"hook_event_name": event, "session_id": record(live, id)["agentSessionId"]});
-    said.as_object_mut()
-        .unwrap()
-        .extend(more.as_object().unwrap().clone());
-    let (status, out, err) = live.run(&["hook", "claude"], &said.to_string(), &inside(id));
-    assert_eq!(status, Some(0), "{out}{err}");
+    turned(live, id, "[mesa] Group turn", text);
 }
 
 /// Who said what, oldest first.

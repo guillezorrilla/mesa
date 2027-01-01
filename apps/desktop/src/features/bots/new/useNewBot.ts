@@ -32,6 +32,7 @@ type Draft = {
   sources?: MonitorSource[];
   schedules?: Record<string, string>;
   updateTickets?: boolean;
+  overview?: boolean;
 };
 
 /**
@@ -182,6 +183,7 @@ export function useNewBot(props: {
     sources,
     schedules: draft.schedules ?? {},
     updateTickets: draft.updateTickets ?? false,
+    overview: !!template?.overview && !!draft.overview,
     dirty: Object.keys(drafts).length > 0,
     tickets,
     reading: choice?.kind === 'template' && !read.data,

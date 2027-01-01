@@ -167,6 +167,7 @@ pub fn resume(
         "slack",
         "botChat",
         "botGroup",
+        "botPass",
         "pull",
         "reads",
         "parent",

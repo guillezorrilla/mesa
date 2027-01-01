@@ -2,6 +2,7 @@
 
 pub mod advisor;
 pub mod asks;
+pub(crate) mod beside;
 pub mod bot_file;
 pub(crate) mod checks;
 pub mod command;
@@ -14,6 +15,8 @@ pub mod items;
 pub mod list;
 pub mod memory;
 pub mod note;
+pub(crate) mod overview;
+pub(crate) mod passes;
 pub mod proposals;
 pub mod record;
 pub mod store;

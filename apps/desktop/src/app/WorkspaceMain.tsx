@@ -11,6 +11,7 @@ import type { StudioWindow } from '@/features/api/window/useStudioWindow';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
 import { GroupScreen } from '@/features/bots/groups/GroupScreen';
+import { NeedsYouScreen } from '@/features/bots/needs/NeedsYouScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
 import type { FileRequest } from '@/features/files/quick/useQuickOpen';
@@ -261,6 +262,7 @@ export function WorkspaceMain(props: {
           onSession={(id) => navigate({ kind: 'session', id })}
         />
       )}
+      {view.kind === 'needs-you' && <NeedsYouScreen />}
       {view.kind === 'bot-group' && <GroupScreen key={view.id} id={view.id} />}
       {view.kind === 'office' && (
         <OfficeScreen

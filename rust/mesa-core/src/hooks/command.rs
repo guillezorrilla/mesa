@@ -272,9 +272,14 @@ fn agent_hook(
     }
     if (event == "Stop" || event == "StopFailure")
         && crate::hooks::events::parent(&line)
-        && let Some(member) = after.as_ref().filter(|r| r.get("botGroup").is_some())
+        && let Some(chat) = after.as_ref()
     {
-        crate::bots::groups::turns::ended(call, member, &line, &payload);
+        if chat.get("botGroup").is_some() {
+            crate::bots::groups::turns::ended(call, chat, &line, &payload);
+        }
+        if chat.get("botPass").is_some() {
+            crate::bots::passes::turns::ended(call, chat, &line, &payload);
+        }
     }
     let mut reports = plan.reports;
     if let Some((turned, again)) = &plan.capture

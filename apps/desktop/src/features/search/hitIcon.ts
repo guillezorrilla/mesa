@@ -7,6 +7,7 @@ import {
   Bot,
   Cable,
   CalendarClock,
+  CircleDot,
   CircleHelp,
   FilePlus,
   Folder,
@@ -34,6 +35,7 @@ import {
  */
 export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   sessions: TerminalSquare,
+  'needs-you': CircleDot,
   reviews: GitPullRequest,
   logs: ScrollText,
   api: Cable,

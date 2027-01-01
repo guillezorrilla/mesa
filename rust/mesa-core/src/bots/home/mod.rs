@@ -169,6 +169,16 @@ pub(crate) fn asked_in(
     let Some(chat) = open.filter(|r| crate::bots::crew::is_separate(r)) else {
         return asked(call, name, text, flags);
     };
+    typed_in(call, chat, text, flags)
+}
+
+/// `text` typed into the open session `chat` of a bot.
+pub(crate) fn typed_in(
+    call: &Call,
+    chat: &Value,
+    text: &str,
+    flags: send::Flags,
+) -> Result<Asked, Failure> {
     let home = Home {
         since: String::new(),
         record: chat.as_object().cloned().unwrap_or_default(),

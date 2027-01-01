@@ -52,6 +52,7 @@ export type {
   MemoryLine,
   MemoryTook,
 } from './bots/memory.js';
+export type { PersonNeed } from './bots/needs.js';
 export type { BotProposal, ProposalKind } from './bots/proposals.js';
 export type {
   BotDashboard,

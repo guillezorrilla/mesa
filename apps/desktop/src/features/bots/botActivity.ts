@@ -37,6 +37,8 @@ export type BotActivity = {
   rested: BotSession[];
   /** How many of its workers, separate chats and Slack threads work now. */
   working: number;
+  /** How many things of it wait on the person. */
+  needs: number;
   /** When anything of it last happened; none for a bot never started. */
   lastAt?: string;
 };
@@ -107,6 +109,7 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
     chats,
     rested,
     working,
+    needs,
     lastAt: lastAt ?? checks[0]?.lastState.at,
   };
   if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };

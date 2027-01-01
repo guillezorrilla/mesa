@@ -18,6 +18,7 @@ import {
   Trash2,
   UserRoundCheck,
   Users,
+  Waypoints,
   Wrench,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -123,6 +124,7 @@ export function SettingsList({
             askers: [...asks.askers, ...(slack?.connected && slack.asks ? slack.askers : [])],
           }),
         )}
+        {row('others', Waypoints, othersWords(bot))}
         {row('skills', Wrench, bot.skills.join(', ') || 'None')}
       </Group>
       <Group name="Notifications">
@@ -141,6 +143,12 @@ export function SettingsList({
     </div>
   );
 }
+
+/** What it may do with the other bots. */
+const othersWords = ({ overview, passTo }: BotDetail) =>
+  [overview && 'Sees how they stand', passTo.length > 0 && `may ask ${passTo.length}`]
+    .filter(Boolean)
+    .join(', ') || 'Nothing';
 
 const Group = ({ name, children }: { name: string; children: ReactNode }) => (
   <section aria-label={name}>

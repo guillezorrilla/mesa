@@ -464,7 +464,7 @@
 </ul>
 <p>Example: <code>mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json</code></p>
 <h2 id="bots">bots</h2>
-<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
+<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--overview &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
 <p>Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/&lt;name&gt;.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins</p>
 <ul>
 <li><code>--goal &lt;string&gt;</code>: Its first standing goal, such as &quot;Keep the tests steady&quot;</li>
@@ -482,6 +482,7 @@
 <li><code>--sources &lt;string&gt;</code>: Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel</li>
 <li><code>--channel &lt;string&gt;</code>: Read a monitor template's alerts from this Slack channel through the agent</li>
 <li><code>--advisor-mode &lt;string&gt;</code>: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)</li>
+<li><code>--overview &lt;string&gt;</code>: true lets it see how your other bots stand, in titles and states (mesa bots overview); default: false</li>
 <li><code>--advises &lt;string&gt;</code>: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project</li>
 <li><code>--view &lt;string&gt;</code>: With a ticket template, watch this saved view independently of the chat project</li>
 <li><code>--connect-later</code>: With --template, make it though something it needs is not connected yet: its rules that are on start once it is</li>
@@ -596,6 +597,21 @@
 <h3 id="mesa-bots-groups-set"><code>mesa bots groups set &lt;group&gt; &lt;key&gt; &lt;value&gt;</code></h3>
 <p>Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command</p>
 <p>Example: <code>mesa bots groups set &quot;Launch crew&quot; lead reef</code></p>
+<h3 id="mesa-bots-needs"><code>mesa bots needs</code></h3>
+<p>List what waits on you from every bot, the oldest first: what its items ask, questions and permission prompts of its sessions, proposals and advice, each with what an answer needs (--json). A person's command</p>
+<p>Example: <code>mesa bots needs --json</code></p>
+<h3 id="mesa-bots-overview"><code>mesa bots overview [--since &lt;string&gt;]</code></h3>
+<p>Say how the bots stand: waiting on the person, stuck, working, paused or idle, with the titles of what waits, is stuck, is worked on and was done since a time. No chat and no memory of a bot is in it. From a bot's session it lists the others, once the person turned its overview setting on</p>
+<ul>
+<li><code>--since &lt;string&gt;</code>: What was done or failed since then: an ISO time or an age such as 24h, the default</li>
+</ul>
+<p>Example: <code>mesa bots overview --since 24h --json</code></p>
+<h3 id="mesa-bots-pass"><code>mesa bots pass &lt;name&gt; &lt;text&gt;</code></h3>
+<p>From a bot's session: pass a request to another bot that the person picked for it (mesa bots set &lt;name&gt; passTo &lt;bots&gt;). The other works on it in a separate chat, at its own cost, and its answer comes as the next prompt. At most 3 bots wait one for the other, and a bot passes 20 requests in 24 hours</p>
+<p>Example: <code>mesa bots pass reef &quot;Is the tide chart build fixed?&quot;</code></p>
+<h3 id="mesa-bots-passes"><code>mesa bots passes</code></h3>
+<p>List the requests bots passed to each other, the newest first, each with its state and its answer, and give each answer that waits to the bot that asked. A bot sees its own</p>
+<p>Example: <code>mesa bots passes --json</code></p>
 <h3 id="mesa-bots-groups-post"><code>mesa bots groups post &lt;group&gt; &lt;text&gt; [--to &lt;string&gt;]</code></h3>
 <p>Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command</p>
 <ul>

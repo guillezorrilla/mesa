@@ -32,6 +32,7 @@ export type WorkspaceView =
         | 'onboarding'
         | 'company'
         | 'office'
+        | 'needs-you'
         | 'usage'
         | 'inbox';
     }

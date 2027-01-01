@@ -17,29 +17,14 @@ use crate::shared::formats::schema::{iso_ms, js_trim};
 use crate::shared::state::{now_iso, now_ms};
 
 /// A turn whose agent did not start by then never will.
-const STARTING_MS: i64 = 180_000;
+pub(crate) const STARTING_MS: i64 = 180_000;
 /// An agent that is idle this long after its turn was typed was stopped: no hook says so.
 const IDLE_MS: i64 = 15_000;
 
-/// Starts what waits in `group`, beside this process.
+/// Starts what waits in `group`, beside this process; one that does not start is found by `settled`.
 pub(crate) fn begin(call: &Call, group: &Value) {
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-    let (Some(me), Some(id)) = (crate::shared::self_path::me(), group["id"].as_str()) else {
-        return;
-    };
-    let profile = crate::profile::context::current(call);
-    // One that does not start is made up for by the next look (`settled`).
-    let _ = Command::new(&me[0])
-        .args(&me[1..])
-        .args(["--profile", &profile, "--json", "bots", "groups", "go", id])
-        // The turn is the group's, not work of the bot whose hook this may be.
-        .env_remove("MESA_SESSION_ID")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn();
+    let id = group["id"].as_str().unwrap_or_default();
+    crate::bots::beside::begin(call, &["bots", "groups", "go", id]);
 }
 
 /// `mesa bots groups go`: every turn that can start now, one after the other.
@@ -145,7 +130,7 @@ fn answer(
     let prompt = asked.and_then(|e| e["payload"]["prompt"].as_str());
     let prompt = prompt.unwrap_or_default();
     // Its brief: it only says that it is ready.
-    if prompt.starts_with("[mesa] You are ") {
+    if crate::bots::home::brief::is_brief(prompt) {
         return Ok(());
     }
     let text = js_trim(

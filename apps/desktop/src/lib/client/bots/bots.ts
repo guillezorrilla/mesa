@@ -12,6 +12,7 @@ import type {
   BotTemplates,
   BotUsage,
   ChatsClosed,
+  PersonNeed,
   SessionRecord,
 } from '@mesa/core';
 import type { MonitorSource } from '@mesa/core/browser';
@@ -49,6 +50,8 @@ const start = ({ goal, avatar, project, agent, model, enable, connectLater }: Bo
 /** The bots' commands: their records, their settings, and the chat with one. */
 export const botsCommands = {
   'bots.list': command<Bot[]>('bots', 'list'),
+  /** What waits on the person from every bot, the oldest first. */
+  'bots.needs': command<{ needs: PersonNeed[] }>('bots', 'needs'),
   'bots.show': commandWith<{ name: string }, BotDetail>(({ name }) => ['bots', 'show', '--', name]),
   /** The avatars, and the one a new bot of `name` gets. */
   'bots.avatars': commandWith<{ name: string }, BotAvatars>(({ name }) => [
@@ -97,6 +100,7 @@ export const botsCommands = {
       updateTickets?: boolean;
       watch?: string;
       sources?: MonitorSource[];
+      overview?: boolean;
     },
     Recorded<BotDetail>
   >((args) => [
@@ -109,6 +113,7 @@ export const botsCommands = {
       ? [`--schedules=${JSON.stringify(args.schedules)}`]
       : []),
     ...(args.updateTickets ? ['--update-tickets'] : []),
+    ...(args.overview ? ['--overview=true'] : []),
     ...(args.watch ? [`--watch=${args.watch}`] : []),
     ...(args.sources ? [`--sources=${JSON.stringify(args.sources)}`] : []),
     ...(args.advises !== undefined ? [`--advises=${args.advises}`] : []),
