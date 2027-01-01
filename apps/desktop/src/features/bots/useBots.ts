@@ -8,12 +8,16 @@ import { useCommand, useOptional, useRun } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { botLabel } from './botName';
+import type { SettingsPage } from './panel/settings/pages';
 
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
 type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
-  | { kind: 'import' | 'pause-several' }
-  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose'; name: string };
+  | { kind: 'import' }
+  | { kind: 'pause-several' }
+  | { kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose'; name: string }
+  /** By its id, as it can be renamed there. */
+  | { kind: 'settings'; id: string; page?: SettingsPage };
 
 /** A Mesa session, as the board has it. */
 export type BotSession = Extract<TreeRow, { managed: true }>;
@@ -60,12 +64,23 @@ export function useBots(props: {
   const catalog = useOptional('bots.templates', {}).data?.templates;
   const off = botsOff(useCommand('config.get').data);
   const [dialog, setDialog] = useState<BotDialogView>();
+  const [settingsAsked, askSettings] = useState<{ name: string; page?: SettingsPage }>();
   const [starting, setStarting] = useState<readonly string[]>([]);
   // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
   const bots = data ?? (error ? NONE : undefined);
+  // Whose each session is, by the bot's id: after a rename one of the two lists has the other name
+  // until it is read again, and the session's panel stays as it is meanwhile.
+  const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
+  const owned = new Map<string, string>();
+  for (const row of sessions) {
+    if (!row.managed || !row.bot) continue;
+    const id = bots?.find(({ name }) => name === row.bot)?.id ?? owners.get(row.id);
+    if (id) owned.set(row.id, id);
+  }
+  if (owned.size !== owners.size || [...owned].some(([row, id]) => owners.get(row) !== id))
+    setOwners(owned);
   return useMemo(() => {
     const named = (name: string | undefined) => bots?.find((bot) => bot.name === name);
-    const owner = new Map(sessions.map((row) => [row.id, row.managed ? row.bot : undefined]));
     return {
       bots,
       catalog,
@@ -77,7 +92,7 @@ export function useBots(props: {
       dialog,
       named,
       /** The bot that session `id` belongs to. */
-      ofSession: (id: string | undefined) => named(owner.get(id ?? '')),
+      ofSession: (id: string | undefined) => bots?.find((bot) => bot.id === owners.get(id ?? '')),
       /**
        * Shows the bot's Home session, started or woken first when it is not running. Nothing of a
        * paused bot starts: it shows the Home it had, or says what Resume is for.
@@ -117,10 +132,37 @@ export function useBots(props: {
       openDialog: (view: BotDialogView) =>
         off && (view.kind === 'new' || view.kind === 'import') ? toast(off) : setDialog(view),
       closeDialog: () => setDialog(undefined),
+      /** The bot whose settings its panel opens, once its Home shows (useSelfOpening). */
+      settingsAsked,
+      settingsOpened: () => askSettings(undefined),
+      /**
+       * Opens the bot's settings in its panel, beside its Home, which is not woken for it; in a
+       * dialog for a bot with no Home yet, as starting one would spend the person's plan.
+       */
+      openSettings: (name: string, page?: SettingsPage) => {
+        const home = homeOf(name, sessions);
+        const id = named(name)?.id;
+        if (!home) return id && setDialog({ kind: 'settings', id, page });
+        askSettings({ name, page });
+        navigateLatest({ kind: 'session', id: home.id });
+      },
       openView: navigateLatest,
       refresh,
     };
-  }, [bots, catalog, off, sessions, starting, dialog, navigateLatest, run, toast, refresh]);
+  }, [
+    bots,
+    owners,
+    catalog,
+    off,
+    sessions,
+    starting,
+    dialog,
+    settingsAsked,
+    navigateLatest,
+    run,
+    toast,
+    refresh,
+  ]);
 }
 
 export type Bots = ReturnType<typeof useBots>;

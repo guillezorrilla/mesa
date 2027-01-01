@@ -1,12 +1,12 @@
-import type { BotDetail, BotWait } from '@mesa/core';
+import type { BotDetail } from '@mesa/core';
 import { Clock, GitPullRequest } from 'lucide-react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
-import { nextAt } from '../../when';
 import { HomeRow } from '../home/HomeRow';
+import { waitWords } from './waitWords';
 
 /** What the bot waits for once: what it will do then, and what it waits for. None shows nothing. */
 export function WaitRows({ bot, onChanged }: { bot: BotDetail; onChanged: () => Promise<void> }) {
@@ -51,16 +51,4 @@ export function WaitRows({ bot, onChanged }: { bot: BotDetail; onChanged: () => 
       </ul>
     </FoldGroup>
   );
-}
-
-/** What `wait` waits for, with its item and when it expires; once it is over, why the bot is not told yet. */
-function waitWords(wait: BotWait, now: number, paused: boolean) {
-  const what = wait.ended
-    ? `Over, ${paused ? 'sent once it is resumed' : (wait.held ?? 'about to be sent')}`
-    : wait.at
-      ? `Waiting until ${nextAt(wait.at, now)}`
-      : wait.reason;
-  const item = wait.number ? `, for item #${wait.number}` : '';
-  const expires = wait.expiresAt && !wait.ended ? `, expires ${nextAt(wait.expiresAt, now)}` : '';
-  return what + item + expires;
 }

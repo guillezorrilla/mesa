@@ -79,13 +79,13 @@ export function useSidePane(props: {
   const covers = (Boolean(open) || area) && (layout.full || layout.narrow);
 
   const { session, pane, ask } = usePaneFocus(covers);
-  useSelfOpening({ row, bot, side, chat: Boolean(props.chat), narrow: layout.narrow });
 
   /** Shows a panel; a slim window has no room for the column beside the file area. */
   const pick = (panel: SidePanelId, target?: PanelTarget) => {
     side.show(panel, target);
     if (layout.slim && area && panelOf(panel).place === 'column') side.files.hide();
   };
+  useSelfOpening({ row, bot, side, pick, chat: Boolean(props.chat), narrow: layout.narrow });
   const show = (panel: SidePanelId, target?: PanelTarget) => {
     pick(panel, target);
     ask({ to: panelOf(panel).place });

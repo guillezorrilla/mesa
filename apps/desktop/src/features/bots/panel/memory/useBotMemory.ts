@@ -8,9 +8,12 @@ import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 export type ShownLine = BotMemory['lines'][number];
 
 /** The memory of the bot `name`, read again as its sessions go on, and what the person does with it. */
-export function useBotMemory(name: string) {
-  const { data, error, refresh } = useCommand('bots.memory', { name });
-  useSessionEvents(() => void refresh());
+export function useBotMemory(name: string, onChanged: () => Promise<void>) {
+  const { data, error, refresh: read } = useCommand('bots.memory', { name });
+  useSessionEvents(() => void read());
+  const refresh = async () => {
+    await Promise.all([read(), onChanged()]);
+  };
   const toast = useToast();
   const { change, acting } = useChange(refresh);
   const undo = async (id?: string) => {

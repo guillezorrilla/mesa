@@ -1,8 +1,9 @@
-import type { TreeRow } from '@mesa/core';
+import type { Bot, TreeRow } from '@mesa/core';
 import { type SearchHit, sessionDetail } from '@mesa/core/browser';
 import { TerminalSquare } from 'lucide-react';
 import { Kbd } from '@/components/text/Kbd';
 import { CommandItem } from '@/components/ui/command';
+import { BotAvatar } from '@/features/bots/avatar/BotAvatar';
 import { SessionAgentIcon } from '@/features/sessions/state/SessionAgentIcon';
 import { StateBadge } from '@/features/sessions/state/StateBadge';
 import { hitIcon } from './hitIcon';
@@ -14,10 +15,12 @@ import { hitIcon } from './hitIcon';
 export function PaletteRow(props: {
   hit: SearchHit;
   session?: TreeRow;
+  /** The bot a hit names, which shows its picture. */
+  bot?: Bot;
   switcher: boolean;
   onChoose: () => void;
 }) {
-  const { hit, session, switcher } = props;
+  const { hit, session, bot, switcher } = props;
   const Icon = session?.agent === 'terminal' ? TerminalSquare : hitIcon(hit);
   return (
     <CommandItem
@@ -27,7 +30,9 @@ export function PaletteRow(props: {
       onSelect={props.onChoose}
       className="group gap-3 rounded-md px-2 py-2"
     >
-      {session && session.agent !== 'terminal' ? (
+      {bot ? (
+        <BotAvatar avatar={bot.avatar} size={16} />
+      ) : session && session.agent !== 'terminal' ? (
         <SessionAgentIcon agent={session.agent} className="size-4 opacity-100" />
       ) : (
         <Icon

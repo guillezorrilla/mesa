@@ -34,6 +34,7 @@ const ids = (hits: { id: string }[]) => hits.map((hit) => hit.id);
 
 test('with no text, groups come in a fixed order', () => {
   const kinds = searchWorkspace(projects, [session('aaaaaaaa', '2026-09-25T00:00:00.000Z')], '', {
+    bots: [{ name: 'grid' }],
     prompts: [{ name: 'review', text: 'Review this' }],
   }).map((hit) => hit.kind);
   expect([...new Set(kinds)]).toEqual([
@@ -41,6 +42,7 @@ test('with no text, groups come in a fixed order', () => {
     'action',
     'setting',
     'project',
+    'bot',
     'session',
     'prompt',
   ]);

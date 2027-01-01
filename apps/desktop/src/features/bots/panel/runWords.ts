@@ -1,4 +1,4 @@
-import type { BotRuns } from '@mesa/core';
+import type { BotDetail, BotPreset, BotRuns } from '@mesa/core';
 import { money, shortAgo } from '@mesa/core/browser';
 import { checkWords } from '../checkResult';
 import { nextAt } from '../when';
@@ -10,6 +10,30 @@ export const EVERY = [
   ['2h', 'Every 2 hours'],
   ['4h', 'Every 4 hours'],
 ] as const;
+
+/** What a bot does by itself is called. */
+export const PRESETS: Record<BotPreset, string> = {
+  heartbeat: 'Heartbeat',
+  daily: 'Daily check-in',
+  weekly: 'Weekly check-in',
+  monthly: 'Monthly check-in',
+};
+export const ruleName = ({ preset, name }: BotDetail['rules'][number]) =>
+  preset ? PRESETS[preset] : name;
+
+/** The rules that wake `bot`: without a goal at work, its Heartbeat and check-ins wake nothing. */
+export function wakes(bot: BotDetail) {
+  const aimed = bot.goals.some(({ state }) => state === 'active');
+  return bot.rules.filter((rule) => rule.enabled && (aimed || !rule.preset));
+}
+
+/** The run of `bot` that comes first; none while nothing is on a schedule. */
+export function nextRun(bot: BotDetail) {
+  const [first] = wakes(bot)
+    .flatMap((rule) => (rule.next ? [{ at: rule.next, name: ruleName(rule) }] : []))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return first;
+}
 
 export const ENDS: Record<NonNullable<BotRuns['last']>['status'], string> = {
   pending: 'waits for your yes',

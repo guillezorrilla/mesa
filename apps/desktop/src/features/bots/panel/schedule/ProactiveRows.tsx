@@ -9,7 +9,7 @@ import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import type { CallArgs, CommandName } from '@/lib/client';
-import { EVERY } from '../runWords';
+import { EVERY, PRESETS } from '../runWords';
 import { WakeRow } from './WakeRow';
 
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -65,7 +65,7 @@ export function ProactiveRows({
       <ul>
         <WakeRow
           icon={HeartPulse}
-          name="Heartbeat"
+          name={PRESETS.heartbeat}
           when={EVERY.find(([every]) => every === (heartbeat.every ?? '1h'))?.[1]}
           scheduler={scheduler}
           runs={heartbeat}
@@ -95,7 +95,7 @@ export function ProactiveRows({
         />
         <WakeRow
           icon={CalendarCheck}
-          name="Daily check-in"
+          name={PRESETS.daily}
           {...checkIn('daily', 'Every day')}
           scheduler={scheduler}
           runs={proactive.daily}
@@ -104,7 +104,7 @@ export function ProactiveRows({
         />
         <WakeRow
           icon={CalendarDays}
-          name="Weekly check-in"
+          name={PRESETS.weekly}
           {...checkIn('weekly', 'Mondays')}
           scheduler={scheduler}
           runs={weekly}
@@ -134,7 +134,7 @@ export function ProactiveRows({
         />
         <WakeRow
           icon={CalendarRange}
-          name="Monthly check-in"
+          name={PRESETS.monthly}
           {...checkIn('monthly', 'Every month')}
           scheduler={scheduler}
           runs={proactive.monthly}

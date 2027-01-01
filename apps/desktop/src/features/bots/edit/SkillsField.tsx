@@ -12,7 +12,7 @@ export function SkillsField(props: { skills: string[]; onChange: (skills: string
     .map(({ name }) => ({ value: name, name }));
   const without = (name: string) => skills.filter((each) => each !== name);
   return (
-    <div className="flex max-w-80 flex-wrap items-center justify-end gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {skills.map((name) => (
         <span
           key={name}

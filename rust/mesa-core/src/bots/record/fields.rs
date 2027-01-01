@@ -31,6 +31,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("branchPrefix", NEXT),
     ("budgetUsdPerWeek", NOW),
     ("showInSessions", NOW),
+    ("muted", NOW),
     ("advisor", NOW),
     ("advisorChecks", NOW),
     ("advisorMode", NEXT),
@@ -58,6 +59,7 @@ const OPTIONAL: &[&str] = &[
     "branchPrefix",
     "budgetUsdPerWeek",
     "showInSessions",
+    "muted",
     "advisor",
     "advisorChecks",
     "advisorLines",
@@ -176,12 +178,12 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
-        "showInSessions" => match text {
+        "showInSessions" | "muted" => match text {
             "true" => json!(true),
             "false" => json!(false),
             _ => {
                 return Err(Failure::usage(format!(
-                    "showInSessions is true or false, not {text}"
+                    "{key} is true or false, not {text}"
                 )));
             }
         },
@@ -209,6 +211,7 @@ pub(crate) fn settled(mut bot: Value) -> Value {
         "branchPrefix": BRANCH_PREFIX,
         "budgetUsdPerWeek": 0,
         "showInSessions": false,
+        "muted": false,
         "goals": [],
     });
     for (key, value) in defaults.as_object().into_iter().flatten() {

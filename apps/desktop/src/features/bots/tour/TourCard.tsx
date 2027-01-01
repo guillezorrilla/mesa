@@ -15,7 +15,7 @@ import { type BotsTour, useBotsTourContext } from './useBotsTour';
 const TRY = 'What can you do for me here? Answer in three short lines.';
 const MORNING = 'What needs me today? List at most three things, the most urgent first.';
 
-/** The bots tour over the bot's panel, which shows the tab each step is about. */
+/** The bots tour over the bot's panel, which shows the tab or setting each step is about. */
 export function TourCard({ work, suggest }: { work: BotWork; suggest?: Suggest }) {
   const tour = useBotsTourContext();
   const step = tour?.stepOf(work.bot.name);

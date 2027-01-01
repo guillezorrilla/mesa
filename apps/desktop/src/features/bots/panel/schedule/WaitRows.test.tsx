@@ -3,7 +3,7 @@ import type { BotWait } from '@mesa/core';
 import { act } from 'react';
 import { expect, it } from 'vitest';
 import { envelope, testItem } from '@/lib/testing';
-import { group, named, openTab, panel, showPanel } from '../panelTesting';
+import { group, named, openPage, panel, showPanel } from '../panelTesting';
 
 const wait: BotWait = {
   id: 'w1a2b3c4',
@@ -30,7 +30,9 @@ it('lists what the bot waits for and cancels one', async () => {
     { detail: { waits: [wait, held] } },
     { 'bots waits cancel': () => envelope({ cancelled: wait.id }) },
   );
-  await openTab('Schedule');
+  // Home lists them with its rules too.
+  expect(group('Automations')?.textContent).toContain('Ask for a review');
+  await openPage('Schedule');
   expect(group('Waits')?.textContent).toContain(
     'Waiting for the checks of pull request #7, for item #41',
   );
@@ -49,6 +51,6 @@ it('shows an item that waits as Waiting, with the reason', async () => {
   const row = panel()?.querySelector('[data-testid="item-row"]');
   expect(row?.querySelector('[aria-label="Waiting"]')).toBeTruthy();
   expect(row?.textContent).toContain(wait.reason);
-  await openTab('Schedule');
+  await openPage('Schedule');
   expect(group('Waits')).toBeNull();
 });

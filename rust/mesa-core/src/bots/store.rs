@@ -41,6 +41,8 @@ fn schema() -> S {
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
+        // Its notices make no banner, sound or phone push (notifications/muted.rs).
+        ("muted", opt(Bool)),
         // Its advisor and what that checks, both when it does not say; and of an advisor, the most
         // lines it signs off without the person (bots/advisor/).
         ("advisor", opt(line())),

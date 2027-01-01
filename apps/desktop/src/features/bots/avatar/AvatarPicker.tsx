@@ -59,7 +59,7 @@ export function AvatarPicker(props: { avatar: string; onPick: (avatar: string) =
 /** A bot's avatar in a dialog, with a pencil that opens the picker over it. */
 export function AvatarButton(props: {
   avatar: string;
-  size: 64 | 96;
+  size: 64;
   onPick: (avatar: string) => void;
 }) {
   return (

@@ -12,6 +12,7 @@ import {
   press,
   renderWithMesa,
   searchFor,
+  testBot,
 } from '@/lib/testing';
 
 /** A window-wide key, as the app's global shortcuts hear it. */
@@ -40,7 +41,7 @@ test('typing selects the best match first, and Enter opens it', async () => {
   await pressKey({ key: 'k', metaKey: true });
   expect(palette()?.dataset.mode).toBe('all');
   expect((byTestId('palette-query')[0] as HTMLInputElement).getAttribute('placeholder')).toBe(
-    'Search commands, settings, projects, sessions...',
+    'Search commands, settings, projects, bots, sessions...',
   );
   await searchFor('grid');
   expect(rows()[0]?.dataset.value).toBe('navigation:grid');
@@ -205,3 +206,26 @@ test('the switcher shows each session agent icon', async () => {
     'antigravity',
   ]);
 });
+
+test.each([
+  ['a screen', 'grid', 'Grid'],
+  ['a command', 'switch-session', 'Switch session'],
+])(
+  'a bot is found by its name and opens its chat, also one named like %s',
+  async (_, name, label) => {
+    const { bridge, calls } = fakeBridge({
+      projects: () => envelope(PROJECTS),
+      'bots list': () => envelope([testBot(name, { project: 'lantern-cove' })]),
+      'bots chat': () => envelope({ id: 'cccccccc', started: false }),
+    });
+    await renderWithMesa(<App />, bridge);
+    await pressKey({ key: 'k', metaKey: true });
+    await searchFor('bot');
+    expect(row(`bot:${name}`)?.textContent).toContain(`${label}Bot in lantern-cove`);
+    await click(row(`bot:${name}`));
+    expect(palette()).toBeNull();
+    expect(calls.filter((call) => call.includes('chat') && call.includes('bots'))).toEqual([
+      ['--json', 'bots', 'chat', '--', name],
+    ]);
+  },
+);
