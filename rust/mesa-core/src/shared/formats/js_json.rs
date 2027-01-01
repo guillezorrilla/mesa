@@ -182,6 +182,12 @@ pub fn key_units(key: &str) -> Vec<u16> {
     out
 }
 
+/// The JSON object in what an agent answered, whatever it wrote around it.
+pub(crate) fn object_in(answer: &str) -> Option<Value> {
+    let (from, to) = (answer.find('{')?, answer.rfind('}')?);
+    serde_json::from_str(answer.get(from..=to)?).ok()
+}
+
 /// The text `key` of `v` holds; empty for none.
 pub fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()

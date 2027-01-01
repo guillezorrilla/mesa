@@ -17,6 +17,7 @@ import { DashboardTab, type Suggest } from './DashboardTab';
 import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
 import { ItemView } from './item/ItemView';
+import { MemoryPage } from './memory/MemoryPage';
 import { PanelHeader } from './PanelHeader';
 import { PausedBanner } from './PausedBanner';
 import { ScheduleTab } from './schedule/ScheduleTab';
@@ -62,9 +63,11 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   // A step of the tour shows its tab, over an item asked for.
   const [item, setItem] = useState(touring ? undefined : asked?.item);
   const [tab, setTab] = useState<TabId>((touring && TOUR_TABS[touring]) ?? asked?.tab ?? 'home');
+  const [memory, setMemory] = useState(false);
   const [last, setLast] = useState({ asked, touring });
   if (last.asked !== asked || last.touring !== touring) {
     setLast({ asked, touring });
+    setMemory(false);
     if (asked && last.asked !== asked) {
       setItem(asked.item);
       if (asked.tab) setTab(asked.tab);
@@ -98,9 +101,17 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             onRun={props.onRun}
             onBack={() => setItem(undefined)}
           />
+        ) : memory ? (
+          <MemoryPage bot={bot} onBack={() => setMemory(false)} />
         ) : (
           <>
-            <PanelHeader bots={bots} work={work} only={only} onOnly={setOnly} />
+            <PanelHeader
+              bots={bots}
+              work={work}
+              only={only}
+              onOnly={setOnly}
+              onMemory={() => setMemory(true)}
+            />
             <TourCard work={work} suggest={props.suggest} />
             <Tabs.Root
               value={tab}

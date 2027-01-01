@@ -70,6 +70,7 @@ pub(super) const SWITCHED: &[(&str, &[&str])] = &[
             "bots chat",
             "bots ask",
             "bots items check",
+            "bots memory tidy",
             "bots resume",
             "bots fresh",
             "advisor ask",

@@ -92,6 +92,18 @@ pub(crate) fn change<T>(
     of: &Change,
     edit: impl FnOnce(&mut String) -> Result<T, Failure>,
 ) -> Result<(T, Recorded), Failure> {
+    change_then(call, config, of, edit, Ok)
+}
+
+/// `change`, with `then` run on what `edit` gave once the note has it, under the same lock: for what
+/// must not be kept of a change that was not written.
+pub(crate) fn change_then<T, U>(
+    call: &Call,
+    config: &Value,
+    of: &Change,
+    edit: impl FnOnce(&mut String) -> Result<T, Failure>,
+    then: impl FnOnce(T) -> Result<U, Failure>,
+) -> Result<(U, Recorded), Failure> {
     let vault = vault(config);
     crate::vault::daily::log_failure(vault)?;
     let now_name = of.renamed.unwrap_or(of.bot);
@@ -115,7 +127,7 @@ pub(crate) fn change<T>(
         let mut body = before.clone().unwrap_or_else(|| text::blank(now_name));
         let out = edit(&mut body)?;
         if before.as_ref() == Some(&body) && of.renamed.is_none() {
-            return Ok((out, (Value::Null, None)));
+            return Ok((then(out)?, (Value::Null, None)));
         }
         if of.renamed.is_some() {
             text::retitle(&mut body, of.bot, now_name);
@@ -136,6 +148,7 @@ pub(crate) fn change<T>(
         let was = previous.as_ref().map(|(fields, _)| fields);
         crate::vault::save::write_note(vault, &to, was, fields, &body, now)
             .ok_or_else(|| unwritten(&to))?;
+        let out = then(out)?;
         let link = link(now_name);
         if of.renamed.is_some() {
             // A note that was never there has no file to take away.
