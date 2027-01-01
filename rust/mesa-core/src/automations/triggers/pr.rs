@@ -45,13 +45,23 @@ pub fn triggers(
                     t[k] = v.clone();
                 }
             }
-            triggers.push(t);
+            let when = e["when"].as_str().and_then(iso_offset_ms);
+            triggers.push((when, t));
         }
     }
-    let mut triggers = one_release(triggers);
+    // The newest last, as `again` follows it; a forge lists merges by their last change.
+    triggers.sort_by_key(|(when, _)| *when);
+    let mut triggers = one_release(triggers.into_iter().map(|(_, t)| t).collect());
     let look = again(observations, rule, key, triggers.last(), at);
     triggers.extend(look);
     triggers
+}
+
+/// Forgets what the rule under `key` saw and follows, so it takes a first look again.
+pub(crate) fn forget(observations: &mut Map<String, Value>, key: &str) {
+    take_seen(observations, key);
+    observations.shift_remove(key);
+    observations.shift_remove(&format!("{key} again"));
 }
 
 /// Tags that came together are one release: a repository can tag each of its packages.

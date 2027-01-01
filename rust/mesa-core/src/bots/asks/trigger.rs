@@ -383,6 +383,7 @@ mod tests {
                 said(stranger),
                 said(comment("10", DAY + 2, "@mesa scout look")),
             ],
+            ..Pulls::default()
         };
         let pulls = ("github".to_owned(), pulls);
         let mut seen = Map::new();

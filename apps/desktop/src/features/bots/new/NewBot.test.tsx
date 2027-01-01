@@ -170,6 +170,8 @@ test('a template of no project starts in General, says what it reads, and waits 
   const { start, byTestId, create, asked } = await opened({
     'bots templates': () => envelope({ templates: [...TEMPLATES, brief], broken: [] }),
   });
+  // A change to the template it opened on keeps that one's project, and no other's.
+  await fill('new-bot-name', 'Checks');
   await start('personal-assistant');
   expect(byTestId('bot-connectors')[0]?.textContent).toContain('Calendar, Mail');
   expect(document.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');

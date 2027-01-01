@@ -64,6 +64,8 @@ const StateSchema = z.strictObject({
         cli: z.enum(['gh', 'twg']).optional(),
         state: z.string(),
         reason: z.string().optional(),
+        // The events that did not read while the rest did, each with why: merged, released.
+        unread: z.record(z.string(), z.string()).optional(),
       }),
     )
     .optional(),

@@ -208,6 +208,7 @@ fn a_template_that_only_reads_asks_on_an_agent_that_cannot() {
     let dry = |agent| done(&live, &[&args[..], &[agent, "--dry-run"]].concat());
     assert_eq!(dry("claude")["permissionMode"], "read");
     assert_eq!(dry("antigravity")["permissionMode"], "ask");
+    assert_eq!(dry("codex")["permissionMode"], "ask");
 }
 
 #[test]

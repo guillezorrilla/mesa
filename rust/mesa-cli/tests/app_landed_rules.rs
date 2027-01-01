@@ -145,3 +145,62 @@ fn only_what_lands_is_looked_at_again() {
         assert_ne!(code, Some(0), "{pr} {again}");
     }
 }
+
+/// A GitHub answer with each pull request merged `hours` from now, in the order given.
+fn merged(all: &[(u64, i64)]) -> String {
+    let pr = |(n, hours): &(u64, i64)| json!({"number": n, "url": format!("https://github.com/acme/lantern-cove/pull/{n}"), "mergedAt": at(*hours), "baseRefName": "main"});
+    let all: Vec<Value> = all.iter().map(pr).collect();
+    json!({"data": {"repository": {"pullRequests": {"nodes": all}}}}).to_string()
+}
+
+const GITHUB: &str = "https://github.com/acme/lantern-cove.git";
+
+#[test]
+fn the_newest_of_two_merges_is_the_one_looked_at_again() {
+    let live = rule(GITHUB, "merged", "again: '2', ");
+    live.write("merged.json", &merged(&[]));
+    tick(&live, 0);
+    // Listed by their last change, the newest first.
+    live.write("merged.json", &merged(&[(11, 2), (10, 1)]));
+    assert_eq!(tick(&live, 3).len(), 2);
+    let ran = tick(&live, 6);
+    assert_eq!(
+        (&ran[2]["look"], &ran[2]["pr"]),
+        (&json!("2 of 2"), &json!(11))
+    );
+}
+
+#[test]
+fn a_rule_turned_on_again_runs_for_nothing_that_landed_while_it_was_off() {
+    let live = rule(GITHUB, "released", "again: '2', ");
+    live.write("tags", "v1.0.0\n");
+    tick(&live, 0);
+    live.write("tags", "v1.0.0\nv1.1.0\n");
+    assert_eq!(tick(&live, 1).len(), 1);
+    live.json(&["automations", "disable", "watch", "--json"], &[]);
+    live.write("tags", "v1.0.0\nv1.1.0\nv1.2.0\n");
+    live.json(&["automations", "enable", "watch", "--json"], &[]);
+    // Neither the later look at v1.1.0 nor v1.2.0.
+    assert_eq!(tick(&live, 9).len(), 1);
+    live.write("tags", "v1.0.0\nv1.1.0\nv1.2.0\nv1.3.0\n");
+    assert_eq!(tick(&live, 10)[1]["tag"], "v1.3.0");
+}
+
+#[test]
+fn tags_that_do_not_read_hold_back_only_their_own_rule() {
+    let live = rule(GITHUB, "released", "");
+    live.write("no-access", "");
+    live.write("merged.json", &merged(&[]));
+    let other = "{name: merges, project: lantern-cove, when: pr, pr: merged, run: open, goal: Look, guardrail: ask}";
+    live.json(&["automations", "add", other, "--json"], &[]);
+    tick(&live, 0);
+    live.write("merged.json", &merged(&[(5, 1)]));
+    let ran = tick(&live, 2);
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0]["value"], "merged:5");
+    let state = live.json(&["automations", "status", "--json"], &[])["data"].clone();
+    assert_eq!(
+        state["forges"]["lantern-cove"]["unread"],
+        json!({"released": "git-tags"})
+    );
+}

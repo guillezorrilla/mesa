@@ -20,7 +20,7 @@ use crate::automations::triggers::trackers::Tracker;
 use crate::bots::asks::look::Look;
 use crate::cli::dispatch::Call;
 
-fn observation_key(rule: &Value) -> String {
+pub(super) fn observation_key(rule: &Value) -> String {
     // The original daily check's identity keeps outstanding revisions across schedule edits.
     let mut normalized;
     let rule = if rule.get("changes").is_some() {
@@ -153,6 +153,9 @@ fn observe(
                 let Some((_, pulls)) = project_read::of(forges, rule)? else {
                     continue;
                 };
+                if pulls.unread.contains_key(rule["pr"].as_str()?) {
+                    continue;
+                }
                 let observations = ledger.get_mut("observations")?.as_object_mut()?;
                 let mut triggers = crate::automations::triggers::pr::triggers(
                     observations,

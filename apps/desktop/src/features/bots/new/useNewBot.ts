@@ -66,12 +66,15 @@ export function useNewBot(props: {
   );
   const [chosen, setProject] = useState<string>();
   const [templates, setTemplates] = useState<BotTemplates>();
+  /** Where the first choice was, kept once it is changed, for that choice alone. */
+  const [held, setHeld] = useState<{ key: string; project: string }>();
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
   const known = templates?.templates ?? props.bots.catalog ?? [];
   // Most templates work on a project, so with none in view they start on the first one.
   const project =
     chosen ??
+    (picked && held?.key === keyOf(picked) ? held.project : undefined) ??
     (picked?.kind === 'template' && known.find(({ id }) => id === picked.id)?.general
       ? GENERAL_PROJECT
       : props.project) ??
@@ -214,7 +217,7 @@ export function useNewBot(props: {
       if (!choice) return;
       if (!picked) {
         setPicked(choice);
-        setProject(project);
+        setHeld({ key: keyOf(choice), project });
       }
       const key = keyOf(choice);
       setDrafts((all) => ({ ...all, [key]: { ...all[key], ...change } }));

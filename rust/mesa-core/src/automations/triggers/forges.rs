@@ -24,6 +24,8 @@ pub type Forge = ProjectRead<(String, Pulls)>;
 pub struct Pulls {
     pub events: Vec<Value>,
     pub comments: Vec<PrComment>,
+    /// The events of their own read that did not read, each with why: their rules wait, and only theirs.
+    pub unread: Map<String, Value>,
 }
 
 /// A comment, and the pull request it is on.
@@ -99,19 +101,27 @@ fn read(
             let asked = review_asked(provider, &repo, &pulls.events)?;
             pulls.events.extend(asked);
         }
-        if waits("merged") {
-            pulls.events.extend(landed::merged(provider, &repo)?);
-        }
-        if waits("released") {
-            let path = path.unwrap_or_default();
-            pulls
-                .events
-                .extend(landed::released(provider, &repo, path)?);
+        for what in ["merged", "released"].into_iter().filter(|e| waits(e)) {
+            let read = match what {
+                "merged" => landed::merged(provider, &repo),
+                _ => landed::released(provider, &repo, path.unwrap_or_default()),
+            };
+            match read {
+                Ok(events) => pulls.events.extend(events),
+                Err(why) => {
+                    pulls.unread.insert(what.to_owned(), json!(why));
+                }
+            }
         }
         Ok(pulls)
     });
     match read {
-        Ok(pulls) => (state, Some((provider.to_owned(), pulls))),
+        Ok(pulls) => {
+            if !pulls.unread.is_empty() {
+                state["unread"] = json!(pulls.unread);
+            }
+            (state, Some((provider.to_owned(), pulls)))
+        }
         Err(reason) => {
             state["state"] = json!("unavailable");
             state["reason"] = json!(reason);

@@ -115,8 +115,13 @@ fn source_and_event(rule: &Value, trigger: &Value) -> (&'static str, Option<Stri
     match text("kind") {
         "manual" => ("Manual", None),
         "pr" => {
-            let bitbucket = text("prUrl").starts_with("https://bitbucket.org/");
+            let released = text("event") == "released";
+            let url = text(if released { "url" } else { "prUrl" });
+            let bitbucket = url.starts_with("https://bitbucket.org/");
             let source = if bitbucket { "Bitbucket" } else { "GitHub" };
+            if released {
+                return (source, Some(format!("Released {}", text("tag"))));
+            }
             let event = text("event").replace('-', " ");
             (source, Some(format!("PR #{} {event}", trigger["pr"])))
         }
@@ -173,6 +178,11 @@ mod tests {
                 json!({"kind": "pr", "pr": 7, "event": "check-failed", "prUrl": "https://github.com/acme/web/pull/7"}),
                 "GitHub",
                 "PR #7 check failed",
+            ),
+            (
+                json!({"kind": "pr", "tag": "v1.1.0", "event": "released", "url": "https://bitbucket.org/ws/web/commits/tag/v1.1.0"}),
+                "Bitbucket",
+                "Released v1.1.0",
             ),
             (
                 json!({"kind": "ticket", "value": "jira:LC-12"}),
