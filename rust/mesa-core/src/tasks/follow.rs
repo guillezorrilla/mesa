@@ -41,7 +41,7 @@ fn delivery(r: &Value, interrupt: bool) -> &'static str {
 /// The text the worker gets: the follow-up, then the one line that asks for its report.
 fn follow_text(text: &str, task: &str) -> String {
     format!(
-        "{text}\n\n[mesa] This is follow-up task {task}, new work for you: mesa tasks show {task} confirms it. When it is done, run mesa report done (or failed) for it, also when you have reported before."
+        "{text}\n\n[mesa] This is follow-up task {task}, new work for you; confirm it with mesa tasks show {task} --json. When it is done, run mesa report done (or failed) for it, also when you have reported before."
     )
 }
 
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(
             text.lines().last(),
             Some(
-                "[mesa] This is follow-up task t-a1b2, new work for you: mesa tasks show t-a1b2 confirms it. When it is done, run mesa report done (or failed) for it, also when you have reported before."
+                "[mesa] This is follow-up task t-a1b2, new work for you; confirm it with mesa tasks show t-a1b2 --json. When it is done, run mesa report done (or failed) for it, also when you have reported before."
             )
         );
     }
