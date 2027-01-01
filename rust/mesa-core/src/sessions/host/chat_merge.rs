@@ -128,7 +128,7 @@ fn picked(before: &[Value]) -> &[Value] {
 fn reconcile(history: &mut [Value], live: &[Value]) {
     for (old, new) in history.iter_mut().zip(live) {
         old["id"] = new["id"].clone();
-        for key in ["sendId", "forkPoint"] {
+        for key in ["sendId", "forkPoint", "turnStartedAt"] {
             if let Some(v) = new.get(key) {
                 old[key] = v.clone();
             }

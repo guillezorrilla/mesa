@@ -8,5 +8,5 @@ pub mod history;
 pub(crate) mod identity;
 pub mod responses;
 pub(crate) mod transcript;
-mod work;
+pub(crate) mod work;
 pub mod worker_starts;

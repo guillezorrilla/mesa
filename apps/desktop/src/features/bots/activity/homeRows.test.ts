@@ -50,6 +50,7 @@ const messages = [
   steps('s2', at(0, 30)),
   said('agent', 'Nothing', at(0, 50)),
   said('you', 'Thanks', at(5)),
+  steps('s3', at(5, 1)),
   said('agent', 'Sure', at(5, 3)),
 ];
 const activity = [
@@ -60,24 +61,19 @@ const activity = [
   run('a', at(0)),
 ];
 
-test('a run takes the prompt it typed, and a finished turn folds its work before its reply', () => {
+test('a run takes the prompt it typed, and a finished turn folds its steps but not what it said', () => {
   const rows = homeRows(messages, activity, false);
-  expect(shape(rows)).toEqual([
+  const turn = [
     'run:a What changed?',
+    'Ran a command',
     'added',
     'started',
-    'worked 48: 3',
+    'Looking',
+    'Ran a command',
     'Nothing',
-    'Thanks',
-    'Sure',
-  ]);
-  expect(shape(runRows(rows, 'a'))).toEqual([
-    'run:a What changed?',
-    'added',
-    'started',
-    'worked 48: 3',
-    'Nothing',
-  ]);
+  ];
+  expect(shape(rows)).toEqual([...turn, 'Thanks', 'worked 3: 1', 'Sure']);
+  expect(shape(runRows(rows, 'a'))).toEqual(turn);
   expect(runRows(rows, 'b')).toBeUndefined();
 });
 

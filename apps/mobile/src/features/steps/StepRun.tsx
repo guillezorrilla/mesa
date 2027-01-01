@@ -27,10 +27,7 @@ export function StepRun({ id, steps }: { id: string; steps: PhoneStep[] }) {
     ? steps
     : steps.filter(
         (step, index) =>
-          step.visible ||
-          hasFailed(step) ||
-          step.type === 'edit' ||
-          (!done && index >= steps.length - 5),
+          step.visible || step.type === 'edit' || (!done && index >= steps.length - 5),
       );
   return (
     <View className="rounded-2xl border border-border bg-card px-3 py-1">

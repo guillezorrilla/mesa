@@ -257,13 +257,19 @@ fn a_chat_shows_what_mesa_hosted_once_and_its_transcript_before_that() {
     };
     let hosted = format!("{}Z", now.split('.').next().unwrap().trim_end_matches('Z'));
     let calls = |command: &str| json!({"tool_calls": [{"name": "run_command", "args": {"CommandLine": command}}]});
+    let started = once(&live, &format!("opened-{id}"), "cwd");
+    let started: Value = serde_json::from_str(started.trim()).unwrap();
+    let folder = started["params"]["cwd"].as_str().unwrap();
     // An hour that was its terminal's, then the turn Mesa's journal has too.
     let transcript = [
         line(
             0,
             "2026-01-01T10:00:00Z",
             "PLANNER_RESPONSE",
-            calls("ls oars"),
+            json!({"tool_calls": [
+                {"name": "run_command", "args": {"CommandLine": "ls oars"}},
+                {"name": "view_file", "args": {"AbsolutePath": format!("{folder}/docs/tide.md")}},
+            ]}),
         ),
         line(
             1,
@@ -287,6 +293,7 @@ fn a_chat_shows_what_mesa_hosted_once_and_its_transcript_before_that() {
     let chat = mesa(&live, &["chat", &id], &[]);
     let said = chat["messages"].as_array().unwrap();
     assert_eq!(said[0]["steps"][0]["line"], "Bash ls oars", "{chat}");
+    assert_eq!(said[0]["steps"][1]["line"], "Read docs/tide.md", "{chat}");
     let said = chat.to_string();
     assert!(!said.contains("ls boats"), "{chat}");
     assert_eq!(said.matches("Counted 3 boats").count(), 1, "{chat}");

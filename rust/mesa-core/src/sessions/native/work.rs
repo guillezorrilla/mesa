@@ -27,6 +27,13 @@ fn plan(input: &str) -> Option<Value> {
     Some(json!(tasks))
 }
 
+/// What a command is for, in the agent's own words (Claude's Bash says).
+fn purpose(input: &str) -> Option<String> {
+    let input: Value = serde_json::from_str(input).ok()?;
+    let text = input["description"].as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
 pub(super) fn inspect(step: &Step, line: &mut Value) {
     let detail = &step.inspect;
     if let Some(input) = &detail.input {
@@ -47,6 +54,9 @@ pub(super) fn inspect(step: &Step, line: &mut Value) {
                 line["showElapsed"] = json!(true);
             }
         }
+    }
+    if let Some(file) = &detail.file {
+        line["file"] = json!(file);
     }
     match &step.kind {
         StepKind::Thought { text } => {
@@ -76,6 +86,11 @@ pub(super) fn inspect(step: &Step, line: &mut Value) {
             line["kind"] = json!(kind);
             line["name"] = json!(name);
             line["target"] = json!(keep(target));
+            if *kind == "command"
+                && let Some(purpose) = detail.input.as_deref().and_then(purpose)
+            {
+                line["purpose"] = json!(purpose);
+            }
             if !output.is_empty() {
                 line["output"] = json!(output);
             }
@@ -85,7 +100,7 @@ pub(super) fn inspect(step: &Step, line: &mut Value) {
             {
                 line["plan"] = tasks;
             }
-            if matches!(*kind, "notice" | "answer")
+            if *kind == "answer"
                 || matches!(
                     name.as_str(),
                     "AskUserQuestion" | "ask_question" | "request_user_input" | "ExitPlanMode"
@@ -95,14 +110,21 @@ pub(super) fn inspect(step: &Step, line: &mut Value) {
             }
         }
     }
-    if step.status == "failed"
-        || matches!(step.kind, StepKind::Thought { .. } | StepKind::Edit { .. })
-    {
+    if matches!(step.kind, StepKind::Thought { .. } | StepKind::Edit { .. }) {
         line["visible"] = json!(true);
     }
 }
 
 pub(super) fn group(lines: &mut [Value], live: bool) {
+    // A finished thought folds with the work it led to; one on its own is all its run has.
+    if lines.iter().any(|line| line["kind"] != "thought") {
+        for line in lines.iter_mut() {
+            if line["kind"] == "thought" && line["status"] != "running" {
+                line.as_object_mut()
+                    .map(|line| line.shift_remove("visible"));
+            }
+        }
+    }
     let mut edit = None;
     for line in lines.iter_mut() {
         if line["kind"] == "edit" && line["status"] == "done" {
@@ -118,16 +140,20 @@ pub(super) fn group(lines: &mut [Value], live: bool) {
         }
     }
     if live {
-        for line in lines
-            .iter_mut()
-            .rev()
-            .filter(|s| {
-                !matches!(s["kind"].as_str(), Some("thought" | "notice" | "answer"))
-                    && (s.get("editGroup").is_none() || s["editGroup"] == s["id"])
-            })
-            .take(5)
-        {
-            line["visible"] = json!(true);
-        }
+        show_newest(lines.iter_mut());
+    }
+}
+
+/// The newest five calls of a turn that goes on show without opening their run.
+pub(crate) fn show_newest<'a>(lines: impl DoubleEndedIterator<Item = &'a mut Value>) {
+    for line in lines
+        .rev()
+        .filter(|s| {
+            !matches!(s["kind"].as_str(), Some("thought" | "answer"))
+                && (s.get("editGroup").is_none() || s["editGroup"] == s["id"])
+        })
+        .take(5)
+    {
+        line["visible"] = json!(true);
     }
 }

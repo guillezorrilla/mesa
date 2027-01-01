@@ -225,8 +225,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             else {
                 break;
             };
-            // A streamed reply can settle as a commentary step, or a mid-turn prompt
-            // can precede it. Item upserts alone cannot remove or reorder old rows.
+            // A mid-turn prompt can precede a streamed reply. Item upserts alone cannot remove or reorder old rows.
             let reset = shown.len() > items.len()
                 || shown.iter().zip(&items).any(|(a, b)| a["id"] != b["id"]);
             if reset {

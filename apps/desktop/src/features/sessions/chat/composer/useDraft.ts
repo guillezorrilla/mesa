@@ -225,6 +225,7 @@ export function useDraft(
             if (put(discarded, stashKey)) setDiscarded(undefined);
           }
         : undefined,
+    forget: () => setDiscarded(undefined),
     collapsed,
     collapse,
     setText,

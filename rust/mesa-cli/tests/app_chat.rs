@@ -126,7 +126,7 @@ fn chat_inspectable_work() {
         json!({"type":"result","duration_ms":22000,"usage":{"input_tokens":12,"output_tokens":5}}),
     );
     live.write(&journal, &log);
-    let update = lines.find(|l| l["type"] == "item").unwrap();
+    let update = lines.find(|l| l["item"]["from"] == "steps").unwrap();
     drop(follow.stdin.take());
     for _ in lines {}
     assert!(follow.wait().unwrap().success());
@@ -135,7 +135,7 @@ fn chat_inspectable_work() {
     assert_eq!(ended[1]["id"], before[1]["id"]);
     assert_eq!(ended[1]["steps"][7]["output"], "ok");
     assert!(ended[1]["steps"][7].get("visible").is_none());
-    assert_eq!(ended[1]["steps"][2]["visible"], true);
+    assert!(ended[1]["steps"][2].get("visible").is_none());
     assert_eq!(ended[2]["turnId"], before[0]["id"]);
     assert_eq!(ended[2]["footer"]["model"], "tern");
     assert_eq!(ended[2]["footer"]["elapsedMs"], 22000);
@@ -191,18 +191,20 @@ fn chat_inspectable_work() {
     );
     live.write(&journal, &codex);
     let failed = snapshot();
-    assert_eq!(failed[1]["steps"][2]["kind"], "notice");
-    assert!(failed[1]["steps"][2].get("thinking").is_none());
-    assert_eq!(failed[1]["steps"][3]["visible"], true);
+    // What Codex says mid-turn is a message between the steps, and the turn's stats close it once.
+    assert_eq!(failed[2]["from"], "agent");
+    assert_eq!(failed[2]["text"], "Checking the lamp");
+    assert!(failed[2].get("footer").is_none());
+    assert_eq!(failed[3]["steps"][0]["visible"], true);
     assert!(
-        failed[1]["steps"][3]["output"]
+        failed[3]["steps"][0]["output"]
             .as_str()
             .unwrap()
             .contains("Port")
     );
-    assert_eq!(failed[2]["footer"]["resetsAt"], "2027-01-15T08:00:00.000Z");
-    assert_eq!(failed[2]["footer"]["error"], "Offline");
-    assert_eq!(failed[2]["footer"]["usage"]["inputTokens"], 14);
+    assert_eq!(failed[4]["footer"]["resetsAt"], "2027-01-15T08:00:00.000Z");
+    assert_eq!(failed[4]["footer"]["error"], "Offline");
+    assert_eq!(failed[4]["footer"]["usage"]["inputTokens"], 14);
     live.session(id, json!({"view":"structured","agent":"antigravity"}));
     live.write(
         &journal,
