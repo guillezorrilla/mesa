@@ -37,10 +37,12 @@ The private file is `~/.mesa/work/automations.yaml`, an array of rules. Rule nam
 | `when: cron` | `cron: "*/2 * * * *"`: minute, hour, day of month, month, weekday |
 | `when: file` | `file: docs/spec.md`: path within the project |
 | `when: state` | `state: idle`: working, waiting-permission, waiting-question, idle, done or failed |
-| `when: pr` | `pr: check-failed`: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project |
+| `when: pr` | `pr: check-failed`: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project; merged, a pull request merged into any branch; released, a new release or tag. The last two take an optional `again: "2,8,24"`, the hours after it at which the rule looks again |
 | `when: ticket` | optional `view: Sprint`: one of the project's followed ticket views; without it, every followed view |
 
 A pull request rule reads the project's forge from its `origin` remote: GitHub with `gh`, Bitbucket Cloud with `twg` (`mesa prs setup` shows whether each is ready). Each tick lists the open pull requests with their checks, reviews and comments; Bitbucket's failed checks are the head commit's build statuses. A fork's pull request never triggers. The first look records what is there and queues nothing; each later event queues one run, once. A CLI that is missing, signed out or not answering queues nothing, and `automations status --json` shows it under `forges`.
+
+`merged` and `released` are read only while a rule names them: the merges of the last seven days from `gh` or `twg`, a fork's too, and the tags with `git ls-remote` and the git access you have, as a release has a tag at both forges. What merged or was tagged before the first look never runs. Tags that come together are one run, and the event says which branch a pull request merged into. With `again`, the newest merge or release is looked at once more at each of those hours and then no longer; a newer one takes its place, and looks the Mac slept through are one. Past the bot's weekly budget those later looks are skipped.
 
 A ticket rule reads the project's followed ticket views through its tracker, as `mesa tickets <project>` does. Each view's first read records what it lists and queues nothing; each ticket that newly appears in a watched view then queues one run, once. A project that follows no view, or whose source is not connected or needs a reconnect, queues nothing, and `automations status --json` shows it under `trackers`.
 

@@ -1,4 +1,5 @@
 import type { ProjectRow } from '@mesa/core';
+import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
@@ -72,7 +73,9 @@ export function NewBotDialog(props: {
                 ? 'Chat in General or in a project. Choose the projects this bot advises above.'
                 : bot.tickets
                   ? 'Choose where to chat with this bot. A saved view works in General too.'
-                  : 'Its chat runs in this project. Its workers can start in any project.'}
+                  : project === GENERAL_PROJECT
+                    ? 'Its chat runs in General, on no one project. Its workers can start in any project.'
+                    : 'Its chat runs in this project. Its workers can start in any project.'}
             </Muted>
             <div className="-mx-2 grid w-[calc(100%+1rem)] min-w-0 gap-x-4 @lg:grid-cols-2">
               <ProjectField

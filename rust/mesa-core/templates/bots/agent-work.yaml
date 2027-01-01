@@ -22,14 +22,15 @@ rules:
     when: cron
     cron: 0 9 * * 1-5
     prompt: >-
-      List the finished work of this project nobody looked at. Read mesa sessions --all --json and
-      keep this project's sessions that are done or stopped. For each, look at its worktree and
-      branch with mesa git status and mesa git compare: keep it when it has uncommitted changes or
-      commits the main branch lacks, and no open or merged pull request and no review session. Tell
-      me the oldest first: the session, its branch, what it set out to do, how many files it
-      changed, and whether to open a pull request, review it or throw it away. Keep one item for
-      each and close it once it is dealt with. Change, push and delete nothing until I say so. When
-      there is none, say only that.
+      List the finished work of this project nobody looked at. Read mesa vault goals <project>
+      --limit 100 --json for what each session was for and mesa sessions --all --json for which
+      still run, and keep those that have ended. For each, take its worktree and branch from mesa
+      show <id> --json, and look at that worktree and branch with mesa git status and mesa git
+      compare: keep it when it has uncommitted changes or commits the main branch lacks, and no open
+      or merged pull request and no review session. Tell me the oldest first: the session, its
+      branch, what it set out to do, how many files it changed, and whether to open a pull request,
+      review it or throw it away. Keep one item for each and close it once it is dealt with. Change,
+      push and delete nothing until I say so. When there is none, say only that.
 permissionMode: trust
 needs: [forge]
 avatar: penguin-orange

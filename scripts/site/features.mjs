@@ -9,7 +9,7 @@ export const features = [
       'Scout investigates a missing forecast, checks the fix and brings a pull request back to the team. Its memory, work list and weekly budget stay in Mesa.',
     guide: `## Give your bot a job
 
-Open **Bots** in the sidebar and choose **+**. Pick a template for CI failures, ticket triage or pull request review, or start with a goal. Choose a project and an agent. Try a specific goal such as "Keep station imports green and flag any new failures."
+Open **Bots** in the sidebar and choose **+**. Pick a template, such as CI failures, Release watcher or Personal assistant, or start with a goal. A template shows what it does and what it reads, and the rules of most start off until you turn them on. Choose a project and an agent. Try a specific goal such as "Keep station imports green and flag any new failures."
 
 In the first chat, review the milestones your bot proposes. Open **Home** to see which items need you, which are running and which are planned. Use **Goals** to check progress. The gear opens the bot's settings: use **Schedule** there to turn on a Heartbeat or a daily, weekly or monthly check-in.
 
