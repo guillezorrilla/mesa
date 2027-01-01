@@ -96,7 +96,8 @@ export function TasksScreen(props: {
   const more = trackers.some((entry) => entry.more);
   const read = trackers.filter((entry) => !neverConnected(entry, sources.data?.sources));
   // A board whose tracker says its columns shows them with no ticket in them too.
-  const bare = list.columns && !words && !withSession && read.every((entry) => !entry.error);
+  const narrowed = words || withSession || (mine && !view);
+  const bare = list.columns && !narrowed && read.every((entry) => !entry.error);
   const undo = (label: string, onClick: () => void) => (
     <Button size="sm" variant="outline" onClick={onClick}>
       {label}

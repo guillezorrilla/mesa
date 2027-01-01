@@ -422,9 +422,14 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
             // GitHub Issues has no sprint and no epic.
             t["place"] = json!({"scope": scope(repo), "sprint": null, "epic": null});
             if i["milestone"].is_object() {
+                // Its number counts within its repo.
                 let milestone = &i["milestone"];
+                let (repo, number) = (
+                    repo.as_str().unwrap_or_default(),
+                    id_text(&milestone["number"]),
+                );
                 t["place"]["milestone"] =
-                    json!({"id": id_text(&milestone["number"]), "name": milestone["title"]});
+                    json!({"id": format!("{repo}#{number}"), "name": milestone["title"]});
             }
             t
         })

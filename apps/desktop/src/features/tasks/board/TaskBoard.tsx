@@ -1,4 +1,4 @@
-import { DndContext, pointerWithin } from '@dnd-kit/core';
+import { DndContext } from '@dnd-kit/core';
 import type { ListedTicket, TrackerColumn } from '@mesa/core';
 import { Fragment, useState } from 'react';
 import { PointMenu } from '@/components/controls/PointMenu';
@@ -10,6 +10,7 @@ import { BoardCard } from './BoardCard';
 import { BoardCell } from './BoardCell';
 import { ColumnHeads, LaneHead } from './BoardHead';
 import { type Column, columnsOf } from './columns';
+import { underPointer } from './underPointer';
 import { type MoveTicket, useBoardDrag } from './useBoardDrag';
 
 /**
@@ -79,7 +80,7 @@ export function TaskBoard(props: {
   return (
     <DndContext
       {...drag.context}
-      collisionDetection={pointerWithin}
+      collisionDetection={underPointer}
       // Its screen-reader text lives in body, not between the columns.
       accessibility={{ container: document.body }}
     >

@@ -585,7 +585,7 @@ fn tickets_of_one_view_come_with_its_trackers_own_columns() {
     assert_eq!(columns(&github), ["Open: open", "Closed: closed"]);
     assert_eq!(
         github["tickets"][0]["milestone"],
-        json!({"id": "1", "name": "v2"})
+        json!({"id": "tide-co/quay#1", "name": "v2"})
     );
 
     // A project's teams share the columns of one name, and a saved view has its List's.

@@ -57,7 +57,7 @@ impl<T: Send + 'static> Reads<T> {
 }
 
 /// `jobs` run at the same time, each result by its job's place.
-fn started<T: Send + 'static>(
+pub(super) fn started<T: Send + 'static>(
     jobs: Vec<impl FnOnce() -> T + Send + 'static>,
 ) -> mpsc::Receiver<(usize, T)> {
     let (say, heard) = mpsc::channel();
@@ -70,7 +70,7 @@ fn started<T: Send + 'static>(
 }
 
 /// What the `count` jobs of `heard` answered by `until`; for one that did not, why.
-fn answered<T>(
+pub(super) fn answered<T>(
     heard: &mpsc::Receiver<(usize, T)>,
     count: usize,
     until: Instant,

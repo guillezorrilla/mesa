@@ -2,6 +2,7 @@
 //! saved view asked for, and the cursors of the page after.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -10,10 +11,12 @@ use crate::sources::fetch::Sources;
 use crate::tickets::columns;
 use crate::tickets::scope_id::ScopeId;
 use crate::tickets::service::{self, finished, provider_page};
-use crate::tickets::together::{failed, has_places, places};
+use crate::tickets::together::{answered, failed, has_places, places, started};
 
 /// How many pages a read for the tickets with a session looks through at most.
 const SESSION_PAGES: usize = 5;
+/// How long the columns may take, well within a tracker's own time: the tickets go on without them.
+const COLUMNS_LIMIT: Duration = Duration::from_secs(8);
 
 /// A tracker's place (an Atlassian site or a ClickUp Workspace; "" for a tracker with one) and the
 /// cursor of the page to read there.
@@ -85,6 +88,22 @@ pub(super) fn read(src: &Sources, ask: &Ask) -> Page {
         failed(&mut entry, &foreign, None);
         return (entry, tickets);
     }
+    // Read beside the first page; without them, or when they do not read, the board has the
+    // statuses its tickets have.
+    let columns = match &places[..] {
+        [place] if ask.alone && ask.after.is_none() => {
+            let (profile, root, token) = (src.profile.clone(), src.root.clone(), src.token.clone());
+            let own = Sources {
+                profile,
+                root,
+                token,
+            };
+            let view = view_at(ask, place);
+            let job = move || finished(columns::of(&own, &view)).ok().flatten();
+            Some((started(vec![job]), Instant::now() + COLUMNS_LIMIT))
+        }
+        _ => None,
+    };
     // The items still to find, when only the tickets with a session are wanted.
     let mut left: Option<Vec<&str>> = ask
         .only
@@ -150,13 +169,9 @@ pub(super) fn read(src: &Sources, ask: &Ask) -> Page {
         entry["more"] = json!(more);
         entry["next"] = json!(json!(next).to_string());
     }
-    // Once, with the first page; without them, or when they do not read, the board has the
-    // statuses its tickets have.
-    if ask.alone
-        && ask.after.is_none()
-        && entry.get("error").or(entry.get("note")).is_none()
-        && let [place] = &places[..]
-        && let Ok(Some(columns)) = finished(columns::of(src, &view_at(ask, place)))
+    if entry.get("error").or(entry.get("note")).is_none()
+        && let Some((heard, until)) = columns
+        && let Some(Ok(Some(columns))) = answered(&heard, 1, until).pop()
     {
         entry["columns"] = json!(columns);
     }

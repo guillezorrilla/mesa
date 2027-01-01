@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterAll, beforeEach, expect, test } from 'vitest';
-import { click, envelope, failure, fakeBridge, radio, renderWithMesa } from '@/lib/testing';
+import { button, click, envelope, failure, fakeBridge, radio, renderWithMesa } from '@/lib/testing';
 import { entry, tasks, ticket } from '../tasksFixture';
 import { counts, drag } from './boardFixture';
 
@@ -73,6 +73,13 @@ test('the columns show with no ticket in them', async () => {
   expect(counts(byTestId).map(([name]) => name)).toEqual(['To Do', 'Blocked', 'Reviewing', 'Done']);
 });
 
+test('with only my tickets and none of them, it says so and offers the rest', async () => {
+  const { byTestId } = await board([], []);
+  await click(button('Assigned to me'));
+  expect(byTestId('board-column')).toHaveLength(0);
+  expect(button("Show everyone's")).toBeDefined();
+});
+
 test('a card dropped on a column it can have one status of moves there, and the columns it cannot go to dim', async () => {
   const { byTestId, moves } = await board([CHECKING]);
   await drag(byTestId, 'jira:HBR-1', 'Reviewing', () => {
@@ -114,6 +121,27 @@ test('dropped there before its statuses are read, it asks which', async () => {
   await click(choices()[1]);
   expect(moves()).toEqual(['tickets move -- jira:HBR-1 Checking']);
   expect(counts(byTestId)).toEqual(REVIEWING);
+});
+
+test('a board left before it asks puts the card back, and it can move again', async () => {
+  const { read, answer } = late();
+  const { byTestId, moves } = await board(read);
+  await drag(byTestId, 'jira:HBR-1', 'Reviewing');
+  await click(radio('List'));
+  await answer([READY, CHECKING]);
+  await click(radio('Board'));
+  expect(moves()).toEqual([]);
+  expect(counts(byTestId)).toEqual(START);
+  await drag(byTestId, 'jira:HBR-1', 'Reviewing');
+  expect(moves()).toEqual(['tickets move -- jira:HBR-1 Ready']);
+});
+
+test('a status it can have that no column holds gets one while it is held', async () => {
+  const qa = { name: 'QA', category: 'indeterminate', statusId: '9' };
+  const { byTestId, moves } = await board([CHECKING, qa]);
+  await drag(byTestId, 'jira:HBR-1', 'QA');
+  expect(moves()).toEqual(['tickets move -- jira:HBR-1 QA']);
+  expect(counts(byTestId).at(-1)).toEqual(['QA', 1]);
 });
 
 test('with none of them picked it goes back', async () => {
