@@ -6,7 +6,7 @@ use std::ops::Range;
 use crate::shared::formats::schema::js_trim;
 
 const PURPOSE: &str = "Purpose";
-const MEMORY: &str = "Memory";
+pub(crate) const MEMORY: &str = "Memory";
 
 /// The note of the bot `name` before anything is written in it.
 pub(crate) fn blank(name: &str) -> String {
@@ -85,6 +85,11 @@ pub(crate) fn dated(fact: &str) -> String {
 
 /// What a line of the memory says, without its date.
 pub(crate) fn fact(line: &str) -> &str {
+    parts(line).1
+}
+
+/// A line's date, none for one a person wrote without, and what it says.
+pub(crate) fn parts(line: &str) -> (Option<&str>, &str) {
     let day = |day: &str| {
         let is = |(at, c): (usize, char)| match at {
             4 | 7 => c == '-',
@@ -93,8 +98,8 @@ pub(crate) fn fact(line: &str) -> &str {
         day.len() == 10 && day.chars().enumerate().all(is)
     };
     match line.split_once(": ") {
-        Some((before, fact)) if day(before) => fact,
-        _ => line,
+        Some((before, fact)) if day(before) => (Some(before), fact),
+        _ => (None, line),
     }
 }
 
@@ -109,26 +114,35 @@ pub(crate) fn add_memory(body: &mut String, line: &str) {
     set_section(body, MEMORY, &text);
 }
 
+/// The text under `## <heading>` in pieces that make it again when joined by a line end: each bullet
+/// with the indented lines under it, and every other line by itself.
+pub(crate) fn pieces(body: &str, heading: &str) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for line in text_of(body, heading).lines() {
+        match all.last_mut() {
+            Some(last) if last.starts_with("- ") && line.starts_with([' ', '\t']) => {
+                last.push('\n');
+                last.push_str(line);
+            }
+            _ => all.push(line.to_owned()),
+        }
+    }
+    all
+}
+
+pub(crate) fn set_pieces(body: &mut String, heading: &str, pieces: &[String]) {
+    set_section(body, heading, js_trim(&pieces.join("\n")));
+}
+
 /// The memory's line `number`, from 1 as `memory` lists them, taken out with the indented lines a
 /// person wrote under it; none when there is no such line.
 pub(crate) fn remove_memory(body: &mut String, number: usize) -> Option<String> {
-    let gone = memory(body).get(number.checked_sub(1)?)?.to_string();
-    let mut at = 0;
-    let mut inside = false;
-    let kept: Vec<&str> = text_of(body, MEMORY)
-        .lines()
-        .filter(|line| {
-            if line.starts_with("- ") {
-                at += 1;
-            }
-            inside = (line.starts_with("- ") && at == number)
-                || (inside && line.starts_with([' ', '\t']));
-            !inside
-        })
-        .collect();
-    let text = kept.join("\n");
-    set_section(body, MEMORY, js_trim(&text));
-    Some(gone)
+    let mut pieces = pieces(body, MEMORY);
+    let mut facts = (0..pieces.len()).filter(|at| pieces[*at].starts_with("- "));
+    let at = facts.nth(number.checked_sub(1)?)?;
+    let gone = pieces.remove(at);
+    set_pieces(body, MEMORY, &pieces);
+    Some(gone.lines().next()?.trim_start_matches("- ").to_owned())
 }
 
 /// The note's title line, when it is still the bot's old name, in its new one.

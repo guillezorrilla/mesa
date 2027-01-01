@@ -34,6 +34,7 @@ mod app_bot_chats;
 mod app_bot_dashboard;
 mod app_bot_goals;
 mod app_bot_items;
+mod app_bot_memory;
 mod app_bot_pause;
 mod app_bot_proactive;
 mod app_bot_proposals;

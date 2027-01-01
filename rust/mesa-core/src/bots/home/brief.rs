@@ -101,6 +101,20 @@ pub(crate) fn goal(
     bot: &Value,
     kind: Kind,
 ) -> Result<String, Failure> {
+    Ok(fitted(call, config, bot, kind)?.0)
+}
+
+/// How many of the oldest lines of `bot`'s memory its next Home session starts without.
+pub(crate) fn left_out(call: &Call, config: &Value, bot: &Value) -> Result<usize, Failure> {
+    Ok(fitted(call, config, bot, Kind::Home)?.1)
+}
+
+fn fitted(
+    call: &Call,
+    config: &Value,
+    bot: &Value,
+    kind: Kind,
+) -> Result<(String, usize), Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     let body = note::body(config, name)?;
     let mut open = proposals::store::open(call)?;
@@ -162,14 +176,15 @@ fn waiting(open: &[Value], name: &str) -> String {
     format!("{WAITING}{}", lines.join("\n"))
 }
 
-fn text(bot: &Value, kind: Kind, purpose: &str, waiting: &str, memory: &[&str]) -> String {
+/// The brief, and how many of the oldest lines of `memory` it leaves out.
+fn text(bot: &Value, kind: Kind, purpose: &str, waiting: &str, memory: &[&str]) -> (String, usize) {
     // The newest lines are kept when not all fit; the note has the rest.
     let mut from = 0;
     loop {
         let brief = with_memory(bot, kind, purpose, waiting, &memory[from..], from);
         let fits = crate::shared::process::shell_word(&brief).len() <= MAX_BYTES;
         if fits || from == memory.len() {
-            return brief;
+            return (brief, from);
         }
         from += 1;
     }
@@ -302,7 +317,8 @@ mod tests {
             "Watch the tides.",
             "",
             &["2026-01-01: metres"],
-        );
+        )
+        .0;
         assert!(brief.starts_with("[mesa] You are scout, a bot"));
         for part in [
             "lantern-cove",
@@ -314,12 +330,12 @@ mod tests {
         ] {
             assert!(brief.contains(part), "{part}");
         }
-        let empty = text(&json!({"name": "scout"}), Kind::Home, "", "", &[]);
+        let empty = text(&json!({"name": "scout"}), Kind::Home, "", "", &[]).0;
         assert!(empty.contains("General") && empty.contains("Nothing yet."));
         assert!(!empty.contains("Your goals, each"));
         let goal = |n: usize| json!({"id": format!("g{n}"), "text": format!("goal {n} {}", "x".repeat(400)), "state": "active"});
         let busy = json!({"name": "scout", "goals": [goal(1), goal(2), goal(3), goal(4)]});
-        let brief = text(&busy, Kind::Home, "", "", &[]);
+        let brief = text(&busy, Kind::Home, "", "", &[]).0;
         assert!(
             brief.contains("milestones:\n- g1 goal 1 ")
                 && brief.contains("mesa bots reading scout")
@@ -337,7 +353,8 @@ mod tests {
             "Watch the tides.",
             "",
             &["2026-01-01: metres"],
-        );
+        )
+        .0;
         for part in [
             "[mesa] You are scout, a bot",
             "is not your Home",
@@ -356,7 +373,7 @@ mod tests {
     #[test]
     fn a_separate_chat_answers_here_and_leaves_changes_to_workers() {
         let bot = json!({"name": "scout", "project": "lantern-cove", "setup": "pending"});
-        let brief = |kind| text(&bot, kind, "Watch the tides.", "", &["metres"]);
+        let brief = |kind| text(&bot, kind, "Watch the tides.", "", &["metres"]).0;
         let handed = brief(Kind::of(|key| key == "botChat").successor());
         assert!(handed.contains("go on with it") && !handed.contains("Do nothing yet"));
         let brief = brief(Kind::of(|key| key == "botChat"));
@@ -394,7 +411,8 @@ mod tests {
                 "Watch the tides.\nBoth.",
                 waits,
                 &["metres"],
-            );
+            )
+            .0;
             assert!(!differs(&brief, "Watch the tides.\nBoth.", role), "{brief}");
             for other in [
                 "Watch the tides.",
@@ -406,7 +424,7 @@ mod tests {
             }
         }
         assert!(!differs(
-            &text(&json!({"name": "scout"}), Kind::Thread, "", "", &[]),
+            &text(&json!({"name": "scout"}), Kind::Thread, "", "", &[]).0,
             "",
             ""
         ));
@@ -436,7 +454,8 @@ mod tests {
             &"p".repeat(4000),
             "",
             &memory,
-        );
+        )
+        .0;
         assert!(crate::shared::process::shell_word(&brief).len() <= MAX_BYTES);
         assert!(brief.contains("- fact 59 ") && !brief.contains("- fact 0 "));
         assert!(brief.contains("older lines did not fit: mesa vault read bots/scout.md"));

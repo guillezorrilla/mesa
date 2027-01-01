@@ -147,6 +147,11 @@ Commands:
   bots usage <name>                               What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
   bots checked <text>                             Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read
   bots remember [words...]                        Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
+  bots memory <name>                              A bot's memory, line by line: which of the oldest lines no longer fit what its next session starts with, what tidying archived, its newest changes, each of which can be undone, and how its upkeep is set
+  bots memory edit <name> <line> <text>           Change what one line of a bot's memory says, by its number in mesa bots memory; its date stays
+  bots memory undo <name> [id]                    Undo one of the last 20 changes of a bot's memory, a tidy-up whole; default: the newest. A line changed since then stays
+  bots memory upkeep <name> <every>               Tidy a bot's memory by itself: nightly, weekly, or off, the default. Each run uses the bot's agent and counts as its usage; one is skipped while the bot is paused or busy, past its weekly budget, or when nothing was added since the last
+  bots memory tidy <name>                         Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/<name>/memory-archive.md
   bots forget <name> <line>                       Take one line out of a bot's memory, by its number in mesa bots show
   bots items <name>                               The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)
   bots items add <name> <title>                   Add an item to a bot's work, with what done means; a worker starts on it with mesa worker <project> --task <id>. For the bot's own sessions and you
