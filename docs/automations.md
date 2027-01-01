@@ -48,6 +48,14 @@ Skill, Open and Refresh can specify `agent: claude` or `agent: codex`. Every rul
 
 A `run: ask` rule belongs to its bot. It takes the bot's project when none is given (General for a bot with none, on a `cron` or `state` trigger), follows the bot's new name, is listed under `rules` by `mesa bots show <name> --json`, and is turned off when the bot is removed. A run opens the bot's Home when there is none. While the Home works or waits on the person the run stays queued, by the rule PR events use, and a `cron` rule has one waiting run at most. With `guardrail: ask` each run also shows in the Inbox until it is approved or cancelled. A bot's own sessions cannot add or change a rule: it proposes one in its chat.
 
+What a bot waits for once is no rule. `mesa bots waits add <name> "<note>"` takes `--at "YYYY-MM-DD HH:MM"` (local time), or `--pr <url> --for checks|review|comment|closed` for a pull request on GitHub or Bitbucket. The person or the bot's own session adds one, with no approval, as it only asks that bot. The scheduler looks at each on its tick. Once it is over, the bot gets how it ended and the note as its next prompt, in the chat that made the wait, or in Home when that chat is gone or the person made it. The run stays in the history and the wait is gone.
+
+- Checks count as finished when none has run for a minute. A merge or a close ends every wait on that pull request. A cancelled check counts as one that did not pass. A wait on a pull request expires after 7 days, or `--days` (1 to 30), and the bot is told so.
+- `--item <id>` links one of the bot's items, which shows as Waiting with the reason.
+- A bot has 10 open waits at most. It waits on one pull request, or for a time, 4 times by itself; then it needs a word from the person.
+- While the bot is paused, busy or over its weekly budget, the prompt is held and sent later. One whose sending was cut short is not sent twice: its run shows as failed.
+- `mesa bots waits <name>` lists them, and `mesa bots waits cancel <name> <wait>` ends one.
+
 A bot's Heartbeat and check-ins are such rules too, with a `preset` in place of the prompt. `mesa bots heartbeat` and `mesa bots checkins` make them and `mesa automations add` refuses one. A bot cannot add, change or remove a rule: it proposes one (`mesa bots propose rule`), and the person applies it. A run that is not to happen now ends as `skipped` with its reason: `busy` (a Heartbeat only), `paused`, `budget` or `no active goal`.
 
 While a bot is paused its other rules' runs stay queued, one per rule: what a `pr`, `ticket`, `state` or `file` rule would see next is left for the ticks after `mesa bots resume`.

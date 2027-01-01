@@ -43,6 +43,7 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
             ? await run('bots.createFrom', {
                 ...start,
                 template: template.id,
+                others: bot.others,
                 advisorMode: bot.advisorMode,
                 defaultsOn:
                   template.rules.some((rule) => rule.monitor) || template.id === 'ticket-triage',
@@ -54,7 +55,7 @@ export function useCreateBot(bots: Bots, bot: NewBot, runsWith: RunsWith) {
                 advises:
                   bot.advisor && bot.advises !== 'this' ? (bot.advises ?? undefined) : undefined,
               })
-            : await run('bots.create', { ...given, goal });
+            : await run('bots.create', { ...given, goal, others: bot.others });
       if (!made) {
         // The library's text may have changed since it was read.
         if (item) bot.company.again();

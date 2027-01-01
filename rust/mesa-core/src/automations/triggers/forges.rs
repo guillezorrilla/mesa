@@ -171,9 +171,14 @@ fn checks_passed(on: &PrRef, head: &Value) -> Value {
     event("checks-passed", on, head, on.url.clone()).into()
 }
 
+/// What gh reads of a pull request for its events.
+/// The outcomes of a GitHub check that passed.
+pub(super) const PASSED: [&str; 3] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+
+pub(super) const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
+
 /// gh's open pull requests with their checks, reviews and comments, in one call.
 fn github(repo: &str) -> Result<Pulls, &'static str> {
-    const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
     let args = [
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
     ];
@@ -220,11 +225,16 @@ fn github_comment(c: &Value) -> Option<Comment> {
     })
 }
 
-/// One GitHub pull request's events, its authors' text only when trusted; none for a fork's.
+/// One GitHub pull request's events; none for a fork's.
 fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
     if pr["isCrossRepository"] != false {
         return Ok(Vec::new());
     }
+    events_on_github(pr)
+}
+
+/// The events of a GitHub pull request, its authors' text only when trusted.
+pub(super) fn events_on_github(pr: &Value) -> Result<Vec<Value>, &'static str> {
     let mut events = Vec::new();
     let n = pr["number"].as_f64().ok_or("invalid-data")?;
     let url = pr["url"]
@@ -264,7 +274,7 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
         authored(&mut e, c, "github-actions").ok_or("invalid-data")?;
         events.push(e.into());
     }
-    let passed = |c: &Check| ["SUCCESS", "NEUTRAL", "SKIPPED"].contains(&c.outcome.as_str());
+    let passed = |c: &Check| PASSED.contains(&c.outcome.as_str());
     if checks.iter().all(passed)
         && (!checks.is_empty() || checkless(pr["updatedAt"].as_str().unwrap_or_default()))
     {
@@ -319,7 +329,7 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
 }
 
 /// Whether `twg` could not read what the events of `pr` are made of.
-fn misses_a_part(pr: &Value) -> bool {
+pub(super) fn misses_a_part(pr: &Value) -> bool {
     let parts = ["pull request comments", "pull request statuses"];
     parts.iter().any(|part| unread(pr, part))
 }
@@ -350,6 +360,11 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
     {
         return Some(Vec::new());
     }
+    events_on_bitbucket(pr)
+}
+
+/// The events of a Bitbucket pull request.
+pub(super) fn events_on_bitbucket(pr: &Value) -> Option<Vec<Value>> {
     let n = pr["id"].as_f64()?;
     let url = pr["links"]["html"]["href"].as_str()?;
     if !crate::shared::formats::https_url::https_url(url) {

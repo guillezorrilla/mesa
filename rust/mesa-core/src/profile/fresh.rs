@@ -132,9 +132,11 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let _ = crate::bots::proposals::store::expire(call);
             let rules = rules(&path("automations")).and_then(|mut rules| {
                 // Failing here keeps the asks that wait: a tick without these rules cancels them.
-                let bots = crate::bots::store::list(call)?;
+                let mut bots = crate::bots::store::list(call)?;
+                crate::bots::waits::due::prune(call, &mut bots);
                 let held = crate::bots::advisor::advises::reviews(call, &mut rules, &bots)?;
-                rules.extend(bots.iter().filter_map(crate::bots::asks::settings::rule));
+                rules.extend(bots.iter().flat_map(crate::bots::asks::settings::rules));
+                rules.extend(bots.iter().flat_map(crate::bots::waits::due::rules));
                 Ok((rules, held, bots))
             });
             let (rules, held, bots) = match rules {
@@ -223,6 +225,7 @@ pub(crate) fn when_words(rule: &Value) -> String {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
         "asked" => format!("When someone asks {}", s("bot")),
+        "once" => "Once".to_owned(),
         "pr" => pr_words(s("pr"), s("project")) + &again_words(s("again")),
         "ticket" if rule.get("changes").is_some() => {
             format!("{} if tickets changed", cron_words(s("changes")))

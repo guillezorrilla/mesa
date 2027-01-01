@@ -93,7 +93,9 @@ export function describeAutomation(rule: AutomationRule): string {
             ? ticketWords(rule)
             : rule.when === 'asked'
               ? `When ${rule.bot} is asked on a ticket or a pull request in ${rule.project}`
-              : `When a session becomes ${rule.state}`;
+              : rule.when === 'once'
+                ? 'Once'
+                : `When a session becomes ${rule.state}`;
   const action = rule.monitor
     ? `ask ${rule.bot} to ${monitorWords(rule.monitor)}`
     : {

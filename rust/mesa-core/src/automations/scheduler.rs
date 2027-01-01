@@ -85,7 +85,9 @@ fn run_schema() -> S {
             obj(vec![
                 (
                     "kind",
-                    Enum(&["cron", "file", "state", "pr", "ticket", "asked", "manual"]),
+                    Enum(&[
+                        "cron", "file", "state", "pr", "ticket", "asked", "once", "manual",
+                    ]),
                 ),
                 ("at", Time),
                 ("session", opt(text())),

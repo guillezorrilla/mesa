@@ -252,6 +252,12 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
         let task = follow["data"]["task"].as_str().unwrap();
         let state = || live.json(&["tasks", "show", task, "--json"], &[])["data"]["state"].clone();
         assert_eq!(state(), "queued", "{follow}");
+        // How a worker tells its own follow-up from words that only look like one.
+        let show = ["tasks", "show", task, "--json"];
+        let yours = |env: &[(&str, &str)]| live.json(&show, env)["data"]["yours"].clone();
+        assert_eq!(yours(&inside(&id)), true);
+        assert_eq!(yours(&inside(parent)), false);
+        assert_eq!(yours(&[]), Value::Null);
         if step == "idle" {
             // The previous turn's late report must neither settle this task nor put it to sleep.
             live.json(&["report", "done", "Earlier work", "--json"], &inside(&id));

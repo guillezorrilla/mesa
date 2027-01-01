@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::automations::holder::{WAITING, to_holder};
 use crate::automations::run_event::{event_of, with_event};
 use crate::bots::goals::wake;
+use crate::bots::waits::wake as waits;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -70,7 +71,12 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             cost: None,
         }
     };
+    let kept = rule["bot"]
+        .as_str()
+        .and_then(|bot| crate::bots::store::get(call, bot).ok())
+        .and_then(|bot| crate::bots::projects::keep(&bot, project, "run a rule").err());
     let built = match (rule["preset"].as_str(), rule["bot"].as_str()) {
+        _ if kept.is_some() => kept.map(Err),
         (Some(preset), Some(bot)) => Some(wake::prompt(call, bot, preset)),
         // Its ticket is read once the bot can take it.
         (None, Some(bot)) if run["trigger"]["kind"] == "asked" => Some(
@@ -183,7 +189,8 @@ fn scope(project: &str) -> Option<&str> {
     Some(project).filter(|p| *p != crate::sessions::record::store::GENERAL_PROJECT)
 }
 
-/// The `ask` action: the rule's prompt to its bot, once the bot's Home can take it.
+/// The `ask` action: the rule's prompt to its bot, once the bot's Home can take it, or the chat that
+/// made a wait.
 fn ask(
     call: &Call,
     run: &Value,
@@ -194,11 +201,15 @@ fn ask(
     let rule = &run["rule"];
     let bot = rule["bot"].as_str()?;
     let check = rule.get("monitor").map(|_| run);
-    if check.is_none()
-        && let Err(failure) = crate::automations::to_bot::ready(call, bot, None)
-    {
-        return Some(Err(failure));
-    }
+    let ready = match rule["when"] == "once" {
+        true => waits::ready(call, run),
+        false if check.is_some() => Ok(None),
+        false => crate::automations::to_bot::ready(call, bot, None).map(|()| None),
+    };
+    let chat = match ready {
+        Ok(chat) => chat,
+        Err(failure) => return Some(Err(failure)),
+    };
     if let Err(failure) = gate(call, rule, approved, text, bot, decisions)? {
         return Some(Err(failure));
     }
@@ -211,9 +222,17 @@ fn ask(
     } else {
         None
     };
-    let mut asked = crate::cli::output::quietly(|| {
-        crate::automations::to_bot::ask(call, bot, text, approved, check)
+    let mut asked = crate::cli::output::quietly(|| match &chat {
+        Some(chat) => waits::tell(call, chat, text, approved),
+        None => crate::automations::to_bot::ask(call, bot, text, approved, check),
     });
+    // Its Home was started and took nothing yet: a wait comes once, so it is sent when that can.
+    if rule["when"] == "once"
+        && let Err(failure) = &mut asked
+        && failure.code == "timeout"
+    {
+        failure.code = crate::automations::holder::WAITING;
+    }
     if let (Ok((result, _)), Some(key)) = (&mut asked, monitor_key) {
         result["monitorKey"] = json!(key);
     }

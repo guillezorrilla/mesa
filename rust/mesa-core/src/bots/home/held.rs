@@ -144,7 +144,8 @@ pub(crate) fn waiting(call: &Call, bot: &Value) -> Result<Vec<Value>, Failure> {
         let rule = &run["rule"];
         let asked = run["trigger"]
             .get("excerpt")
-            .or(run["trigger"].get("ticket"));
+            .or(run["trigger"].get("ticket"))
+            .filter(|_| rule["when"] != "once");
         let text = asked.or(rule.get("prompt")).or(rule.get("preset"));
         waiting.push(json!({"kind": "run", "text": text, "from": rule["name"],
             "since": run["trigger"]["at"], "run": run["id"]}));

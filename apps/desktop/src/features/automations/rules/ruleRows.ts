@@ -31,7 +31,9 @@ export function ruleRows(rules: AutomationRule[], runs: AutomationRun[]) {
   const reviews = rules.filter((r) => r.project === ADVISED_PROJECTS);
   for (const run of runs) {
     const active = reviews.find((r) => sameRule(r, run.rule));
-    row(active ?? run.rule, true).runs.push(run);
+    // Each wait of a bot runs once by a rule of its own: together they are one row.
+    const waits = run.rule.when === 'once' && { ...run.rule, name: `Waits of ${run.rule.bot}` };
+    row(active ?? (waits || run.rule), true).runs.push(run);
   }
   return [...rows.values()];
 }

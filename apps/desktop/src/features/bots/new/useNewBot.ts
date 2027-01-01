@@ -68,6 +68,7 @@ export function useNewBot(props: {
   const [templates, setTemplates] = useState<BotTemplates>();
   /** Where the first choice was, kept once it is changed, for that choice alone. */
   const [held, setHeld] = useState<{ key: string; project: string }>();
+  const [picks, setOthers] = useState<readonly string[]>([]);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
   const known = templates?.templates ?? props.bots.catalog ?? [];
@@ -169,6 +170,13 @@ export function useNewBot(props: {
     item,
     project,
     setProject,
+    /** The other projects it works on, for a start that can have them. */
+    others:
+      // An advisor's are those it advises.
+      !general && !advisor && (choice?.kind === 'scratch' || choice?.kind === 'template')
+        ? picks.filter((name) => name !== project)
+        : undefined,
+    setOthers,
     choose,
     /** The name as it is in its field, and the slug it gives. */
     typed,

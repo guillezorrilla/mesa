@@ -72,7 +72,9 @@ export function AutomationRuleDialog(props: RuleProps) {
 function RuleDialog(props: RuleProps) {
   const was = props.rule;
   const from = was ?? props.start;
-  const [when, setWhen] = useState<When>(!from?.when || from.when === 'asked' ? 'cron' : from.when);
+  const [when, setWhen] = useState<When>(
+    !from?.when || from.when === 'asked' || from.when === 'once' ? 'cron' : from.when,
+  );
   const initial = from?.changes ?? from?.cron ?? '0 9 * * *';
   const [schedule, setSchedule] = useState(initial);
   const [pr, setPr] = useState<PrEvent>(from?.pr ?? 'check-failed');

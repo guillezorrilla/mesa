@@ -9,12 +9,13 @@ import { nextAt, stamp } from '../../when';
 const LINK =
   'font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring';
 
-/** What changed since a finding was reported: how it ended, that it came back, and its fix. */
+/** What an item waits for, and what changed since a finding was reported: how it ended, that it came
+ * back, and its fix. */
 export function FindingNews({ item }: { item: BotItem }) {
   const now = useNow();
   const navigate = useNavigate();
   const openItem = useOpenItem();
-  const { fix, cameBack, confirmed, unconfirmed, snoozedUntil, duplicateOf } = item;
+  const { fix, cameBack, confirmed, unconfirmed, snoozedUntil, duplicateOf, waiting } = item;
   if (item.group === 'closed')
     return item.reason || duplicateOf ? (
       <div className="space-y-1.5 leading-relaxed">
@@ -30,9 +31,14 @@ export function FindingNews({ item }: { item: BotItem }) {
         {item.reason && <p className="whitespace-pre-wrap break-words">{item.reason}</p>}
       </div>
     ) : null;
-  if (!fix && !cameBack && !confirmed && !unconfirmed && !snoozedUntil) return null;
+  if (!fix && !cameBack && !confirmed && !unconfirmed && !snoozedUntil && !waiting) return null;
   return (
     <div className="space-y-1.5 leading-relaxed">
+      {waiting && (
+        <p className="break-words">
+          {waiting.reason}. Then: {waiting.note}
+        </p>
+      )}
       {cameBack && (
         <p className="break-words">
           Came back {stamp(cameBack.at, now)}: {cameBack.text}

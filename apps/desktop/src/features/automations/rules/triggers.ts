@@ -15,8 +15,8 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-/** What a person's rule starts on: `asked` is Mesa's own. */
-export type When = Exclude<AutomationRule['when'], 'asked'>;
+/** What a person's rule starts on: `asked` and `once` are Mesa's own. */
+export type When = Exclude<AutomationRule['when'], 'asked' | 'once'>;
 export type PrEvent = NonNullable<AutomationRule['pr']>;
 
 /** What starts a rule: its word, its mark and where it is read from. */

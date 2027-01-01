@@ -21,6 +21,10 @@ export type Bot = {
   agent: Agent;
   /** Where its chat runs; none in General. */
   project?: string;
+  /** The others it works on. */
+  otherProjects?: string[];
+  /** Mesa refuses it a worker, a rule or a ticket change in any project but its own. */
+  onlyProjects?: boolean;
   model?: string;
   effort?: string;
   permissionMode: BotMode;
@@ -33,6 +37,8 @@ export type Bot = {
   /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;
   showInSessions: boolean;
+  /** Its place among the pinned ones, which every list starts with. */
+  pin?: number;
   /** Its notices stay unread in the Inbox with no banner, sound or phone push. */
   muted: boolean;
   /** The advisor it and its sessions ask and check with (CONTEXT.md, Advisor). */
@@ -78,6 +84,8 @@ export type BotDetail = Bot & {
   goals: BotGoal[];
   /** What a pause holds back, oldest first. */
   waiting: BotWaiting[];
+  /** What it waits for once, the next to end first. */
+  waits: BotWait[];
   proactive: Record<BotPreset, BotProactive>;
   asks: BotAsks;
   /** Its rules and its presets', each with how it is doing. */
@@ -107,6 +115,29 @@ export type BotProactive = BotRuns & {
 
 export type BotWaiting = { kind: 'message' | 'run'; text: string; from: string; since: string };
 
+/** What a bot waits for once, a time or something on a pull request, then gets `note` as its prompt. */
+export type BotWait = {
+  id: string;
+  for: 'time' | 'checks' | 'review' | 'comment' | 'closed';
+  note: string;
+  /** What it waits for, in words. */
+  reason: string;
+  /** When a wait for a time is over. */
+  at?: string;
+  pr?: number;
+  url?: string;
+  expiresAt?: string;
+  /** The item it holds up, by its task's id and its number. */
+  item?: string;
+  number?: number;
+  /** The session that made it; none when the person did. */
+  session?: string;
+  createdAt: string;
+  /** How it ended and why the bot is not told yet, once it is over. */
+  ended?: string;
+  held?: string;
+};
+
 /** Where a bot can be asked, and what asks it there. */
 export type BotAsks = {
   on: boolean;
@@ -115,7 +146,10 @@ export type BotAsks = {
   /** What a comment that asks it starts with, `@mesa scout`. */
   mention: string;
   askers: string[];
+  /** Those of its main project. */
   places: BotPlace[];
+  /** Those each of its other projects uses. */
+  others?: { project: string; places: BotPlace[] }[];
   /** Why nothing asks it anywhere, when that is so. */
   reason?: string;
 };
@@ -175,6 +209,8 @@ export type BotGoal = {
 /** What `mesa bots set --check` says of a change: when each field applies, and which need a yes. */
 export type BotCheck = {
   changes: { key: string; applies: 'now' | 'next-session'; unchanged?: string[] }[];
+  /** Its rules for another project, which no longer run as it is kept to its own; once set. */
+  stopped?: string[];
   widens: string[];
 };
 

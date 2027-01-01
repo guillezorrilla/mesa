@@ -1,6 +1,7 @@
 //! One bot's sessions never control another's: what `mesa` refuses when a bot's session runs it.
 
 use crate::bots::crew::{self, Crew};
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -78,6 +79,16 @@ const PERSONS: &[(&str, &str)] = &[
 const MILESTONES: &str =
     "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";
 
+/// What changes the tickets a project follows.
+const FOLLOWS: &[&str] = &[
+    "tickets follow",
+    "tickets tracker",
+    "tickets unfollow",
+    "tickets views add",
+    "tickets views remove",
+    "tickets views rename",
+];
+
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     crate::bots::advisor::link::guard(call)?;
@@ -97,7 +108,19 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
             | "bots reports"
             | "bots show"
             | "bots usage"
+            | "bots waits"
+            | "bots waits add"
+            | "bots waits cancel"
     );
+    // What its projects follow is what it may change (tickets/kept.rs).
+    if FOLLOWS.contains(&name)
+        && let Some(bot) = projects::kept_caller(call)?
+    {
+        return Err(projects::outside(
+            &bot,
+            "change the ticket views its projects follow",
+        ));
+    }
     let target = if to_bot {
         call.one("name")
     } else {

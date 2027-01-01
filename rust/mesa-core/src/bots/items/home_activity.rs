@@ -143,6 +143,7 @@ fn source_and_event(rule: &Value, trigger: &Value) -> (&'static str, Option<Stri
             let place = crate::bots::asks::settings::name_of(text("source"));
             (place, Some(format!("Asked on {on}")))
         }
+        "once" => ("Wait", Some(crate::bots::waits::wake::outcome(trigger))),
         "file" => {
             let file = rule["file"].as_str().unwrap_or_default();
             ("File", Some(format!("{file} changed")))

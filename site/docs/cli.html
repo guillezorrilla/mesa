@@ -464,12 +464,15 @@
 </ul>
 <p>Example: <code>mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json</code></p>
 <h2 id="bots">bots</h2>
-<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
+<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--other-projects &lt;string&gt;] [--only-projects &lt;string&gt;] [--like &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
 <p>Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/&lt;name&gt;.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins</p>
 <ul>
 <li><code>--goal &lt;string&gt;</code>: Its first standing goal, such as &quot;Keep the tests steady&quot;</li>
 <li><code>--purpose &lt;string&gt;</code>: What the bot is for, in your words; it goes in its vault note</li>
-<li><code>--project &lt;string&gt;</code>: The project it works on; default: none (General)</li>
+<li><code>--project &lt;string&gt;</code>: The project it works on, where its chat runs; default: none (General)</li>
+<li><code>--other-projects &lt;string&gt;</code>: The other projects it works on, comma-separated. It is then kept to its projects, unless --only-projects false</li>
+<li><code>--only-projects &lt;string&gt;</code>: true or false: whether Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own</li>
+<li><code>--like &lt;string&gt;</code>: Copy the purpose, the settings and the rules (off) of this bot; never its memory, goals, chats, items, who may ask it or Slack channels. Its projects are those given here</li>
 <li><code>--avatar &lt;string&gt;</code>: Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has</li>
 <li><code>--agent &lt;string&gt;</code>: claude, codex or antigravity; default: the project mesa.yaml, else the profile default</li>
 <li><code>--model &lt;string&gt;</code>: The model of its Home session; default: the agent's own</li>
@@ -534,10 +537,10 @@
 <p>One bot: its settings, the purpose and numbered memory in its vault note, its Home session, the sessions under it that have not ended, its rules, its Heartbeat and check-ins with what each costs a week, what waits while it is paused, and under asks where it can be asked, by whom, and what keeps a place from asking</p>
 <p>Example: <code>mesa bots show scout</code></p>
 <h3 id="mesa-bots-set"><code>mesa bots set &lt;name&gt; [pairs...] [--check] [--widen]</code></h3>
-<p>Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.&lt;jira, github, clickup, linear or bitbucket&gt; (on or off: whether the label bot:&lt;name&gt;, or a comment that starts with @mesa &lt;name&gt;, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode</p>
+<p>Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.&lt;jira, github, clickup, linear or bitbucket&gt; (on or off: whether the label bot:&lt;name&gt;, or a comment that starts with @mesa &lt;name&gt;, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode</p>
 <ul>
 <li><code>--check</code>: Change nothing: say when each change would apply, and which need --widen</li>
-<li><code>--widen</code>: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen</li>
+<li><code>--widen</code>: Agree to a change that lets the bot do more without asking: Team lead, more workers, any project, or a permissionMode nearer trust than the one chosen</li>
 </ul>
 <p>Example: <code>mesa bots set scout maxWorkers 2 workerModel sonnet</code></p>
 <h3 id="mesa-bots-remove"><code>mesa bots remove &lt;name&gt; [--stop]</code></h3>
@@ -570,6 +573,12 @@
 <h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt;</code></h3>
 <p>Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command</p>
 <p>Example: <code>mesa bots chats close 3f9a1c2e</code></p>
+<h3 id="mesa-bots-pins"><code>mesa bots pins [names...] [--none]</code></h3>
+<p>The pinned bots, which come first in every list of them. With names, pin these in this order and no others</p>
+<ul>
+<li><code>--none</code>: Unpin every bot</li>
+</ul>
+<p>Example: <code>mesa bots pins scout daily-standup</code></p>
 <h3 id="mesa-bots-pause"><code>mesa bots pause &lt;name&gt; [more...] [--stop-workers]</code></h3>
 <p>Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed</p>
 <ul>
@@ -747,6 +756,22 @@
 <li><code>--blocked &lt;string&gt;</code>: A source it could not read, and the setup step</li>
 </ul>
 <p>Example: <code>mesa bots checked &quot;Read 4 builds on main, all passed&quot;</code></p>
+<h3 id="mesa-bots-waits"><code>mesa bots waits &lt;name&gt;</code></h3>
+<p>What a bot waits for once: a time, or something on a pull request, the next to end first; each ends by asking the bot its note in the chat that made it, and the run history keeps how it ended</p>
+<p>Example: <code>mesa bots waits scout</code></p>
+<h3 id="mesa-bots-waits-add"><code>mesa bots waits add &lt;name&gt; &lt;note&gt; [--at &lt;string&gt;] [--pr &lt;string&gt;] [--for &lt;string&gt;] [--days &lt;string&gt;] [--item &lt;string&gt;]</code></h3>
+<p>Have a bot wait once and then get the note as its prompt: at a time, or when a pull request's checks finish, it gets a review or a comment, or it merges or closes; a bot adds its own. At most 10 are open at once, and a bot waits on one pull request at most 4 times with no word from the person</p>
+<ul>
+<li><code>--at &lt;string&gt;</code>: A local time, &quot;YYYY-MM-DD HH:MM&quot;</li>
+<li><code>--pr &lt;string&gt;</code>: The link of a pull request on GitHub or Bitbucket, with --for</li>
+<li><code>--for &lt;string&gt;</code>: What of the pull request: checks, review, comment or closed</li>
+<li><code>--days &lt;string&gt;</code>: With --pr, how many days until it expires and the bot is told so, 1 to 30; default 7</li>
+<li><code>--item &lt;string&gt;</code>: The bot's item it holds up, by number or id, which shows as waiting</li>
+</ul>
+<p>Example: <code>mesa bots waits add scout &quot;Fix what failed, or ask for a review&quot; --pr https://github.com/acme/web/pull/7 --for checks</code></p>
+<h3 id="mesa-bots-waits-cancel"><code>mesa bots waits cancel &lt;name&gt; &lt;wait&gt;</code></h3>
+<p>End a wait of a bot before its time, with nothing sent to the bot</p>
+<p>Example: <code>mesa bots waits cancel scout a1b2c3d4</code></p>
 <h3 id="mesa-bots-remember"><code>mesa bots remember [words...]</code></h3>
 <p>Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out</p>
 <p>Example: <code>mesa bots remember scout &quot;tide heights are in metres&quot;</code></p>

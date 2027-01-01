@@ -214,6 +214,11 @@ fn run(call: &Call, session: &Map<String, Value>, name: &str, args: &Value) -> O
             {
                 return Some(code);
             }
+            if let Err(failure) =
+                crate::bots::projects::keep_caller(call, &project, "read the vault's overview")
+            {
+                return Some(failure.answer(true));
+            }
             let dir = crate::profile::context::path_of(call, "sessions");
             let vault = config["vault"].as_str().unwrap_or_default();
             let answered = if name == "project_context" {

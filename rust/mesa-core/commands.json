@@ -1031,7 +1031,19 @@
         },
         "project": {
           "type": "string",
-          "description": "The project it works on; default: none (General)"
+          "description": "The project it works on, where its chat runs; default: none (General)"
+        },
+        "other-projects": {
+          "type": "string",
+          "description": "The other projects it works on, comma-separated. It is then kept to its projects, unless --only-projects false"
+        },
+        "only-projects": {
+          "type": "string",
+          "description": "true or false: whether Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own"
+        },
+        "like": {
+          "type": "string",
+          "description": "Copy the purpose, the settings and the rules (off) of this bot; never its memory, goals, chats, items, who may ask it or Slack channels. Its projects are those given here"
         },
         "avatar": {
           "type": "string",
@@ -1221,7 +1233,7 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
@@ -1233,7 +1245,7 @@
         },
         "widen": {
           "type": "boolean",
-          "description": "Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen"
+          "description": "Agree to a change that lets the bot do more without asking: Team lead, more workers, any project, or a permissionMode nearer trust than the one chosen"
         }
       },
       "example": "mesa bots set scout maxWorkers 2 workerModel sonnet"
@@ -1317,6 +1329,20 @@
         "session"
       ],
       "example": "mesa bots chats close 3f9a1c2e"
+    },
+    {
+      "name": "bots pins",
+      "summary": "The pinned bots, which come first in every list of them. With names, pin these in this order and no others",
+      "args": [
+        "names..."
+      ],
+      "flags": {
+        "none": {
+          "type": "boolean",
+          "description": "Unpin every bot"
+        }
+      },
+      "example": "mesa bots pins scout daily-standup"
     },
     {
       "name": "bots pause",
@@ -1935,6 +1961,54 @@
         }
       },
       "example": "mesa bots checked \"Read 4 builds on main, all passed\""
+    },
+    {
+      "name": "bots waits",
+      "summary": "What a bot waits for once: a time, or something on a pull request, the next to end first; each ends by asking the bot its note in the chat that made it, and the run history keeps how it ended",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots waits scout"
+    },
+    {
+      "name": "bots waits add",
+      "summary": "Have a bot wait once and then get the note as its prompt: at a time, or when a pull request's checks finish, it gets a review or a comment, or it merges or closes; a bot adds its own. At most 10 are open at once, and a bot waits on one pull request at most 4 times with no word from the person",
+      "args": [
+        "name",
+        "note"
+      ],
+      "flags": {
+        "at": {
+          "type": "string",
+          "description": "A local time, \"YYYY-MM-DD HH:MM\""
+        },
+        "pr": {
+          "type": "string",
+          "description": "The link of a pull request on GitHub or Bitbucket, with --for"
+        },
+        "for": {
+          "type": "string",
+          "description": "What of the pull request: checks, review, comment or closed"
+        },
+        "days": {
+          "type": "string",
+          "description": "With --pr, how many days until it expires and the bot is told so, 1 to 30; default 7"
+        },
+        "item": {
+          "type": "string",
+          "description": "The bot's item it holds up, by number or id, which shows as waiting"
+        }
+      },
+      "example": "mesa bots waits add scout \"Fix what failed, or ask for a review\" --pr https://github.com/acme/web/pull/7 --for checks"
+    },
+    {
+      "name": "bots waits cancel",
+      "summary": "End a wait of a bot before its time, with nothing sent to the bot",
+      "args": [
+        "name",
+        "wait"
+      ],
+      "example": "mesa bots waits cancel scout a1b2c3d4"
     },
     {
       "name": "bots remember",
