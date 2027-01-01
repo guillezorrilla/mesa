@@ -137,6 +137,26 @@ test('a Slack thread is no worker and no Home, and one resumed shows once', () =
   expect(botActivity(bot, [home(), asleep], NOW).threads).toEqual([]);
 });
 
+test('a separate chat is no worker and no Home, and a closed or continued one is out of sight', () => {
+  const chat = (id: string, extra: Extra = {}) =>
+    managedRow(id, { bot: 'scout', botChat: true, name: 'Boats', ...in_('working', 1), ...extra });
+  const rows = [
+    home(),
+    chat('cccccccc', { ...in_('idle', 9), sleeping: { at: ago(8), closed: true } }),
+    chat('dddddddd', { ...in_('done', 9), endedAt: ago(8), resumedBy: 'eeeeeeee' }),
+    // The one it went on in is archived, so it is not here.
+    chat('ffffffff', { ...in_('idle', 9), resumedBy: 'abababab' }),
+    chat('acacacac', {
+      ...in_('idle', 9),
+      events: [{ type: 'handoff', at: ago(9), to: 'adadadad', note: 'acacacac.md' }],
+    }),
+    chat('eeeeeeee', { resumedFrom: 'dddddddd' }),
+  ];
+  const activity = botActivity(bot, rows, NOW);
+  expect(activity).toMatchObject({ home: { id: 'aaaaaaaa' }, workers: [], line: '1 working' });
+  expect(activity.chats.map(({ id }) => id)).toEqual(['eeeeeeee']);
+});
+
 test('a worker that finished stays for an hour, and another bot has none of it', () => {
   const finished = { alive: false, endedAt: ago(1) };
   const rows = [

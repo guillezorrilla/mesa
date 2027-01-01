@@ -94,6 +94,7 @@ pub(crate) fn agent_row(s: &Value) -> Value {
     put("parent", given("parent").filter(|_| managed));
     put("bot", given("bot").filter(|_| managed));
     put("slack", given("slack").filter(|_| managed));
+    put("botChat", given("botChat").filter(|_| managed));
     // labels.ts `sessionBranch`.
     let branch = [
         &s["gitBranch"],

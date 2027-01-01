@@ -392,7 +392,8 @@ const SessionRecordFields = z.strictObject({
    * Put to sleep at `at` (CONTEXT.md, Sleeping session): its agent quit to free its process, the
    * record kept as it was, until `mesa wake` resumes the conversation in the same session.
    */
-  sleeping: z.strictObject({ at: z.string() }).optional(),
+  /** A chat the person closed sleeps `closed` until something wakes it (CONTEXT.md, Separate chat). */
+  sleeping: z.strictObject({ at: z.string(), closed: z.literal(true).optional() }).optional(),
   /**
    * Its turn ended on a usage limit at `at` (CONTEXT.md, Limited session), and the limit resets
    * at `resets` when the agent said when; cleared at its next turn's end or prompt.

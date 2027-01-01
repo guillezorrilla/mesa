@@ -8,11 +8,9 @@ import { useEffect, useEffectEvent, useRef } from 'react';
  */
 export function useWakeShown(row: TreeRow | undefined, wake: (id: string) => unknown) {
   const woken = useRef<string | undefined>(undefined);
-  // Retired checks stay readable without restarting an agent on every dispatch.
-  const sleep =
-    row?.managed && !(row.bot && row.automation) && asleep(row)
-      ? `${row.id}@${row.sleeping?.at}`
-      : undefined;
+  // Retired checks and closed chats stay readable without starting an agent.
+  const kept = row?.managed && (row.sleeping?.closed || (row.bot && row.automation));
+  const sleep = row?.managed && !kept && asleep(row) ? `${row.id}@${row.sleeping?.at}` : undefined;
   const wakeNow = useEffectEvent(wake);
   useEffect(() => {
     if (!sleep || !row || woken.current === sleep) return;

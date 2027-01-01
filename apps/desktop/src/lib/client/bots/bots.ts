@@ -199,6 +199,28 @@ export const botsCommands = {
     name,
     text,
   ]),
+  /** Another chat with it, for one job, given its first message. */
+  'bots.chatStart': commandWith<
+    { name: string; text: string; title?: string; yes?: boolean },
+    { session: string; title: string; warning?: string }
+  >(({ name, text, title, yes }) => [
+    'bots',
+    'chats',
+    'start',
+    ...(title ? [`--title=${title}`] : []),
+    ...(yes ? ['--yes'] : []),
+    '--',
+    name,
+    text,
+  ]),
+  /** A separate chat closed, its history kept. */
+  'bots.chatClose': commandWith<{ id: string }, { session: string }>(({ id }) => [
+    'bots',
+    'chats',
+    'close',
+    '--',
+    id,
+  ]),
   // Reads the transcripts first, as `usage.list` does.
   'bots.usage': {
     ...commandWith<{ name: string; days: 1 | 7 | 30 }, BotUsage>(({ name, days }) => [

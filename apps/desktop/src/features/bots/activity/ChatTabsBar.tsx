@@ -7,7 +7,9 @@ import type { ChatTabs } from './useChatTabs';
 
 /** The bot's Home chat and the runs opened beside it, under the session bar; none open, no bar. */
 export function ChatTabsBar({ session, tabs }: { session: string; tabs: ChatTabs }) {
-  const bot = useBotsContext()?.ofSession(session);
+  const bots = useBotsContext();
+  const bot = bots?.ofSession(session);
+  const row = bots?.sessions.find(({ id }) => id === session);
   if (!tabs.tabs.length) return null;
   const tab = (current: boolean, onShow: () => void, inside: ReactNode) => (
     <button
@@ -32,7 +34,9 @@ export function ChatTabsBar({ session, tabs }: { session: string; tabs: ChatTabs
         () => tabs.show(),
         <>
           {bot && <BotAvatar avatar={bot.avatar} size={16} />}
-          <span className="whitespace-nowrap">Home chat</span>
+          <span className="max-w-48 truncate">
+            {row?.managed && row.botChat ? row.name : 'Home chat'}
+          </span>
         </>,
       )}
       {tabs.tabs.map(({ id, name }) => (
