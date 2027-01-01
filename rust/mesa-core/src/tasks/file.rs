@@ -36,6 +36,9 @@ pub fn unknown(
             if found["state"] != "failed" && found["state"] != "cancelled" {
                 return Change::Fail(state_error(&found, "retry", "failed or cancelled"));
             }
+            if let Err(failure) = crate::bots::items::outcome::may_return(&found) {
+                return Change::Fail(failure);
+            }
             retried(found)
         } else {
             if !is_open(&found) {
@@ -87,6 +90,7 @@ pub(crate) fn retried(task: Value) -> Value {
             row["status"] = json!("unchecked");
         }
     }
+    crate::bots::items::outcome::forget(&mut next);
     next["state"] = json!("pending");
     next
 }

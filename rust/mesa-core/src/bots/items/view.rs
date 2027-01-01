@@ -155,6 +155,9 @@ impl View {
         if let Some(fix) = items::fix::standing(&self.crew, item) {
             row["fix"] = fix;
         }
+        if items::fix::pending(item) {
+            row["fixPending"] = json!(true);
+        }
         if let Some(back) = items::outcome::came_back(item) {
             row["cameBack"] = back;
         }
@@ -181,7 +184,7 @@ fn line(row: &Value) -> String {
     );
     // Whoever compares what it sees now with what was closed needs to know why.
     if row["group"] == "closed" && row["reason"].is_string() {
-        line.push_str(&format!("  ({})", text("reason")));
+        line.push_str(&format!("  ({})", activity::line(&row["reason"])));
     }
     if row["fix"].is_object() {
         line.push_str(&format!("  ({})", items::fix::line(&row["fix"])));

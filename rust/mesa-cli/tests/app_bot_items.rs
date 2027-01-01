@@ -632,8 +632,15 @@ fn a_finding_says_how_it_ended_and_comes_back_with_its_history() {
         "{said}"
     );
     let set = ["bots", "items", "set", "1", "state", "pending"];
-    let (_, why) = refused(&live, &set, &bot);
-    assert!(why.contains("was discarded"), "{why}");
+    let id = ended["id"].as_str().unwrap();
+    for undo in [
+        &set[..],
+        &["bots", "items", "set", "1", "state", "succeeded"],
+        &["tasks", "retry", id],
+    ] {
+        let (_, why) = refused(&live, undo, &bot);
+        assert!(why.contains("was discarded"), "{undo:?}: {why}");
+    }
     let back = mesa(&live, &set, &[]);
     assert_eq!(
         (&back["group"], back.get("outcome")),
@@ -686,17 +693,25 @@ esac
         )
     };
     let show = |id: &str| mesa(&live, &["bots", "items", "show", id], &[]);
-    let worktree = json!({"path": "/x", "branch": "fix/gauge", "base": "main"});
-    live.session(
-        "fixr0001",
-        json!({"worktree": worktree, "project": "lantern-cove"}),
-    );
+    // Its agent renamed the branch, then handed off.
+    let worktree = json!({"path": "/x", "branch": "session/x", "base": "main"});
+    let first = json!({"worktree": worktree, "gitBranch": "fix/gauge", "project": "lantern-cove"});
+    live.session("fixr0001", first.clone());
     let fix = ["bots", "items", "fix", "1", "fixr0001"];
     assert_eq!(
         mesa(&live, &fix, &[])["fix"],
         json!({"state": "started", "session": "fixr0001"})
     );
     forge(None);
+    let mut ended = first.clone();
+    ended["endedAt"] = json!("2026-01-01T10:00:00.000Z");
+    live.session("fixr0001", ended);
+    let gone = show("1");
+    assert_eq!((gone.get("fix"), &gone["fixPending"]), (None, &json!(true)));
+    let mut next = first;
+    next["handoffFrom"] = json!("fixr0001");
+    live.session("fixr0002", next);
+    assert_eq!(show("1")["fix"]["session"], "fixr0002");
     assert_eq!(fixes()["fixes"][0]["fix"]["state"], "started");
     forge(Some("OPEN"));
     assert_eq!(
@@ -720,7 +735,20 @@ esac
         (&json!("findings"), &merged)
     );
 
-    // One that comes back was not fixed by it.
+    // A fix after the merged one is the one that counts.
+    live.session(
+        "fixr0003",
+        json!({"gitBranch": "main", "project": "lantern-cove"}),
+    );
+    let again = mesa(&live, &["bots", "items", "fix", "1", "fixr0003"], &[]);
+    assert_eq!(again["fix"]["session"], "fixr0003");
+    assert_eq!(
+        fixes()["fixes"][0]["fix"]["state"],
+        "started",
+        "main is no fix"
+    );
+
+    // One that comes back was not fixed by what merged; what goes on is kept.
     let close = [
         "bots",
         "items",
@@ -733,7 +761,7 @@ esac
     ];
     assert!(mesa(&live, &close, &[]).get("fix").is_none());
     let reopen = ["bots", "items", "reopen", "1", "--reason", "Run 10 failed"];
-    assert!(mesa(&live, &reopen, &[]).get("fix").is_none());
+    assert_eq!(mesa(&live, &reopen, &[])["fix"]["session"], "fixr0003");
 
     // A pull request made elsewhere is named by hand; another page is not one.
     let link = ["bots", "items", "link", "1", url, "--fix"];

@@ -74,7 +74,7 @@ pub(super) fn end(item: &mut Value, call: &Call) -> Result<(), Failure> {
 }
 
 /// Refuses a session that would undo a discard without saying what is new.
-pub(super) fn may_return(item: &Value) -> Result<(), Failure> {
+pub(crate) fn may_return(item: &Value) -> Result<(), Failure> {
     if !discarded(item) || activity::actor() == activity::PERSON {
         return Ok(());
     }
@@ -86,12 +86,11 @@ pub(super) fn may_return(item: &Value) -> Result<(), Failure> {
 }
 
 /// Takes from `item`, open again, what only its last end said.
-pub(super) fn forget(item: &mut Value) {
+pub(crate) fn forget(item: &mut Value) {
     if let Some(item) = item.as_object_mut() {
         item.shift_remove("outcome");
-        // A fix that merged before it came back did not hold.
-        item.shift_remove("fixes");
     }
+    super::fix::drop_merged(item);
 }
 
 /// `mesa bots items reopen`: the closed item open again with its history, and why.
@@ -112,7 +111,6 @@ pub(super) fn reopen(call: &Call) -> Result<ExitCode, Failure> {
         }
         let was = tasks[at]["state"].clone();
         tasks[at] = retried(tasks[at].clone());
-        forget(&mut tasks[at]);
         let mut tasks = with_states(tasks);
         let mut entry = json!({"at": crate::shared::state::now_iso(), "kind": "state",
             "by": activity::actor(), "from": was, "to": tasks[at]["state"]});

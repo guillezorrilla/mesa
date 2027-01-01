@@ -256,12 +256,13 @@ fn close(item: &mut Value, state: &str, reason: Option<String>) {
 
 fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure> {
     free(item)?;
+    if item["state"] != state {
+        outcome::may_return(item)?;
+    }
     match state {
         "pending" if is_open(item) => {}
         "pending" => {
-            outcome::may_return(item)?;
             *item = retried(item.clone());
-            outcome::forget(item);
         }
         "running" if item["state"] == "running" => {}
         "running" => {

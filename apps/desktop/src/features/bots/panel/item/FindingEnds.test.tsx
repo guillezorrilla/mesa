@@ -97,7 +97,7 @@ test.each<[string, Partial<BotItem>, string, string]>([
 });
 
 test('a fix in review is read again and shows in the list; a merged one is settled', async () => {
-  const { asked } = await show({ fix: { state: 'open', url: URL } });
+  const { asked } = await show({ fix: { state: 'open', url: URL }, fixPending: true });
   expect(group('Findings')?.textContent).toContain('Fix in review: web#12');
   expect(asked('bots items fixes')).toHaveLength(1);
   const merged = await show({ fix: { state: 'merged', url: URL, at: AT } });

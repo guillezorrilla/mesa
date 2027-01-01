@@ -43,6 +43,8 @@ export type BotItem = {
   reason?: string;
   outcome?: FindingOutcome;
   fix?: FindingFix;
+  /** GitHub or Bitbucket may have news of a fix, which `mesa bots items fixes` reads. */
+  fixPending?: boolean;
   /** It was closed and is open again, with what was seen. */
   cameBack?: { at: string; text: string };
   follows?: string;

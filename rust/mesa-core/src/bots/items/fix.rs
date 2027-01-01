@@ -12,6 +12,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::prs::checks::{Which, read};
 use crate::prs::reach::{Reached, link::of_url, reached};
+use crate::sessions::board::pull_requests::branch_of;
 use crate::shared::formats::schema::{Enum, S, Time, list, obj, opt, text};
 use crate::tasks::activity;
 use crate::tasks::commands::{change, peek};
@@ -33,9 +34,17 @@ fn fixes(item: &Value) -> &[Value] {
     item["fixes"].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// The branch a session's fix is on: every session in the project's own folder is on the main one.
 fn branch(record: &Value) -> Option<&str> {
-    let own = record["worktree"]["branch"].as_str();
-    own.or(record["gitBranch"].as_str())
+    branch_of(record)
+        .into_iter()
+        .chain(record["worktree"]["branch"].as_str())
+        .find(|b| !["", "main", "master"].contains(b))
+}
+
+/// The record of the session that carries on `fix` now.
+fn at_work<'a>(crew: &'a Crew, fix: &'a Value) -> Option<&'a Value> {
+    crew.record(crew.heir(fix["session"].as_str()?))
 }
 
 /// `mesa bots items fix`: `session` works on a fix of `item`.
@@ -71,39 +80,44 @@ pub(super) fn by_pull_request(item: &mut Value, url: &str) -> Result<(), Failure
     Ok(())
 }
 
-/// Where the fix of the open `item` stands: `merged`, which a check has yet to prove, `open` in
-/// review, or `started` in a session still there.
+/// Where the fix of the open `item` stands, by the newest that still counts: `merged`, which a check
+/// has yet to prove, `open` in review, or `started` in a session still there.
 pub(super) fn standing(crew: &Crew, item: &Value) -> Option<Value> {
     if is_closed(item) {
         return None;
     }
-    let all = fixes(item);
-    let last = |states: &[&str]| {
-        let state = |f: &&Value| f["state"].as_str().is_some_and(|s| states.contains(&s));
-        all.iter().rev().find(state)
-    };
-    if let Some(fix) = last(&["merged"]) {
-        return Some(json!({"state": "merged", "url": fix["url"], "at": fix["mergedAt"]}));
+    fixes(item).iter().rev().find_map(|fix| {
+        let url = &fix["url"];
+        match fix["state"].as_str() {
+            Some("merged") => Some(json!({"state": "merged", "url": url, "at": fix["mergedAt"]})),
+            Some("open" | "draft") => Some(json!({"state": "open", "url": url})),
+            // One linked and not read yet is taken to be open.
+            None if url.is_string() => Some(json!({"state": "open", "url": url})),
+            _ => {
+                let record = at_work(crew, fix).filter(|r| r["endedAt"].is_null())?;
+                Some(json!({"state": "started", "session": record["id"]}))
+            }
+        }
+    })
+}
+
+/// Whether the forge may have news of a fix of the open `item`, also of one whose session ended.
+pub(super) fn pending(item: &Value) -> bool {
+    !is_closed(item) && fixes(item).iter().any(undecided)
+}
+
+/// Takes the fixes that merged from `item`, which came back: they did not hold.
+pub(super) fn drop_merged(item: &mut Value) {
+    if let Some(fixes) = item.get_mut("fixes").and_then(Value::as_array_mut) {
+        fixes.retain(undecided);
     }
-    // One linked and not read yet is taken to be open.
-    let unread = || {
-        all.iter()
-            .rev()
-            .find(|f| f["state"].is_null() && f["url"].is_string())
-    };
-    if let Some(fix) = last(&["open", "draft"]).or_else(unread) {
-        return Some(json!({"state": "open", "url": fix["url"]}));
-    }
-    let working = all.iter().rev().find(|f| {
-        let record = f["session"].as_str().and_then(|id| crew.record(id));
-        f["state"].is_null() && record.is_some_and(|r| r["endedAt"].is_null())
-    })?;
-    Some(json!({"state": "started", "session": working["session"]}))
 }
 
 /// The pull request of `fix` as the forge has it now: `{url, state}`; none when it has none yet.
 fn found(call: &Call, crew: &Crew, fix: &Value) -> Result<Option<Value>, Failure> {
-    let data = if let Some(url) = fix["url"].as_str() {
+    // A session may open another once its first was closed.
+    let replaced = fix["state"] == "closed" && fix["session"].is_string();
+    let data = if let Some(url) = fix["url"].as_str().filter(|_| !replaced) {
         let Some((provider, repo, number)) = of_url(url) else {
             return Ok(None);
         };
@@ -116,9 +130,10 @@ fn found(call: &Call, crew: &Crew, fix: &Value) -> Result<Option<Value>, Failure
         };
         read(&at, &Which::Number(number))?
     } else {
-        let record = fix["session"].as_str().and_then(|id| crew.record(id));
         // The agent may have renamed its branch since.
-        let now = record.and_then(branch).or(fix["branch"].as_str());
+        let now = at_work(crew, fix)
+            .and_then(branch)
+            .or(fix["branch"].as_str());
         let (Some(project), Some(branch)) = (fix["project"].as_str(), now) else {
             return Ok(None);
         };
@@ -128,7 +143,7 @@ fn found(call: &Call, crew: &Crew, fix: &Value) -> Result<Option<Value>, Failure
     Ok((!pr.is_null()).then(|| json!({"url": pr["url"], "state": pr["state"]})))
 }
 
-/// Whether a `fix` can still change at the forge.
+/// Whether a `fix` can still change at the forge: a closed pull request may open again.
 fn undecided(fix: &Value) -> bool {
     fix["state"] != "merged"
 }
