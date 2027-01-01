@@ -95,7 +95,7 @@ test('its items are in groups, none of them empty, and the filter leaves the pic
   expect(group('In progress')?.querySelector('[aria-label="New"]')).not.toBeNull();
   expect(group('Planned')?.querySelector('[aria-label="Planned"]')).not.toBeNull();
   expect(group('Findings')?.textContent).toContain('High tide alert');
-  expect(group('Findings')?.textContent).toContain('No work is queued');
+  expect(group('Findings')?.textContent).toContain('None of these starts work');
   expect(group('Planned')?.textContent).not.toContain('High tide alert');
   expect(group('Closed')?.querySelectorAll('li')).toHaveLength(3);
   await click(button('Show 11 more'));

@@ -5,7 +5,10 @@ Subcommands:
   bots items show <id>               One item, by its number or id: what done means, its workers, links, gates and what happened to it, oldest first
   bots items set <id> <key> <value>  Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
   bots items link <id> <url>         Link a pull request, a ticket or another page to an item, by its https URL
-  bots items close <id>              Close an item as done, or with --reason as not done (cancelled)
+  bots items fix <id> <session>      Note that a session works on the fix of an open finding, so its pull request is found by its branch
+  bots items fixes <name>            Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, and say which merged and wait for a passing check
+  bots items close <id>              Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended
+  bots items reopen <id>             Open a closed item again with its history, when what it reported came back; a session says why
   bots items seen <id>               Mark what happened to an item as seen, so it is unread no more; a person's command
 
 The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)

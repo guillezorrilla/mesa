@@ -1096,19 +1096,42 @@ Change an item's title, done (what done means), next (suggested step), kind (fin
 
 Example: `mesa bots items set 41 done "The chart and the table are in metres"`
 
-### `mesa bots items link <id> <url>`
+### `mesa bots items link <id> <url> [--fix]`
 
 Link a pull request, a ticket or another page to an item, by its https URL
 
+- `--fix`: This pull request fixes the finding, which then waits for a passing check once it merges
+
 Example: `mesa bots items link 41 https://github.com/acme/web/pull/1287`
 
-### `mesa bots items close <id> [--reason <string>]`
+### `mesa bots items fix <id> <session>`
 
-Close an item as done, or with --reason as not done (cancelled)
+Note that a session works on the fix of an open finding, so its pull request is found by its branch
 
-- `--reason <string>`: Why it is closed without being done
+Example: `mesa bots items fix 41 a1b2c3d4`
+
+### `mesa bots items fixes <name>`
+
+Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, and say which merged and wait for a passing check
+
+Example: `mesa bots items fixes scout`
+
+### `mesa bots items close <id> [--reason <string>] [--as <string>]`
+
+Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended
+
+- `--reason <string>`: Why it is closed without being done, or what shows it recovered
+- `--as <string>`: recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate
 
 Example: `mesa bots items close 41 --reason "the chart was removed"`
+
+### `mesa bots items reopen <id> [--reason <string>]`
+
+Open a closed item again with its history, when what it reported came back; a session says why
+
+- `--reason <string>`: What came back, with its evidence
+
+Example: `mesa bots items reopen 41 --reason "Build 912 fails the same way"`
 
 ### `mesa bots items seen <id>`
 

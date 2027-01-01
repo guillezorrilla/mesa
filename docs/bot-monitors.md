@@ -44,6 +44,10 @@ Schedule and `mesa bots show <name> --json` show the same `monitorStats` as `mes
 
 Home separates **Findings** from **Planned** work on the same bot. A finding records an observation. Opening it shows the evidence, what would resolve it and a suggested next step when the bot supplied one. **Copy suggestion** copies text. **Ask for a suggestion** uses one Home message to request advice for an older finding. It uses the bot's current permissions and does not authorize the fix.
 
+**Discard** closes a finding that needs no fix, as not valid, won't fix, a duplicate or already fixed, with a note if you like. Each check reads how earlier findings ended. It leaves a discarded one closed unless new evidence contradicts the reason, closes what a later run shows is fixed as **Recovered** with that run as its reason, and opens the same finding again, with its history, when the problem comes back.
+
+**Fix in session** keeps its session on the finding. Mesa finds that session's pull request by its branch and reads it from GitHub or Bitbucket while the bot's panel is open and at the start of each check. Once merged, the finding says **Fix merged, waiting for a passing check** and stays open until a run that includes the change passes. For a pull request made elsewhere, run `mesa bots items link <id> <url> --fix`. `mesa bots items fixes <name>` reads them now.
+
 The state menu moves an open item between **Findings** and **Planned** without starting a worker. Both `mesa tasks --ready` and `mesa worker <project> --ready` exclude findings until they become plans. Work underway, questions and closed items keep their own groups. Older Home items are recognized when the item's author and preceding message match a recorded monitor run. When the history is missing, the old grouping is kept.
 
 ## Change a schedule

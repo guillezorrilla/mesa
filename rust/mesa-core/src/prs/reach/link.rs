@@ -6,19 +6,22 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, usage_error};
 use crate::prs::reach::projects::providers;
 
-/// `targetOf` a URL: WHATWG's parse (the url crate), a host that is one of the two, and a
-/// path `pull_link` reads; then the project whose origin is its repo.
+/// The provider, `owner/repo` and number a pull request's `url` names: WHATWG's parse (the url
+/// crate), a host that is one of the two, and a path `pull_link` reads.
+pub(crate) fn of_url(url: &str) -> Option<(&'static str, String, f64)> {
+    let parsed = url::Url::parse(crate::shared::formats::schema::js_trim(url)).ok()?;
+    let (provider, word) = match parsed.host_str()? {
+        "github.com" => ("github", "pull"),
+        "bitbucket.org" => ("bitbucket", "pull-requests"),
+        _ => return None,
+    };
+    let (owner, repo, number) = pull_link(parsed.path(), word)?;
+    Some((provider, format!("{owner}/{repo}"), number))
+}
+
+/// `targetOf` a URL: what `of_url` reads, then the project whose origin is its repo.
 pub(in crate::prs) fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
-    let parsed = url::Url::parse(crate::shared::formats::schema::js_trim(url)).ok();
-    let link = parsed.as_ref().and_then(|u| {
-        let (provider, word) = match u.host_str()? {
-            "github.com" => ("github", "pull"),
-            "bitbucket.org" => ("bitbucket", "pull-requests"),
-            _ => return None,
-        };
-        Some((provider, pull_link(u.path(), word)?))
-    });
-    let Some((provider, (owner, repo, number))) = link else {
+    let Some((provider, repo, number)) = of_url(url) else {
         let message = format!("{url} is not a pull request URL of GitHub or Bitbucket");
         return Err(usage_error(call.json, &message));
     };
@@ -34,7 +37,7 @@ pub(in crate::prs) fn url_target(call: &Call, url: &str) -> Result<(String, f64)
             probed.push(p);
         }
     }
-    let wanted = format!("{owner}/{repo}").to_lowercase();
+    let wanted = repo.to_lowercase();
     let project = rows.iter().find(
         |(_, f, _)| matches!(f, Some((p, r)) if *p == provider && r.to_lowercase() == wanted),
     );
@@ -43,7 +46,7 @@ pub(in crate::prs) fn url_target(call: &Call, url: &str) -> Result<(String, f64)
         None => Err(fail(
             call.json,
             "not_found",
-            &format!("no registered project is {owner}/{repo}"),
+            &format!("no registered project is {repo}"),
         )),
     }
 }

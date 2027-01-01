@@ -60,7 +60,7 @@ pub(crate) fn check(config: &Value, bot: &Value) -> Result<String, Failure> {
     let mark = crate::bots::asks::mark::told();
     let tools = tool_instructions(bot);
     Ok(format!(
-        "You are {name}, running one monitor check. Leave the shared checkout unchanged. Use mesa bots items {name} to check prior findings. Use mesa bots items add {name} with --done and --next \"<one concrete suggested next step for the person>\" for each new finding. Update the suggestion with mesa bots items set <id> next \"<step>\" when evidence changes. A suggestion authorizes no action. {mark}{tools}\nYour purpose:\n{purpose}"
+        "You are {name}, running one monitor check. Leave the shared checkout unchanged. First run mesa bots items fixes {name}, which says whose fix merged, then mesa bots items {name} --all to check prior findings and how the closed ones ended. A merged fix is no proof: close its finding only when a run that includes the change passes. Close what recovered with mesa bots items close <id> --as recovered --reason \"<the run that passed>\". When something closed comes back, run mesa bots items reopen <id> --reason \"<the new evidence>\" and add no second finding. Leave a discarded one closed unless the evidence is new and contradicts why it was discarded. When you learn which pull request fixes one, run mesa bots items link <id> <url> --fix. Use mesa bots items add {name} with --done and --next \"<one concrete suggested next step for the person>\" for each new finding. Update the suggestion with mesa bots items set <id> next \"<step>\" when evidence changes. A suggestion authorizes no action. {mark}{tools}\nYour purpose:\n{purpose}"
     ))
 }
 

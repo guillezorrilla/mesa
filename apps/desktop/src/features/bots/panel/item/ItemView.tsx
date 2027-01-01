@@ -1,5 +1,5 @@
 import { ArrowLeft, House } from 'lucide-react';
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,8 @@ import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
 import type { OpenRun } from '../ChatsTab';
 import type { BotWork } from '../useBotWork';
+import { DiscardFinding } from './DiscardFinding';
+import { FindingNews } from './FindingNews';
 import { FindingStep } from './FindingStep';
 import { ItemAsk } from './ItemAsk';
 import { ItemHeader } from './ItemHeader';
@@ -35,6 +37,7 @@ export function ItemView(props: {
   const call = useCall();
   const run = useRun();
   const { act, acting } = useAct();
+  const [discarding, setDiscarding] = useState(false);
   useSessionEvents(() => void refresh());
   // Seen once shown, and again when something new happened while it shows.
   const see = useEffectEvent(async () => {
@@ -92,6 +95,7 @@ export function ItemView(props: {
                 <StateMenu
                   item={item}
                   disabled={acting}
+                  onDiscard={() => setDiscarding(true)}
                   onKind={(kind) =>
                     void act(async () => {
                       if (await run('bots.itemKind', { id, kind })) await both.refresh();
@@ -107,8 +111,14 @@ export function ItemView(props: {
                 />
               }
             />
-            {((item.itemKind === 'finding' && item.group !== 'closed') || item.nextStep) && (
-              <FindingStep key={id} item={item} bot={work.bot} />
+            <FindingNews item={item} />
+            {(item.itemKind === 'finding' ? item.group !== 'closed' : item.nextStep) && (
+              <FindingStep
+                key={id}
+                item={item}
+                bot={work.bot}
+                onDiscard={() => setDiscarding(true)}
+              />
             )}
             <ItemSection name="Done means">
               <p className="whitespace-pre-wrap break-words leading-relaxed">
@@ -125,6 +135,13 @@ export function ItemView(props: {
               <Timeline activity={item.activity} />
             </ItemSection>
           </div>
+          {discarding && (
+            <DiscardFinding
+              item={item}
+              onClose={() => setDiscarding(false)}
+              onDone={both.refresh}
+            />
+          )}
           {item.needs.length > 0 && (
             <section
               aria-label="Needs you"

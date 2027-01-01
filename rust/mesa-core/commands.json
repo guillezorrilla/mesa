@@ -1959,21 +1959,62 @@
         "id",
         "url"
       ],
+      "flags": {
+        "fix": {
+          "type": "boolean",
+          "description": "This pull request fixes the finding, which then waits for a passing check once it merges"
+        }
+      },
       "example": "mesa bots items link 41 https://github.com/acme/web/pull/1287"
     },
     {
+      "name": "bots items fix",
+      "summary": "Note that a session works on the fix of an open finding, so its pull request is found by its branch",
+      "args": [
+        "id",
+        "session"
+      ],
+      "example": "mesa bots items fix 41 a1b2c3d4"
+    },
+    {
+      "name": "bots items fixes",
+      "summary": "Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, and say which merged and wait for a passing check",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots items fixes scout"
+    },
+    {
       "name": "bots items close",
-      "summary": "Close an item as done, or with --reason as not done (cancelled)",
+      "summary": "Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended",
       "args": [
         "id"
       ],
       "flags": {
         "reason": {
           "type": "string",
-          "description": "Why it is closed without being done"
+          "description": "Why it is closed without being done, or what shows it recovered"
+        },
+        "as": {
+          "type": "string",
+          "description": "recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate"
         }
       },
       "example": "mesa bots items close 41 --reason \"the chart was removed\""
+    },
+    {
+      "name": "bots items reopen",
+      "summary": "Open a closed item again with its history, when what it reported came back; a session says why",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "description": "What came back, with its evidence"
+        }
+      },
+      "example": "mesa bots items reopen 41 --reason \"Build 912 fails the same way\""
     },
     {
       "name": "bots items seen",

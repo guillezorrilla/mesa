@@ -36,6 +36,9 @@ pub fn unknown(
             if found["state"] != "failed" && found["state"] != "cancelled" {
                 return Change::Fail(state_error(&found, "retry", "failed or cancelled"));
             }
+            if let Err(failure) = crate::bots::items::outcome::may_return(&found) {
+                return Change::Fail(failure);
+            }
             retried(found)
         } else {
             if !is_open(&found) {
@@ -87,6 +90,7 @@ pub(crate) fn retried(task: Value) -> Value {
             row["status"] = json!("unchecked");
         }
     }
+    crate::bots::items::outcome::forget(&mut next);
     next["state"] = json!("pending");
     next
 }
@@ -509,6 +513,9 @@ fn schema() -> S {
                 ("kind", Enum(&["pull-request", "ticket", "link"])),
             ]))),
         ),
+        // How a closed finding ended, and what fixes an open one (bots/items/outcome.rs, fix.rs).
+        ("outcome", opt(Enum(crate::bots::items::outcome::NAMES))),
+        ("fixes", opt(crate::bots::items::fix::schema())),
         ("activity", opt(activity::schema())),
         ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),
         (

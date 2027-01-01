@@ -4,6 +4,7 @@ import { useCommand, useOptional } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { type BotSession, homeOf } from '../useBots';
 import { openWaits } from './openWaits';
+import { useFixes } from './useFixes';
 
 /**
  * Everything the bot's panel shows of `bot`, read together with the sessions' looks: its record,
@@ -21,6 +22,7 @@ export function useBotWork(bot: Bot, sessions: readonly BotSession[]) {
   const reads = [detail, items, proposals, reports, advice, company];
   const refresh = () => Promise.all(reads.map((read) => read.refresh())).then(() => {});
   useSessionEvents(() => void refresh());
+  useFixes(name, items.data, refresh);
   return {
     bot,
     home,
