@@ -108,7 +108,9 @@ export function NotificationRow(props: {
         )}
         {item.kind === 'cleanup' && <CleanupSettingsButton />}
         {item.kind === 'automation' && !item.slack && (
-          <NoticeButton onClick={() => props.onOpen(item)}>Review automation</NoticeButton>
+          <NoticeButton onClick={() => props.onOpen(item)}>
+            {item.target.kind === 'session' ? 'Open check' : 'Review automation'}
+          </NoticeButton>
         )}
         {item.slack && 'channel' in item.slack && (
           <SlackStrangerNotice {...item.slack} busy={props.busy} onAllow={props.onAllow} />

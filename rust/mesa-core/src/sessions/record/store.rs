@@ -124,6 +124,18 @@ fn fields() -> Vec<(&'static str, S)> {
                     },
                 ),
                 ("run", Matches(ulid)),
+                ("troubled", opt(Bool)),
+            ])),
+        ),
+        // How a monitor check went (bots/checks).
+        (
+            "checked",
+            o(obj(vec![
+                ("at", Time),
+                ("text", text()),
+                ("found", opt(Bool)),
+                ("blocked", opt(text())),
+                ("failed", opt(Bool)),
             ])),
         ),
         ("bot", o(text())),

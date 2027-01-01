@@ -338,6 +338,12 @@ impl Store<'_> {
                     if !iso_datetime(item["at"].as_str()?) {
                         continue;
                     }
+                    // A check's result says what the person is to hear of it, a healthy one nothing.
+                    if item["kind"] == "finished"
+                        && crate::bots::checks::told(record, item["at"].as_str()?)
+                    {
+                        continue;
+                    }
                     fresh.push(item);
                 }
             }
@@ -584,13 +590,14 @@ fn delivery(store: &mut Store, settings: &Value) -> Option<Value> {
 }
 
 /// `pendingPushes(since)` with pushPending's own filter: the unread question and permission notices
-/// since then no push took, and finished turns when `finished`.
+/// since then no push took, and finished turns and what checks told when `finished`.
 fn pending(store: &mut Store, since: &str, finished: bool) -> Option<Vec<Value>> {
     store.read()?;
     let taken = strings(&store.state["pushed"]);
     let items = store.all()?.into_iter().filter(|item| {
         let kind = item["kind"].as_str().unwrap_or_default();
-        (kind == "input-required" || (kind == "finished" && finished))
+        let check = kind == "automation" && item["target"]["kind"] == "session";
+        (kind == "input-required" || ((kind == "finished" || check) && finished))
             && item["read"] != true
             && js_cmp(item["at"].as_str().unwrap_or_default(), since).is_ge()
             && !taken.iter().any(|t| item["id"] == t.as_str())
@@ -921,6 +928,12 @@ pub fn claim_pushes(call: &Call, ids: Vec<String>) -> Option<Vec<String>> {
     Some(strings(&claimed))
 }
 
+fn records_of(call: &Call) -> Option<Vec<Value>> {
+    let sessions = crate::profile::context::path_of(call, "sessions");
+    let records = crate::sessions::record::store::readable(Path::new(&sessions))?;
+    Some(records.into_iter().map(Value::Object).collect())
+}
+
 /// `op` over the profile's Inbox, its state written under its lock when the op changes it.
 pub(super) fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
     let config = match op {
@@ -929,16 +942,12 @@ pub(super) fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
         ))??),
         _ => None,
     };
-    let sessions = crate::profile::context::path_of(call, "sessions");
-    let records: Vec<Value> = crate::sessions::record::store::readable(Path::new(&sessions))?
-        .into_iter()
-        .map(Value::Object)
-        .collect();
+    let records = records_of(call)?;
     let events = PathBuf::from(crate::profile::context::path_of(call, "events"));
     let notes = crate::release::about::notes()?;
     let now = crate::shared::state::now_iso();
     let file = PathBuf::from(crate::profile::context::path_of(call, "notifications"));
-    let gates = projected(call)?;
+    let gates = projected(call, &records)?;
     let from = Sources {
         records: &records,
         events: &events,
@@ -965,10 +974,15 @@ fn write(
 ) -> Option<Outcome> {
     let change = || {
         change_json::<Outcome, ()>(file, |current| {
-            let Some(gates) = projected(call) else {
+            // Read again under the lock: an older reader would drop what it saw of a newer notice.
+            let Some(records) = records_of(call) else {
+                return Change::Original;
+            };
+            let Some(gates) = projected(call, &records) else {
                 return Change::Original;
             };
             let from = Sources {
+                records: &records,
                 projected: &gates,
                 ..*from
             };

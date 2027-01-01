@@ -832,6 +832,78 @@ fn monitor_preserves_coverage() {
 }
 
 #[test]
+fn a_check_tells_what_it_found_or_could_not_do_and_nothing_when_healthy() {
+    let live = with_claude();
+    scheduled(&live);
+    add(
+        &live,
+        "{name: watch, bot: scout, when: cron, cron: '*/30 * * * *', run: ask, prompt: Compare logs, monitor: {source: Jenkins, response: report}}",
+    );
+    let check = |quarter| {
+        let run = monitor_tick(&live, quarter)[0].clone();
+        let id = run["result"]["session"].as_str().unwrap().to_owned();
+        assert!(once(&live, &format!("typed-{id}"), "mesa bots checked").contains("--blocked"));
+        id
+    };
+    let checked = |id: &str, more: &[&str]| {
+        let args = [&["bots", "checked", "Read 4 builds"], more, &["--json"]].concat();
+        live.json(&args, &inside(id));
+    };
+    let notices = |id: &str| {
+        let all = live.json(&["notifications", "--json"], &[])["data"].clone();
+        let all = all.as_array().unwrap().iter();
+        all.filter(|n| n["target"]["id"] == id)
+            .map(|n| json!([n["title"], n["detail"]]))
+            .collect::<Vec<_>>()
+    };
+    let last = || {
+        let shown = live.json(&["bots", "show", "scout", "--json"], &[]);
+        shown["data"]["rules"][0]["last"]["checked"].clone()
+    };
+
+    let healthy = check(0);
+    checked(&healthy, &[]);
+    hook(&live, &healthy, "Stop");
+    let inbox = live.read(".mesa/default/notifications.json");
+    assert!(notices(&healthy).is_empty() && !inbox.contains("Session turn finished"));
+    assert_eq!(last()["text"], "Read 4 builds");
+
+    let blocked = check(2);
+    assert!(last().is_null());
+    checked(&blocked, &["--found", "--blocked", "Jenkins: sign in"]);
+    let (found, unread) = (
+        json!(["scout found something in watch", "Read 4 builds"]),
+        json!(["scout could not read a source in watch", "Jenkins: sign in"]),
+    );
+    // A turn that fails later takes nothing away from what the check said.
+    hook(&live, &blocked, "StopFailure");
+    let all = notices(&blocked);
+    assert!(
+        all.len() == 2 && all.contains(&found) && all.contains(&unread),
+        "{all:?}"
+    );
+
+    let still = check(4);
+    hook(&live, &still, "StopFailure");
+    assert_eq!(last()["failed"], true);
+    assert!(notices(&still).is_empty());
+    checked(&still, &[]);
+
+    let broke = check(6);
+    hook(&live, &broke, "StopFailure");
+    let failed = json!([
+        "scout's check watch failed",
+        "Its turn failed before it finished."
+    ]);
+    assert_eq!(notices(&broke), [failed]);
+
+    let outside = ["bots", "checked", "Read 4 builds"];
+    assert_eq!(refused(&live, &outside, &[]).0, "usage");
+    let (home, _) = chat(&live);
+    assert_eq!(refused(&live, &outside, &inside(&home)).0, "usage");
+}
+
+#[test]
 fn a_blocked_check_leaves_no_empty_session_on_the_board() {
     let live = with_claude();
     scheduled(&live);

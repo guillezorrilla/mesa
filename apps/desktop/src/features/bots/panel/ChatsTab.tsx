@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
+import { checkWords, inTrouble } from '../checkResult';
 import { type BotSession, type Bots, threadsOf } from '../useBots';
 import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
@@ -75,14 +76,14 @@ export function ChatsTab(props: {
     void bots.openChat(bot.name);
   };
   const runLine = (run: AutomationRun) => {
-    const failed = run.status === 'failed';
+    const check = checks.get(run.id);
+    const failed = run.status === 'failed' || inTrouble(check?.checked);
     const Icon = failed
       ? CircleX
       : run.trigger.kind === 'asked'
         ? MessageCircle
         : (TRIGGERS.find(([when]) => when === run.trigger.kind)?.[2] ?? Clock);
     const note = [ENDS[run.status], run.reason].filter(Boolean).join(': ');
-    const check = checks.get(run.id);
     const checkId =
       check?.id ??
       (run.result?.check && typeof run.result.session === 'string'
@@ -105,7 +106,9 @@ export function ChatsTab(props: {
             />
           }
           title={run.rule.name}
-          said={check?.lastReply ? lastWords(check) : upperFirst(note)}
+          said={
+            checkWords(check?.checked) ?? (check?.lastReply ? lastWords(check) : upperFirst(note))
+          }
           at={run.endedAt ?? run.trigger.at}
           onOpen={
             checkId

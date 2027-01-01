@@ -3,6 +3,7 @@
 pub mod advisor;
 pub mod asks;
 pub mod bot_file;
+pub(crate) mod checks;
 pub mod command;
 pub mod cost;
 pub mod crew;

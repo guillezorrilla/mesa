@@ -291,6 +291,13 @@ pub(crate) fn plan(
         if let Some(change) = change {
             plan.readings.push(("limited", change));
         }
+        // A monitor check has nobody watching: a turn that failed is its result.
+        if event == "StopFailure" {
+            let said = text("last_assistant_message").or_else(|| text("error"));
+            if let Some(failed) = crate::bots::checks::failed(call, r, said.as_deref()) {
+                plan.readings.push(("checked", Some(failed)));
+            }
+        }
     }
     let _ = home;
     Some(plan)

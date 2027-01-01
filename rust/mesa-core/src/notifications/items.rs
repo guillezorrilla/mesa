@@ -154,16 +154,17 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
 }
 
 /// inbox.ts `projected`: the failed runs the run ledger holds, the runs of bots' rules that wait
-/// for a yes, the budgets they reached, the asks of those who may not ask a bot, the asks
+/// for a yes, the budgets they reached, what the checks of `records` told, the asks of those who may not ask a bot, the asks
 /// held as too many, the bots' open proposals, what their advisors pass on, those who may not ask
 /// from Slack, then the open gates of tasks.json.
-pub(super) fn projected(call: &Call) -> Option<Vec<Value>> {
+pub(super) fn projected(call: &Call, records: &[Value]) -> Option<Vec<Value>> {
     let path = |key: &str| PathBuf::from(crate::profile::context::path_of(call, key));
     let ledger = crate::automations::scheduler::run_ledger(&path("automationState"))?;
     let runs = ledger["runs"].as_array()?;
     let mut items = failure_items(runs)?;
     items.extend(approval_items(runs));
     items.extend(budget_items(runs));
+    items.extend(crate::bots::checks::notice::items(records));
     items.extend(crate::bots::asks::notice::items(runs));
     items.extend(crate::bots::asks::brake::items(runs));
     items.extend(crate::bots::proposals::notice::items(call));

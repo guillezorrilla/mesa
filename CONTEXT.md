@@ -343,6 +343,11 @@ Not: ticket (it is in no tracker), Inbox notice, Task (an item is one, with thes
 
 An Automation that asks a Bot to check one or more sources together, on a schedule or a change of a project file containing a relay event ID. Sources use the agent's own tools by default. A scheduled source explicitly set to Read status first uses a scoped profile credential. The scheduler sends changes and recoveries together and still asks on each due check if any source needs the agent. In the Bot's Schedule, Add monitor chooses each source's scope and optional MCP server or Slack channel, plus a shared response and timing. The Automation ledger records delivery. Each dispatched check has its own conversation, sharing the Bot's worktree. Home shows the latest checks and Items track incidents across runs. See [Bot monitors](docs/bot-monitors.md).
 
+## Check result
+
+How one dispatched check of a Bot monitor went, on its session's record as `checked`: a line, and whether it `found` something, was `blocked` on a source it could not read, or `failed`. The check records it with `mesa bots checked`, and Mesa records a turn that failed before it did. Each finding has an Inbox notice and trouble has one until a check works again. A healthy check has none, its finished turn included.
+Not: the Automation run's status (whether the prompt was delivered), a Child report (a check has no parent).
+
 ## Bot template
 
 A Bot to start from: a YAML file with an id, a group, a name, a pitch, a purpose, what it does, one Bot goal with a Milestone, rules, Check-ins, a permission mode, what it needs (`forge`, `tracker`, `slack`) and an avatar. Mesa ships eleven, and `templates/bots/*.yaml` in the profile folder adds the person's own; one that does not read is named and skipped. `mesa bots templates [--project]` lists them, each `available` or with the need that is missing and its fix. `mesa bots create <name> --template <id> --project <slug> [--enable <rule,...>] [--dry-run]` makes the bot with its goal and rules, the shipped monitors on by default. An explicit `--enable` chooses the exact rules, `--enable=` none. New bot in the app has the rules a template is for on already and its Check-ins off. `--connect-later` makes a bot whose connection is missing: its rules that are on start once it is there.

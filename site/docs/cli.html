@@ -726,6 +726,13 @@
 <li><code>--days &lt;string&gt;</code>: The last 1, 7 or 30 days, today among them; default 7</li>
 </ul>
 <p>Example: <code>mesa bots usage scout --days 30</code></p>
+<h3 id="mesa-bots-checked"><code>mesa bots checked &lt;text&gt; [--found] [--blocked &lt;string&gt;]</code></h3>
+<p>Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read</p>
+<ul>
+<li><code>--found</code>: It added or changed a finding</li>
+<li><code>--blocked &lt;string&gt;</code>: A source it could not read, and the setup step</li>
+</ul>
+<p>Example: <code>mesa bots checked &quot;Read 4 builds on main, all passed&quot;</code></p>
 <h3 id="mesa-bots-remember"><code>mesa bots remember [words...]</code></h3>
 <p>Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out</p>
 <p>Example: <code>mesa bots remember scout &quot;tide heights are in metres&quot;</code></p>
