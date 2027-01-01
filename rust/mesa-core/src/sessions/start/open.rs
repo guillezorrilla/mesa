@@ -55,7 +55,8 @@ pub struct Open<'a> {
     pub review: Option<Value>,
     /// The bot whose Home it is (bots/home/mod.rs), kept on its record.
     pub bot: Option<&'a str>,
-    /// The Slack thread `bot` answers in it, which makes it no Home; its record keeps both.
+    /// The Slack thread `bot` answers in it, or the separate chat it is, which makes it no Home; its
+    /// record keeps both.
     pub slack: Option<&'a crate::bots::home::thread::Thread>,
     /// The advisor it gets, or `none`, and what that checks (mesa open --advisor).
     pub advisor: Option<(&'a str, Option<&'a str>)>,
@@ -902,7 +903,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         fields.insert("bot".into(), json!(bot));
     }
     if let Some(thread) = o.slack {
-        fields.insert("slack".into(), thread.at.clone());
+        fields.insert(thread.key.into(), thread.at.clone());
         fields.insert("name".into(), json!(thread.name));
     }
     if let Some(reads) = &reads {

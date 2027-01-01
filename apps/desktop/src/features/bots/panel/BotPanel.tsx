@@ -161,7 +161,13 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                 )}
                 {tab === 'goals' && <GoalsTab work={work} />}
                 {tab === 'chats' && (
-                  <ChatsTab bots={bots} work={work} onRun={props.onRun} shownRun={props.shownRun} />
+                  <ChatsTab
+                    bots={bots}
+                    work={work}
+                    onRun={props.onRun}
+                    shown={props.row.id}
+                    shownRun={props.shownRun}
+                  />
                 )}
                 {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
               </Tabs.Content>

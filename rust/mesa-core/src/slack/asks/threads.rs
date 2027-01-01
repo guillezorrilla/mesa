@@ -33,6 +33,7 @@ pub(crate) fn at(mention: &Value) -> Value {
 pub(crate) fn of(mention: &Value) -> Thread {
     let user = mention["user"].as_str().unwrap_or_default();
     Thread {
+        key: "slack",
         at: at(mention),
         name: format!("Slack: {}", label(mention["name"].as_str(), user)),
     }

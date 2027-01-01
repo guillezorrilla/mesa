@@ -1,4 +1,4 @@
-//! `mesa bots pause` and `resume`: a bot's Home and Slack threads stopped mid-turn, with its workers when asked, and
+//! `mesa bots pause` and `resume`: a bot's Home, separate chats and Slack threads stopped mid-turn, with its workers when asked, and
 //! kept from starting anything until it is resumed, when it gets what waited (bots/home/held.rs).
 
 use std::process::ExitCode;
@@ -87,6 +87,7 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
     let mut stopped = Vec::new();
     // Not kept for the resume, as the Home did none of it.
     let mut threads = Vec::new();
+    let mut separate = Vec::new();
     let mut checks = Vec::new();
     let mut warnings = Vec::new();
     let own = |r: &&Value| r["bot"] == name && !crew::is_run(r);
@@ -103,6 +104,9 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
             }
             Ok(()) if crew::is_check(&chat) => {
                 checks.push(json!({"session": chat["id"], "what": "check"}))
+            }
+            Ok(()) if crew::is_separate(&chat) => {
+                separate.push(json!({"session": chat["id"], "what": "chat"}));
             }
             Ok(()) => threads.push(json!({"session": chat["id"], "what": "thread"})),
             Err(why) => warnings.push(format!("its turn was not stopped: {why}")),
@@ -171,6 +175,13 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
         ));
     }
     stopped.extend(threads);
+    if !separate.is_empty() {
+        said.push_str(&format!(
+            "; turns stopped in separate chats: {}",
+            separate.len()
+        ));
+        stopped.extend(separate);
+    }
     if !checks.is_empty() {
         said.push_str(&format!("; monitor checks stopped: {}", checks.len()));
         stopped.extend(checks);

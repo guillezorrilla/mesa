@@ -56,6 +56,8 @@ export type BotItem = {
   /** It was closed and is open again, with what was seen. */
   cameBack?: { at: string; text: string };
   follows?: string;
+  /** The separate chat it came from, and that chat's title; none from the Home. */
+  chat?: { session: string; title: string };
   closedAt?: string | null;
 };
 

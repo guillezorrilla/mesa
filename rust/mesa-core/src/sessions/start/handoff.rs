@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 
 use crate::agents::command as agents;
+use crate::bots::home::brief::Kind;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, usage_error};
 use crate::sessions::start::launch::{Ctx, GENERAL};
@@ -74,10 +75,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         let name = bot["name"].as_str().unwrap_or_default();
         return refuse(format!(
             "{name} has one {}, so it cannot be kept beside its successor",
-            match (from.contains_key("slack"), from.contains_key("automation")) {
-                (_, true) => "active check for each monitor",
-                (true, _) => "session for each Slack thread",
-                _ => "Home",
+            match Kind::of(|key| from.contains_key(key)) {
+                _ if from.contains_key("automation") => "active check for each monitor",
+                Kind::Thread => "session for each Slack thread",
+                Kind::Chat { .. } => "session for each separate chat",
+                Kind::Home => "Home",
             }
         ));
     }
@@ -123,8 +125,8 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             }
         }
         Some(bot) => {
-            match crate::bots::home::brief::goal(call, &ctx.config, bot, from.contains_key("slack"))
-            {
+            let kind = Kind::of(|key| from.contains_key(key)).successor();
+            match crate::bots::home::brief::goal(call, &ctx.config, bot, kind) {
                 Ok(brief) => brief,
                 Err(failure) => return Some(failure.answer(json)),
             }
@@ -287,9 +289,11 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             fields.extend(from.get("name").map(|name| ("name".into(), name.clone())));
         }
     }
-    if let Some(slack) = from.get("slack") {
-        fields.insert("slack".into(), slack.clone());
-        // Named for who asks, as nothing else may name it: that would be from Slack's words.
+    for key in ["slack", "botChat"] {
+        let Some(kept) = from.get(key) else { continue };
+        fields.insert(key.into(), kept.clone());
+        // A thread is named for who asks, as nothing else may name it: that would be from Slack's
+        // words. A separate chat keeps its title.
         fields.extend(from.get("name").map(|name| ("name".into(), name.clone())));
     }
     if let Some(reads) = from.get("reads") {

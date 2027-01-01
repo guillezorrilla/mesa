@@ -3,6 +3,7 @@
 //! opened and spoken to the same way.
 
 pub mod brief;
+pub(crate) mod chats;
 pub(crate) mod check;
 pub mod fresh;
 pub mod held;
@@ -312,7 +313,7 @@ fn unopened() -> Failure {
     Failure::internal("the bot's Home could not be opened")
 }
 
-/// A new Home of `bot`, or its session of `thread`, for a caller that holds the bot's Home (`alone`).
+/// A new Home of `bot`, or its session of `thread` or a separate chat, for a caller that holds the bot's Home (`alone`).
 pub(crate) fn start(
     call: &Call,
     config: Value,
@@ -333,7 +334,10 @@ fn launch(
     let borrows = thread.is_some() || automation.is_some();
     let goal = automation
         .is_none()
-        .then(|| brief::goal(call, &config, bot, thread.is_some()))
+        .then(|| {
+            let kind = brief::Kind::of(|key| thread.is_some_and(|thread| thread.key == key));
+            brief::goal(call, &config, bot, kind)
+        })
         .transpose()?;
     let on_project = text("project").is_some();
     let branch = worktree::branch(bot);
