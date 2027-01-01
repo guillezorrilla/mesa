@@ -41,6 +41,7 @@ async function sidebar(sessions: TreeRow[], bots: Bot[] = [], names = NAMES, pin
     projects: () => envelope(names.map((name) => ({ ...project(name), pinned: name === pinned }))),
     sessions: () => envelope(sessions),
     'bots list': () => envelope(bots),
+    'bots groups': () => envelope({ groups: [] }),
     'prs show': () => failure('no such pull request'),
     prs: () => envelope({ prs: [pr], blocked: [], problems: [], quiet: [] } satisfies PrList),
   });

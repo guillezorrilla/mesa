@@ -270,6 +270,12 @@ fn agent_hook(
     {
         return Ok(code);
     }
+    if (event == "Stop" || event == "StopFailure")
+        && crate::hooks::events::parent(&line)
+        && let Some(member) = after.as_ref().filter(|r| r.get("botGroup").is_some())
+    {
+        crate::bots::groups::turns::ended(call, member, &line, &payload);
+    }
     let mut reports = plan.reports;
     if let Some((turned, again)) = &plan.capture
         && let Some(config) = config_if_any(call)

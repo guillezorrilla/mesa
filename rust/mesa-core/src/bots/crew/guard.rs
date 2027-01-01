@@ -49,6 +49,14 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots goals remove", "goal --id <goal> --state done"),
     ("bots goals reopen", "goal --id <goal> --state active"),
     ("bots goals resume", "goal --id <goal> --state active"),
+    ("bots groups", ""),
+    ("bots groups create", ""),
+    ("bots groups go", ""),
+    ("bots groups post", ""),
+    ("bots groups remove", ""),
+    ("bots groups set", ""),
+    ("bots groups show", ""),
+    ("bots groups stop", ""),
     ("bots heartbeat", "heartbeat on|off --every 30m|1h|2h|4h"),
     ("bots import", ""),
     ("bots items check", ""),
@@ -79,15 +87,24 @@ const PERSONS: &[(&str, &str)] = &[
 const MILESTONES: &str =
     "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";
 
-/// Refuses work given to `bot` by a session: the person alone gives one bot's work to another.
-pub(crate) fn may_give(crew: &Crew, bot: &serde_json::Value) -> Result<(), Failure> {
+/// Refuses work given to `bot` by a session, unless that is of a bot that shares a group with it
+/// (ADR-0067): the person gives one bot's work to another, by hand or by putting both in a group.
+/// Asks within a group need no check here, as its rounds ask its own members alone (groups/round.rs).
+pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &serde_json::Value) -> Result<(), Failure> {
     if crate::profile::context::window_id().is_none() {
         return Ok(());
+    }
+    if let Some(own) = crew.caller_bot() {
+        let own = crate::bots::store::get(call, own)?;
+        let groups = crate::bots::groups::store::list(call)?;
+        if crate::bots::groups::store::share(&groups, &own["id"], &bot["id"]) {
+            return Ok(());
+        }
     }
     let own = crew.caller_bot().unwrap_or("this session");
     let other = bot["name"].as_str().unwrap_or_default();
     Err(Failure::usage(format!(
-        "{own} cannot give work to {other}: only the person hands one bot's work to another"
+        "{own} cannot give work to {other}: only the person hands one bot's work to another, or a bot of the same group"
     )))
 }
 

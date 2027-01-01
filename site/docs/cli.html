@@ -579,6 +579,38 @@
 <li><code>--force</code>: Send it past a guardrail block</li>
 </ul>
 <p>Example: <code>mesa bots send scout linear:ENG-123 --note &quot;Start with the tests&quot;</code></p>
+<h3 id="mesa-bots-groups"><code>mesa bots groups</code></h3>
+<p>The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its lead and whose turn runs. A person's command</p>
+<p>Example: <code>mesa bots groups</code></p>
+<h3 id="mesa-bots-groups-show"><code>mesa bots groups show &lt;group&gt;</code></h3>
+<p>A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, and the turns under way. A person's command</p>
+<p>Example: <code>mesa bots groups show &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-create"><code>mesa bots groups create &lt;name&gt; --members &lt;string&gt; [--lead &lt;string&gt;] [--rules &lt;string&gt;]</code></h3>
+<p>Put 2 to 5 bots in a group. They may ask each other there and hand each other their items, and nothing else of one opens to another. Nothing starts until you post. A person's command</p>
+<ul>
+<li><code>--members &lt;string&gt;</code> (required): The bots, a comma-separated list</li>
+<li><code>--lead &lt;string&gt;</code>: The bot that leads and gives the final answer; the first of them without it</li>
+<li><code>--rules &lt;string&gt;</code>: Rules every member gets at each turn, at most 2000 characters</li>
+</ul>
+<p>Example: <code>mesa bots groups create &quot;Launch crew&quot; --members scout,reef --lead scout</code></p>
+<h3 id="mesa-bots-groups-set"><code>mesa bots groups set &lt;group&gt; &lt;key&gt; &lt;value&gt;</code></h3>
+<p>Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command</p>
+<p>Example: <code>mesa bots groups set &quot;Launch crew&quot; lead reef</code></p>
+<h3 id="mesa-bots-groups-post"><code>mesa bots groups post &lt;group&gt; &lt;text&gt; [--to &lt;string&gt;]</code></h3>
+<p>Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command</p>
+<ul>
+<li><code>--to &lt;string&gt;</code>: A bot of the group, or everyone; its lead without it</li>
+</ul>
+<p>Example: <code>mesa bots groups post &quot;Launch crew&quot; &quot;Are we ready?&quot; --to everyone</code></p>
+<h3 id="mesa-bots-groups-stop"><code>mesa bots groups stop &lt;group&gt;</code></h3>
+<p>Stop every turn in a group, and what waits for one. A person's command</p>
+<p>Example: <code>mesa bots groups stop &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-go"><code>mesa bots groups go &lt;group&gt;</code></h3>
+<p>Start the turns that wait in a group; Mesa runs it by itself after a post and an answer</p>
+<p>Example: <code>mesa bots groups go &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-remove"><code>mesa bots groups remove &lt;group&gt;</code></h3>
+<p>Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command</p>
+<p>Example: <code>mesa bots groups remove &quot;Launch crew&quot;</code></p>
 <h3 id="mesa-bots-pause"><code>mesa bots pause &lt;name&gt; [more...] [--stop-workers]</code></h3>
 <p>Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed</p>
 <ul>

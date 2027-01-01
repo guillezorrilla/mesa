@@ -51,6 +51,8 @@ export type WorkspaceView =
       git?: GitPlace;
     }
   | { kind: 'session'; id: string }
+  /** The chat with a group of bots. */
+  | { kind: 'bot-group'; id: string }
   /** Connecting a project's PR provider (gh or twg), in the place of the Reviews list. */
   | { kind: 'prs-setup'; project: string }
   /** Cloud Logs in a mode, picked by `query`; Ask showing conversation `ask` when given. */

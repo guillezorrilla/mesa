@@ -1,0 +1,217 @@
+//! `mesa bots groups`: the groups, one with what was said in it, and what the person does with one. All
+//! of it is the person's (bots/crew/guard.rs): a member takes part by its turns alone.
+
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+use super::round::{self, Team};
+use super::{log, store, turns};
+use crate::bots::store as bots;
+use crate::cli::dispatch::Call;
+use crate::cli::output::{Failure, add_warning, say_data};
+use crate::shared::formats::schema::js_trim;
+
+/// The most messages a look at a group gives, the newest.
+const SHOWN: usize = 200;
+const TEXT_CHARS: usize = 8_000;
+
+pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
+    match call.name.as_str() {
+        "bots groups" => list(call),
+        "bots groups show" => show(call),
+        "bots groups create" => {
+            crate::profile::managed::rules::on("bots.enabled")?;
+            let flag = |name: &str| call.values.value(name);
+            let (lead, rules) = (flag("lead"), flag("rules").unwrap_or_default());
+            let made = store::create(call, call.arg("name"), call.flag("members"), lead, rules)?;
+            said(call, &made, "made")
+        }
+        "bots groups set" => {
+            let now = store::set(call, call.arg("group"), call.arg("key"), call.arg("value"))?;
+            said(call, &now, "changed")
+        }
+        "bots groups remove" => remove(call),
+        "bots groups post" => post(call),
+        "bots groups stop" => {
+            let group = store::get(call, call.arg("group"))?;
+            let (stopped, warnings) = turns::stop(call, &group)?;
+            let mut data = json!({"group": group["id"], "stopped": stopped});
+            let mut text = format!("stopped {stopped} turns in {}", name(&group));
+            add_warning(&mut data, &mut text, joined(&warnings));
+            Ok(say_data(call.json, &data, &text))
+        }
+        _ => turns::go(call),
+    }
+}
+
+fn name(group: &Value) -> &str {
+    group["name"].as_str().unwrap_or_default()
+}
+
+fn joined(warnings: &[String]) -> Option<String> {
+    (!warnings.is_empty()).then(|| warnings.join("; "))
+}
+
+/// `group` with its bots by name, as they are called now.
+fn named(group: &Value, team: &Team) -> Value {
+    let names: Vec<&str> = team.members.iter().map(|(_, name)| name.as_str()).collect();
+    let lead = (!names.is_empty()).then(|| team.name(&team.lead));
+    json!({"id": group["id"], "name": group["name"], "members": names, "lead": lead,
+        "rules": group.get("rules")})
+}
+
+fn said(call: &Call, group: &Value, what: &str) -> Result<ExitCode, Failure> {
+    let team = store::team(group, &bots::list(call)?);
+    let text = format!(
+        "{what} {} ({})",
+        name(group),
+        group["id"].as_str().unwrap_or_default()
+    );
+    Ok(say_data(call.json, &named(group, &team), &text))
+}
+
+/// The turns of `state` not over yet, each with its bot by name.
+fn open(state: &Value, team: &Team) -> Vec<Value> {
+    let turns = state["turns"].as_array().into_iter().flatten();
+    let row = |turn: &Value| {
+        json!({"bot": team.name(turn["bot"].as_str().unwrap_or_default()), "state": turn["state"],
+            "at": turn.get("at"), "session": turn.get("session")})
+    };
+    turns.filter(|turn| round::is_open(turn)).map(row).collect()
+}
+
+fn list(call: &Call) -> Result<ExitCode, Failure> {
+    let all = bots::list(call)?;
+    let mut rows = Vec::new();
+    for group in store::list(call)? {
+        let team = store::team(&group, &all);
+        let state = log::read(call, &group)?;
+        let mut row = named(&group, &team);
+        row["open"] = json!(open(&state, &team));
+        let last = state["messages"].as_array().and_then(|all| all.last());
+        row["lastAt"] = last.map_or(Value::Null, |message| message["at"].clone());
+        rows.push(row);
+    }
+    let line = |row: &Value| {
+        let members: Vec<&str> = row["members"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        format!(
+            "{}  {}  {}",
+            row["id"].as_str().unwrap_or_default(),
+            name(row),
+            members.join(", ")
+        )
+    };
+    let text = match rows.is_empty() {
+        true => "no groups".to_owned(),
+        false => rows.iter().map(line).collect::<Vec<_>>().join("\n"),
+    };
+    Ok(say_data(call.json, &json!({"groups": rows}), &text))
+}
+
+fn show(call: &Call) -> Result<ExitCode, Failure> {
+    let group = store::get(call, call.arg("group"))?;
+    let team = store::team(&group, &bots::list(call)?);
+    let state = turns::settled(call, &group)?;
+    let all = state["messages"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let messages: Vec<Value> = all[all.len().saturating_sub(SHOWN)..]
+        .iter()
+        .map(|message| {
+            let mut message = message.clone();
+            let from = message["from"].as_str().unwrap_or_default().to_owned();
+            if from != "person" && from != "mesa" {
+                message["bot"] = json!(team.name(&from));
+                message["from"] = json!("bot");
+            }
+            if let Some(to) = message["to"].as_str().filter(|to| *to != "everyone") {
+                message["to"] = json!(team.name(to));
+            }
+            message
+        })
+        .collect();
+    let mut data = named(&group, &team);
+    data["open"] = json!(open(&state, &team));
+    data["messages"] = json!(messages);
+    let line = |m: &Value| {
+        let who = m["bot"].as_str().or(m["from"].as_str()).unwrap_or_default();
+        format!("{who}: {}", m["text"].as_str().unwrap_or_default())
+    };
+    let text = match messages.is_empty() {
+        true => format!("nothing was said in {} yet", name(&group)),
+        false => messages.iter().map(line).collect::<Vec<_>>().join("\n\n"),
+    };
+    Ok(say_data(call.json, &data, &text))
+}
+
+fn post(call: &Call) -> Result<ExitCode, Failure> {
+    crate::profile::managed::rules::on("bots.enabled")?;
+    let text = js_trim(call.arg("text"));
+    match text.chars().count() {
+        0 => return Err(Failure::usage("nothing to post: the text is empty")),
+        n if n > TEXT_CHARS => {
+            let message = format!("a post has at most {TEXT_CHARS} characters, not {n}");
+            return Err(Failure::usage(message));
+        }
+        _ => {}
+    }
+    let group = store::get(call, call.arg("group"))?;
+    let team = store::team(&group, &bots::list(call)?);
+    if team.members.len() < 2 {
+        let message = format!(
+            "{} has fewer than 2 bots left: add one with mesa bots groups set",
+            name(&group)
+        );
+        return Err(Failure::usage(message));
+    }
+    let to = match call.values.value("to").map(|to| to.trim_start_matches('@')) {
+        None => None,
+        Some("everyone") => Some("everyone"),
+        Some(to) => {
+            let member = team
+                .members
+                .iter()
+                .find(|(_, name)| name.eq_ignore_ascii_case(to));
+            let (id, _) =
+                member.ok_or_else(|| Failure::usage(format!("{to} is not in {}", name(&group))))?;
+            Some(id.as_str())
+        }
+    };
+    let waits = log::change(call, &group, |state| {
+        round::post(state, &team, to, text);
+        open(state, &team)
+    })?;
+    turns::begin(call, &group);
+    let data = json!({"group": group["id"], "open": waits});
+    Ok(say_data(
+        call.json,
+        &data,
+        &format!("posted in {}", name(&group)),
+    ))
+}
+
+/// The group gone, with what was said in it; its members' chats are archived and their bots stay.
+fn remove(call: &Call) -> Result<ExitCode, Failure> {
+    let group = store::get(call, call.arg("group"))?;
+    let (_, mut warnings) = turns::stop(call, &group)?;
+    let crew = crate::bots::crew::Crew::load(call)?;
+    let own = |r: &&Value| r["botGroup"] == group["id"] && r.get("archivedAt").is_none();
+    for id in crew.records().filter(own).filter_map(|r| r["id"].as_str()) {
+        if let Err(failure) = crate::sessions::ops::archived(call, id) {
+            warnings.push(format!("chat {id} is still there: {}", failure.message));
+        }
+    }
+    store::remove(call, group["id"].as_str().unwrap_or_default())?;
+    log::remove(call, &group)?;
+    let mut data = json!({"group": group["id"], "removed": true});
+    let mut text = format!("removed {}", name(&group));
+    add_warning(&mut data, &mut text, joined(&warnings));
+    Ok(say_data(call.json, &data, &text))
+}

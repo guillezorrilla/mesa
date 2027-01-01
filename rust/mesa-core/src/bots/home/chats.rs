@@ -4,7 +4,7 @@
 
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{held, id_of, input, is_up, thread::Thread, typed};
 use crate::automations::to_bot;
@@ -47,7 +47,9 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     let own = |r: &&Value| {
         let id = r["id"].as_str().unwrap_or_default();
         let listed = r["bot"] == bot["name"] && r.get("archivedAt").is_none();
-        listed && crew::is_separate(r) && crew.heir(id) == id
+        // A group's chat is read in the group.
+        let grouped = r.get("botGroup").is_some();
+        listed && !grouped && crew::is_separate(r) && crew.heir(id) == id
     };
     let mut chats: Vec<&Value> = crew.records().filter(own).collect();
     chats.sort_by_key(|r| std::cmp::Reverse((r["startedAt"].as_str(), r["id"].as_str())));
@@ -157,6 +159,41 @@ pub(super) fn begin(
     let mut data = data.into();
     add_warning(&mut data, &mut said, asked.sent.warning);
     Ok((data, said))
+}
+
+/// What `text` says typed into the separate chat `chat` of the bot `name`, woken when it sleeps, or into a
+/// new one with the title and record keys `new` when it cannot go on: the chat's session. `text` is told
+/// whether the chat is new.
+pub(crate) fn go_on(
+    call: &Call,
+    name: &str,
+    chat: Option<&str>,
+    new: (String, Map<String, Value>),
+    text: impl Fn(bool) -> String,
+) -> Result<String, Failure> {
+    let config = crate::profile::config::opened(call)?;
+    let open = match chat {
+        Some(chat) => super::alone(call, name, |bot| {
+            let crew = Crew::load(call)?;
+            match crew.record(crew.heir(chat)).filter(|r| !crew::is_over(r)) {
+                Some(found) => super::thread::again(call, &config, bot, &crew, found),
+                None => Ok(None),
+            }
+        })?,
+        None => None,
+    };
+    if let Some(open) = open {
+        let ready = input(call, open, false)?;
+        return Ok(typed(call, ready, &text(false), send::flags(call))?.session);
+    }
+    let (title, also) = new;
+    let thread = Thread {
+        name: title,
+        also,
+        ..Thread::separate()
+    };
+    let (data, _) = begin(call, name, thread, &text(true))?;
+    Ok(data["session"].as_str().unwrap_or_default().to_owned())
 }
 
 /// `failure`, the chat `id` it left empty archived.

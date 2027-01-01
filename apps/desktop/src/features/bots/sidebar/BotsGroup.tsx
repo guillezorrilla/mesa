@@ -5,6 +5,7 @@ import {
   MoreHorizontal,
   Plus,
   Search,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -28,6 +29,7 @@ import { UnreadDot } from '../unread/UnreadDot';
 import { useBotUnread } from '../unread/useBotUnread';
 import { useBotsContext } from '../useBots';
 import { BotRow } from './BotRow';
+import { GroupRows } from './GroupRows';
 import { NoBotsYet } from './NoBotsYet';
 
 /** How many avatars the folded group shows; the rest are a number. */
@@ -136,6 +138,11 @@ export function BotsGroup(props: {
                   </DropdownMenuTrigger>
                 </LiveActions>
                 <DropdownMenuContent align="end">
+                  {all.length > 1 && !bots.off && (
+                    <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'group' })}>
+                      <Users aria-hidden /> New group
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'pause-several' })}>
                     <CirclePause aria-hidden /> Pause or resume several
                   </DropdownMenuItem>
@@ -200,6 +207,7 @@ export function BotsGroup(props: {
               No bot matches
             </Muted>
           )}
+          {!words && !only.length && <GroupRows view={view} onView={props.onView} />}
         </div>
       )}
     </SidebarGroup>

@@ -18,6 +18,8 @@ use crate::tasks::commands::{change, peek};
 use crate::tasks::file::{is_closed, with_states};
 
 const NOTE_CHARS: usize = 2_000;
+/// How often bots hand one item to the same bot before the person has to look at it.
+const ROUNDS: usize = 3;
 
 /// Whether the person has `item`: none of its bot's sessions starts it then.
 pub(crate) fn is_persons(item: &Value) -> bool {
@@ -53,7 +55,7 @@ pub(super) fn hand(call: &Call) -> Result<ExitCode, Failure> {
     let giver = bot_of(call, &tasks[position(&tasks, &id)?])?.unwrap_or_default();
     let crew = Crew::load(call)?;
     if let Some(bot) = &to {
-        guard::may_give(&crew, bot)?;
+        guard::may_give(call, &crew, bot)?;
     }
     let at_work = change(call, &super::file(call), |mut tasks, gates| {
         let at = position(&tasks, &id)?;
@@ -107,6 +109,17 @@ pub(super) fn hand(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &line))
 }
 
+/// How often bots handed `item` to `bot` since the person last did something on it.
+fn rounds(item: &Value, bot: &Value) -> usize {
+    let since = activity::entries(item)
+        .iter()
+        .rev()
+        .take_while(|e| e["by"] != PERSON);
+    since
+        .filter(|e| e["kind"] == "handed" && e["bot"] == *bot)
+        .count()
+}
+
 /// Gives `item` of `giver` to `to`, the person with none.
 fn moved(
     item: &mut Value,
@@ -118,6 +131,16 @@ fn moved(
     let refuse = |why: &str| Err(Failure::usage(format!("{} {why}", label(item))));
     if is_closed(item) {
         return refuse("is closed; only an open item is handed over");
+    }
+    if let Some(bot) = to
+        && activity::actor() != PERSON
+        && rounds(item, &bot["name"]) >= ROUNDS
+    {
+        return refuse(&format!(
+            "went to {} {ROUNDS} times already; bring it to the person: mesa bots items hand {} --person --note \"<what is still open>\"",
+            bot["name"].as_str().unwrap_or_default(),
+            item["number"]
+        ));
     }
     let mut entry = json!({"at": crate::shared::state::now_iso(), "kind": "handed",
         "by": activity::actor(), "fromBot": giver["name"]});

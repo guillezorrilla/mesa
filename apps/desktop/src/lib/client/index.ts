@@ -5,6 +5,7 @@ import { automationsCommands } from './bots/automations';
 import { botMemoryCommands } from './bots/botMemory';
 import { botsCommands } from './bots/bots';
 import { botWorkCommands } from './bots/botWork';
+import { botGroupCommands } from './bots/groups';
 import { slackCommands } from './bots/slack';
 import { auditCommands } from './company/audit';
 import { companyCommands } from './company/company';
@@ -75,6 +76,7 @@ const COMMANDS = {
   ...movesCommands,
   ...automationsCommands,
   ...botsCommands,
+  ...botGroupCommands,
   ...botMemoryCommands,
   ...botWorkCommands,
   ...companyCommands,

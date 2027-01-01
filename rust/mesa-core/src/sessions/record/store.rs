@@ -146,6 +146,8 @@ fn fields() -> Vec<(&'static str, S)> {
         ),
         // A separate chat with its bot, beside the Home.
         ("botChat", only(true.into())),
+        // The group of bots it has its bot's turns of (ADR-0067).
+        ("botGroup", o(text())),
         (
             "permissionMode",
             o(Enum(crate::agents::permission_modes::RECORD_MODE_NAMES)),

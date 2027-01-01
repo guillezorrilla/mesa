@@ -15,6 +15,8 @@ type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' }
   | { kind: 'pause-several' }
+  /** A group of bots: a new one, or the one with this id. */
+  | { kind: 'group'; id?: string }
   | { kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat'; name: string }
   /** By its id, as it can be renamed there. */
   | { kind: 'settings'; id: string; page?: SettingsPage };
@@ -49,7 +51,8 @@ const handedOff = (row: BotSession) =>
 /** The separate chats of the bot `name`, each as the session it goes on in, the last used first. */
 export function chatsOf(name: string, sessions: readonly TreeRow[]) {
   const own = sessions.filter(
-    (row): row is BotSession => row.managed && row.bot === name && row.botChat === true,
+    (row): row is BotSession =>
+      row.managed && row.bot === name && row.botChat === true && !row.botGroup,
   );
   const before = new Set(own.flatMap((row) => [row.handoffFrom, row.resumedFrom]));
   return (

@@ -32,6 +32,7 @@ export type {
   BotProactive,
   BotRuns,
 } from './bots/bots.js';
+export type { BotGroup, GroupDetail, GroupMessage, GroupRow, GroupTurn } from './bots/groups.js';
 export type {
   BotFixes,
   BotItem,

@@ -829,6 +829,60 @@ Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, 
 
 Example: `mesa bots send scout linear:ENG-123 --note "Start with the tests"`
 
+### `mesa bots groups`
+
+The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its lead and whose turn runs. A person's command
+
+Example: `mesa bots groups`
+
+### `mesa bots groups show <group>`
+
+A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, and the turns under way. A person's command
+
+Example: `mesa bots groups show "Launch crew"`
+
+### `mesa bots groups create <name> --members <string> [--lead <string>] [--rules <string>]`
+
+Put 2 to 5 bots in a group. They may ask each other there and hand each other their items, and nothing else of one opens to another. Nothing starts until you post. A person's command
+
+- `--members <string>` (required): The bots, a comma-separated list
+- `--lead <string>`: The bot that leads and gives the final answer; the first of them without it
+- `--rules <string>`: Rules every member gets at each turn, at most 2000 characters
+
+Example: `mesa bots groups create "Launch crew" --members scout,reef --lead scout`
+
+### `mesa bots groups set <group> <key> <value>`
+
+Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command
+
+Example: `mesa bots groups set "Launch crew" lead reef`
+
+### `mesa bots groups post <group> <text> [--to <string>]`
+
+Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command
+
+- `--to <string>`: A bot of the group, or everyone; its lead without it
+
+Example: `mesa bots groups post "Launch crew" "Are we ready?" --to everyone`
+
+### `mesa bots groups stop <group>`
+
+Stop every turn in a group, and what waits for one. A person's command
+
+Example: `mesa bots groups stop "Launch crew"`
+
+### `mesa bots groups go <group>`
+
+Start the turns that wait in a group; Mesa runs it by itself after a post and an answer
+
+Example: `mesa bots groups go "Launch crew"`
+
+### `mesa bots groups remove <group>`
+
+Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command
+
+Example: `mesa bots groups remove "Launch crew"`
+
 ### `mesa bots pause <name> [more...] [--stop-workers]`
 
 Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed

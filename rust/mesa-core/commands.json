@@ -1347,6 +1347,91 @@
       "example": "mesa bots send scout linear:ENG-123 --note \"Start with the tests\""
     },
     {
+      "name": "bots groups",
+      "summary": "The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its lead and whose turn runs. A person's command",
+      "example": "mesa bots groups"
+    },
+    {
+      "name": "bots groups show",
+      "summary": "A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, and the turns under way. A person's command",
+      "args": [
+        "group"
+      ],
+      "example": "mesa bots groups show \"Launch crew\""
+    },
+    {
+      "name": "bots groups create",
+      "summary": "Put 2 to 5 bots in a group. They may ask each other there and hand each other their items, and nothing else of one opens to another. Nothing starts until you post. A person's command",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "members": {
+          "type": "string",
+          "required": true,
+          "description": "The bots, a comma-separated list"
+        },
+        "lead": {
+          "type": "string",
+          "description": "The bot that leads and gives the final answer; the first of them without it"
+        },
+        "rules": {
+          "type": "string",
+          "description": "Rules every member gets at each turn, at most 2000 characters"
+        }
+      },
+      "example": "mesa bots groups create \"Launch crew\" --members scout,reef --lead scout"
+    },
+    {
+      "name": "bots groups set",
+      "summary": "Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command",
+      "args": [
+        "group",
+        "key",
+        "value"
+      ],
+      "example": "mesa bots groups set \"Launch crew\" lead reef"
+    },
+    {
+      "name": "bots groups post",
+      "summary": "Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command",
+      "args": [
+        "group",
+        "text"
+      ],
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "A bot of the group, or everyone; its lead without it"
+        }
+      },
+      "example": "mesa bots groups post \"Launch crew\" \"Are we ready?\" --to everyone"
+    },
+    {
+      "name": "bots groups stop",
+      "summary": "Stop every turn in a group, and what waits for one. A person's command",
+      "args": [
+        "group"
+      ],
+      "example": "mesa bots groups stop \"Launch crew\""
+    },
+    {
+      "name": "bots groups go",
+      "summary": "Start the turns that wait in a group; Mesa runs it by itself after a post and an answer",
+      "args": [
+        "group"
+      ],
+      "example": "mesa bots groups go \"Launch crew\""
+    },
+    {
+      "name": "bots groups remove",
+      "summary": "Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command",
+      "args": [
+        "group"
+      ],
+      "example": "mesa bots groups remove \"Launch crew\""
+    },
+    {
       "name": "bots pause",
       "summary": "Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed",
       "args": [

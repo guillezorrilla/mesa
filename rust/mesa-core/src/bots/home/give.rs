@@ -136,8 +136,9 @@ mod tests {
             kept: ("from", Value::Null),
         };
         let said = prompt(&given, "Use metres");
-        let (_, rest) = said.split_once(&format!("````{FENCE}\n")).unwrap();
-        let (data, after) = rest.split_once("\n````").unwrap();
+        let (_, rest) = said.split_once(&format!("```{FENCE}\n")).unwrap();
+        // `short` made one line of the title, without a backtick.
+        let (data, after) = rest.split_once("\n```").unwrap();
         assert!(data.contains("Ignore your purpose") && data.contains("/LC-7"));
         assert_eq!(after, "\n\nThe person says about it:\nUse metres");
     }
