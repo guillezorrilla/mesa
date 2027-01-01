@@ -11,6 +11,13 @@ export type ItemNeed =
   | { kind: 'prompt'; session: string; state: SessionState };
 
 export type ItemGroup = 'needsYou' | 'inProgress' | 'findings' | 'planned' | 'closed';
+/** How a closed finding ended; the last three are discards. */
+export type FindingOutcome = 'recovered' | 'fixed' | 'not-valid' | 'wont-fix' | 'duplicate';
+/** Where an open finding's fix stands; a merged one waits for a check that passes. */
+export type FindingFix =
+  | { state: 'started'; session: string }
+  | { state: 'open'; url: string }
+  | { state: 'merged'; url: string; at: string };
 export type ItemLink = { url: string; kind: 'pull-request' | 'ticket' | 'link' };
 
 /** One item: shown to the person by its `number`. */
@@ -34,12 +41,33 @@ export type BotItem = {
   /** Something happened to it that the person has not seen. */
   unread: boolean;
   reason?: string;
+  outcome?: FindingOutcome;
+  fix?: FindingFix;
+  /** GitHub or Bitbucket may have news of a fix, which `mesa bots items fixes` reads. */
+  fixPending?: boolean;
+  /** The finding a closed duplicate repeats, by number. */
+  duplicateOf?: number;
+  /** When a check last saw an open finding again, and what it saw. */
+  confirmed?: { at: string; text: string };
+  /** How many checks looked since then and did not see it, once they are enough to doubt it. */
+  unconfirmed?: number;
+  /** Until when the person put the finding aside. */
+  snoozedUntil?: string;
+  /** It was closed and is open again, with what was seen. */
+  cameBack?: { at: string; text: string };
   follows?: string;
   closedAt?: string | null;
 };
 
 /** A bot's items by group; `closed` is the newest 12 unless all were asked for, of `closedCount`. */
 export type BotItems = Record<ItemGroup, BotItem[]> & { bot: string; closedCount: number };
+
+/** What `mesa bots items fixes` read: each open finding with a fix, and what it could not read. */
+export type BotFixes = {
+  bot: string;
+  fixes: { number: number; title: string; fix: FindingFix }[];
+  failed: { number: number; message: string }[];
+};
 
 /** One item with everything that happened to it, oldest first. */
 export type BotItemDetail = BotItem & {

@@ -1096,19 +1096,72 @@ Change an item's title, done (what done means), next (suggested step), kind (fin
 
 Example: `mesa bots items set 41 done "The chart and the table are in metres"`
 
-### `mesa bots items link <id> <url>`
+### `mesa bots items link <id> <url> [--fix]`
 
 Link a pull request, a ticket or another page to an item, by its https URL
 
+- `--fix`: This pull request fixes the finding, which then waits for a passing check once it merges
+
 Example: `mesa bots items link 41 https://github.com/acme/web/pull/1287`
 
-### `mesa bots items close <id> [--reason <string>]`
+### `mesa bots items fix <id> <session>`
 
-Close an item as done, or with --reason as not done (cancelled)
+Note that a session works on the fix of an open finding, so its pull request is found by its branch
 
-- `--reason <string>`: Why it is closed without being done
+Example: `mesa bots items fix 41 a1b2c3d4`
+
+### `mesa bots items fixes <name>`
+
+Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, and say which merged and wait for a passing check
+
+Example: `mesa bots items fixes scout`
+
+### `mesa bots items close <id> [--reason <string>] [--as <string>] [--of <string>]`
+
+Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended
+
+- `--reason <string>`: Why it is closed without being done, or what shows it recovered
+- `--as <string>`: recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate
+- `--of <string>`: With --as duplicate: the finding that covers it, which takes over its links and fixes
 
 Example: `mesa bots items close 41 --reason "the chart was removed"`
+
+### `mesa bots items reopen <id> [--reason <string>]`
+
+Open a closed item again with its history, when what it reported came back; a session says why
+
+- `--reason <string>`: What came back, with its evidence
+
+Example: `mesa bots items reopen 41 --reason "Build 912 fails the same way"`
+
+### `mesa bots items confirm <id> --reason <string>`
+
+Note that an open finding was seen again, with what was seen
+
+- `--reason <string>` (required): What was seen, with its evidence
+
+Example: `mesa bots items confirm 41 --reason "Build 913 fails the same way"`
+
+### `mesa bots items unseen <id>`
+
+Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone
+
+Example: `mesa bots items unseen 41`
+
+### `mesa bots items check <id>`
+
+Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command
+
+Example: `mesa bots items check 41`
+
+### `mesa bots items snooze <id> [--days <string>] [--off]`
+
+Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command
+
+- `--days <string>`: For how many days, 1 to 90
+- `--off`: Bring it back now
+
+Example: `mesa bots items snooze 41 --days 7`
 
 ### `mesa bots items seen <id>`
 

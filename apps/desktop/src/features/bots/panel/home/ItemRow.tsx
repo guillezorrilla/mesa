@@ -1,16 +1,19 @@
 import type { BotItem } from '@mesa/core';
 import { AgoTime } from '@/components/figures/AgoTime';
+import { useNow } from '@/lib/time/useNow';
 import { useOpenItem } from '../../activity/openItem';
 import { UnreadDot } from '../../unread/UnreadDot';
+import { findingNote } from '../item/fixWords';
 import { itemMark } from '../item/itemState';
 import { HomeRow } from './HomeRow';
 
 /**
  * An item in one line, which opens it: its state, its number and title, whether it has news, its
- * age, and under them what the session at work on it is `doing`.
+ * age, and under them what the session at work on it is `doing` or what became of a finding.
  */
 export function ItemRow({ item, doing }: { item: BotItem; doing?: string }) {
   const openItem = useOpenItem();
+  const now = useNow();
   const { icon: Icon, ink, label } = itemMark(item);
   return (
     <li>
@@ -19,7 +22,7 @@ export function ItemRow({ item, doing }: { item: BotItem; doing?: string }) {
         mark={<Icon role="img" aria-label={label} className={ink} />}
         number={item.number}
         title={item.title}
-        note={doing}
+        note={doing ?? findingNote(item, now)}
         quiet={item.group === 'closed'}
         onClick={() => openItem?.(item.id)}
       >

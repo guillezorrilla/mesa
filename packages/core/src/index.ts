@@ -33,9 +33,12 @@ export type {
   BotRuns,
 } from './bots/bots.js';
 export type {
+  BotFixes,
   BotItem,
   BotItemDetail,
   BotItems,
+  FindingFix,
+  FindingOutcome,
   ItemGroup,
   ItemNeed,
 } from './bots/items.js';

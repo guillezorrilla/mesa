@@ -1,4 +1,4 @@
-import type { BotItem } from '@mesa/core';
+import type { BotItem, FindingOutcome } from '@mesa/core';
 import {
   Circle,
   CircleAlert,
@@ -34,9 +34,21 @@ const AT_WORK: Mark = {
   ink: `${MARKS.running.ink} motion-safe:animate-spin`,
 };
 
+/** How a closed finding ended: what recovered is told from what was discarded. */
+const ENDED: Record<FindingOutcome, Mark> = {
+  recovered: { ...MARKS.succeeded, label: 'Recovered' },
+  fixed: { ...MARKS.succeeded, label: 'Already fixed' },
+  'not-valid': { ...MARKS.cancelled, label: 'Discarded: not valid' },
+  'wont-fix': { ...MARKS.cancelled, label: "Discarded: won't fix" },
+  duplicate: { ...MARKS.cancelled, label: 'Discarded: duplicate' },
+};
+
 /** An item's state as its mark: a word, a shape and a colour. */
-export function itemMark(item: Pick<BotItem, 'state' | 'needs' | 'workers' | 'group'>) {
+export function itemMark(
+  item: Pick<BotItem, 'state' | 'needs' | 'workers' | 'group' | 'outcome'>,
+): Mark {
   if (item.needs.length) return MARKS.blocked;
+  if (item.group === 'closed' && item.outcome) return ENDED[item.outcome];
   if (item.group === 'findings') return FINDING;
   const working = item.workers.some(({ state }) => state === 'working');
   return item.state === 'running' && working ? AT_WORK : MARKS[item.state];

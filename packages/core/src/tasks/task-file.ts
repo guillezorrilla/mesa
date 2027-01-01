@@ -117,6 +117,23 @@ const TaskSchema = z.strictObject({
   links: z
     .array(z.strictObject({ url: z.string(), kind: z.enum(['pull-request', 'ticket', 'link']) }))
     .optional(),
+  outcome: z.enum(['recovered', 'fixed', 'not-valid', 'wont-fix', 'duplicate']).optional(),
+  duplicateOf: z.string().optional(),
+  confirmed: z.strictObject({ at: z.string(), text: z.string() }).optional(),
+  unseen: z.strictObject({ count: z.number().int().positive(), run: z.string() }).optional(),
+  snoozedUntil: z.string().optional(),
+  fixes: z
+    .array(
+      z.strictObject({
+        session: z.string().optional(),
+        project: z.string().optional(),
+        branch: z.string().optional(),
+        url: z.string().optional(),
+        state: z.enum(['open', 'draft', 'merged', 'closed']).optional(),
+        mergedAt: z.iso.datetime().optional(),
+      }),
+    )
+    .optional(),
   activity: z.array(ItemActivitySchema).optional(),
   /** How many entries of `activity` the person has seen. */
   seen: z.number().int().nonnegative().optional(),
