@@ -29,6 +29,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots ask" => crate::bots::home::ask(call),
         name if name.starts_with("bots chats") => crate::bots::home::chats::answer(call),
         name if name.starts_with("bots groups") => crate::bots::groups::command::answer(call),
+        name if name.starts_with("bots team") => crate::bots::team::command::answer(call),
         "bots needs" => crate::bots::items::view::home::needs(call),
         "bots overview" => crate::bots::overview::overview(call),
         "bots pass" => crate::bots::passes::command::pass(call),

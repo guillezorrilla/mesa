@@ -65,7 +65,17 @@ export function NewBotDialog(props: {
       description="Makes a named agent that keeps one chat and its own memory."
       onCancel={cancel}
       onSubmit={create}
-      left={<StartList bot={bot} />}
+      left={
+        <StartList
+          bot={bot}
+          onTeam={() =>
+            bots.openDialog({
+              kind: 'team',
+              project: project === GENERAL_PROJECT ? undefined : project,
+            })
+          }
+        />
+      }
       footer={
         looks ? undefined : (
           <>

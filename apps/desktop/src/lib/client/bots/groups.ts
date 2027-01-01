@@ -25,7 +25,7 @@ export const botGroupCommands = {
     name,
   ]),
   'bots.groupSet': commandWith<
-    { id: string; key: 'name' | 'lead' | 'members' | 'rules'; value: string },
+    { id: string; key: 'name' | 'lead' | 'members' | 'rules' | 'budget'; value: string },
     BotGroup
   >(({ id, key, value }) => [...groups, 'set', '--', id, key, value]),
   /** To its lead without `to`, which is a bot's name or everyone. */

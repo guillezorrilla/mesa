@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::{bot_of, checked, graph, label, owned, position, view};
 use crate::bots::crew::{Crew, guard};
-use crate::bots::{home, store};
+use crate::bots::{groups, home, store, usage};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, add_warning, say_data};
 use crate::sessions::input::send;
@@ -54,8 +54,17 @@ pub(super) fn hand(call: &Call) -> Result<ExitCode, Failure> {
     let (tasks, _) = peek(&super::file(call))?;
     let giver = bot_of(call, &tasks[position(&tasks, &id)?])?.unwrap_or_default();
     let crew = Crew::load(call)?;
+    // The one who brings it to the person once it went round too often.
+    let mut lead = None;
     if let Some(bot) = &to {
         guard::may_give(call, &crew, bot)?;
+        if activity::actor() != PERSON && usage::over_budget(call, bot)? {
+            return Err(Failure::usage(format!(
+                "{} has spent its weekly budget, or its team has: hand the item to the person (--person)",
+                bot["name"].as_str().unwrap_or_default()
+            )));
+        }
+        lead = groups::store::lead_of(call, &giver, bot)?;
     }
     let worker = tasks[position(&tasks, &id)?]["worker"].as_str();
     let works_in = worker.and_then(|worker| crew.record(worker)?["project"].as_str());
@@ -64,7 +73,13 @@ pub(super) fn hand(call: &Call) -> Result<ExitCode, Failure> {
     }
     let at_work = change(call, &super::file(call), |mut tasks, gates| {
         let at = position(&tasks, &id)?;
-        moved(&mut tasks[at], &giver, to.as_ref(), note.as_deref(), &crew)?;
+        moved(
+            &mut tasks[at],
+            &giver,
+            to.as_ref(),
+            note.as_deref(),
+            (&crew, lead.as_deref()),
+        )?;
         let worker = tasks[at].get("worker").cloned();
         let at_work =
             worker.filter(|_| matches!(tasks[at]["state"].as_str(), Some("running" | "queued")));
@@ -131,7 +146,7 @@ fn moved(
     giver: &Value,
     to: Option<&Value>,
     note: Option<&str>,
-    crew: &Crew,
+    (crew, lead): (&Crew, Option<&str>),
 ) -> Result<(), Failure> {
     let refuse = |why: &str| Err(Failure::usage(format!("{} {why}", label(item))));
     if is_closed(item) {
@@ -141,8 +156,12 @@ fn moved(
         && activity::actor() != PERSON
         && rounds(item, &bot["name"]) >= ROUNDS
     {
+        let whom = lead.map_or("bring it to the person".to_owned(), |lead| {
+            format!("{lead} brings it to the person")
+        });
+        let to = lead.map_or("--person".to_owned(), |lead| format!("--to {lead}"));
         return refuse(&format!(
-            "went to {} {ROUNDS} times already; bring it to the person: mesa bots items hand {} --person --note \"<what is still open>\"",
+            "went to {} {ROUNDS} times already; {whom}: mesa bots items hand {} {to} --note \"<what is still open>\"",
             bot["name"].as_str().unwrap_or_default(),
             item["number"]
         ));

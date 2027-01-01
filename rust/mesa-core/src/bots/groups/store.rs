@@ -27,6 +27,9 @@ fn schema() -> S {
         ("members", List(Box::new(filled(200)))),
         ("lead", filled(200)),
         ("rules", opt(text())),
+        // Of a team (bots/team), each bot's role by its id, and what all of it may spend in a week.
+        ("team", opt(record(filled(200)))),
+        ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
     ])))
 }
 
@@ -68,6 +71,20 @@ pub(crate) fn update<T>(
 pub(crate) fn share(groups: &[Value], a: &Value, b: &Value) -> bool {
     let has = |g: &Value, id: &Value| g["members"].as_array().is_some_and(|m| m.contains(id));
     groups.iter().any(|g| has(g, a) && has(g, b))
+}
+
+/// The name of the lead of the team both the bots `a` and `b` are in, when it is neither of them.
+pub(crate) fn lead_of(call: &Call, a: &Value, b: &Value) -> Result<Option<String>, Failure> {
+    let mut groups = list(call)?;
+    groups
+        .retain(|g| g.get("team").is_some() && share(std::slice::from_ref(g), &a["id"], &b["id"]));
+    let bots = crate::bots::store::list(call)?;
+    let lead = groups.first().and_then(|g| {
+        let team = team(g, &bots);
+        let lead = team.lead.clone();
+        (a["id"] != *lead && b["id"] != *lead).then(|| team.name(&lead).to_owned())
+    });
+    Ok(lead)
 }
 
 /// The members of `group` that are still bots, and its lead: the first of them when that was removed.
@@ -123,6 +140,11 @@ pub(crate) fn together(bots: &[Value], ids: &[Value]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// `name` as a new group has it, unless there is one named so.
+pub(crate) fn free_name(call: &Call, name: &str) -> Result<String, Failure> {
+    named(&list(call)?, &Value::Null, name)
+}
+
 /// The ids of the bots `names`, a comma-separated list: 2 to 5 of them.
 fn members(bots: &[Value], names: &str) -> Result<Vec<Value>, Failure> {
     let mut ids: Vec<Value> = Vec::new();
@@ -155,13 +177,15 @@ fn rules(text: &str) -> Result<Option<Value>, Failure> {
     }
 }
 
-/// A new group from the words of a command, its lead the first of `names` when none is given.
+/// A new group from the words of a command, its lead the first of `names` when none is given; `more` is
+/// what a team keeps on it.
 pub(crate) fn create(
     call: &Call,
     name: &str,
     names: &str,
     lead: Option<&str>,
     page: &str,
+    more: &Value,
 ) -> Result<Value, Failure> {
     let bots = crate::bots::store::list(call)?;
     update(call, |groups| {
@@ -173,6 +197,11 @@ pub(crate) fn create(
             put(&mut group, &bots, "lead", lead)?;
         }
         put(&mut group, &bots, "rules", page)?;
+        for (key, value) in more.as_object().into_iter().flatten() {
+            if !value.is_null() {
+                group[key] = value.clone();
+            }
+        }
         groups.push(group.clone());
         Ok(group)
     })
@@ -207,8 +236,16 @@ fn put(group: &mut Value, bots: &[Value], key: &str, value: &str) -> Result<(), 
                 }
             }
         },
+        "budget" => {
+            let usd = value.parse::<f64>().ok();
+            let usd = usd.filter(|usd| usd.is_finite() && *usd >= 0.0);
+            let usd = usd.ok_or_else(|| {
+                Failure::usage(format!("budget is dollars a week, 0 for none, not {value}"))
+            })?;
+            group["budgetUsdPerWeek"] = json!(usd);
+        }
         _ => {
-            let message = format!("set name, lead, members or rules, not {key}");
+            let message = format!("set name, lead, members, rules or budget, not {key}");
             return Err(Failure::usage(message));
         }
     }

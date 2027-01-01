@@ -18,6 +18,7 @@ The owner wants a few bots to work in one chat: the person posts to all of them,
 - **A post has a budget of turns.** Each post of the person allows a set number of turns that a bot caused. A chain of asks is three deep at most, and no bot is asked that already waits in the chain. At a limit the lead is told to answer with what there is.
 - **Stop covers the whole group.** It ends every member's turn and drops what waits. A paused member, or one over its weekly budget, is named as not answering and holds up nobody.
 - **The lead speaks last.** A post to nobody goes to the lead. A post to everyone goes to the other members first, then to the lead with their answers. A post to one bot is answered by that bot.
+- **A team is a group made with its bots.** Making the bots and the group is one act: each bot is worked out first, and one that fails takes the others back. What a role may do is its bot's own settings, so nothing but the group's `team` says it is one. The reviewer and the designer run in the mode that only reads, on the one agent that enforces it, and a role that cannot be held to it is not made. A handover is the only way work moves, which puts each step in the item's history. A bot of a team never merges: Mesa refuses its own commands, and Claude Code the forge's, as for an advisor (ADR-0039).
 
 ## Consequences
 

@@ -17,6 +17,10 @@ export type BotGroup = {
   lead: string | null;
   /** The person's rules, which each member gets at every turn. */
   rules: string | null;
+  /** What all its bots share a week; null for no such limit. */
+  budgetUsdPerWeek: number | null;
+  /** Made as a team, so its bots can be removed with it. */
+  team: boolean;
   open: GroupTurn[];
 };
 

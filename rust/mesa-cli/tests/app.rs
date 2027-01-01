@@ -49,6 +49,7 @@ mod app_bot_rules;
 mod app_bot_send;
 mod app_bot_setup;
 mod app_bot_suggest;
+mod app_bot_team;
 mod app_bot_templates;
 mod app_bot_transfer;
 mod app_bot_usage;

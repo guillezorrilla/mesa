@@ -51,6 +51,8 @@ fn schema() -> S {
         ("showInSessions", opt(Bool)),
         // Its place among the pinned ones (bots/pins.rs).
         ("pin", opt(PosInt)),
+        // One of a team, whose work only the person merges (bots/team).
+        ("leavesMerge", opt(Bool)),
         // Its notices make no banner, sound or phone push (notifications/muted.rs).
         ("muted", opt(Bool)),
         // Whether it may see how the person's other bots stand, and by id those it may pass work to.

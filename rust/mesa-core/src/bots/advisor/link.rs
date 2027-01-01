@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::command::{advisor_deny, review_deny};
+use crate::agents::command::{advisor_deny, merge_deny, review_deny};
 use crate::bots::advisor::mode;
 use crate::bots::crew::Crew;
 use crate::bots::store;
@@ -28,6 +28,11 @@ const NEVER: &[&str] = &[
 /// New advisors have a mode. Existing review advisors have a line limit.
 pub(crate) fn is_advisor(bot: &Value) -> bool {
     bot.get("advisorMode").is_some() || bot.get("advisorLines").is_some()
+}
+
+/// A bot of a team, whose work only the person merges (bots/team).
+fn leaves_merge(bot: &Value) -> bool {
+    bot["leavesMerge"] == true
 }
 
 /// What an advisor can hold a session to; both when a link does not say.
@@ -288,7 +293,20 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
     if !NEVER.contains(&call.name.as_str()) || crate::profile::context::window_id().is_none() {
         return Ok(());
     }
-    let Some(advisor) = caller(call, &Crew::load(call)?)? else {
+    let crew = Crew::load(call)?;
+    let bots = store::list(call)?;
+    let own = crew
+        .caller_bot()
+        .and_then(|own| store::position(&bots, own));
+    if let Some(own) = own.map(|at| &bots[at]).filter(|own| leaves_merge(own))
+        && matches!(call.name.as_str(), "merge" | "prs merge")
+    {
+        let name = own["name"].as_str().unwrap_or_default();
+        return Err(Failure::usage(format!(
+            "{name} is in a team, where only the person merges: hand them the item (mesa bots items hand <item> --person)"
+        )));
+    }
+    let Some(advisor) = caller(call, &crew)? else {
         return Ok(());
     };
     if call.name.starts_with("reports ") {
@@ -307,6 +325,11 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
 pub(crate) fn deny(agent: &str, bot: Option<&Value>, review: Option<&Value>) -> Vec<String> {
     match bot.is_some_and(is_advisor) {
         true => advisor_deny(agent),
+        false if bot.is_some_and(leaves_merge) => {
+            let mut rules = review_deny(agent, review);
+            rules.extend(merge_deny(agent));
+            rules
+        }
         false => review_deny(agent, review),
     }
 }

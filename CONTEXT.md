@@ -1053,6 +1053,11 @@ Not: Home, Thread session, fork (a copy of a conversation).
 Two to five Bots and the person in one chat (ADR-0068): a record in the profile's `bot-groups.yaml` with its name, members, lead and a short page of shared rules, and a log of what was said. `mesa bots groups` lists them, `show`, `create`, `set`, `remove`, `post` and `stop` act on one; in the app it is a row under the Bots. A post goes to everyone, to one Bot, or to the lead. Each member answers in a chat of its own, at its own cost, and may ask another by name; the turns one post can cause are limited, and the lead gives the final answer. Being in a Group is what lets Bots ask each other and hand each other Items; a Bot kept to its projects is only in one with Bots of those projects.
 Not: Separate chat (one Bot), Team (a Group made in one step with its Bots), a Slack channel.
 
+## Team
+
+A Group made in one step with its Bots (ADR-0068): `mesa bots team create`, or A team in New bot. A Dev team has a lead, a developer, a reviewer, a tester and a designer, a Small team the first three, each with its role kept on the Group. The developer changes code through Workers; the reviewer and the designer have the permission mode that only reads, on Claude Code, which enforces it; the tester is the Acceptance tester template's Bot. Work moves by handing an Item over, at most three times to the same Bot before the lead brings it to the person. Its weekly budget is shared, kept on the Group, or split over the Bots. Mesa refuses a merge from a team's sessions (`leavesMerge`). `mesa bots team remove` removes the Group and the Bots it was made with, and keeps their notes.
+Not: Group (made of Bots there are).
+
 ## Needs you
 
 What waits on the person from every Bot, in one list, the oldest first: what an Item asks, a worker's question, a permission prompt, a proposal, advice an Advisor left, and what a company improvement asks a yes for. `mesa bots needs` prints it, and the app opens it from the Bots section and the command palette. Each is answered where it is, as in the Bot's own panel, and the answer goes to the Bot that asked. The phone's bot Home counts the same things.

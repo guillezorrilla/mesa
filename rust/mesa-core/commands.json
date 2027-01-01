@@ -1420,7 +1420,7 @@
     },
     {
       "name": "bots groups set",
-      "summary": "Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command",
+      "summary": "Change a group's name, lead, members (a comma-separated list), rules (empty for none) or budget (dollars a week all of them share, 0 for none). A person's command",
       "args": [
         "group",
         "key",
@@ -1499,6 +1499,64 @@
         "group"
       ],
       "example": "mesa bots groups remove \"Launch crew\""
+    },
+    {
+      "name": "bots team create",
+      "summary": "Make a team of bots on one project and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer only read, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command",
+      "args": [
+        "name"
+      ],
+      "flags": {
+        "project": {
+          "type": "string",
+          "required": true,
+          "description": "The project the team works on"
+        },
+        "budget": {
+          "type": "string",
+          "required": true,
+          "description": "Dollars the team may spend in a week, split evenly over its bots; 0 for no limit"
+        },
+        "shared": {
+          "type": "boolean",
+          "description": "Keep the budget as one that all of them share, not split"
+        },
+        "kind": {
+          "type": "string",
+          "description": "dev (lead, developer, reviewer, tester, designer) or small (lead, developer, reviewer); default: dev"
+        },
+        "without": {
+          "type": "string",
+          "description": "Roles to leave out, such as designer,tester; never the lead"
+        },
+        "names": {
+          "type": "string",
+          "description": "Names other than the roles, such as developer=reef,reviewer=gull"
+        },
+        "dry-run": {
+          "type": "boolean",
+          "description": "Print each bot with its agent, model, permission mode and limits, and make nothing"
+        }
+      },
+      "example": "mesa bots team create \"Tide team\" --project lantern-cove --budget 50 --kind small --dry-run"
+    },
+    {
+      "name": "bots team remove",
+      "summary": "Remove a team: its group and the bots it was made with that are still in it. Their vault notes stay. A person's command",
+      "args": [
+        "group"
+      ],
+      "flags": {
+        "stop": {
+          "type": "boolean",
+          "description": "Stop their sessions first; without it a team with one that has not ended stays whole"
+        },
+        "dry-run": {
+          "type": "boolean",
+          "description": "Print what would be removed, and the sessions that have not ended"
+        }
+      },
+      "example": "mesa bots team remove \"Tide team\" --stop"
     },
     {
       "name": "bots pins",

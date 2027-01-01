@@ -1,0 +1,80 @@
+import type { ProjectRow } from '@mesa/core';
+import { useState } from 'react';
+import { useCommandWhen, useOptional } from '@/lib/calls/useCommand';
+import type { NewTeam } from '@/lib/client/bots/team';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
+import { botName, freeTitle } from '../botName';
+
+const TITLES = { dev: 'Dev team', small: 'Small team' } as const;
+
+/** A new team as the person fills it in, and what Mesa would make of it. */
+export function useNewTeam(props: {
+  projects: readonly ProjectRow[] | undefined;
+  project?: string;
+}) {
+  const [kind, setKind] = useState<NewTeam['kind']>('dev');
+  const [typed, setName] = useState<string>();
+  const [picked, setProject] = useState(props.project);
+  const [without, setWithout] = useState<readonly string[]>([]);
+  const [names, setNames] = useState<Readonly<Record<string, string>>>({});
+  const [dollars, setDollars] = useState('50');
+  const [shared, setShared] = useState(true);
+  const groups = (useOptional('bots.groups').data?.groups ?? []).map(({ name }) => name);
+  const there = props.projects?.filter((row) => row.exists) ?? [];
+  const project = there.find((row) => row.name === picked)?.name ?? there[0]?.name ?? '';
+  const name = typed ?? freeTitle(TITLES[kind], groups.map(botName));
+  const budget = Number(dollars);
+  const slugs = Object.entries(names).flatMap(([role, text]) =>
+    botName(text) && !without.includes(role) ? [[role, botName(text)] as const] : [],
+  );
+  const taken = groups.some((each) => each.toLowerCase() === name.trim().toLowerCase());
+  const twice = new Set(slugs.map(([, slug]) => slug)).size < slugs.length;
+  const problem = taken
+    ? `There is a group named ${name.trim()} already`
+    : twice
+      ? 'Two bots cannot have the same name'
+      : undefined;
+  const ready = !problem && !!name.trim() && !!project && dollars.trim() !== '' && budget >= 0;
+  const team: NewTeam = {
+    name: name.trim(),
+    kind,
+    project,
+    without,
+    names: Object.fromEntries(slugs),
+    budget,
+    shared,
+  };
+  // One string, so that typing waits and nothing else makes it another.
+  const asked = JSON.stringify(team);
+  const settled = useDebouncedValue(asked);
+  const read = useCommandWhen(ready, 'bots.teamPlan', JSON.parse(settled) as NewTeam);
+  const [last, setLast] = useState(read.data);
+  // Each change is another question: the rows stay while it is answered.
+  if (read.data && read.data !== last) setLast(read.data);
+  return {
+    team,
+    name,
+    plan: last,
+    problem,
+    /** The plan is of what the fields say now, and every bot of it can be made. */
+    ready:
+      ready &&
+      settled === asked &&
+      !!read.data &&
+      !read.error &&
+      read.data.members.every((member) => !member.problem),
+    dollars,
+    names,
+    setName,
+    setProject,
+    setDollars,
+    setShared,
+    setKind: (next: NewTeam['kind']) => {
+      setKind(next);
+      setWithout([]);
+    },
+    rename: (role: string, text: string) => setNames({ ...names, [role]: text }),
+    leaveOut: (role: string) => setWithout([...without, role]),
+    putBack: (role: string) => setWithout(without.filter((each) => each !== role)),
+  };
+}

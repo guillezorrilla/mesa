@@ -34,10 +34,12 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
   const [name, setName] = useState(group?.name ?? '');
   const [error, setError] = useState<string>();
   const [removing, setRemoving] = useState(false);
+  /** A team goes whole unless the person keeps its bots. */
+  const [botsToo, setBotsToo] = useState(group?.team ?? false);
   const lead = members.includes(picked) ? picked : (members[0] ?? '');
   const close = () => bots.closeDialog();
 
-  const save = async (rules: string) => {
+  const save = async (rules: string, budget: string) => {
     if (!group) {
       const made = await call('bots.groupCreate', { name, members, lead, rules });
       if (!made.ok) return made.error.message;
@@ -49,6 +51,7 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
       ['name', name, group.name],
       ['members', members.join(','), group.members.join(',')],
       ['rules', rules, group.rules ?? ''],
+      ['budget', budget, String(group.budgetUsdPerWeek ?? 0)],
       ['lead', lead, group.lead ?? ''],
     ] as const;
     for (const [key, value, was] of changes) {
@@ -64,7 +67,11 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
       <ActionDialog
         testId="remove-group"
         title={`Remove ${group.name}?`}
-        description="What was said in it is deleted and its turns stop. Its bots stay, with their memory."
+        description={
+          botsToo
+            ? 'What was said in it is deleted, and its bots stop and go. Their memory notes stay in your vault.'
+            : 'What was said in it is deleted and its turns stop. Its bots stay, with their memory.'
+        }
         error={error}
         submit={{
           label: 'Remove',
@@ -75,12 +82,14 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
         onCancel={() => setRemoving(false)}
         onSubmit={() =>
           void act(async () => {
-            const removed = await call('bots.groupRemove', { id: group.id });
+            const removed = await call(botsToo ? 'bots.teamRemove' : 'bots.groupRemove', {
+              id: group.id,
+            });
             if (!removed.ok) {
               setError(removed.error.message);
               return undefined;
             }
-            await props.onChanged();
+            await Promise.all([props.onChanged(), bots.refresh()]);
             close();
             bots.openView({ kind: 'sessions' });
             const { warning } = removed.data;
@@ -88,7 +97,17 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
           })
         }
       >
-        {null}
+        {group.team && (
+          // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is the control
+          <label className="flex items-center gap-2.5 text-sm">
+            <Checkbox
+              data-testid="remove-team-bots"
+              checked={botsToo}
+              onCheckedChange={(on) => setBotsToo(on === true)}
+            />
+            Remove its bots too
+          </label>
+        )}
       </ActionDialog>
     );
   return (
@@ -112,9 +131,11 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
       }}
       onCancel={close}
       onSubmit={(form) => {
-        const rules = String(new FormData(form).get('rules') ?? '').trim();
+        const typed = new FormData(form);
+        const rules = String(typed.get('rules') ?? '').trim();
+        const budget = String(typed.get('budget') || 0);
         void act(async () => {
-          const refused = await save(rules);
+          const refused = await save(rules, budget);
           await props.onChanged();
           setError(refused);
           if (!refused) close();
@@ -186,6 +207,20 @@ function Fields(props: { bots: Bots; group?: BotGroup; onChanged: () => Promise<
           placeholder="What every bot of the group keeps to"
         />
       </div>
+      {group && (
+        <div className="space-y-2">
+          <Label htmlFor="group-budget">Shared budget a week, in dollars (optional)</Label>
+          <Input
+            id="group-budget"
+            name="budget"
+            type="number"
+            min={0}
+            step="any"
+            className="w-28"
+            defaultValue={group.budgetUsdPerWeek || ''}
+          />
+        </div>
+      )}
     </ActionDialog>
   );
 }

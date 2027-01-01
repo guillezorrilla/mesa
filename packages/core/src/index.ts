@@ -68,6 +68,7 @@ export type {
   ChatsClosed,
   DashboardVersion,
 } from './bots/records.js';
+export type { BotTeam, TeamMember } from './bots/team.js';
 export type {
   BotNeed,
   BotSuggestion,

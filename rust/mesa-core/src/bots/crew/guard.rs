@@ -88,6 +88,8 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots suggest accept", ""),
     ("bots suggest dismiss", ""),
     ("bots set", "model|permission-mode|skills|rename <value>"),
+    ("bots team create", ""),
+    ("bots team remove", ""),
     // They show what another bot is.
     ("library improvements", ""),
     ("library propose-bot", ""),

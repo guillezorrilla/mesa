@@ -866,7 +866,7 @@ Example: `mesa bots groups create "Launch crew" --members scout,reef --lead scou
 
 ### `mesa bots groups set <group> <key> <value>`
 
-Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command
+Change a group's name, lead, members (a comma-separated list), rules (empty for none) or budget (dollars a week all of them share, 0 for none). A person's command
 
 Example: `mesa bots groups set "Launch crew" lead reef`
 
@@ -921,6 +921,29 @@ Example: `mesa bots groups go "Launch crew"`
 Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command
 
 Example: `mesa bots groups remove "Launch crew"`
+
+### `mesa bots team create <name> --project <string> --budget <string> [--shared] [--kind <string>] [--without <string>] [--names <string>] [--dry-run]`
+
+Make a team of bots on one project and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer only read, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command
+
+- `--project <string>` (required): The project the team works on
+- `--budget <string>` (required): Dollars the team may spend in a week, split evenly over its bots; 0 for no limit
+- `--shared`: Keep the budget as one that all of them share, not split
+- `--kind <string>`: dev (lead, developer, reviewer, tester, designer) or small (lead, developer, reviewer); default: dev
+- `--without <string>`: Roles to leave out, such as designer,tester; never the lead
+- `--names <string>`: Names other than the roles, such as developer=reef,reviewer=gull
+- `--dry-run`: Print each bot with its agent, model, permission mode and limits, and make nothing
+
+Example: `mesa bots team create "Tide team" --project lantern-cove --budget 50 --kind small --dry-run`
+
+### `mesa bots team remove <group> [--stop] [--dry-run]`
+
+Remove a team: its group and the bots it was made with that are still in it. Their vault notes stay. A person's command
+
+- `--stop`: Stop their sessions first; without it a team with one that has not ended stays whole
+- `--dry-run`: Print what would be removed, and the sessions that have not ended
+
+Example: `mesa bots team remove "Tide team" --stop`
 
 ### `mesa bots pins [names...] [--none]`
 

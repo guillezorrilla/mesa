@@ -26,6 +26,7 @@ pub mod proposals;
 pub mod record;
 pub mod store;
 pub mod suggest;
+pub(crate) mod team;
 pub mod templates;
 pub mod transfer;
 pub mod usage;

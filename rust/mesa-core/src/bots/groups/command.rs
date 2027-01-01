@@ -24,7 +24,14 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             crate::profile::managed::rules::on("bots.enabled")?;
             let flag = |name: &str| call.values.value(name);
             let (lead, rules) = (flag("lead"), flag("rules").unwrap_or_default());
-            let made = store::create(call, call.arg("name"), call.flag("members"), lead, rules)?;
+            let made = store::create(
+                call,
+                call.arg("name"),
+                call.flag("members"),
+                lead,
+                rules,
+                &Value::Null,
+            )?;
             said(call, &made, "made")
         }
         "bots groups set" => {
@@ -58,7 +65,8 @@ fn named(group: &Value, team: &Team) -> Value {
     let names: Vec<&str> = team.members.iter().map(|(_, name)| name.as_str()).collect();
     let lead = (!names.is_empty()).then(|| team.name(&team.lead));
     json!({"id": group["id"], "name": group["name"], "members": names, "lead": lead,
-        "rules": group.get("rules")})
+        "rules": group.get("rules"), "budgetUsdPerWeek": group.get("budgetUsdPerWeek"),
+        "team": group.get("team").is_some()})
 }
 
 fn said(call: &Call, group: &Value, what: &str) -> Result<ExitCode, Failure> {
@@ -200,7 +208,16 @@ fn post(call: &Call) -> Result<ExitCode, Failure> {
 /// The group gone, with what was said in it; its members' chats are archived and their bots stay.
 fn remove(call: &Call) -> Result<ExitCode, Failure> {
     let group = store::get(call, call.arg("group"))?;
-    let (_, mut warnings) = turns::stop(call, &group)?;
+    let warnings = removed(call, &group)?;
+    let mut data = json!({"group": group["id"], "removed": true});
+    let mut text = format!("removed {}", name(&group));
+    add_warning(&mut data, &mut text, joined(&warnings));
+    Ok(say_data(call.json, &data, &text))
+}
+
+/// `group` gone: what of it is still there.
+pub(crate) fn removed(call: &Call, group: &Value) -> Result<Vec<String>, Failure> {
+    let (_, mut warnings) = turns::stop(call, group)?;
     let crew = crate::bots::crew::Crew::load(call)?;
     let own = |r: &&Value| r["botGroup"] == group["id"] && r.get("archivedAt").is_none();
     for id in crew.records().filter(own).filter_map(|r| r["id"].as_str()) {
@@ -209,9 +226,6 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
         }
     }
     store::remove(call, group["id"].as_str().unwrap_or_default())?;
-    log::remove(call, &group)?;
-    let mut data = json!({"group": group["id"], "removed": true});
-    let mut text = format!("removed {}", name(&group));
-    add_warning(&mut data, &mut text, joined(&warnings));
-    Ok(say_data(call.json, &data, &text))
+    log::remove(call, group)?;
+    Ok(warnings)
 }

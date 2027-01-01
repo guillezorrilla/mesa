@@ -59,6 +59,22 @@ fn task(why: &str, asker: Option<&str>) -> String {
     }
 }
 
+/// Who does what in `group`, when it is a team, and its rules; empty with neither.
+pub(crate) fn page(group: &Value, team: &Team) -> String {
+    let role = |(id, name): &(String, String)| {
+        Some(format!("{name} is the {}", group["team"][id].as_str()?))
+    };
+    let roles: Vec<String> = team.members.iter().filter_map(role).collect();
+    let mut page = String::new();
+    if !roles.is_empty() {
+        page.push_str(&format!("\n\nIn this team, {}.", roles.join(", ")));
+    }
+    if let Some(rules) = group["rules"].as_str() {
+        page.push_str(&format!("\n\nThe group's rules, from the person:\n{rules}"));
+    }
+    page
+}
+
 /// The prompt of `turn`, whose bot has read up to message `seen`.
 pub(crate) fn text(
     group: &Value,
@@ -78,10 +94,7 @@ pub(crate) fn text(
         true => "You lead it".to_owned(),
         false => format!("{} leads it", team.name(&team.lead)),
     };
-    let rules = match group["rules"].as_str() {
-        Some(rules) => format!("\n\nThe group's rules, from the person:\n{rules}"),
-        None => String::new(),
-    };
+    let rules = page(group, team);
     let mut new: Vec<String> = Vec::new();
     let mut room = ALL_CHARS;
     let unread = messages

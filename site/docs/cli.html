@@ -605,7 +605,7 @@
 </ul>
 <p>Example: <code>mesa bots groups create &quot;Launch crew&quot; --members scout,reef --lead scout</code></p>
 <h3 id="mesa-bots-groups-set"><code>mesa bots groups set &lt;group&gt; &lt;key&gt; &lt;value&gt;</code></h3>
-<p>Change a group's name, lead, members (a comma-separated list) or rules (empty for none). A person's command</p>
+<p>Change a group's name, lead, members (a comma-separated list), rules (empty for none) or budget (dollars a week all of them share, 0 for none). A person's command</p>
 <p>Example: <code>mesa bots groups set &quot;Launch crew&quot; lead reef</code></p>
 <h3 id="mesa-bots-needs"><code>mesa bots needs</code></h3>
 <p>List what waits on you from every bot, the oldest first: what its items ask, questions and permission prompts of its sessions, proposals and advice, each with what an answer needs (--json). A person's command</p>
@@ -637,6 +637,25 @@
 <h3 id="mesa-bots-groups-remove"><code>mesa bots groups remove &lt;group&gt;</code></h3>
 <p>Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command</p>
 <p>Example: <code>mesa bots groups remove &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-team-create"><code>mesa bots team create &lt;name&gt; --project &lt;string&gt; --budget &lt;string&gt; [--shared] [--kind &lt;string&gt;] [--without &lt;string&gt;] [--names &lt;string&gt;] [--dry-run]</code></h3>
+<p>Make a team of bots on one project and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer only read, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command</p>
+<ul>
+<li><code>--project &lt;string&gt;</code> (required): The project the team works on</li>
+<li><code>--budget &lt;string&gt;</code> (required): Dollars the team may spend in a week, split evenly over its bots; 0 for no limit</li>
+<li><code>--shared</code>: Keep the budget as one that all of them share, not split</li>
+<li><code>--kind &lt;string&gt;</code>: dev (lead, developer, reviewer, tester, designer) or small (lead, developer, reviewer); default: dev</li>
+<li><code>--without &lt;string&gt;</code>: Roles to leave out, such as designer,tester; never the lead</li>
+<li><code>--names &lt;string&gt;</code>: Names other than the roles, such as developer=reef,reviewer=gull</li>
+<li><code>--dry-run</code>: Print each bot with its agent, model, permission mode and limits, and make nothing</li>
+</ul>
+<p>Example: <code>mesa bots team create &quot;Tide team&quot; --project lantern-cove --budget 50 --kind small --dry-run</code></p>
+<h3 id="mesa-bots-team-remove"><code>mesa bots team remove &lt;group&gt; [--stop] [--dry-run]</code></h3>
+<p>Remove a team: its group and the bots it was made with that are still in it. Their vault notes stay. A person's command</p>
+<ul>
+<li><code>--stop</code>: Stop their sessions first; without it a team with one that has not ended stays whole</li>
+<li><code>--dry-run</code>: Print what would be removed, and the sessions that have not ended</li>
+</ul>
+<p>Example: <code>mesa bots team remove &quot;Tide team&quot; --stop</code></p>
 <h3 id="mesa-bots-pins"><code>mesa bots pins [names...] [--none]</code></h3>
 <p>The pinned bots, which come first in every list of them. With names, pin these in this order and no others</p>
 <ul>

@@ -9,7 +9,6 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::command as agents;
 use crate::cli::dispatch::Call;
 use crate::cli::output::fail;
 use crate::sessions::start::launch::{Ctx, Refusal};
@@ -109,7 +108,7 @@ pub fn wake(call: &Call, ctx: &Ctx, found: Map<String, Value>) -> Option<Result<
         let message = format!("session {id} has no conversation to reopen");
         return Some(Err(("usage", message)));
     };
-    let deny = agents::review_deny(&agent, found.get("review"));
+    let deny = crate::bots::advisor::link::deny_again(call, &agent, &found);
     let carried = crate::sessions::start::additional::carried(call, &found)?;
     // Settled before the claim: tmux to list on, skills to link, Codex's hooks.
     let skills = match &dir {

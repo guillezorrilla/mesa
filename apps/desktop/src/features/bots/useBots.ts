@@ -18,6 +18,7 @@ type BotDialogView =
   | { kind: 'pause-several' }
   /** A group of bots: a new one, or the one with this id. */
   | { kind: 'group'; id?: string }
+  | { kind: 'team'; project?: string }
   | {
       kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat' | 'like';
       name: string;

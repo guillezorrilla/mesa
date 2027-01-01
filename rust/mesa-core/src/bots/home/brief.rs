@@ -7,7 +7,7 @@ use crate::agents::permission_modes::READ;
 use crate::bots::advisor::mode;
 use crate::bots::home::setup_brief;
 use crate::bots::record::fields::uses_workers;
-use crate::bots::{goals, note, projects, proposals};
+use crate::bots::{goals, groups, note, projects, proposals};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -107,6 +107,7 @@ fn others(bot: &Value) -> String {
             picked.join(", ")
         ));
     }
+    said.push_str(bot["groups"].as_str().unwrap_or_default());
     said
 }
 
@@ -162,7 +163,7 @@ fn fitted(
     ))
 }
 
-/// `bot` with the bots it may pass work to by name.
+/// `bot` with the bots it may pass work to by name, and in `groups` what each of its groups asks of it.
 fn named(call: &Call, bot: &Value) -> Result<Value, Failure> {
     let mut named = bot.clone();
     if let Some(ids) = bot["passTo"].as_array() {
@@ -171,6 +172,10 @@ fn named(call: &Call, bot: &Value) -> Result<Value, Failure> {
             .iter()
             .filter_map(|id| crate::bots::store::by_id(&bots, id));
         named["passTo"] = names.map(|bot| bot["name"].clone()).collect();
+    }
+    let pages = groups::pages(call, &bot["id"])?;
+    if !pages.is_empty() {
+        named["groups"] = pages.into();
     }
     Ok(named)
 }
