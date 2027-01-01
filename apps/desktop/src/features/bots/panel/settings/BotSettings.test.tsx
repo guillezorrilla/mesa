@@ -91,6 +91,18 @@ test('a change is saved at once, and says that it waits for the next session', a
   expect(panel()?.textContent).toContain('Waits for its next session');
 });
 
+test('a bot that uses no workers for code says so on its page and in the list', async () => {
+  const { saved } = await show(scout, {
+    changes: [{ key: 'usesWorkers', applies: 'next-session' }],
+  });
+  await openPage('Workers');
+  await click(document.getElementById('bot-uses-workers') ?? undefined);
+  await settled();
+  expect(saved()).toEqual([['--', 'scout', 'usesWorkers', 'false']]);
+  expect(panel()?.textContent).toContain('does code work itself, in a worktree of its own');
+  expect(panel()?.textContent).toContain('Waits for its next session');
+});
+
 test('text is saved when it is left, put back by Escape, and a refused one says why', async () => {
   const { saved } = await show(
     scout,

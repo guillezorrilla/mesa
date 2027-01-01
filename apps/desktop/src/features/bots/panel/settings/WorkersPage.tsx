@@ -1,18 +1,40 @@
 import { AGENT_NAMES, DEFAULT_AGENT } from '@mesa/core/browser';
 import { Minus, Plus } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
+import { Switch } from '@/components/ui/switch';
 import { botLabel } from '../../botName';
 import { ModelFields } from '../../edit/ModelFields';
 import { SettingLine, WidenWarning } from '../../edit/SettingLine';
 import type { PageProps } from './SettingPage';
 
-/** What the bot's workers run on, and how many may run at once. */
+/** Whether the bot leaves code to workers, what those run on, and how many may run at once. */
 export function WorkersPage({ work, draft }: PageProps) {
   const { words, edit } = draft;
   const label = botLabel(work.bot.name);
+  // Only its own folder is open to it then, and a new worktree is another.
+  const asks = ['ask', 'edits'].includes(words.permissionMode ?? '')
+    ? ' With its permissions, it asks you before it writes in a new worktree.'
+    : '';
   const atOnce = Number(words.maxWorkers);
   return (
     <>
+      <SettingLine
+        label="Uses workers for code"
+        htmlFor="bot-uses-workers"
+        hint={
+          words.usesWorkers === 'true'
+            ? `${label} hands each code change to a worker and keeps the chat free.`
+            : `${label} does code work itself, in a worktree of its own. It starts a worker only when you ask.${asks}`
+        }
+        waits={draft.waits('usesWorkers')}
+        control={
+          <Switch
+            id="bot-uses-workers"
+            checked={words.usesWorkers === 'true'}
+            onCheckedChange={(on) => edit({ usesWorkers: String(on) })}
+          />
+        }
+      />
       <SettingLine
         label="Model and effort"
         htmlFor="bot-worker-model"

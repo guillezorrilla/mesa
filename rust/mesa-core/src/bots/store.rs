@@ -34,10 +34,15 @@ fn schema() -> S {
         ("model", opt(line())),
         ("effort", opt(line())),
         ("permissionMode", opt(Enum(BOT_MODE_NAMES))),
+        // False: it does code work itself (bots/home/brief.rs).
+        ("usesWorkers", opt(Bool)),
         ("workerModel", opt(line())),
         ("workerEffort", opt(line())),
         ("maxWorkers", opt(int(0.0, f64::MAX))),
         ("skills", opt(List(Box::new(line())))),
+        // The apps its sessions start without, and when that was last changed (bots/apps.rs).
+        ("appsOff", opt(apps_off())),
+        ("appsAt", opt(Time)),
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
@@ -75,6 +80,14 @@ fn schema() -> S {
         List(Box::new(bot)),
         vec![(unique, "bot names must be unique", &[])],
     )
+}
+
+/// Each app as its agent named it, a Codex connector with its id (agents/apps).
+pub(crate) fn apps_off() -> S {
+    List(Box::new(obj(vec![
+        ("name", filled(200)),
+        ("connector", opt(filled(200))),
+    ])))
 }
 
 /// Since when a bot is paused, what the pause stopped, and the messages that came since

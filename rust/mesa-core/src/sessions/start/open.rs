@@ -665,6 +665,10 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     if let Some(why) = permission_modes::refusal(&agent, permission) {
         return refuse("agent_unavailable", &why);
     }
+    let off = bot.and_then(|bot| bot.get("appsOff"));
+    if let Some(why) = crate::bots::apps::refusal(&agent, off) {
+        return refuse("agent_unavailable", &why);
+    }
     let defaults = permission_modes::session_defaults(&ctx.config["agents"], permission);
     if let Some(g) = goal.as_mut().filter(|_| brief && bot.is_some()) {
         if o.review

@@ -15,7 +15,12 @@ pub fn attach(id: &str) -> String {
 
 /// `startClaudeBackground` for `record` in `cwd`: the job's short id, or core's refusal; `None` for
 /// a run this port cannot say (core would name execFile's own message).
-pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result<String, Refusal>> {
+pub fn start(
+    ctx: &Ctx,
+    record: &Map<String, Value>,
+    cwd: &str,
+    project: Option<&str>,
+) -> Option<Result<String, Refusal>> {
     let text = |k: &str| record.get(k).and_then(Value::as_str);
     let mode = text("mode");
     let launch = Launch {
@@ -30,6 +35,15 @@ pub fn start(ctx: &Ctx, record: &Map<String, Value>, cwd: &str) -> Option<Result
     let mut binding = json!({"env": {"MESA_SESSION_ID": text("id")?, "MESA_PROFILE": ctx.profile}});
     if let Some(hooks) = crate::bots::advisor::plan::hooks(record, &ctx.me) {
         binding["hooks"] = hooks;
+    }
+    let folders: Vec<&str> = [Some(cwd), project].into_iter().flatten().collect();
+    match crate::agents::apps::denied("claude", &folders, record.get("appsOff")) {
+        Ok(denied) => {
+            if let Some(apps) = denied.claude {
+                binding["deniedMcpServers"] = apps;
+            }
+        }
+        Err(refused) => return Some(Err((refused.code, refused.message))),
     }
     let mut args = vec!["--bg".to_owned()];
     if let Some(m) = mode {

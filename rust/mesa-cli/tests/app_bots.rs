@@ -17,6 +17,24 @@ fn bots_set_help() {
 }
 
 #[test]
+fn a_bot_does_code_work_itself_from_its_next_session_once_it_is_told_to() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    assert!(common::bots::brief(&live, &home).contains("Leave code changes to workers"));
+    let said = set(&live, &["usesWorkers", "false"]);
+    assert_eq!(said["changes"][0]["applies"], "next-session");
+    assert_eq!(said["usesWorkers"], false);
+    let wrong = ["bots", "set", "scout", "usesWorkers", "never"];
+    assert_eq!(refused(&live, &wrong, &[]).0, "usage");
+    common::bots::done(&live, &["fresh", "scout", "--stop"]);
+    let (home, _) = chat(&live);
+    let brief = common::bots::brief(&live, &home);
+    assert!(brief.contains("Do code changes yourself"), "{brief}");
+    assert!(!brief.contains("Leave code changes to workers"), "{brief}");
+    assert_eq!(set(&live, &["usesWorkers", ""])["usesWorkers"], true);
+}
+
+#[test]
 fn bots_list_is_empty_with_no_file_and_makes_none() {
     let live = Live::new();
     assert_eq!(

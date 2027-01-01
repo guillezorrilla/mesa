@@ -131,6 +131,9 @@ pub(crate) fn fields(bot: &Value) -> Map<String, Value> {
     if let Some(skills) = bot.get("skills") {
         fields.insert("skills".into(), skills.clone());
     }
+    if let Some(off) = bot.get("appsOff") {
+        fields.insert("appsOff".into(), off.clone());
+    }
     fields
 }
 
@@ -147,7 +150,7 @@ pub(crate) fn carried(call: &Call, record: &Map<String, Value>) -> Map<String, V
 
 fn of_bot(call: &Call, record: &Map<String, Value>) -> Map<String, Value> {
     let had = || {
-        let keys = ["permissionMode", "skills"].into_iter();
+        let keys = ["permissionMode", "skills", "appsOff"].into_iter();
         keys.filter_map(|key| Some((key.to_owned(), record.get(key)?.clone())))
             .collect()
     };
@@ -200,8 +203,8 @@ pub(crate) fn keep_theirs(live: &[&Value], mode: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether the agent of `record` reads its mode when it next starts.
-fn starts_later(record: &Value) -> bool {
+/// Whether the agent of `record` reads its mode and its apps when it next starts.
+pub(crate) fn starts_later(record: &Value) -> bool {
     record.get("sleeping").is_some() || record["lastState"]["state"] == "queued"
 }
 

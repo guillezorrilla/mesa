@@ -1,7 +1,7 @@
 //! A TOML document as smol-toml (`parse`) reads it, for the parts Mesa looks at (Codex's
-//! config.toml). A conservative subset: single-line strings, decimal numbers, booleans, arrays,
+//! config.toml). A conservative subset: strings, decimal numbers, booleans, arrays,
 //! one-line inline tables, `[table]` and `[[array]]` headers, dotted keys within their own section.
-//! Anything else (multi-line strings, dates, other number forms, a table defined twice or extended
+//! Anything else (dates, other number forms, a table defined twice or extended
 //! in a way only TOML's finer rules allow) is `None`: the original reads it and says whether it is
 //! valid. What this accepts, smol-toml accepts the same way.
 
@@ -188,6 +188,29 @@ fn assign(table: &mut Table, path: &[String], value: Value, section: usize) -> O
     Some(())
 }
 
+/// What the escape after a backslash stands for (TOML 1.0's).
+fn escaped(chars: &mut std::str::CharIndices) -> Option<char> {
+    let (_, kind) = chars.next()?;
+    let digits = match kind {
+        'b' => return Some('\u{8}'),
+        't' => return Some('\t'),
+        'n' => return Some('\n'),
+        'f' => return Some('\u{c}'),
+        'r' => return Some('\r'),
+        '"' | '\\' => return Some(kind),
+        'u' => 4,
+        'U' => 8,
+        _ => return None,
+    };
+    let hex: String = (0..digits)
+        .map(|_| chars.next().map(|(_, c)| c))
+        .collect::<Option<_>>()?;
+    if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    char::from_u32(u32::from_str_radix(&hex, 16).ok()?)
+}
+
 struct Parser<'a> {
     s: &'a [u8],
     at: usize,
@@ -264,9 +287,9 @@ impl Parser<'_> {
     fn value(&mut self) -> Option<Value> {
         let rest = &self.s[self.at..];
         match self.peek()? {
-            b'"' if rest.starts_with(b"\"\"\"") => None,
+            b'"' if rest.starts_with(b"\"\"\"") => self.lines('"').map(Value::String),
             b'"' => self.basic().map(Value::String),
-            b'\'' if rest.starts_with(b"'''") => None,
+            b'\'' if rest.starts_with(b"'''") => self.lines('\'').map(Value::String),
             b'\'' => self.literal().map(Value::String),
             b'[' => {
                 self.at += 1;
@@ -392,15 +415,6 @@ impl Parser<'_> {
         let mut out = String::new();
         let rest = self.text.get(self.at..)?;
         let mut chars = rest.char_indices();
-        let hex = |chars: &mut std::str::CharIndices, n: usize| -> Option<char> {
-            let digits: String = (0..n)
-                .map(|_| chars.next().map(|(_, c)| c))
-                .collect::<Option<_>>()?;
-            if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-                return None;
-            }
-            char::from_u32(u32::from_str_radix(&digits, 16).ok()?)
-        };
         while let Some((i, c)) = chars.next() {
             match c {
                 '"' => {
@@ -409,24 +423,50 @@ impl Parser<'_> {
                 }
                 '\n' => return None,
                 '\\' => {
-                    let (_, e) = chars.next()?;
-                    out.push(match e {
-                        'b' => '\u{8}',
-                        't' => '\t',
-                        'n' => '\n',
-                        'f' => '\u{c}',
-                        'r' => '\r',
-                        '"' => '"',
-                        '\\' => '\\',
-                        'u' => hex(&mut chars, 4)?,
-                        'U' => hex(&mut chars, 8)?,
-                        _ => return None,
-                    });
+                    out.push(escaped(&mut chars)?);
                 }
                 c => out.push(c),
             }
         }
         None
+    }
+
+    /// A string over several lines between three of `quote`: basic with `"`, literal with `'`. Up to two
+    /// more of them at its end are its own.
+    fn lines(&mut self, quote: char) -> Option<String> {
+        self.at += 3;
+        self.eat(b'\n');
+        let mut out = String::new();
+        loop {
+            let rest = self.text.get(self.at..)?;
+            let c = rest.chars().next()?;
+            if c == quote {
+                let run = rest.chars().take_while(|c| *c == quote).count();
+                let own = if run < 3 { run } else { run - 3 };
+                if own > 2 {
+                    return None;
+                }
+                out.extend(std::iter::repeat_n(quote, own));
+                self.at += run;
+                if run >= 3 {
+                    return Some(out);
+                }
+            } else if c == '\\' && quote == '"' {
+                let after = &rest[1..];
+                // At the end of a line it takes the break and the spaces after it away.
+                if after.trim_start_matches([' ', '\t']).starts_with('\n') {
+                    let next = after.trim_start_matches([' ', '\t', '\n']);
+                    self.at += rest.len() - next.len();
+                } else {
+                    let mut chars = after.char_indices();
+                    out.push(escaped(&mut chars)?);
+                    self.at += rest.len() - chars.as_str().len();
+                }
+            } else {
+                out.push(c);
+                self.at += c.len_utf8();
+            }
+        }
     }
 
     /// A one-line literal string.
@@ -470,13 +510,33 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_string_over_several_lines() {
+        for (text, is) in [
+            ("a = \"\"\"x\"\"\"", "x"),
+            (
+                "a = \"\"\"\none\n[b] # \"two\"\n\"\"\"",
+                "one\n[b] # \"two\"\n",
+            ),
+            ("a = \"\"\"x \\\n   y\\t\\\"\"\"\"\"\" # c", "x y\t\"\"\""),
+            ("a = '''\nC:\\x ''y'''''", "C:\\x ''y''"),
+            ("a = \"\"\"\"\"\"", ""),
+        ] {
+            assert_eq!(parse(text), Some(json!({"a": is})), "{text}");
+            let more = format!("{text}\nb = 1");
+            assert_eq!(parse(&more).unwrap()["b"], 1.0, "{text}");
+        }
+    }
+
+    #[test]
     fn leaves_the_rest_to_the_original() {
         for text in [
             "a = 1\na = 2",
             "[a]\n[a]",
             "a.b = 1\n[a]",
             "[x.y]\n[x]\ny.z = 1",
-            "a = \"\"\"x\"\"\"",
+            "a = \"\"\"x\"\"",
+            "a = \"\"\"\\q\"\"\"",
+            "a = '''x''''''",
             "a = 1979-05-27",
             "a = 0x1f",
             "a = 01",

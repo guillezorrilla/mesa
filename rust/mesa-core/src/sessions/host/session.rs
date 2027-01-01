@@ -220,6 +220,15 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         let profile = crate::profile::context::current(call);
         args.extend(crate::agents::codex::shell_identity(id, &profile));
     }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let project = text("project")
+        .and_then(|name| crate::sessions::start::launch::project_dir(call, name)?.ok()?);
+    let folders: Vec<&str> = cwd.to_str().into_iter().chain(project.as_deref()).collect();
+    let apps = match crate::agents::apps::denied(&agent, &folders, record.get("appsOff")) {
+        Ok(denied) => denied,
+        Err(refused) => return Some(refused.answer(json)),
+    };
+    args.extend(apps.codex);
     let hooks = crate::shared::self_path::me()
         .and_then(|me| crate::bots::advisor::plan::hooks(&record, &me));
     let mut settings = serde_json::Map::new();
@@ -228,6 +237,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     }
     if transcript.is_some_and(|file| crate::agents::claude::code_mode::on(&file)) {
         settings.insert("env".into(), crate::agents::claude::code_mode::env());
+    }
+    if let Some(apps) = apps.claude {
+        settings.insert("deniedMcpServers".into(), apps);
     }
     if !settings.is_empty() {
         let settings = crate::shared::formats::js_json::compact(&Value::Object(settings));

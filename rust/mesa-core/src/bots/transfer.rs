@@ -16,7 +16,7 @@ use crate::bots::{bot_file, note, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
-const LEFT_OUT: &str = "Not in it: its memory, chats, reports and readings, its permission mode, keys, project paths and the profile's name.";
+const LEFT_OUT: &str = "Not in it: its memory, chats, reports and readings, its permission mode, which apps it may not use, keys, project paths and the profile's name.";
 /// The largest file an import or `--lessons` reads.
 const BYTES: u64 = 512 * 1024;
 

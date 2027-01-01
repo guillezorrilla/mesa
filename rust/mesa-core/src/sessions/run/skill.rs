@@ -283,16 +283,20 @@ fn start(
     } else {
         given
     };
+    // One that only answers has no app, nor has one of Mesa's own Claude runs.
+    let bare = answer_only(input, &agent).is_some()
+        || (agent == "claude" && lean_profile(skill).is_some());
+    let off = match crate::bots::apps::of_caller(call) {
+        Ok(off) => off.filter(|_| !bare),
+        Err(refused) => return Some(Err(refused)),
+    };
+    let apps = match crate::agents::apps::denied(&agent, &[&folder], off.as_ref()) {
+        Ok(denied) => denied,
+        Err(refused) => return Some(Err(refused)),
+    };
     let command = |id: &str| {
-        headless(
-            ctx,
-            &agent,
-            agent_session_id.as_deref(),
-            &prompt,
-            &folder,
-            id,
-            input,
-        )
+        let session = agent_session_id.as_deref();
+        headless(ctx, (&agent, &apps), session, &prompt, &folder, id, input)
     };
     let line = |id: &str| {
         let input = crate::agents::reading::run_result::input_file(&runs, id);
