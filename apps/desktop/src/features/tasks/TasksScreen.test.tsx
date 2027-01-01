@@ -29,7 +29,7 @@ test('the list groups by status, assignee, sprint or epic, and a row with a sess
       'Status',
       'Assignee',
       'Sprint',
-      'Epic',
+      'Epic or project',
     ]);
     await click(choices.find((each) => each.textContent === name));
     return groups();
@@ -37,7 +37,7 @@ test('the list groups by status, assignee, sprint or epic, and a row with a sess
   // One person in two trackers is one group.
   expect(await by('Assignee')).toEqual(['Mira Keel2', 'Unassigned1']);
   expect(await by('Sprint')).toEqual(['Tide 71', 'Tide 101', 'No sprint1']);
-  expect(await by('Epic')).toEqual(['Reliable tides1', 'No epic2']);
+  expect(await by('Epic or project')).toEqual(['Reliable tides1', 'No epic or project2']);
 });
 
 test('a tracker that fails says so beside the others, one never signed in to asks only when it is picked, and Load more adds a page', async () => {

@@ -9,10 +9,16 @@ import { rowId } from './rowId';
 export const inStatus = (
   tickets: readonly ListedTicket[],
   moved: ListedTicket,
-  { name, category, color }: TicketStatus,
+  { name, category, color, statusId }: TicketStatus,
 ): ListedTicket[] =>
   tickets.map((ticket) => {
     if (rowId(ticket) !== rowId(moved)) return ticket;
-    const { color: _, ...rest } = ticket;
-    return { ...rest, status: name, category, ...(color ? { color } : {}) };
+    const { color: _, statusId: __, ...rest } = ticket;
+    return {
+      ...rest,
+      status: name,
+      category,
+      ...(color ? { color } : {}),
+      ...(statusId ? { statusId } : {}),
+    };
   });

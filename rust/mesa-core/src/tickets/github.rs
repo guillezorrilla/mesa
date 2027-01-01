@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::cli::output::Failure;
 use crate::sources::calls::{github, github_patch};
 use crate::sources::fetch::{Got, Sources};
+use crate::tickets::columns;
 use crate::tickets::jira::got;
 use crate::tickets::label::label;
 
@@ -406,6 +407,7 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
                 "key": format!("{}#{}", repo.as_str().unwrap_or_default(), id_text(&i["number"])),
                 "summary": i["title"],
                 "status": if open { "Open" } else { "Closed" },
+                "statusId": i["state"],
                 "category": if open { "new" } else { "done" },
             });
             if let Some(first) = assignees.first() {
@@ -419,12 +421,25 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
             t["activity"] = json!({"updated": i["updated_at"], "labels": labels});
             // GitHub Issues has no sprint and no epic.
             t["place"] = json!({"scope": scope(repo), "sprint": null, "epic": null});
+            if i["milestone"].is_object() {
+                let milestone = &i["milestone"];
+                t["place"]["milestone"] =
+                    json!({"id": id_text(&milestone["number"]), "name": milestone["title"]});
+            }
             t
         })
         .collect();
     Some(Ok(
         json!({"tickets": tickets, "query": format!("GET {path}"), "more": next.is_some(), "next": next}),
     ))
+}
+
+/// An issue is open or closed: no view follows a Project, whose Status field could say more.
+pub(super) fn columns() -> Vec<Value> {
+    vec![
+        columns::of_status(&json!("open"), &json!("Open"), "new", &Value::Null),
+        columns::of_status(&json!("closed"), &json!("Closed"), "done", &Value::Null),
+    ]
 }
 
 /// github-repos.ts `githubRepos`: every repo Mesa's GitHub App reads, once each, by full name.

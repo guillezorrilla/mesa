@@ -13,6 +13,8 @@ export type ProviderTicket = {
   key: string;
   summary: string;
   status: string;
+  /** The status by the tracker's own id, which its board's columns name it by. */
+  statusId?: string;
   category: TicketCategory;
   /** The status's own color, hex, where a provider gives one (ClickUp). */
   color?: string;

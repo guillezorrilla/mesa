@@ -1,6 +1,6 @@
 import type { SessionState } from '../sessions/record/states.js';
 import type { SourceId } from '../sources/sources.js';
-import type { ProviderTicket } from './provider.js';
+import type { ProviderTicket, TicketCategory } from './provider.js';
 import type { ProviderId } from './providers.js';
 
 // What `mesa tickets` with no project and `mesa tickets scopes` print: every tracker in one list.
@@ -38,6 +38,8 @@ export type ListedTicket = ProviderTicket & {
   sprint: TicketGroup | null;
   /** Jira's epic, Linear's project or ClickUp's List; null when in none, and always for GitHub. */
   epic: TicketGroup | null;
+  /** GitHub's milestone, when in one. */
+  milestone?: TicketGroup;
   /** The live sessions started from it; a null state did not read. */
   sessions: { id: string; project: string; state: SessionState | null }[];
 };
@@ -49,6 +51,18 @@ type TrackerProblem = {
   connect?: SourceId;
 };
 
+/**
+ * A column of a board as its tracker sets it up: the statuses it holds, by the tracker's id
+ * (`statusId`). One that is a status itself has that one's category and color; a Jira board's has
+ * neither, as it may hold several or none.
+ */
+export type TrackerColumn = {
+  name: string;
+  statuses: string[];
+  category?: TicketCategory;
+  color?: string;
+};
+
 /** One tracker's part of the list. */
 export type TrackerTickets = TrackerProblem & {
   tracker: ProviderId;
@@ -58,6 +72,11 @@ export type TrackerTickets = TrackerProblem & {
   /** A saved board view's sprints this read, or why it lists nothing that is not an error. */
   sprints?: string[];
   note?: string;
+  /**
+   * The view's own columns, in order, with the first page of one tracker alone; absent when it has
+   * none for what was asked, or they did not read.
+   */
+  columns?: TrackerColumn[];
 };
 
 /** One tracker's scopes; with `more` there are others, which a search finds in Jira alone. */

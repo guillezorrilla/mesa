@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::output::Failure;
 use crate::sources::fetch::Sources;
+use crate::tickets::columns;
 use crate::tickets::scope_id::ScopeId;
 use crate::tickets::service::{self, finished, provider_page};
 use crate::tickets::together::{failed, has_places, places};
@@ -26,6 +27,8 @@ pub(super) struct Ask {
     pub scope: Option<ScopeId>,
     pub view: Option<Value>,
     pub mine: bool,
+    /// It is the only tracker asked for.
+    pub alone: bool,
     pub after: Option<Cursors>,
     /// The sessions whose tickets are wanted, and no others.
     pub only: Option<Sessions>,
@@ -146,6 +149,16 @@ pub(super) fn read(src: &Sources, ask: &Ask) -> Page {
     if !next.is_empty() {
         entry["more"] = json!(more);
         entry["next"] = json!(json!(next).to_string());
+    }
+    // Once, with the first page; without them, or when they do not read, the board has the
+    // statuses its tickets have.
+    if ask.alone
+        && ask.after.is_none()
+        && entry.get("error").or(entry.get("note")).is_none()
+        && let [place] = &places[..]
+        && let Ok(Some(columns)) = finished(columns::of(src, &view_at(ask, place)))
+    {
+        entry["columns"] = json!(columns);
     }
     // Without the account no ticket reads as the person's; the list still shows.
     let me = (!tickets.is_empty())

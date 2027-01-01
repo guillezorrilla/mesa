@@ -9,7 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { GROUPINGS, type Grouping } from './list/groupTickets';
+import type { Grouping, Groupings } from './list/groupTickets';
 import { LAYOUTS, type Layout } from './scope/useTasksFilter';
 
 /** A filter that is on or off. */
@@ -46,6 +46,7 @@ export function TasksBar(props: {
   /** A saved view says whose tickets it lists. */
   mineFixed: boolean;
   grouping: Grouping;
+  groupings: Groupings;
   onGrouping: (grouping: Grouping) => void;
   layout: Layout;
   onLayout: (layout: Layout) => void;
@@ -77,18 +78,18 @@ export function TasksBar(props: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="font-normal" data-testid="group-by">
-            Group: {GROUPINGS[props.grouping]}
+            Group: {props.groupings[props.grouping]}
             <ChevronDown aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          {(Object.keys(GROUPINGS) as Grouping[]).map((grouping) => (
+          {(Object.entries(props.groupings) as [Grouping, string][]).map(([grouping, name]) => (
             <ChoiceMenuItem
               key={grouping}
               checked={grouping === props.grouping}
               onSelect={() => props.onGrouping(grouping)}
             >
-              {GROUPINGS[grouping]}
+              {name}
             </ChoiceMenuItem>
           ))}
         </DropdownMenuContent>
