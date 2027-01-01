@@ -87,13 +87,60 @@ Pin a message, quote the part you want to change or edit a queued prompt before 
       'See Jira, Linear, ClickUp and GitHub Issues together. Open a ticket and choose whether to investigate it or start the implementation.',
     guide: `## Follow a backlog
 
-Connect a tracker in **Settings > Connections**. Open **Tasks**, pick a source, and choose a sprint, cycle, list or repository. Use **Assigned to me** to narrow the list. Switch between List and Board and group by status to see what is ready for review.
+Connect a tracker in **Settings > Connections**. Open **Tasks**, pick a source, and choose a sprint, cycle, list or repository. Use **Assigned to me** to narrow the list.
+
+Switch to **Board** to see the columns your team set up in Jira, Linear or ClickUp, or Open and Closed for GitHub. Cards show their epic, project or milestone. Group by one of them to add a row for each and keep the columns. Drag a card to another column to change its status in the tracker. If you connected Jira before Mesa 1.9.1, connect it again to see its columns.
 
 ## Start from a ticket
 
 Select a ticket to read the conversation and activity. Choose **Start session** and the project. **Investigate** asks for a cause and evidence without changing code. **Start goal** asks the agent to implement and check the change, commit on a branch and push it. Check the project and permissions before starting.
 
 For a registered project with a connected tracker, the command is \`mesa open my-app --from ENG-123 --as goal\`. Open the linked session from the ticket to follow progress.`,
+  },
+  {
+    id: 'api',
+    name: 'API Studio',
+    shot: 'api',
+    title: 'Test the API your agent just changed.',
+    intro:
+      'Bring your Postman collections, send a request and check the answer. When a check fails, ask an agent why and start the fix in the project that holds the code. API Studio is in beta.',
+    guide: `## Bring your requests
+
+Open **API Studio** in the sidebar and choose **Import**. It reads Postman collections and environments, OpenAPI files, cURL commands and exports from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI and JMeter. RAML, Smithy and AsyncAPI files work too.
+
+Review the preview before you add anything. It counts what could not come over, and credentials are cleared. Supported Postman tests become checks you can edit. Scripts never run. Choose **Save all** to keep the collection on your Mac.
+
+To start from nothing, choose **New**. **New protocol request** covers GraphQL, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, SOAP and MCP.
+
+## Send and check
+
+Pick an environment, then **Send**. Type \`{{\` in a field to choose a variable such as the base address or a station ID. Requests go out from this Mac.
+
+The tokens and passwords you type in **Authorization** are encrypted with a key in your Keychain and stay out of the library, exports and shared links. They go only to the address you typed them for.
+
+Open **Tests** and choose **Generate tests** for suggestions from the last response and your OpenAPI file. Edit one before adding it. **Run on response** checks the answer you already have without sending again.
+
+## Ask why it failed
+
+Choose **Ask about response** and review what the agent will read. Recognized credentials are masked, but check the rest yourself. **Fix in code** starts a session in the project that holds the code.
+
+When a session changes routes or an OpenAPI file, Mesa prepares the matching requests above its chat. Nothing is sent until you choose **Send**. The **Repository** tab under Tests finds the project's own tests for a request.
+
+## Run a whole collection
+
+Open **Collection runner**, choose the requests and add rows from a CSV, JSON or Excel file. Results show which check failed on which row. Run only the failures again, or export JUnit or HTML.
+
+In a script, \`mesa api run\` reads the collection as JSON and exits with an error when a step fails. See [the API commands](/docs/cli#mesa-api-run).
+
+## Work without the real server
+
+Save a response as an example, then open **More API tools > Mock server** to have Mesa answer with it on your Mac. Add a delay or an error to see how your app copes.
+
+**Capture traffic** passes your app's calls to one address you approve and turns them into requests. **Local automation** repeats a check against a mock and records when it fails or recovers.
+
+## Share a request or a collection
+
+**Share** makes an encrypted link to one request. Read the preview first: anyone with the link can open it until it expires or you revoke it. To hand over whole collections, choose **More API tools > Handoff** and create the file in a Git checkout. Values, hosts and credentials stay out of it.`,
   },
   {
     id: 'reviews',
@@ -202,6 +249,8 @@ Check the windows under **Plan limits** and when each resets. A missing reading 
     guide: `## Preview what leaves the Mac
 
 Open a session's actions and choose **Share**. Pick the turns, whether to include the diff, the store and the expiry. Check the preview. Mesa removes keys it recognizes, but other sensitive text may remain. Inspect the conversation and code yourself.
+
+Share a coordinator to send its whole Crew in one link. Check which sessions are included. The reader can switch between their conversations, reports and changes.
 
 ## Control the link
 

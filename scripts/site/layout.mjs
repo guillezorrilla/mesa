@@ -92,6 +92,9 @@ export const alt = {
   office: 'Eight sessions in the pixel Office, each at a desk in one of three project rooms.',
   automations: 'A morning briefing awaits approval next to the rule and its run history.',
   ticket: 'A Jira ticket about station IDs opens beside Tasks, with Start session available.',
+  api: 'API Studio sends a forecast request for station LC-04. All four checks pass on the JSON response below.',
+  taskboard:
+    'The Tasks board keeps the five columns of a Jira board, with a row of cards for each epic.',
   reviews: 'Pull requests waiting for review, with checks, changed lines and review actions.',
   proof:
     'Impact shows when the station ID decision reached a session and when a question got an answer.',

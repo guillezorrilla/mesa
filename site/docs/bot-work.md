@@ -4,7 +4,7 @@ A bot's Home stays with its project. Use it to follow requests, supervise worker
 
 ## Triage the work list
 
-Open **Home**. Start with **Needs you**, open the item and read the evidence in Chat before approving a change. **In progress** includes work the bot handles itself. Compare **Planned** with the current goal before assigning more work. Check **Closed** for the outcome.
+Open **Home**. Start with **Needs you**, open the item and read the evidence in Chat before approving a change. **In progress** includes work the bot handles itself. On an open finding, choose **Fix in session** to check and fix it in a new worktree of your own. Compare **Planned** with the current goal before assigning more work. Check **Closed** for the outcome.
 
 ## Ask from a ticket or pull request
 

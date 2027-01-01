@@ -242,7 +242,7 @@
   {
     "title": "Bot inbox and memory / Triage the work list",
     "href": "/docs/bot-work#triage-the-work-list",
-    "text": "Triage the work list Open Home. Start with Needs you, open the item and read the evidence in Chat before approving a change. In progress includes work the bot handles itself. Compare Planned with the current goal before assigning more work. Check Closed for the outcome."
+    "text": "Triage the work list Open Home. Start with Needs you, open the item and read the evidence in Chat before approving a change. In progress includes work the bot handles itself. On an open finding, choose Fix in session to check and fix it in a new worktree of your own. Compare Planned with the current goal before assigning more work. Check Closed for the outcome."
   },
   {
     "title": "Bot inbox and memory / Ask from a ticket or pull request",
@@ -432,7 +432,7 @@
   {
     "title": "Session sharing / Preview what leaves the Mac",
     "href": "/docs/sharing#preview-what-leaves-the-mac",
-    "text": "Preview what leaves the Mac Open a session's actions and choose Share. Pick the turns, whether to include the diff, the store and the expiry. Check the preview. Mesa removes keys it recognizes, but other sensitive text may remain. Inspect the conversation and code yourself."
+    "text": "Preview what leaves the Mac Open a session's actions and choose Share. Pick the turns, whether to include the diff, the store and the expiry. Check the preview. Mesa removes keys it recognizes, but other sensitive text may remain. Inspect the conversation and code yourself. Share a coordinator to send its whole Crew in one link. Check which sessions are included. The reader can switch between their conversations, reports and changes."
   },
   {
     "title": "Session sharing / Control the link",
@@ -507,12 +507,47 @@
   {
     "title": "Tasks and tickets / Follow a backlog",
     "href": "/docs/tickets#follow-a-backlog",
-    "text": "Follow a backlog Connect a tracker in Settings > Connections. Open Tasks, pick a source, and choose a sprint, cycle, list or repository. Use Assigned to me to narrow the list. Switch between List and Board and group by status to see what is ready for review."
+    "text": "Follow a backlog Connect a tracker in Settings > Connections. Open Tasks, pick a source, and choose a sprint, cycle, list or repository. Use Assigned to me to narrow the list. Switch to Board to see the columns your team set up in Jira, Linear or ClickUp, or Open and Closed for GitHub. Cards show their epic, project or milestone. Group by one of them to add a row for each and keep the columns. Drag a card to another column to change its status in the tracker. If you connected Jira before Mesa 1.9.1, connect it again to see its columns."
   },
   {
     "title": "Tasks and tickets / Start from a ticket",
     "href": "/docs/tickets#start-from-a-ticket",
     "text": "Start from a ticket Select a ticket to read the conversation and activity. Choose Start session and the project. Investigate asks for a cause and evidence without changing code. Start goal asks the agent to implement and check the change, commit on a branch and push it. Check the project and permissions before starting. For a registered project with a connected tracker, the command is mesa open my-app --from ENG-123 --as goal. Open the linked session from the ticket to follow progress."
+  },
+  {
+    "title": "API Studio",
+    "href": "/docs/api",
+    "text": "Bring your Postman collections, send a request and check the answer. When a check fails, ask an agent why and start the fix in the project that holds the code. API Studio is in beta."
+  },
+  {
+    "title": "API Studio / Bring your requests",
+    "href": "/docs/api#bring-your-requests",
+    "text": "Bring your requests Open API Studio in the sidebar and choose Import. It reads Postman collections and environments, OpenAPI files, cURL commands and exports from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI and JMeter. RAML, Smithy and AsyncAPI files work too. Review the preview before you add anything. It counts what could not come over, and credentials are cleared. Supported Postman tests become checks you can edit. Scripts never run. Choose Save all to keep the collection on your Mac. To start from nothing, choose New. New protocol request covers GraphQL, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, SOAP and MCP."
+  },
+  {
+    "title": "API Studio / Send and check",
+    "href": "/docs/api#send-and-check",
+    "text": "Send and check Pick an environment, then Send. Type {{ in a field to choose a variable such as the base address or a station ID. Requests go out from this Mac. The tokens and passwords you type in Authorization are encrypted with a key in your Keychain and stay out of the library, exports and shared links. They go only to the address you typed them for. Open Tests and choose Generate tests for suggestions from the last response and your OpenAPI file. Edit one before adding it. Run on response checks the answer you already have without sending again."
+  },
+  {
+    "title": "API Studio / Ask why it failed",
+    "href": "/docs/api#ask-why-it-failed",
+    "text": "Ask why it failed Choose Ask about response and review what the agent will read. Recognized credentials are masked, but check the rest yourself. Fix in code starts a session in the project that holds the code. When a session changes routes or an OpenAPI file, Mesa prepares the matching requests above its chat. Nothing is sent until you choose Send. The Repository tab under Tests finds the project's own tests for a request."
+  },
+  {
+    "title": "API Studio / Run a whole collection",
+    "href": "/docs/api#run-a-whole-collection",
+    "text": "Run a whole collection Open Collection runner, choose the requests and add rows from a CSV, JSON or Excel file. Results show which check failed on which row. Run only the failures again, or export JUnit or HTML. In a script, mesa api run reads the collection as JSON and exits with an error when a step fails. See the API commands."
+  },
+  {
+    "title": "API Studio / Work without the real server",
+    "href": "/docs/api#work-without-the-real-server",
+    "text": "Work without the real server Save a response as an example, then open More API tools > Mock server to have Mesa answer with it on your Mac. Add a delay or an error to see how your app copes. Capture traffic passes your app's calls to one address you approve and turns them into requests. Local automation repeats a check against a mock and records when it fails or recovers."
+  },
+  {
+    "title": "API Studio / Share a request or a collection",
+    "href": "/docs/api#share-a-request-or-a-collection",
+    "text": "Share a request or a collection Share makes an encrypted link to one request. Read the preview first: anyone with the link can open it until it expires or you revoke it. To hand over whole collections, choose More API tools > Handoff and create the file in a Git checkout. Values, hosts and credentials stay out of it."
   },
   {
     "title": "Diffs and review notes",
@@ -1157,12 +1192,12 @@
   {
     "title": "CLI reference / mesa api list",
     "href": "/docs/cli#mesa-api-list",
-    "text": "mesa api list List this profile's API Studio workspaces and return the library with --json Example: mesa api list --json"
+    "text": "mesa api list [--secrets] List this profile's API Studio workspaces and return the library with --json --secrets: Fill in the secret variables a person saved. Refused to an agent Example: mesa api list --json"
   },
   {
     "title": "CLI reference / mesa api save",
     "href": "/docs/cli#mesa-api-save",
-    "text": "mesa api save Save API Studio library JSON from stdin if its revision is current Example: cat library.json | mesa api save --json"
+    "text": "mesa api save [--secrets] Save API Studio library JSON from stdin if its revision is current --secrets: Save the credentials in variables too, encrypted and outside the library. Refused to an agent Example: cat library.json | mesa api save --json"
   },
   {
     "title": "CLI reference / mesa api import",
@@ -1172,7 +1207,7 @@
   {
     "title": "CLI reference / mesa api archive",
     "href": "/docs/cli#mesa-api-archive",
-    "text": "mesa api archive Preview a Postman ZIP on stdin in memory without sending or saving Example: cat export.zip | mesa api archive --json"
+    "text": "mesa api archive Preview a ZIP on stdin, or files that name one another, without sending or saving Example: cat export.zip | mesa api archive --json"
   },
   {
     "title": "CLI reference / mesa api export",
@@ -1200,6 +1235,11 @@
     "text": "mesa api send Send one HTTP request using request and variables JSON from stdin without saving them Example: cat request.json | mesa api send --json"
   },
   {
+    "title": "CLI reference / mesa api token",
+    "href": "/docs/cli#mesa-api-token",
+    "text": "mesa api token Get an OAuth 2 access token with an authorizationCode, clientCredentials, password or refreshToken grant from JSON on stdin. Nothing is kept Example: cat grant.json | mesa api token --json"
+  },
+  {
     "title": "CLI reference / mesa api handoff",
     "href": "/docs/cli#mesa-api-handoff",
     "text": "mesa api handoff Preview a workspace handoff from a local Git repository, file and optional target revision on stdin Example: echo '{\"repository\":\"/work/fleet\",\"file\":\"fleet.mesa-api.json\",\"target\":\"HEAD\"}' | mesa api handoff --json"
@@ -1217,7 +1257,37 @@
   {
     "title": "CLI reference / mesa api protocol",
     "href": "/docs/cli#mesa-api-protocol",
-    "text": "mesa api protocol [--follow] Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin --follow: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects Example: cat request.json | mesa api protocol --json"
+    "text": "mesa api protocol [--follow] Run a GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, MCP, AI model or data request from request and variables JSON on stdin. Set describe to list what the server offers --follow: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects Example: cat request.json | mesa api protocol --json"
+  },
+  {
+    "title": "CLI reference / mesa api filter",
+    "href": "/docs/cli#mesa-api-filter",
+    "text": "mesa api filter Read part of a JSON or XML body with a JSONPath or XPath query from query and body JSON on stdin Example: echo '{\"query\":\"$.ships[0].id\",\"body\":\"{}\"}' | mesa api filter --json"
+  },
+  {
+    "title": "CLI reference / mesa api jar",
+    "href": "/docs/cli#mesa-api-jar",
+    "text": "mesa api jar List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value Example: echo '{\"workspace\":\"west\",\"action\":\"list\"}' | mesa api jar --json"
+  },
+  {
+    "title": "CLI reference / mesa api secrets",
+    "href": "/docs/cli#mesa-api-secrets",
+    "text": "mesa api secrets Read or set the credentials a person saved in one workspace's Authorization, from JSON on stdin. Refused to an agent Example: echo '{\"workspace\":\"west\"}' | mesa api secrets --json"
+  },
+  {
+    "title": "CLI reference / mesa api mock",
+    "href": "/docs/cli#mesa-api-mock",
+    "text": "mesa api mock Answer on 127.0.0.1 with the saved examples of the requests on stdin, or your own handler command, until stopped. Later lines set a condition or reset it Example: jq -c '{requests: .}' requests.json | mesa api mock"
+  },
+  {
+    "title": "CLI reference / mesa api capture",
+    "href": "/docs/cli#mesa-api-capture",
+    "text": "mesa api capture Pass requests from 127.0.0.1 to the one approved origin on stdin for some minutes and print each as a masked API request Example: echo '{\"origin\":\"http://127.0.0.1:3000\",\"minutes\":10}' | mesa api capture"
+  },
+  {
+    "title": "CLI reference / mesa api browser-test",
+    "href": "/docs/cli#mesa-api-browser-test",
+    "text": "mesa api browser-test Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields Example: cat collection.json | mesa api browser-test"
   },
   {
     "title": "CLI reference / mesa api check",
@@ -1227,7 +1297,12 @@
   {
     "title": "CLI reference / mesa api run",
     "href": "/docs/cli#mesa-api-run",
-    "text": "mesa api run Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation Example: cat run.json | mesa api run --json"
+    "text": "mesa api run Run a collection from stdin in order, with optional folder, dataset (csv, json, ndjson or xlsx), variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation Example: cat run.json | mesa api run --json"
+  },
+  {
+    "title": "CLI reference / mesa api report",
+    "href": "/docs/cli#mesa-api-report",
+    "text": "mesa api report <format> Print the data of a finished run on stdin as a junit or html file, without names or payloads Example: jq .data result.json | mesa api report junit"
   },
   {
     "title": "CLI reference / mesa api cancel",

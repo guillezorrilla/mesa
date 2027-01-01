@@ -144,6 +144,7 @@ export const groups = [
       'browser',
       'worktrees',
       'tickets',
+      'api',
       'changes',
       'reviews',
       'drafts',

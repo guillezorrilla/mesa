@@ -77,15 +77,19 @@ Example: `mesa agents welcome antigravity`
 
 ## api
 
-### `mesa api list`
+### `mesa api list [--secrets]`
 
 List this profile's API Studio workspaces and return the library with --json
 
+- `--secrets`: Fill in the secret variables a person saved. Refused to an agent
+
 Example: `mesa api list --json`
 
-### `mesa api save`
+### `mesa api save [--secrets]`
 
 Save API Studio library JSON from stdin if its revision is current
+
+- `--secrets`: Save the credentials in variables too, encrypted and outside the library. Refused to an agent
 
 Example: `cat library.json | mesa api save --json`
 
@@ -97,7 +101,7 @@ Example: `cat collection.json | mesa api import --json`
 
 ### `mesa api archive`
 
-Preview a Postman ZIP on stdin in memory without sending or saving
+Preview a ZIP on stdin, or files that name one another, without sending or saving
 
 Example: `cat export.zip | mesa api archive --json`
 
@@ -133,6 +137,12 @@ Send one HTTP request using request and variables JSON from stdin without saving
 
 Example: `cat request.json | mesa api send --json`
 
+### `mesa api token`
+
+Get an OAuth 2 access token with an authorizationCode, clientCredentials, password or refreshToken grant from JSON on stdin. Nothing is kept
+
+Example: `cat grant.json | mesa api token --json`
+
 ### `mesa api handoff`
 
 Preview a workspace handoff from a local Git repository, file and optional target revision on stdin
@@ -153,11 +163,47 @@ Example: `cat schema.json | mesa api schema --json`
 
 ### `mesa api protocol [--follow]`
 
-Run a loopback GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka or SSE request from request and variables JSON on stdin
+Run a GraphQL, SOAP, gRPC, WebSocket, Socket.IO, MQTT, Kafka, SSE, MCP, AI model or data request from request and variables JSON on stdin. Set describe to list what the server offers
 
 - `--follow`: Read a request after ready and stream JSON lines. WebSocket, Socket.IO and MQTT accept subsequent JSON message objects
 
 Example: `cat request.json | mesa api protocol --json`
+
+### `mesa api filter`
+
+Read part of a JSON or XML body with a JSONPath or XPath query from query and body JSON on stdin
+
+Example: `echo '{"query":"$.ships[0].id","body":"{}"}' | mesa api filter --json`
+
+### `mesa api jar`
+
+List or change the cookies and certificate paths a workspace keeps (list, removeCookie, clearCookies, setCertificates) from JSON on stdin, never showing a value
+
+Example: `echo '{"workspace":"west","action":"list"}' | mesa api jar --json`
+
+### `mesa api secrets`
+
+Read or set the credentials a person saved in one workspace's Authorization, from JSON on stdin. Refused to an agent
+
+Example: `echo '{"workspace":"west"}' | mesa api secrets --json`
+
+### `mesa api mock`
+
+Answer on 127.0.0.1 with the saved examples of the requests on stdin, or your own handler command, until stopped. Later lines set a condition or reset it
+
+Example: `jq -c '{requests: .}' requests.json | mesa api mock`
+
+### `mesa api capture`
+
+Pass requests from 127.0.0.1 to the one approved origin on stdin for some minutes and print each as a masked API request
+
+Example: `echo '{"origin":"http://127.0.0.1:3000","minutes":10}' | mesa api capture`
+
+### `mesa api browser-test`
+
+Write a Playwright test from a captured collection on stdin: open each captured page and expect the same API calls, statuses and fields
+
+Example: `cat collection.json | mesa api browser-test`
 
 ### `mesa api check [--project <string>] [--checkout <string>]`
 
@@ -170,9 +216,15 @@ Example: `cat checks.json | mesa api check --json`
 
 ### `mesa api run`
 
-Run a collection from stdin in order, with optional folder, dataset, variables, captures, bail and runId. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
+Run a collection from stdin in order, with optional folder, dataset (csv, json, ndjson or xlsx), variables, captures, bail, runId, retry, load and private once and connection values. Exit 1 for failed steps, 9 for timeout or 130 for cancellation
 
 Example: `cat run.json | mesa api run --json`
+
+### `mesa api report <format>`
+
+Print the data of a finished run on stdin as a junit or html file, without names or payloads
+
+Example: `jq .data result.json | mesa api report junit`
 
 ### `mesa api cancel`
 
