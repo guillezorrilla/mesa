@@ -79,7 +79,7 @@ export const alt = {
   models: 'Smarter decisions shows the available decision models.',
   worktrees: 'Git and worktree settings, including the automatic cleanup interval.',
   goals: 'Scout tracks days without missing forecasts, with milestones and reports.',
-  schedule: 'Heartbeat and daily, weekly and monthly check-ins on the Schedule tab.',
+  schedule: "Heartbeat and daily, weekly and monthly check-ins in the bot's Schedule.",
   connectors: 'Connectors shows Slack and the Connect action.',
   steps: 'The expanded steps show the files Scout read and the command it ran.',
   fix: 'Fix in session asks which project should receive the selected error and its samples.',

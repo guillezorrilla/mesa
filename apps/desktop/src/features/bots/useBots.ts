@@ -66,9 +66,19 @@ export function useBots(props: {
   const [starting, setStarting] = useState<readonly string[]>([]);
   // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
   const bots = data ?? (error ? NONE : undefined);
+  // Whose each session is, by the bot's id: after a rename one of the two lists has the other name
+  // until it is read again, and the session's panel stays as it is meanwhile.
+  const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
+  const owned = new Map<string, string>();
+  for (const row of sessions) {
+    if (!row.managed || !row.bot) continue;
+    const id = bots?.find(({ name }) => name === row.bot)?.id ?? owners.get(row.id);
+    if (id) owned.set(row.id, id);
+  }
+  if (owned.size !== owners.size || [...owned].some(([row, id]) => owners.get(row) !== id))
+    setOwners(owned);
   return useMemo(() => {
     const named = (name: string | undefined) => bots?.find((bot) => bot.name === name);
-    const owner = new Map(sessions.map((row) => [row.id, row.managed ? row.bot : undefined]));
     return {
       bots,
       catalog,
@@ -80,7 +90,7 @@ export function useBots(props: {
       dialog,
       named,
       /** The bot that session `id` belongs to. */
-      ofSession: (id: string | undefined) => named(owner.get(id ?? '')),
+      ofSession: (id: string | undefined) => bots?.find((bot) => bot.id === owners.get(id ?? '')),
       /**
        * Shows the bot's Home session, started or woken first when it is not running. Nothing of a
        * paused bot starts: it shows the Home it had, or says what Resume is for.
@@ -138,6 +148,7 @@ export function useBots(props: {
     };
   }, [
     bots,
+    owners,
     catalog,
     off,
     sessions,

@@ -608,7 +608,17 @@ test('Home ends with its automations, and the header names the run that comes ne
   const off = { ...rule, name: 'Tide report', enabled: false, next: null };
   const { byTestId } = await show({
     detail: { rules: [rule, heartbeat, off] },
-    sessions: [{ ...home, lastState: { state: 'idle', at: '2026-12-15T09:00:00.000Z' } }],
+    sessions: [
+      {
+        ...home,
+        lastState: {
+          state: 'idle',
+          confidence: 1,
+          at: '2026-12-15T09:00:00.000Z',
+          source: 'hook',
+        },
+      },
+    ],
   });
   expect(byTestId('bot-counts')[0]?.textContent).toMatch(
     /^Idle, next tomorrow .*9.*, Morning digest$/,

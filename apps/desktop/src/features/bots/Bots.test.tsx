@@ -303,7 +303,14 @@ test('with the keyboard on a row, its card says what the bot is for and what nee
   const card = document.querySelector('[data-slot="hover-card-content"]');
   expect(card?.textContent).toContain('Keeps CI on main green.');
   expect(card?.textContent).toContain('#4 Pick a tide table');
-  expect(byTestId('sidebar-bot')[0]?.getAttribute('aria-describedby')).toBe(card?.id);
+  const row = byTestId('sidebar-bot')[0];
+  expect(row?.getAttribute('aria-describedby')).toBe(card?.id);
+  // Its menu puts the card away, also once what the menu opened has the focus.
+  await act(async () => {
+    row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  });
+  await act(async () => row?.blur());
+  expect(row?.getAttribute('aria-describedby')).toBeNull();
 });
 
 test('Remove says what stops and what stays, and asks first', async () => {

@@ -111,6 +111,29 @@ test('text is saved when it is left, put back by Escape, and a refused one says 
   expect(saved()).toEqual([]);
 });
 
+test('renamed, its page stays while its session still has the old name', async () => {
+  let name = 'scout';
+  const now = () => ({ ...scout, name });
+  const { asked } = await show(
+    scout,
+    {},
+    {
+      'bots list': () => envelope([now()]),
+      'bots show': () => envelope(testBotDetail(now())),
+      'bots set': (args) => {
+        if (!args.includes('--check')) name = 'tide';
+        return envelope({ ...now(), changes: [], widens: [], receipt: null });
+      },
+    },
+  );
+  await openPage('Scout');
+  await fill('bot-name', 'Tide');
+  await blur('bot-name');
+  await settled();
+  expect(asked('bots show').at(-1)?.at(-1)).toBe('tide');
+  expect(title()).toBe('Name and purpose');
+});
+
 test('what lets it do more unasked is saved only after a yes', async () => {
   const { saved, byTestId } = await show(scout, { widens: ['permissionMode'] });
   await openPage('Permissions');

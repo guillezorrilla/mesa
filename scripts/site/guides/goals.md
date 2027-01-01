@@ -10,7 +10,7 @@ Ask a bot for an outcome that takes more than one run. For Scout, the goal is to
 
 ## Schedule a check-in
 
-Open **Schedule** with an active goal. A heartbeat takes the next step. A daily check-in reads milestones, a weekly one writes a report and a monthly one reviews goals. Choose the smallest schedule that can catch the problem in time.
+With an active goal, open the bot's settings with the gear, then **Schedule**. A heartbeat takes the next step. A daily check-in reads milestones, a weekly one writes a report and a monthly one reviews goals. Choose the smallest schedule that can catch the problem in time.
 
 Use an [automation](/docs/automations) to run a specific prompt on an event instead. Check that the machine is awake when a run is due.
 

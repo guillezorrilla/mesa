@@ -57,7 +57,11 @@ const PAGES: Record<
 };
 
 function SavedPage({ bots, work, page }: Omit<PageProps, 'draft'> & { page: keyof typeof PAGES }) {
-  const draft = useBotChange(work.detail, () => Promise.all([bots.refresh(), work.refresh()]));
+  const draft = useBotChange(work.detail, async (name) => {
+    await bots.refresh();
+    // Renamed, its old name has nothing to read.
+    if (name === work.detail.name) await work.refresh();
+  });
   const Page = PAGES[page];
   return (
     <div className="space-y-5 px-4 pt-1">

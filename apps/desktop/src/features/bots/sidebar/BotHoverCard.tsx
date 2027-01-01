@@ -17,18 +17,29 @@ export function BotHoverCard({ children, ...of }: BotMenuProps & { children: Rea
   const [open, setOpen] = useState(false);
   const [quiet, setQuiet] = useState(false);
   const id = useId();
-  const away = () => setQuiet(true);
+  const away = () => {
+    setOpen(false);
+    setQuiet(true);
+  };
   const back = () => setQuiet(false);
-  const shown = open && !quiet;
   return (
-    <HoverCard open={shown} onOpenChange={setOpen} openDelay={500} closeDelay={100}>
+    <HoverCard
+      open={open}
+      onOpenChange={(next) => setOpen(next && !quiet)}
+      openDelay={500}
+      closeDelay={100}
+    >
       <HoverCardTrigger
         asChild
-        aria-describedby={shown ? id : undefined}
+        aria-describedby={open ? id : undefined}
         onClick={away}
         onContextMenu={away}
         onPointerLeave={back}
         onBlur={back}
+        // A click, or a menu or a dialog that gives the focus back, is no keyboard on the row.
+        onFocus={(event) => {
+          if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
+        }}
       >
         {children}
       </HoverCardTrigger>
