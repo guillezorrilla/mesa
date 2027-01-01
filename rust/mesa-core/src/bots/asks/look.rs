@@ -20,9 +20,11 @@ const READS: usize = 25;
 /// How often a ClickUp task is read though it looks unchanged.
 const CLICKUP_MS: i64 = 15 * 60_000;
 
-/// One bot that can be asked, and what was read of each ticket that changed, or why it was not.
+/// One bot that can be asked in one of its projects, and what was read of each ticket that changed, or
+/// why it was not.
 pub struct Look {
     pub bot: Value,
+    pub project: String,
     pub remarks: HashMap<String, Result<Remarks, String>>,
 }
 
@@ -40,12 +42,12 @@ pub(crate) fn stamp(ticket: &Value, now: i64) -> String {
 /// which it is watched.
 fn changed<'a>(
     seen: &Map<String, Value>,
-    bot: &Value,
+    (bot, project): (&Value, &str),
     provider: &str,
     views: &'a [View],
     now: i64,
 ) -> Vec<(&'a View, &'a Value, i64)> {
-    let keys = Keys::of(bot, provider);
+    let keys = Keys::of(bot, provider, Some(project));
     let name = bot["name"].as_str().unwrap_or_default();
     let mut tickets = Vec::new();
     for view in views {
@@ -89,12 +91,13 @@ pub fn looks(
         };
         let mut look = Look {
             bot: bot.clone(),
+            project: rule["project"].as_str().unwrap_or_default().to_owned(),
             remarks: HashMap::new(),
         };
         let views = project_read::of(trackers, rule).flatten();
         let views = views.filter(|(provider, _)| is_on(bot, provider));
         if let Some((provider, views)) = views {
-            for (view, ticket, since) in changed(seen, bot, provider, views, now) {
+            for (view, ticket, since) in changed(seen, (bot, &look.project), provider, views, now) {
                 let id = ticket["id"].as_str().unwrap_or_default();
                 let known = read.get(id).filter(|(from, _)| *from <= since);
                 let found = match known {

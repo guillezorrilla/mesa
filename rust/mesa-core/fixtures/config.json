@@ -122,10 +122,14 @@
     "board": "Mod+1",
     "newSession": "Mod+N",
     "switchSession": "Mod+Shift+K",
-    "toggleUnread": "Mod+Shift+U"
+    "toggleUnread": "Mod+Shift+U",
+    "goToBot": "Mod+Alt+1",
+    "nextBot": "Mod+Alt+J",
+    "previousBot": "Mod+Alt+K"
   },
   "sidebar": {
-    "tabStyle": "compact"
+    "tabStyle": "compact",
+    "botsByProject": false
   },
   "projects": {
     "sort": "name"

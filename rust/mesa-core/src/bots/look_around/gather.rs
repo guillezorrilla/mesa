@@ -1,9 +1,10 @@
 //! What waits for the person, read by Mesa with the commands that only read: the bot's items, the
-//! sessions, the pull requests and the tickets. A bot on a project looks at that project alone.
+//! sessions, the pull requests and the tickets. A bot with projects looks at those alone.
 
 use serde_json::{Value, json};
 
 use crate::bots::crew::{self, Crew};
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::text::untrusted::short;
@@ -23,6 +24,7 @@ pub(crate) struct Waiting {
 }
 
 impl Waiting {
+    /// What was `found`, or why nothing was: each `thing` of it begins with `source`.
     fn put(&mut self, source: &str, what: &str, found: Result<Found, String>) {
         let found = match found {
             Ok(found) => {
@@ -30,7 +32,7 @@ impl Waiting {
                 found
             }
             Err(why) => Found {
-                partial: vec![format!("{source}:")],
+                partial: vec![source.to_owned()],
                 unread: vec![why],
                 ..Default::default()
             },
@@ -61,17 +63,29 @@ fn read(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
 }
 
 pub(crate) fn waiting(call: &Call, bot: &Value) -> Waiting {
-    let project = bot["project"].as_str();
+    let own = projects::of(bot);
     let mut all = Waiting::default();
-    all.put("item", "its items", items(call, bot));
-    let sessions = sessions(call, project).map_err(|failure| failure.message);
-    all.put("session", "sessions", sessions);
-    all.put(
-        "pull-request",
-        "pull requests",
-        pull_requests(call, project),
-    );
-    all.put("ticket", "tickets", tickets(call, project));
+    all.put("item:", "its items", items(call, bot));
+    let sessions = sessions(call, &own).map_err(|failure| failure.message);
+    all.put("session:", "sessions", sessions);
+    // With none of its own, every project at once.
+    let each: Vec<Option<&str>> = match own.is_empty() {
+        true => vec![None],
+        false => own.into_iter().map(Some).collect(),
+    };
+    for project in each {
+        let of = project.map_or_else(
+            || "pull-request:".to_owned(),
+            |project| format!("pull-request:{project}#"),
+        );
+        all.put(&of, "pull requests", pull_requests(call, project));
+        // A ticket does not say its project, so one project unread leaves all of them open.
+        all.put("ticket:", "tickets", tickets(call, project));
+    }
+    // A ticket can be in the lists of two projects.
+    let mut seen = std::collections::HashSet::new();
+    all.things
+        .retain(|thing| seen.insert(thing["thing"].as_str().unwrap_or_default().to_owned()));
     all
 }
 
@@ -110,7 +124,7 @@ fn items(call: &Call, bot: &Value) -> Result<Found, String> {
 
 /// The sessions that ask the person something or finished unread; not those of a bot, whose own panel
 /// says so, nor what a worker finished, which its parent hears.
-fn sessions(call: &Call, project: Option<&str>) -> Result<Found, Failure> {
+fn sessions(call: &Call, own: &[&str]) -> Result<Found, Failure> {
     let crew = Crew::load(call)?;
     let mut things = Vec::new();
     for row in crew::board(call)? {
@@ -122,7 +136,7 @@ fn sessions(call: &Call, project: Option<&str>) -> Result<Found, Failure> {
             _ if row["unread"] == true && row["parent"].is_null() => "finished, not read yet",
             _ => continue,
         };
-        let on = project.is_none_or(|project| row["project"] == project);
+        let on = own.is_empty() || own.iter().any(|project| row["project"] == *project);
         if row["managed"] != true || !on || crew::is_run(&row) || crew.bot_of(id).is_some() {
             continue;
         }

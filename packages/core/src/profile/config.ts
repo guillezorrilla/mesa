@@ -34,7 +34,12 @@ import {
   TERMINAL_APPS,
   WEB_LINK_TARGETS,
 } from './preferences.js';
-import { DEFAULT_SHORTCUTS, unbindTakenDefaults, validBinding } from './shortcuts.js';
+import {
+  DEFAULT_SHORTCUTS,
+  unbindTakenDefaults,
+  uniqueShortcuts,
+  validBinding,
+} from './shortcuts.js';
 import { TERMINAL_COLOR, TERMINAL_COLOR_KEYS, TERMINAL_THEMES } from './terminal-palettes.js';
 
 /** The terminal apps `mesa attach --app` can open. */
@@ -334,22 +339,24 @@ const ConfigShape = z.strictObject({
               action,
               z
                 .string()
-                .refine(validBinding, 'must be Mod plus a letter or digit, or empty')
+                .refine(
+                  (value) => validBinding(action, value),
+                  'must be Mod plus a letter or digit, or empty',
+                )
                 .default(key),
             ]),
           ) as Record<keyof typeof DEFAULT_SHORTCUTS, z.ZodDefault<z.ZodString>>,
         )
-        .refine((keys) => {
-          const bound = Object.values(keys).filter(Boolean);
-          return new Set(bound).size === bound.length;
-        }, 'shortcuts must be unique'),
+        .refine(uniqueShortcuts, 'shortcuts must be unique'),
     )
     .prefault({}),
-  /** Retired with the sidebar's tab bar (#1579): accepted and ignored (ADR-0013's deprecation). */
   sidebar: z
     .strictObject({
+      // Retired with the sidebar's tab bar (#1579): accepted and ignored (ADR-0013's deprecation).
       tabs: z.array(z.strictObject({ id: z.string(), shown: z.boolean() })).optional(),
       tabStyle: z.enum(['labels', 'compact', 'icons']).default('compact'),
+      /** The sidebar's bots in a group for each project. */
+      botsByProject: z.boolean().default(false),
     })
     .prefault({}),
   // The sidebar's project order, and `mesa projects` without --sort.

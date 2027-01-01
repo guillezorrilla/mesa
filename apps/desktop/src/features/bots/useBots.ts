@@ -9,13 +9,17 @@ import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { botLabel } from './botName';
 import type { SettingsPage } from './panel/settings/pages';
+import { useBotPlaces } from './places/useBotPlaces';
 
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
 type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' }
   | { kind: 'pause-several' }
-  | { kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat'; name: string }
+  | {
+      kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat' | 'like';
+      name: string;
+    }
   /** By its id, as it can be renamed there. */
   | { kind: 'settings'; id: string; page?: SettingsPage };
 
@@ -78,16 +82,18 @@ export function useBots(props: {
   const run = useRun();
   const toast = useToast();
   // Optional: before a profile exists there is no bot to list, and that is no failure.
-  const { data, error, refresh } = useOptional('bots.list');
+  const { data, error, refresh, mutate } = useOptional('bots.list');
   useSessionEvents(() => void refresh());
   // Load the local catalog once. Project-specific connection checks can take seconds.
   const catalog = useOptional('bots.templates', {}).data?.templates;
-  const off = botsOff(useCommand('config.get').data);
+  const config = useCommand('config.get');
+  const off = botsOff(config.data);
   const [dialog, setDialog] = useState<BotDialogView>();
   const [settingsAsked, askSettings] = useState<{ name: string; page?: SettingsPage }>();
   const [starting, setStarting] = useState<readonly string[]>([]);
   // Bots that cannot be read are none, so their sessions show under Projects and not nowhere.
   const bots = data ?? (error ? NONE : undefined);
+  const places = useBotPlaces(bots ?? NONE, { mutate, refresh }, config);
   // Whose each session is, by the bot's id: after a rename one of the two lists has the other name
   // until it is read again, and the session's panel stays as it is meanwhile.
   const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
@@ -104,6 +110,8 @@ export function useBots(props: {
     return {
       bots,
       catalog,
+      /** Where each is in the sidebar. */
+      places,
       /** Why there is no new bot and nothing of one starts: the company turned them off. */
       off,
       sessions,
@@ -150,7 +158,7 @@ export function useBots(props: {
         });
       },
       openDialog: (view: BotDialogView) =>
-        off && ['new', 'import', 'chat'].includes(view.kind) ? toast(off) : setDialog(view),
+        off && ['new', 'import', 'chat', 'like'].includes(view.kind) ? toast(off) : setDialog(view),
       closeDialog: () => setDialog(undefined),
       /** The bot whose settings its panel opens, once its Home shows (useSelfOpening). */
       settingsAsked,
@@ -171,6 +179,7 @@ export function useBots(props: {
     };
   }, [
     bots,
+    places,
     owners,
     catalog,
     off,

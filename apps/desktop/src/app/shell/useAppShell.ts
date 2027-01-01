@@ -2,6 +2,7 @@ import type { TreeRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, GENERAL_PROJECT } from '@mesa/core/browser';
 import { useCallback, useRef, useState } from 'react';
 import { useStudioWindow } from '@/features/api/window/useStudioWindow';
+import { useBotKeys } from '@/features/bots/places/useBotKeys';
 import { useBotsTour } from '@/features/bots/tour/useBotsTour';
 import { useBots } from '@/features/bots/useBots';
 import { useNativeNotifications } from '@/features/notifications/useNativeNotifications';
@@ -190,6 +191,7 @@ export function useAppShell() {
     },
     onToggleUnread: unread.toggleShown,
   });
+  useBotKeys(bots, view.kind === 'session' ? view.id : undefined);
   const choose = usePaletteChoice({
     view,
     navigate,

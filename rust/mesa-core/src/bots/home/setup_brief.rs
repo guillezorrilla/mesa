@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use crate::bots::projects;
+
 /// The active goal of `bot` its setup is about, the first.
 fn goal(bot: &Value) -> Option<&Value> {
     let goals = bot["goals"].as_array()?;
@@ -25,9 +27,13 @@ pub(crate) fn settle(bot: &mut Value) {
 /// What the bot does first in place of waiting for work, going by what it has.
 pub(crate) fn steps(bot: &Value) -> String {
     let name = bot["name"].as_str().unwrap_or_default();
-    let place = match bot["project"].as_str() {
-        Some(project) => format!("{project}: its README, its tests and CI, its open issues"),
-        None => "what the goal is about, with what you can read from here".to_owned(),
+    let place = match projects::of(bot)[..] {
+        [project] => format!("{project}: its README, its tests and CI, its open issues"),
+        [_, ..] => format!(
+            "{}: the README, the tests and CI and the open issues of each",
+            projects::listed(&projects::of(bot))
+        ),
+        [] => "what the goal is about, with what you can read from here".to_owned(),
     };
     let mut steps = vec![
         "Say in two lines what a bot is: a named agent that stays, with standing goals, a memory, and wakes of its own that are off until the person turns them on.".to_owned(),

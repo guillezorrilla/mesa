@@ -266,6 +266,26 @@ fn a_look_that_cannot_start_says_so_and_holds_up_no_other_bot() {
 }
 
 #[test]
+fn a_bot_with_several_projects_looks_at_each_of_them_alone() {
+    let live = cove();
+    let ended = common::now();
+    for (id, project) in [("wren0001", "my-app"), ("wren0002", "lark-nest")] {
+        let fields = json!({"name": format!("In {project}"), "project": project,
+            "endedAt": ended, "unread": true});
+        live.session(id, fields);
+    }
+    set(&live, &["otherProjects", "my-app"]);
+    answers(&live, &json!({"steps": []}));
+    done(&live, &["look", "now", "scout"]);
+    let asked = live.read("asked");
+    assert!(
+        asked.contains("In my-app") && asked.contains("Tide change 7"),
+        "{asked}"
+    );
+    assert!(!asked.contains("In lark-nest"), "{asked}");
+}
+
+#[test]
 fn a_bot_with_no_project_reads_the_persons_tickets_too() {
     let live = Live::new();
     live.tool("claude", HEADLESS);

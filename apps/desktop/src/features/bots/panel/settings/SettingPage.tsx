@@ -1,9 +1,6 @@
-import { GENERAL_PROJECT } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Switch } from '@/components/ui/switch';
-import { ProjectField } from '@/features/sessions/fields/ProjectField';
-import { useCommand } from '@/lib/calls/useCommand';
 import { SettingLine } from '../../edit/SettingLine';
 import { SkillsField } from '../../edit/SkillsField';
 import { type BotDraft, useBotChange } from '../../edit/useBotChange';
@@ -17,6 +14,7 @@ import { AskersPage } from './AskersPage';
 import type { SettingsWork } from './BotSettings';
 import { ModelPage } from './ModelPage';
 import { PermissionsPage } from './PermissionsPage';
+import { ProjectPage } from './ProjectPage';
 import type { SettingsPage } from './pages';
 import { SavedInput } from './SavedInput';
 import { WorkersPage } from './WorkersPage';
@@ -70,30 +68,6 @@ function SavedPage({ bots, work, page }: Omit<PageProps, 'draft'> & { page: keyo
       <Page bots={bots} work={work} draft={draft} />
       {draft.refused && <ErrorLine>{draft.refused}</ErrorLine>}
     </div>
-  );
-}
-
-function ProjectPage({ draft }: PageProps) {
-  const projects = useCommand('projects.list').data;
-  return (
-    <SettingLine
-      label="Where its chat runs"
-      htmlFor="bot-project"
-      hint="Its workers can start in any project."
-      waits={draft.waits('project')}
-      control={
-        <div className="w-full">
-          <ProjectField
-            id="bot-project"
-            framed
-            projects={projects}
-            general
-            value={draft.words.project || GENERAL_PROJECT}
-            onChange={(name) => draft.edit({ project: name === GENERAL_PROJECT ? '' : name })}
-          />
-        </div>
-      }
-    />
   );
 }
 

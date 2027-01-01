@@ -216,7 +216,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         statusBarPercent: 'used',
         statusBarHidden: [],
       },
-      sidebar: { tabStyle: 'compact' },
+      sidebar: { tabStyle: 'compact', botsByProject: false },
       logs: {
         panel: true,
         cloudTab: true,

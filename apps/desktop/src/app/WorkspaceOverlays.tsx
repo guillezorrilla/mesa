@@ -37,7 +37,8 @@ export function WorkspaceOverlays(props: {
         open={overlay === 'shortcuts'}
         onOpenChange={(open) => onOverlay(open ? 'shortcuts' : undefined)}
         shortcuts={config.data?.shortcuts}
-        onChanged={() => void config.refresh()}
+        // The bots' keys read them too.
+        onChanged={() => void config.refreshEverywhere()}
       />
       <SettingsDialog
         open={overlay === 'settings'}
