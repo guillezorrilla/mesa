@@ -21,6 +21,18 @@ xcrun stapler validate -q "$DIST/$dmg" ||
   { echo "release: $dmg is not notarised; run pnpm release:sign" >&2; exit 1; }
 # The publishing token is Contents-only. Check Actions and reviews with the job token.
 release_state() { FORWARD_PORT="${FORWARD_PORT:-}" GH_TOKEN="${RELEASE_READ_TOKEN:?}" node scripts/release/prepare.mjs --check; }
+require_draft() {
+  state=$(release_state)
+  # The read token can still see "new" briefly after the publishing token creates the draft.
+  for delay in "$@"; do
+    [ "$state" = new ] || break
+    echo "release: waiting ${delay}s for $tag draft to appear" >&2
+    sleep "$delay"
+    state=$(release_state)
+  done
+  [ "$state" = draft ] ||
+    { echo "release: expected draft for $tag, got $state" >&2; exit 1; }
+}
 git fetch -q --no-tags origin refs/heads/main:refs/remotes/origin/main
 state=$(release_state)
 if [ "$beta" = 1 ]; then
@@ -44,13 +56,13 @@ if [ "$state" != published ]; then
   if [ "$state" = new ]; then
     gh release create "$tag" -R "$REPO" --verify-tag --draft --target "$GITHUB_SHA" \
       --title "Mesa $version" --notes-file "$DIST/notes.md"
+    require_draft 2 4 8
+  else
+    require_draft
   fi
-  state=$(release_state)
-  test "$state" = draft
   # shellcheck disable=SC2086 # one word per asset
   (cd "$DIST" && gh release upload "$tag" -R "$REPO" --clobber $assets SHA256SUMS)
-  state=$(release_state)
-  test "$state" = draft
+  require_draft
   check_assets true
   if [ "$beta" = 1 ]; then channel="--prerelease --latest=false"; else channel="--prerelease=false --latest"; fi
   # shellcheck disable=SC2086 # two channel flags
