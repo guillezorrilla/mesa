@@ -1,4 +1,4 @@
-//! Mesa's own reads for a Codex that only reads: its sandbox has no network and cannot reach Mesa, so its host
+//! Mesa's own reads for a bot's Codex: the sandbox of one that only reads has no network and cannot reach Mesa, so its host
 //! runs them for it, outside the sandbox, through a tool of Mesa's. Each is a command that Claude Code runs
 //! unasked for such a bot too, and nothing else runs here.
 
@@ -18,7 +18,7 @@ pub(crate) fn tools() -> Value {
     json!([{
         "type": "function",
         "name": NAME,
-        "description": "Runs one Mesa command that only reads, which your sandbox cannot, such as: mesa tickets show COVE-7, mesa prs show, mesa sessions --json. To answer in the Slack thread that asked: mesa slack reply. Nothing else runs here.",
+        "description": "Runs one Mesa command that only reads, for when your sandbox cannot, such as: mesa tickets show COVE-7, mesa prs show, mesa sessions --json. To answer in the Slack thread that asked: mesa slack reply. Nothing else runs here.",
         "inputSchema": {
             "type": "object",
             "properties": {"command": {"type": "string", "description": "The command, starting with mesa"}},

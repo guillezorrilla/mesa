@@ -119,6 +119,13 @@ fn connectors_approved(codex: &Path) -> Vec<String> {
         .collect()
 }
 
+/// A search says what it looks for, and Codex makes it outside its sandbox: refused as on the others. It has one of its
+/// own and one among its connectors, which says it only reads. After the table of those, which would undo it.
+const NO_WEB: [&str; 2] = [
+    "web_search=\"disabled\"",
+    "apps.connector_openai_search_service.enabled=false",
+];
+
 /// The settings that keep `off` from a session and, in one that `only_reads`, undo what was approved for always.
 /// Codex refuses to start on a server that it has not, so only those it has are named, and a config that does not read
 /// refuses the start.
@@ -218,6 +225,9 @@ pub(super) fn denied(
         set.extend(ids.iter().map(|id| format!("apps.{id}.enabled=false")));
     } else if !off.is_empty() {
         set.push("features.apps=false".into());
+    }
+    if only_reads {
+        set.extend(NO_WEB.map(str::to_owned));
     }
     Ok(set
         .into_iter()

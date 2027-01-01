@@ -99,13 +99,13 @@ fn asks(mut settings: Map<String, Value>) -> Map<String, Value> {
 }
 
 /// Removes what a host that was killed left in `hosts`, which can hold a server's keys.
-fn sweep(hosts: &Path) {
+fn sweep(hosts: &Path, home: &Path) {
     for entry in std::fs::read_dir(hosts).into_iter().flatten().flatten() {
         let folder = entry.path();
         let left = folder.extension().is_some_and(|e| e == EXTENSION)
             && std::os::unix::net::UnixStream::connect(folder.with_extension("sock")).is_err();
         if left {
-            let _ = std::fs::remove_dir_all(folder);
+            Own::remove(&folder, home);
         }
     }
 }
@@ -140,7 +140,7 @@ impl Own {
 
     /// The folder of the session whose socket is `socket`, made anew.
     pub fn made(socket: &Path, home: &Path, kept: &Kept) -> Result<Own, Failure> {
-        sweep(socket.parent().unwrap_or(Path::new("/")));
+        sweep(socket.parent().unwrap_or(Path::new("/")), home);
         let root = socket.with_extension(EXTENSION);
         if root.exists() {
             std::fs::remove_dir_all(&root).map_err(|e| failed(&root, e))?;
@@ -227,8 +227,31 @@ impl Own {
         &self.root
     }
 
-    /// Its host ended.
-    pub fn remove(root: &Path) {
+    /// Its host ended. What Antigravity saved over a link, or made new, goes where the link led.
+    pub fn remove(root: &Path, home: &Path) {
+        let linked = |path: &Path| path.symlink_metadata().is_ok_and(|m| m.is_symlink());
+        // Its own rules are there for one that only reads.
+        let reads =
+            !linked(&root.join("config").join(HOOKS)) && root.join("config").join(HOOKS).exists();
+        let ours: &[&str] = match reads {
+            true => &[MCP, HOOKS, "settings.json", "config.json"],
+            false => &[MCP],
+        };
+        for folder in ["", "config", "antigravity-cli"] {
+            let to = home.join(".gemini").join(folder);
+            for entry in std::fs::read_dir(root.join(folder))
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
+                let (from, name) = (entry.path(), entry.file_name());
+                let saved =
+                    !linked(&from) && from.is_file() && !ours.iter().any(|own| name == *own);
+                if saved {
+                    let _ = std::fs::copy(&from, to.join(&name));
+                }
+            }
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }
@@ -282,8 +305,19 @@ mod tests {
         assert!(root.join("config").join(HOOKS).is_symlink());
         assert!(root.join("antigravity-cli/settings.json").is_symlink());
         assert!(root.join("config/plugins/cove/skills").is_symlink());
-        Own::remove(&root);
+        // As a save that puts a new file in its place.
+        let saved = root.join("antigravity-cli/settings.json");
+        std::fs::remove_file(&saved).unwrap();
+        std::fs::write(&saved, settings.replace("\"m\"", "\"n\"")).unwrap();
+        Own::remove(&root, &base);
         assert!(!root.exists() && gemini.join("config").join(HOOKS).exists());
+        let theirs = gemini.join("antigravity-cli/settings.json");
+        assert_eq!(read_object(&theirs)["model"], "n");
+        assert_eq!(
+            std::fs::read_to_string(gemini.join("config").join(MCP)).unwrap(),
+            two
+        );
+        std::fs::write(&theirs, settings).unwrap();
 
         of(Some(&me));
         let set = read_object(&root.join("antigravity-cli/settings.json"));

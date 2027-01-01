@@ -734,7 +734,10 @@ impl Acp {
         }
         // Its hook refused the rest already, and its turn goes on; a denial here ends the turn.
         if let Some(own) = &self.start.only_reads {
-            let may = own.may(text(&call["name"]), arguments(call), |tool| own.knows(tool));
+            let conversation = self.session.as_deref().unwrap_or_default();
+            let may = own.may(conversation, text(&call["name"]), arguments(call), |tool| {
+                own.knows(tool)
+            });
             if !may && let Some(call) = self.calls.iter_mut().find(|c| call["toolCallId"] == c.id) {
                 call.answered = Some((ONLY_READS.to_owned(), true));
             }

@@ -40,7 +40,8 @@ pub struct Launch<'a> {
     pub fork_point: Option<&'a str>,
     pub fork: Option<&'a str>,
     pub args: Vec<String>,
-    /// Codex's: its host runs Mesa's own reads for it (agents/codex/own_reads.rs).
+    /// Codex's, for a bot: its host runs Mesa's own reads for it (agents/codex/own_reads.rs). In each mode, as a
+    /// conversation is given its tools once, when it starts, and its bot can be set to only read later.
     pub own_reads: bool,
     /// What Antigravity's session starts with that `args` cannot say; the conversation and the
     /// folder are filled in here.
@@ -586,7 +587,7 @@ impl Runner {
                 if runner.acp.is_some() {
                     return runner.read_acp(line, &mut on_line);
                 }
-                if runner.codex().is_some_and(|c| c.own_reads)
+                if runner.codex().is_some()
                     && let Some(asked) = codex::own_reads::asked(line)
                 {
                     // Beside the turn, which can still be stopped.

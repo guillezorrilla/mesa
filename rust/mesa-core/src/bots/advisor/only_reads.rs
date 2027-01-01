@@ -67,10 +67,14 @@ fn antigravity(call: &Call, id: &str, record: Option<&Value>, payload: &Value) -
         Path::new(cwd.unwrap_or_default()),
         &folders.unwrap_or_default(),
         &gemini,
+        &crate::agents::only_reads::library(),
     );
     let used = &payload["toolCall"];
     let name = used["name"].as_str().unwrap_or_default();
-    let may = own.may(name, &used["args"], |tool| connector_reads(call, id, tool));
+    let conversation = payload["conversationId"].as_str().unwrap_or_default();
+    let may = own.may(conversation, name, &used["args"], |tool| {
+        connector_reads(call, id, tool)
+    });
     let answer = match may {
         true => json!({}),
         false => json!({"decision": "deny", "reason": ONLY_READS}),

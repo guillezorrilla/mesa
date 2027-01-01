@@ -282,7 +282,10 @@ pub fn host(call: &Call) -> Option<ExitCode> {
             Path::new(&crate::profile::context::home()).join(".gemini"),
         ];
         let folders = reads.as_deref().unwrap_or_default();
-        acp.only_reads = only_reads.then(|| OnlyReads::of(&cwd, folders, &roots));
+        acp.only_reads = only_reads.then(|| {
+            let library = crate::agents::only_reads::library();
+            OnlyReads::of(&cwd, folders, &roots, &library)
+        });
     }
     let learns = acp.only_reads.clone();
     let own_folder = own.as_ref().map(|own| own.root().to_owned());
@@ -302,7 +305,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         fork_point: fork.and(text("forkPoint")),
         fork,
         args,
-        own_reads: only_reads && agent == "codex",
+        own_reads: agent == "codex" && record.contains_key("bot"),
         acp,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
@@ -529,7 +532,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let code = exited.join().ok().flatten();
     let _ = std::fs::remove_file(&socket);
     if let Some(folder) = own_folder {
-        Own::remove(&folder);
+        Own::remove(&folder, Path::new(&crate::profile::context::home()));
     }
     let mut s = lock(&status);
     s.doing = match code {

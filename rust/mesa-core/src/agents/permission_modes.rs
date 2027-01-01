@@ -327,8 +327,8 @@ mod tests {
         assert_eq!(flags("antigravity", "ask"), asks_agy);
         assert_eq!(flags("antigravity", SHARED), asks_agy);
         assert_eq!(flags("claude", READ), "--permission-mode dontAsk");
-        let never = "--ask-for-approval=never -c approvals_reviewer=user --sandbox=read-only -c web_search=\"disabled\"";
-        assert!(flags("codex", READ).starts_with(never));
+        let never = "--ask-for-approval=never -c approvals_reviewer=user --sandbox=read-only";
+        assert_eq!(flags("codex", READ), never);
         assert_eq!(flags("claude", SHARED), "--permission-mode manual");
         assert_eq!(flags("codex", SHARED), format!("{asks}workspace-write"));
         let profile = json!({"claude": {"skipPermissions": true}});

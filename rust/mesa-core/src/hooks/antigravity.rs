@@ -18,7 +18,7 @@ pub(crate) fn as_claude(payload: &str) -> Option<Value> {
     let mut event = json!({
         "session_id": conversation,
         "cwd": said["cwd"],
-        "transcript_path": said["transcriptPath"],
+        "transcript_path": said["transcriptPath"].as_str().map(kept),
         "model": said["modelName"],
     });
     let name = match said["hookEventName"].as_str()? {
@@ -45,6 +45,18 @@ pub(crate) fn as_claude(payload: &str) -> Option<Value> {
     };
     event["hook_event_name"] = json!(name);
     Some(event)
+}
+
+/// Where the transcript `path` stays: a launch with a folder of its own (agents/antigravity/own.rs) names it there, by a
+/// link that goes when the launch ends.
+fn kept(path: &str) -> String {
+    match path.split_once(".gemini/antigravity-cli/") {
+        Some((_, rest)) => {
+            let home = crate::profile::context::home();
+            format!("{home}/.gemini/antigravity-cli/{rest}")
+        }
+        None => path.to_owned(),
+    }
 }
 
 /// What `conversation`'s turn said last, as its transcript has it: its hooks do not say.
@@ -143,6 +155,10 @@ mod tests {
         let mut inside = tool;
         inside["rootConversationId"] = json!("c0");
         assert!(said(inside).is_none());
+        let own = kept("/p/hosts/a.gemini/antigravity-cli/brain/c1/t.jsonl");
+        assert!(
+            own.ends_with("/.gemini/antigravity-cli/brain/c1/t.jsonl") && !own.contains("hosts")
+        );
         assert_eq!(reply(""), "{}");
         assert_eq!(
             reply(r#"{"decision":"continue"}"#),

@@ -82,13 +82,6 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
     })
 }
 
-/// A search says what it looks for, and Codex makes it outside its sandbox: refused as on the others. It has one of its
-/// own and one among its connectors, which says it only reads.
-const NO_WEB: [&str; 2] = [
-    "web_search=\"disabled\"",
-    "apps.connector_openai_search_service.enabled=false",
-];
-
 const CODEX_READ_LIMIT: &str = "A command you once told Codex to always allow still runs, outside its read-only sandbox. Your rules are in ~/.codex/rules";
 
 /// The view session `record` starts again in, whatever it had, when it can only run in that one: a bot's settings may
@@ -221,13 +214,6 @@ pub fn launch_flags(
                 // --approve-for-me brings workspace-write, and Codex refuses --sandbox beside it.
                 if let Some(sandbox) = codex_sandbox(codex, dirs).filter(|_| !own) {
                     flags.push(format!("--sandbox={sandbox}"));
-                }
-                if only_reads(launch) {
-                    flags.extend(
-                        NO_WEB
-                            .iter()
-                            .flat_map(|set| ["-c".into(), (*set).to_owned()]),
-                    );
                 }
             }
         }
@@ -428,9 +414,6 @@ pub fn host_args(
         }
         if let Some(effort) = launch.effort.filter(|e| !e.is_empty()) {
             overrides.push(format!("model_reasoning_effort={}", toml(effort)));
-        }
-        if only_reads(launch) {
-            overrides.extend(NO_WEB.map(str::to_owned));
         }
         return overrides
             .into_iter()

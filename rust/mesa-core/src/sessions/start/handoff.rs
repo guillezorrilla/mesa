@@ -309,6 +309,9 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         fields.insert("pinContext".into(), json!("private"));
     }
     fields.extend(carried);
+    if let Some(view) = crate::agents::command::needed_view(&fields) {
+        fields.insert("view".into(), json!(view));
+    }
     fields.insert("parent".into(), json!(id));
     if let Some(w) = from.get("worktree") {
         fields.insert("worktree".into(), w.clone());

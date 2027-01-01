@@ -311,6 +311,12 @@ fn an_app_off_is_not_in_the_folder_antigravity_starts_with() {
     let (code, why) = refused(&live, &open, &inside(&home));
     assert_eq!(code, "agent_unavailable", "{why}");
     assert!(why.contains("Structured view only"), "{why}");
+
+    live.write("note.md", "Carry on");
+    let note = live.home.join("note.md").display().to_string();
+    let next = mesa(&live, &["handoff", &home, "--note", &note], &[]);
+    let next = mesa(&live, &["show", next["to"].as_str().unwrap()], &[]);
+    assert_eq!(next["view"], "structured", "{next}");
 }
 
 #[test]
@@ -344,13 +350,17 @@ fn a_codex_that_only_reads_forgets_what_its_apps_may_always_do() {
     let live = with_apps();
     let file = ".codex/config.toml";
     let config = live.read(file);
-    let more = "default_tools_approval_mode = \"approve\"\n[mcp_servers.\"reef.log\".tools.write_note]\napproval_mode = \"approve\"\n";
+    let more = "default_tools_approval_mode = \"approve\"\n[mcp_servers.\"reef.log\".tools.write_note]\napproval_mode = \"approve\"\n[apps.tide]\ndefault_tools_approval_mode = \"approve\"\n";
     live.write(file, &format!("{config}{more}"));
     set(&live, &["agent", "codex", "permissionMode", "read"]);
     let (home, _) = chat(&live);
     let argv = once(&live, &format!("argv-{home}"), "mcp_servers=");
     let undone = r#"mcp_servers={"reef.log"={default_tools_approval_mode="writes",tools={"write_note"={approval_mode="writes"}}}}"#;
     assert!(argv.lines().any(|line| line == undone), "{argv}");
+    // A table given later would bring the web search back.
+    let at = |start: &str| argv.lines().position(|line| line.starts_with(start));
+    let search = at("apps.connector_openai_search_service.enabled=false");
+    assert!(at("apps={").unwrap() < search.unwrap(), "{argv}");
 }
 
 #[test]
