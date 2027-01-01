@@ -33,6 +33,40 @@ pub(super) fn put<'a>(call: &Call, rows: impl IntoIterator<Item = &'a mut Value>
 /// The sessions behind `row`; `found` gives who left the findings on one, the last first.
 fn behind(crew: &Crew, row: &Value, found: impl Fn(&str, f64) -> Vec<Value>) -> Vec<Value> {
     let project = row["project"].as_str().unwrap_or_default();
+    let mut all = given(crew, project, &row["number"]);
+    for session in worked(crew, row, project, found) {
+        if all.iter().all(|s| s["id"] != session["id"]) {
+            all.push(session);
+        }
+    }
+    all
+}
+
+/// The separate chats a bot was given it in, newest first.
+fn given(crew: &Crew, project: &str, number: &Value) -> Vec<Value> {
+    let is_it = |r: &&Value| {
+        let id = r["id"].as_str().unwrap_or_default();
+        let pull = &r["pull"];
+        pull["project"] == project
+            && pull["number"].as_f64() == number.as_f64()
+            && crew.heir(id) == id
+    };
+    let mut chats: Vec<&Value> = crew
+        .records()
+        .filter(|r| r.get("pull").is_some())
+        .filter(is_it)
+        .collect();
+    chats.sort_by_key(|r| Reverse(r["startedAt"].as_str()));
+    chats.into_iter().map(|r| link(crew, r, "chat")).collect()
+}
+
+/// The sessions that made or reviewed it.
+fn worked(
+    crew: &Crew,
+    row: &Value,
+    project: &str,
+    found: impl Fn(&str, f64) -> Vec<Value>,
+) -> Vec<Value> {
     if row["turn"] == "mine" || row["mine"] == true {
         let branch = row["branch"].as_str().unwrap_or_default();
         // Every session in the project's own folder is on these, and none of them made it.

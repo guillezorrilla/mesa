@@ -296,6 +296,12 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         // words. A separate chat keeps its title.
         fields.extend(from.get("name").map(|name| ("name".into(), name.clone())));
     }
+    // What its bot was given in it.
+    for key in ["from", "pull"] {
+        if let Some(given) = from.get(key).filter(|_| from.contains_key("botChat")) {
+            fields.insert(key.into(), given.clone());
+        }
+    }
     if let Some(reads) = from.get("reads") {
         fields.insert("reads".into(), reads.clone());
     }

@@ -570,6 +570,15 @@
 <h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt; [more...]</code></h3>
 <p>Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command</p>
 <p>Example: <code>mesa bots chats close 3f9a1c2e</code></p>
+<h3 id="mesa-bots-send"><code>mesa bots send &lt;name&gt; &lt;task&gt; [--note &lt;string&gt;] [--site &lt;string&gt;] [--yes] [--force]</code></h3>
+<p>Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused</p>
+<ul>
+<li><code>--note &lt;string&gt;</code>: What you say about it</li>
+<li><code>--site &lt;string&gt;</code>: The Atlassian site, when the connection reaches several</li>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots send scout linear:ENG-123 --note &quot;Start with the tests&quot;</code></p>
 <h3 id="mesa-bots-pause"><code>mesa bots pause &lt;name&gt; [more...] [--stop-workers]</code></h3>
 <p>Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed</p>
 <ul>

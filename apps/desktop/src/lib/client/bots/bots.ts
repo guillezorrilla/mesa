@@ -214,6 +214,20 @@ export const botsCommands = {
     name,
     text,
   ]),
+  /** Another chat with it, given a ticket by its id or a pull request by its URL. */
+  'bots.send': commandWith<
+    { name: string; task: string; site?: string; note?: string; yes?: boolean },
+    { session: string; title: string; warning?: string }
+  >(({ name, task, site, note, yes }) => [
+    'bots',
+    'send',
+    ...(site ? [`--site=${site}`] : []),
+    ...(note ? [`--note=${note}`] : []),
+    ...(yes ? ['--yes'] : []),
+    '--',
+    name,
+    task,
+  ]),
   /** A separate chat closed, its history kept. */
   'bots.chatClose': commandWith<{ id: string }, { session: string }>(({ id }) => [
     'bots',

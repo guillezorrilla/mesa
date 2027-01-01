@@ -274,6 +274,11 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("title", o(text())),
             ])),
         ),
+        // The pull request its bot was given in it (mesa bots send); a ticket is under `from`.
+        (
+            "pull",
+            o(obj(vec![("project", text()), ("number", int(1.0, SAFE))])),
+        ),
         (
             "review",
             o(obj(vec![

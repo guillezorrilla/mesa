@@ -19,7 +19,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::shared::text::untrusted;
 
 /// A title taken from the first message is cut here; one the person gives has the same limit.
-const TITLE_CHARS: usize = 60;
+pub(super) const TITLE_CHARS: usize = 60;
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {
@@ -91,8 +91,7 @@ fn title(given: Option<&str>, text: &str) -> Result<String, Failure> {
     }
 }
 
-/// `mesa bots chats start`: a new chat given its first message. One that could not take it is not
-/// kept, so the person starts it again with nothing left behind; a failure that leaves one names it.
+/// `mesa bots chats start`.
 fn start(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::managed::rules::on("bots.enabled")?;
     let text = call.arg("text");
@@ -100,12 +99,24 @@ fn start(call: &Call) -> Result<ExitCode, Failure> {
         return Err(Failure::usage("nothing to start with: the text is empty"));
     }
     let chat = Thread {
-        key: "botChat",
-        at: json!(true),
         name: title(call.values.value("title"), text)?,
+        ..Thread::separate()
     };
+    let (data, said) = begin(call, call.arg("name"), chat, text)?;
+    Ok(say_data(call.json, &data, &said))
+}
+
+/// A new separate chat `chat` of the bot `name`, given its first message: the command's data and words.
+/// One that could not take it is not kept, so the person starts it again with nothing left behind; a
+/// failure that leaves one names it.
+pub(super) fn begin(
+    call: &Call,
+    name: &str,
+    chat: Thread,
+    text: &str,
+) -> Result<(Value, String), Failure> {
     let config = crate::profile::config::opened(call)?;
-    let (name, opened) = super::alone(call, call.arg("name"), |bot| {
+    let (name, opened) = super::alone(call, name, |bot| {
         let name = bot["name"].as_str().unwrap_or_default();
         if store::is_paused(bot) {
             return Err(Failure::usage(held::refusal(name)));
@@ -145,7 +156,7 @@ fn start(call: &Call) -> Result<ExitCode, Failure> {
     let mut said = format!("started {id} with {name}: {}", chat.name);
     let mut data = data.into();
     add_warning(&mut data, &mut said, asked.sent.warning);
-    Ok(say_data(call.json, &data, &said))
+    Ok((data, said))
 }
 
 /// `failure`, the chat `id` it left empty archived.

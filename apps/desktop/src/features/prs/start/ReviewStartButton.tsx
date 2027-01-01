@@ -1,5 +1,6 @@
 import type { ReviewMode } from '@mesa/core';
 import { Play } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { SplitButton } from '@/components/controls/SplitButton';
 import { OpenReviewButton } from './OpenReviewButton';
 import { ReviewModeMenu } from './ReviewModeMenu';
@@ -32,9 +33,14 @@ export function ReviewStartButton(props: {
   variant?: 'default' | 'outline';
   /** Its words alone, where every row has a button. */
   noIcon?: boolean;
+  /** What else its menu offers. */
+  more?: ReactNode;
 }) {
   const { live, usual, variant } = props;
-  if (live) return <OpenReviewButton variant={variant} onOpen={() => props.onOpen(live)} />;
+  if (live)
+    return (
+      <OpenReviewButton variant={variant} onOpen={() => props.onOpen(live)} more={props.more} />
+    );
   return (
     <SplitButton
       testId="start-review"
@@ -49,6 +55,7 @@ export function ReviewStartButton(props: {
           host={props.host}
           noPost={props.noPost}
           onPick={props.onStart}
+          more={props.more}
         />
       }
     >

@@ -905,6 +905,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     if let Some(thread) = o.slack {
         fields.insert(thread.key.into(), thread.at.clone());
         fields.insert("name".into(), json!(thread.name));
+        fields.extend(thread.also.clone());
     }
     if let Some(reads) = &reads {
         fields.insert("reads".into(), json!(reads));

@@ -1,6 +1,7 @@
 import type { PrDetail, TreeRow } from '@mesa/core';
 import { reviewing } from '@mesa/core/browser';
 import { Button } from '@/components/ui/button';
+import { useSendToBot } from '@/features/bots/send/useSendToBot';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { MergeButton } from '../merge/MergeButton';
 import { reviewSessionsOf } from '../reviewSessions';
@@ -30,6 +31,7 @@ export function PrActions(props: {
 }) {
   const { pr, acts } = props;
   const navigate = useNavigate();
+  const send = useSendToBot({ task: pr.url, called: `#${pr.number}` });
   const mine = myDrafts(pr).length;
   // With nothing new from the author and nothing of mine to send, no answer is due.
   const settled = mine === 0 && (pr.mine || answerStands(pr));
@@ -47,14 +49,20 @@ export function PrActions(props: {
       )}
       {round ? (
         <StartReview pr={pr} round={round} live={opened} agent={props.agent} variant="outline" />
+      ) : opened ? (
+        <OpenReviewButton
+          variant="outline"
+          onOpen={() => navigate?.({ kind: 'session', id: opened })}
+          more={send?.item}
+        />
       ) : (
-        opened && (
-          <OpenReviewButton
-            variant="outline"
-            onOpen={() => navigate?.({ kind: 'session', id: opened })}
-          />
+        send && (
+          <Button size="sm" variant="outline" onClick={send.open}>
+            Send to bot...
+          </Button>
         )
       )}
+      {!round && send?.dialog}
       {/* Where the permission did not read the provider decides; while auto-merge is on, its line has Cancel. */}
       {pr.state === 'open' && pr.mayMerge !== false && !pr.autoMerge && (
         <MergeButton pr={pr} disabled={acts.kept} onMerge={acts.merge} />

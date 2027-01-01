@@ -1320,6 +1320,33 @@
       "example": "mesa bots chats close 3f9a1c2e"
     },
     {
+      "name": "bots send",
+      "summary": "Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused",
+      "args": [
+        "name",
+        "task"
+      ],
+      "flags": {
+        "note": {
+          "type": "string",
+          "description": "What you say about it"
+        },
+        "site": {
+          "type": "string",
+          "description": "The Atlassian site, when the connection reaches several"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it when the guardrail would ask first"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Send it past a guardrail block"
+        }
+      },
+      "example": "mesa bots send scout linear:ENG-123 --note \"Start with the tests\""
+    },
+    {
       "name": "bots pause",
       "summary": "Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed",
       "args": [

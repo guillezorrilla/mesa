@@ -27,7 +27,7 @@ export type PrSetupRow = {
   create?: string;
 };
 
-/** A session behind a PR: a review of it, one that left findings on it, or one on the branch of mine. */
+/** A session behind a PR: a bot's chat it was given in, a review of it, one that left findings on it, or one on the branch of mine. */
 export type PrSession = {
   id: string;
   /** Absent for one that is gone and whose name was not kept. */
@@ -35,7 +35,7 @@ export type PrSession = {
   agent: string | null;
   /** The bot it belongs to, by name. */
   bot?: string;
-  as: 'review' | 'findings' | 'branch';
+  as: 'chat' | 'review' | 'findings' | 'branch';
   /** Its last state, once it ended; what a session does now, the board knows. */
   ended?: SessionState;
   /** Its record was removed: there is nothing to open. */

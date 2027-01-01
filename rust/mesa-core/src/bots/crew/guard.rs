@@ -67,6 +67,7 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots pause", ""),
     ("bots remove", ""),
     ("bots resume", ""),
+    ("bots send", ""),
     ("bots suggest", ""),
     ("bots suggest accept", ""),
     ("bots suggest dismiss", ""),

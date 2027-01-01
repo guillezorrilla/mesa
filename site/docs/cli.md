@@ -818,6 +818,17 @@ Close separate chats: the agent of each quits and its history stays; mesa wake, 
 
 Example: `mesa bots chats close 3f9a1c2e`
 
+### `mesa bots send <name> <task> [--note <string>] [--site <string>] [--yes] [--force]`
+
+Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused
+
+- `--note <string>`: What you say about it
+- `--site <string>`: The Atlassian site, when the connection reaches several
+- `--yes`: Send it when the guardrail would ask first
+- `--force`: Send it past a guardrail block
+
+Example: `mesa bots send scout linear:ENG-123 --note "Start with the tests"`
+
 ### `mesa bots pause <name> [more...] [--stop-workers]`
 
 Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed

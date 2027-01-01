@@ -40,6 +40,7 @@ mod app_bot_pause;
 mod app_bot_proactive;
 mod app_bot_proposals;
 mod app_bot_rules;
+mod app_bot_send;
 mod app_bot_setup;
 mod app_bot_suggest;
 mod app_bot_templates;

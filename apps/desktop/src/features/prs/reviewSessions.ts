@@ -58,7 +58,7 @@ const doneBy = ({ bot, agent }: Pick<PrSession, 'bot' | 'agent'>) =>
 export function rowReview(rows: readonly TreeRow[], pr: PrRow): RowReview | undefined {
   const { all, live } = reviewSessionsOf(rows, pr);
   const last = all.filter(reviewing).at(-1) ?? all.at(-1);
-  const left = pr.sessions?.find((session) => session.as !== 'branch');
+  const left = pr.sessions?.find((session) => session.as === 'review' || session.as === 'findings');
   const by = last ? doneBy(last) : left && doneBy(left);
   if (!by) return undefined;
   return {

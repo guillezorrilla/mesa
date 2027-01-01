@@ -148,10 +148,11 @@ pub(crate) fn live_sessions(call: &Call) -> Option<Vec<(String, Value)>> {
             continue;
         }
         let id = format!("{provider}:{}", from["id"].as_str()?);
-        out.push((
-            id,
-            json!({"id": record.get("id")?, "project": record.get("project")?}),
-        ));
+        let mut session = json!({"id": record.get("id")?, "project": record.get("project")?});
+        if let Some(bot) = record.get("bot") {
+            session["bot"] = bot.clone();
+        }
+        out.push((id, session));
     }
     Some(out)
 }

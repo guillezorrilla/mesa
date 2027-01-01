@@ -4,9 +4,11 @@ import { ExternalLink as ExternalLinkIcon, X } from 'lucide-react';
 import { useState } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { IconButton } from '@/components/controls/IconButton';
+import { SplitButton } from '@/components/controls/SplitButton';
 import { TabLine } from '@/components/controls/TabLine';
 import { Button } from '@/components/ui/button';
 import { DialogTitle } from '@/components/ui/dialog';
+import { useSendToBot } from '@/features/bots/send/useSendToBot';
 import { ParentLine } from '@/features/tickets/panel/ParentLine';
 import { StatusMenu } from '@/features/tickets/panel/StatusMenu';
 import { TicketAssignees } from '@/features/tickets/panel/TicketAssignees';
@@ -45,6 +47,13 @@ export function TicketSheet(props: {
   const read = useTicketDetail(ticket, props.onChanged);
   const { full } = read;
   const [choosing, setChoosing] = useState(false);
+  const send = useSendToBot(
+    { task: ticket.id, site: ticket.site, called: tracker.shortKey(ticket.key) },
+    () => {
+      void read.refresh();
+      props.onChanged();
+    },
+  );
   const place = [`in ${scope.name}`, sprint?.name, epic?.name].filter(Boolean).join(', ');
   return (
     <>
@@ -82,7 +91,18 @@ export function TicketSheet(props: {
           <StatusMenu ticket={ticket} onPick={read.move} />
           <TicketAssignees read={read} />
           <div className="ml-auto">
-            <Button onClick={() => setChoosing(true)}>Start session</Button>
+            {send ? (
+              <SplitButton
+                size="default"
+                menuLabel="More ways to start"
+                menu={send.item}
+                onClick={() => setChoosing(true)}
+              >
+                Start session
+              </SplitButton>
+            ) : (
+              <Button onClick={() => setChoosing(true)}>Start session</Button>
+            )}
           </div>
         </div>
         <TabLine label="Ticket" tabs={TABS} value={tab} onChange={setTab} />
@@ -99,6 +119,7 @@ export function TicketSheet(props: {
           <ActivityTab key={`${ticket.status} ${read.assignees}`} ticket={ticket} />
         )}
       </div>
+      {send?.dialog}
       {choosing && (
         <StartChooser
           projects={props.projects}

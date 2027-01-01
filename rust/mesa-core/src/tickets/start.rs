@@ -39,7 +39,7 @@ fn branch_of(key: &str) -> String {
 }
 
 /// `itemIdOfKey`: a key's first `#` made a folder.
-pub(super) fn item_id(key: &str) -> String {
+pub(crate) fn item_id(key: &str) -> String {
     key.replacen('#', "/", 1)
 }
 

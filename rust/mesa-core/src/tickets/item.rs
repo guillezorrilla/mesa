@@ -52,6 +52,20 @@ fn key_of(provider: &str, input: &str) -> Option<Result<String, Failure>> {
     })
 }
 
+/// The ticket `input` names, read live: its provider, its key and what the provider says of it.
+pub(crate) fn read(
+    call: &Call,
+    input: &str,
+    at: Option<&str>,
+) -> Result<(&'static str, String, Value), Failure> {
+    let unread = || Failure::internal(format!("ticket {input} does not read"));
+    let (provider, given) = ticket_ref(input);
+    let key = key_of(provider, given).ok_or_else(unread)??;
+    let src = Sources::of(call).ok_or_else(unread)?;
+    let found = panel::read(&src, provider, &key, at, &[]).ok_or_else(unread)??;
+    Ok((provider, key, found))
+}
+
 /// The tickets commands on one ticket.
 pub fn answer(call: &Call) -> Option<ExitCode> {
     let json = call.json;

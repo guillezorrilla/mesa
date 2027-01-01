@@ -6,6 +6,7 @@ pub mod brief;
 pub(crate) mod chats;
 pub(crate) mod check;
 pub mod fresh;
+pub(crate) mod give;
 pub mod held;
 pub mod pause;
 pub mod reads;

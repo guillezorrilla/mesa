@@ -19,6 +19,20 @@ pub(crate) struct Thread {
     pub key: &'static str,
     pub at: Value,
     pub name: String,
+    /// What else its record keeps, such as the ticket it is about.
+    pub also: Map<String, Value>,
+}
+
+impl Thread {
+    /// A separate chat, yet with no name.
+    pub(super) fn separate() -> Thread {
+        Thread {
+            key: "botChat",
+            at: json!(true),
+            name: String::new(),
+            also: Map::new(),
+        }
+    }
 }
 
 /// The session `found` of a thread of `bot` open again; none when a new one is to take its place.
