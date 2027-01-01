@@ -44,6 +44,8 @@ export type BotItems = Record<ItemGroup, BotItem[]> & { bot: string; closedCount
 /** One item with everything that happened to it, oldest first. */
 export type BotItemDetail = BotItem & {
   bot: string | null;
+  /** An open finding's likely project, from the session that reported it, else its bot. */
+  fixProject?: string;
   dependencies: Pick<BotItem, 'id' | 'number' | 'title' | 'state'>[];
   gates: Gate[];
   activity: (ItemActivity & { workerName?: string })[];

@@ -5,7 +5,10 @@ use serde_json::{Value, json};
 use crate::bots::crew::{self, Crew};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::tasks::{activity, file::is_open};
+use crate::tasks::{
+    activity,
+    file::{is_closed, is_open},
+};
 
 pub(super) fn next(item: &mut Value, text: &str) -> Result<(), Failure> {
     item["nextStep"] = json!(super::checked(text, "the suggested next step", 1000)?);
@@ -35,6 +38,28 @@ pub(crate) fn ready(call: &Call, mut tasks: Vec<Value>) -> Result<Vec<Value>, Fa
     Ok(tasks)
 }
 
+fn author<'a>(crew: &'a Crew, item: &Value) -> Option<&'a Value> {
+    activity::entries(item)
+        .iter()
+        .find(|e| e["kind"] == "added")
+        .and_then(|e| e["by"].as_str())
+        .and_then(|id| crew.record(id))
+}
+
+/// The project a finding not yet closed is likely fixed in: its reporting session may have worked in a
+/// different one from the bot's Home.
+pub(super) fn fix_project(crew: &Crew, item: &Value, bot: Option<&Value>) -> Option<String> {
+    if is_closed(item) || item["itemKind"] != "finding" {
+        return None;
+    }
+    author(crew, item)
+        .into_iter()
+        .chain(bot)
+        .filter_map(|source| source["project"].as_str())
+        .find(|p| !p.is_empty() && *p != crate::sessions::record::store::GENERAL_PROJECT)
+        .map(str::to_owned)
+}
+
 /// Older monitors shared Home. Match the send immediately preceding creation to a
 /// recorded monitor delivery, never to a bot's current permissions or rules.
 pub(super) fn recognize(
@@ -48,12 +73,7 @@ pub(super) fn recognize(
         .iter_mut()
         .filter(|t| activity::is_item(t) && wanted(t) && t.get("itemKind").is_none())
     {
-        let Some(author) = activity::entries(item)
-            .iter()
-            .find(|e| e["kind"] == "added")
-            .and_then(|e| e["by"].as_str())
-            .and_then(|id| crew.record(id))
-        else {
+        let Some(author) = author(crew, item) else {
             continue;
         };
         if crew::is_check(author) {

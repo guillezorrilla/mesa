@@ -438,6 +438,8 @@ fn findings_and_plans_can_share_a_bot_without_starting_work() {
     assert_eq!(finding["group"], "findings");
     assert_eq!(finding["nextStep"], next);
     assert_eq!(finding["workers"], json!([]));
+    let show = || mesa(&live, &["bots", "items", "show", "1"], &[]);
+    assert_eq!(show()["fixProject"], "lantern-cove");
     add(&live, "Prepare tide tables", &[], &[]);
     let listed = items(&live);
     assert_eq!(numbers(&listed, "findings"), [1]);
@@ -456,11 +458,14 @@ fn findings_and_plans_can_share_a_bot_without_starting_work() {
         "Check the gauge"
     );
     assert_eq!(set("kind", "planned")["group"], "planned");
+    assert!(show().get("fixProject").is_none());
     assert_eq!(set("kind", "finding")["group"], "findings");
     assert_eq!(set("state", "running")["group"], "inProgress");
+    assert_eq!(show()["fixProject"], "lantern-cove");
     assert_eq!(set("state", "succeeded")["group"], "closed");
     let shown = mesa(&live, &["bots", "items", "show", "1"], &[]);
     assert_eq!(shown["nextStep"], "Check the gauge");
+    assert!(shown.get("fixProject").is_none());
     assert_eq!(shown["doneMeans"], "It is so");
     for (key, value) in [("kind", "unknown"), ("next", "  ")] {
         assert_eq!(
@@ -468,6 +473,34 @@ fn findings_and_plans_can_share_a_bot_without_starting_work() {
             "usage"
         );
     }
+}
+
+#[test]
+fn a_finding_suggests_the_project_it_was_reported_from() {
+    let live = Live::new();
+    scout(&live);
+    let check = json!({"rule": "tides", "run": "01KCG00000000000000000TYDE"});
+    live.session(
+        "chek0001",
+        json!({"bot": "scout", "automation": check, "project": "tide-gauge"}),
+    );
+    let general = json!({"bot": "scout", "project": "__mesa_general__", "cwd": "/x"});
+    live.session("genr0001", general);
+    let project = |by: &str| {
+        let item = add(&live, by, &["--next", "Look"], &inside(by));
+        let shown = ["bots", "items", "show", item["id"].as_str().unwrap()];
+        mesa(&live, &shown, &[])["fixProject"].clone()
+    };
+    assert_eq!(project("chek0001"), "tide-gauge");
+    // General holds no code, so the bot's own project stands.
+    assert_eq!(project("genr0001"), "lantern-cove");
+    let item = mesa(&live, &["bots", "items", "show", "1"], &[]);
+    let task = item["id"].as_str().unwrap();
+    let ask = ["gates", "create", "Wait?", "--task", task];
+    mesa(&live, &[&ask[..], &["--options", "yes,no"]].concat(), &[]);
+    let asked = mesa(&live, &["bots", "items", "show", "1"], &[]);
+    assert_eq!(asked["group"], "needsYou");
+    assert_eq!(asked["fixProject"], "tide-gauge");
 }
 
 #[test]

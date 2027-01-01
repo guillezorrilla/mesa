@@ -61,7 +61,9 @@ const changed = (text: string): NoteProposalLook['files'] => [
 const button = (name: string) =>
   [...document.querySelectorAll('button')].find((node) => node.textContent?.includes(name));
 const settled = () => act(() => vi.advanceTimersByTimeAsync(260));
-beforeEach(() => void vi.useFakeTimers());
+/** The day after the note changed: how a date reads depends on the year it is read in. */
+const TODAY = new Date('2026-12-15T12:00:00.000Z');
+beforeEach(() => void vi.useFakeTimers({ now: TODAY }));
 afterEach(() => void vi.useRealTimers());
 const text = () => document.body.textContent ?? '';
 const answers = {
@@ -70,6 +72,16 @@ const answers = {
   'library status': () => envelope({ joined: true, name: 'Lantern Cove' }),
 };
 const LINK = 'https://github.com/lantern-cove/library/pull/12';
+
+test('a company note changed in another year says which', async () => {
+  vi.setSystemTime(new Date('2027-01-15T12:00:00.000Z'));
+  const { bridge } = fakeBridge({ ...answers, 'vault read': () => envelope(NOTE) });
+  const byTestId = await renderWithMesa(<VaultScreen query="refund" />, bridge);
+  await click(byTestId('vault-result')[1]);
+  expect(byTestId('company-note')[0]?.textContent).toContain(
+    'Last changed December 14, 2026 by Mira.',
+  );
+});
 
 test('a company note is marked in the results, opens with who changed it, and is changed by a proposal', async () => {
   const { bridge, calls } = fakeBridge({
