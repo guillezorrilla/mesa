@@ -53,6 +53,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             crate::bots::note::dashboard::answer(call)
         }
         "bots checked" => crate::bots::checks::checked(call),
+        "bots waits" | "bots waits add" | "bots waits cancel" => crate::bots::waits::answer(call),
         "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::note::memory::remember(call),
         "bots forget" => crate::bots::note::memory::forget(call),
@@ -77,9 +78,11 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let costs = Costs::of_wakes(call).ok();
     let proactive = crate::bots::goals::proactive::block(call, &bot, costs.as_ref())?;
     let asks = crate::bots::asks::show::block(call, &bot)?;
+    let waits = crate::bots::waits::rows(call, &bot)?;
     let mut data = shown(&config, bot)?;
     data["asks"] = asks;
     data["waiting"] = json!(waiting);
+    data["waits"] = json!(waits);
     data["proactive"] = proactive;
     data["home"] = crew
         .home(&name)

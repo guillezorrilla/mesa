@@ -45,6 +45,7 @@ mod app_bot_suggest;
 mod app_bot_templates;
 mod app_bot_transfer;
 mod app_bot_usage;
+mod app_bot_waits;
 mod app_bots;
 mod app_browser;
 mod app_chat;

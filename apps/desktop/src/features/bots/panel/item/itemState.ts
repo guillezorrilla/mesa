@@ -7,6 +7,7 @@ import {
   CircleDotDashed,
   CircleSlash,
   CircleX,
+  Clock,
   LoaderCircle,
   type LucideIcon,
   Search,
@@ -34,6 +35,9 @@ const AT_WORK: Mark = {
   ink: `${MARKS.running.ink} motion-safe:animate-spin`,
 };
 
+/** The bot goes on with it once what it waits for comes. */
+const WAITING: Mark = { label: 'Waiting', icon: Clock, ink: 'text-muted-foreground' };
+
 /** How a closed finding ended: what recovered is told from what was discarded. */
 const ENDED: Record<FindingOutcome, Mark> = {
   recovered: { ...MARKS.succeeded, label: 'Recovered' },
@@ -45,11 +49,12 @@ const ENDED: Record<FindingOutcome, Mark> = {
 
 /** An item's state as its mark: a word, a shape and a colour. */
 export function itemMark(
-  item: Pick<BotItem, 'state' | 'needs' | 'workers' | 'group' | 'outcome'>,
+  item: Pick<BotItem, 'state' | 'needs' | 'workers' | 'group' | 'outcome' | 'waiting'>,
 ): Mark {
   if (item.needs.length) return MARKS.blocked;
   if (item.group === 'closed' && item.outcome) return ENDED[item.outcome];
-  if (item.group === 'findings') return FINDING;
   const working = item.workers.some(({ state }) => state === 'working');
+  if (item.waiting && !working) return WAITING;
+  if (item.group === 'findings') return FINDING;
   return item.state === 'running' && working ? AT_WORK : MARKS[item.state];
 }

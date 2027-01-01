@@ -32,6 +32,8 @@ pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("ticket", &["view", "savedView", "changes"], &[]),
     // A bot asked on a ticket or a pull request (bots/asks), never in this file.
     ("asked", &[], &[]),
+    // What a bot waits for once (bots/waits), never in this file either.
+    ("once", &[], &[]),
 ];
 const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("skill", &["skill", "args", "agent"], &["skill"]),
@@ -125,6 +127,10 @@ pub(crate) fn valid(call: &Call, input: &Value) -> Result<Value, Failure> {
     let rule = parsed(&rule_schema(), input, "automation")?;
     if rule["when"] == "asked" {
         let message = "a bot takes asks with no rule: mesa bots set <name> asks on";
+        return Err(Failure::new("usage", message));
+    }
+    if rule["when"] == "once" {
+        let message = "a bot waits for something once with no rule: mesa bots waits add";
         return Err(Failure::new("usage", message));
     }
     crate::profile::config::opened(call)?;
@@ -241,7 +247,7 @@ pub(crate) fn preset_name(name: &str, preset: &str) -> String {
 }
 
 /// The rules of the bot `was` follow it to the name in its record `bot`, and so do their waiting
-/// runs; its presets follow it to its project too.
+/// runs; its presets and waits follow it to its project too.
 /// shortcut: a pull request or ticket that arrives between the last tick and the rename is taken
 /// as seen; carry the observations over if a rename ever loses one.
 pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Failure> {
@@ -250,6 +256,8 @@ pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Fail
         if let Some(preset) = rule["preset"].as_str() {
             let name = bot["name"].as_str().unwrap_or_default();
             rule["name"] = preset_name(name, preset).into();
+        }
+        if rule.get("preset").is_some() || rule["when"] == "once" {
             rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
         }
         if rule["when"] == "asked"
@@ -429,7 +437,7 @@ pub(crate) fn rule_schema() -> S {
         ("enabled", def(Bool, Value::Bool(true))),
         (
             "when",
-            Enum(&["cron", "file", "state", "pr", "ticket", "asked"]),
+            Enum(&["cron", "file", "state", "pr", "ticket", "asked", "once"]),
         ),
         ("cron", opt(trimmed(usize::MAX))),
         (

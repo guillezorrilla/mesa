@@ -146,6 +146,9 @@ Commands:
   bots dashboard discard <name>                   Throw the draft of a bot's dashboard away: the kept version is put back, or none when there is none
   bots usage <name>                               What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model
   bots checked <text>                             Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read
+  bots waits <name>                               What a bot waits for once: a time, or something on a pull request, the next to end first; each ends by asking the bot its note in the chat that made it, and the run history keeps how it ended
+  bots waits add <name> <note>                    Have a bot wait once and then get the note as its prompt: at a time, or when a pull request's checks finish, it gets a review or a comment, or it merges or closes; a bot adds its own. At most 10 are open at once, and a bot waits on one pull request at most 4 times with no word from the person
+  bots waits cancel <name> <wait>                 End a wait of a bot before its time, with nothing sent to the bot
   bots remember [words...]                        Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
   bots memory <name>                              A bot's memory, line by line: which of the oldest lines no longer fit what its next session starts with, what tidying archived, its newest changes, each of which can be undone, and how its upkeep is set
   bots memory edit <name> <line> <text>           Change what one line of a bot's memory says, by its number in mesa bots memory; its date stays
