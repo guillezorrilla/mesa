@@ -1054,6 +1054,15 @@ What a bot used, estimated from the usage ledger: its Home sessions, its workers
 
 Example: `mesa bots usage scout --days 30`
 
+### `mesa bots checked <text> [--found] [--blocked <string>]`
+
+Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read
+
+- `--found`: It added or changed a finding
+- `--blocked <string>`: A source it could not read, and the setup step
+
+Example: `mesa bots checked "Read 4 builds on main, all passed"`
+
 ### `mesa bots remember [words...]`
 
 Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out

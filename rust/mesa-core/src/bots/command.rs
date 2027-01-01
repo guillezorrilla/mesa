@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bots::cost::Costs;
 use crate::bots::crew::Crew;
+use crate::bots::goals::proactive::Runs;
 use crate::bots::record::fields;
 use crate::bots::{note, store};
 use crate::cli::dispatch::Call;
@@ -50,6 +51,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots dashboard" | "bots dashboard keep" | "bots dashboard discard" => {
             crate::bots::note::dashboard::answer(call)
         }
+        "bots checked" => crate::bots::checks::checked(call),
         "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::note::memory::remember(call),
         "bots forget" => crate::bots::note::memory::forget(call),
@@ -80,11 +82,15 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let sessions: Vec<Value> = crew.live(&name).into_iter().map(session_row).collect();
     data["sessions"] = json!(sessions);
     let mut rules = crate::automations::rules::of_bot(call, &name)?;
-    let runs = crate::bots::goals::proactive::Runs::load(call)?;
+    let runs = Runs::load(call)?;
     for rule in &mut rules {
         crate::automations::monitor::checks::describe(rule, &data, &runs.ledger);
         rule["next"] = json!(runs.next(rule));
-        rule["last"] = json!(runs.last(|of| of["name"] == rule["name"]));
+        let last = runs.last_run(|of| of["name"] == rule["name"]);
+        rule["last"] = json!(last.map(Runs::went));
+        if let Some(run) = last.filter(|r| rule.get("monitor").is_some() && r["status"] == "done") {
+            rule["last"]["checked"] = crate::bots::checks::of_run(&crew, &name, &run["id"]).clone();
+        }
         rule["weeklyCost"] = costs
             .as_ref()
             .map_or(Value::Null, |c| c.a_week(rule, &data));

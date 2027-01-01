@@ -2,6 +2,7 @@ import { crewTitle, reportedState } from '@mesa/core/browser';
 import { AgoTime } from '@/components/figures/AgoTime';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { atWork, lastWords, saysNow } from '../../botActivity';
+import { checkWords, inTrouble } from '../../checkResult';
 import { type BotSession, useBotsContext } from '../../useBots';
 import type { OpenRun } from '../ChatsTab';
 import { HomeRow } from './HomeRow';
@@ -18,10 +19,12 @@ export function WorkingRow({ row, onRun }: { row: BotSession; onRun?: OpenRun })
   return (
     <li>
       <HomeRow
-        mark={<StateIcon state={reportedState(row)} />}
+        mark={<StateIcon state={rests && inTrouble(row.checked) ? 'failed' : reportedState(row)} />}
         title={row.home ? 'Home chat' : crewTitle(row)}
         note={
-          saysNow(row) ?? ((row.automation || rests) && row.lastReply ? lastWords(row) : undefined)
+          saysNow(row) ??
+          (rests ? checkWords(row.checked) : undefined) ??
+          ((row.automation || rests) && row.lastReply ? lastWords(row) : undefined)
         }
         onClick={open}
       >

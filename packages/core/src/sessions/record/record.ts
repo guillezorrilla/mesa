@@ -90,7 +90,25 @@ const SessionRecordFields = z.strictObject({
   pinRefresh: z.literal(true).optional(),
   /** Provenance assigned before an automation's agent starts. */
   automation: z
-    .strictObject({ rule: z.string().min(1).max(80), run: z.string().regex(ULID) })
+    .strictObject({
+      rule: z.string().min(1).max(80),
+      run: z.string().regex(ULID),
+      /** The monitor check before it did not do its work, which the person was told. */
+      troubled: z.boolean().optional(),
+    })
+    .optional(),
+  /** How a bot's monitor check went (CONTEXT.md, Check result); none when it recorded nothing. */
+  checked: z
+    .strictObject({
+      at: z.string(),
+      text: z.string(),
+      /** It added or changed a finding. */
+      found: z.boolean().optional(),
+      /** The source it could not read, and the setup step. */
+      blocked: z.string().optional(),
+      /** Its turn failed. */
+      failed: z.boolean().optional(),
+    })
     .optional(),
   /** The session this one was started from (CONTEXT.md, Parent session). */
   parent: z.string().regex(SHORT_ID).optional(),

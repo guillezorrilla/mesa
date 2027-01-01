@@ -1845,6 +1845,11 @@
     "text": "mesa bots usage <name> [--days <string>] What a bot used, estimated from the usage ledger: its Home sessions, its workers and the runs of its rules together, with turns, when it was last used, and the same by model --days <string>: The last 1, 7 or 30 days, today among them; default 7 Example: mesa bots usage scout --days 30"
   },
   {
+    "title": "CLI reference / mesa bots checked",
+    "href": "/docs/cli#mesa-bots-checked",
+    "text": "mesa bots checked <text> [--found] [--blocked <string>] Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read --found: It added or changed a finding --blocked <string>: A source it could not read, and the setup step Example: mesa bots checked \"Read 4 builds on main, all passed\""
+  },
+  {
     "title": "CLI reference / mesa bots remember",
     "href": "/docs/cli#mesa-bots-remember",
     "text": "mesa bots remember [words...] Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out Example: mesa bots remember scout \"tide heights are in metres\""
