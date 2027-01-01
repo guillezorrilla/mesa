@@ -6,10 +6,17 @@ import { Button } from '@/components/ui/button';
 import { useCopied } from '@/lib/bridge/useCopied';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { askNews } from './askNews';
 import { FixFinding } from './FixFinding';
 
 /** Ask by number only. Neither a title nor a proposed step is a trusted instruction. */
-export function FindingStep(props: { item: BotItemDetail; bot: Bot; onDiscard: () => void }) {
+export function FindingStep(props: {
+  item: BotItemDetail;
+  bot: Bot;
+  /** Asks the bot to check it now; off while another change runs. */
+  onCheck?: () => void;
+  onDiscard: () => void;
+}) {
   const { item, bot } = props;
   const { copy, copied, failed } = useCopied();
   const { act, acting } = useAct();
@@ -18,8 +25,10 @@ export function FindingStep(props: { item: BotItemDetail; bot: Bot; onDiscard: (
   // Advice from before the fix merged is out of date.
   const merged = item.fix?.state === 'merged';
   const step = merged
-    ? 'Wait for the next check. If the problem is still there, the finding stays open.'
+    ? 'Wait for the next check, or check again now. If the problem is still there, the finding stays open.'
     : item.nextStep;
+  // What it needs first is another look.
+  const doubted = merged || !!item.unconfirmed;
   const open = item.itemKind === 'finding' && item.group !== 'closed';
   const ask = () =>
     void act(async () => {
@@ -28,13 +37,7 @@ export function FindingStep(props: { item: BotItemDetail; bot: Bot; onDiscard: (
       const result = await run('bots.ask', { name: bot.name, text });
       if (!result) return undefined;
       setAsked(true);
-      if (result.warning) return { text: result.warning, tone: 'alert' };
-      if (result.waiting)
-        return {
-          text: 'The bot will receive your question when it resumes.',
-          tone: 'confirmation',
-        };
-      return undefined;
+      return askNews(result);
     });
   return (
     <section aria-label="Suggested next step" className="space-y-2 rounded-lg border bg-card p-3.5">
@@ -51,7 +54,11 @@ export function FindingStep(props: { item: BotItemDetail; bot: Bot; onDiscard: (
       <div className="flex flex-wrap gap-2 pt-1">
         {/* In one place whatever is suggested meanwhile, so its open dialog stays. */}
         {open && <FixFinding item={item} />}
-        {merged ? null : step ? (
+        {open && doubted ? (
+          <Button size="sm" variant="outline" disabled={!props.onCheck} onClick={props.onCheck}>
+            Check again
+          </Button>
+        ) : step ? (
           <Button size="sm" variant="outline" onClick={() => copy(step)}>
             {copied ? 'Copied' : 'Copy suggestion'}
           </Button>

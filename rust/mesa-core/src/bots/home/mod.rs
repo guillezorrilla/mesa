@@ -70,7 +70,11 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
     if crate::shared::formats::schema::js_trim(text).is_empty() {
         return Err(Failure::usage("nothing to ask: the text is empty"));
     }
-    let name = call.arg("name");
+    ask_text(call, call.arg("name"), text)
+}
+
+/// `text` typed into the Home of the bot `name`, or held while it is paused, and the answer.
+pub(crate) fn ask_text(call: &Call, name: &str, text: &str) -> Result<ExitCode, Failure> {
     let flags = send::flags(call);
     if let Some(held) = held::hold(call, &store::get(call, name)?, text, &flags)? {
         let said = held::said(name);

@@ -143,7 +143,13 @@ impl View {
             "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
             "unread": activity::unread(item)});
         for key in [
-            "reason", "outcome", "follows", "worker", "nextStep", "itemKind",
+            "reason",
+            "outcome",
+            "duplicateOf",
+            "follows",
+            "worker",
+            "nextStep",
+            "itemKind",
         ] {
             if let Some(value) = item.get(key) {
                 row[key] = value.clone();
@@ -160,6 +166,17 @@ impl View {
         }
         if let Some(back) = items::outcome::came_back(item) {
             row["cameBack"] = back;
+        }
+        if items::recheck::is_open_finding(item) {
+            if let Some(confirmed) = item.get("confirmed") {
+                row["confirmed"] = confirmed.clone();
+            }
+            if let Some(missed) = items::recheck::unconfirmed(&self.crew, item) {
+                row["unconfirmed"] = json!(missed);
+            }
+            if let Some(until) = items::snooze::until(item) {
+                row["snoozedUntil"] = json!(until);
+            }
         }
         row
     }
@@ -185,6 +202,15 @@ fn line(row: &Value) -> String {
     // Whoever compares what it sees now with what was closed needs to know why.
     if row["group"] == "closed" && row["reason"].is_string() {
         line.push_str(&format!("  ({})", activity::line(&row["reason"])));
+    }
+    if row["duplicateOf"].is_number() {
+        line.push_str(&format!("  (of #{})", row["duplicateOf"]));
+    }
+    if let Some(until) = row["snoozedUntil"].as_str() {
+        line.push_str(&format!("  (snoozed until {until})"));
+    }
+    if let Some(missed) = row["unconfirmed"].as_u64() {
+        line.push_str(&format!("  (not confirmed by the last {missed} checks)"));
     }
     if row["fix"].is_object() {
         line.push_str(&format!("  ({})", items::fix::line(&row["fix"])));

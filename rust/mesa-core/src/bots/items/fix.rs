@@ -106,6 +106,18 @@ pub(super) fn pending(item: &Value) -> bool {
     !is_closed(item) && fixes(item).iter().any(undecided)
 }
 
+/// The fixes of `from`, a duplicate of `item`, on `item` too.
+pub(super) fn take_over(item: &mut Value, from: &Value) {
+    let same = |a: &Value, b: &Value| ["session", "url"].iter().all(|key| a[key] == b[key]);
+    let new = fixes(from)
+        .iter()
+        .filter(|f| !fixes(item).iter().any(|has| same(has, f)));
+    let all: Vec<Value> = new.chain(fixes(item)).cloned().collect();
+    if !all.is_empty() {
+        item["fixes"] = json!(all);
+    }
+}
+
 /// Takes the fixes that merged from `item`, which came back: they did not hold.
 pub(super) fn drop_merged(item: &mut Value) {
     if let Some(fixes) = item.get_mut("fixes").and_then(Value::as_array_mut) {

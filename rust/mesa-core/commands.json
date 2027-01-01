@@ -1998,6 +1998,10 @@
         "as": {
           "type": "string",
           "description": "recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate"
+        },
+        "of": {
+          "type": "string",
+          "description": "With --as duplicate: the finding that covers it, which takes over its links and fixes"
         }
       },
       "example": "mesa bots items close 41 --reason \"the chart was removed\""
@@ -2015,6 +2019,47 @@
         }
       },
       "example": "mesa bots items reopen 41 --reason \"Build 912 fails the same way\""
+    },
+    {
+      "name": "bots items confirm",
+      "summary": "Note that an open finding was seen again, with what was seen; one that the last 3 checks of its rule did not confirm says so",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "reason": {
+          "type": "string",
+          "required": true,
+          "description": "What was seen, with its evidence"
+        }
+      },
+      "example": "mesa bots items confirm 41 --reason \"Build 913 fails the same way\""
+    },
+    {
+      "name": "bots items check",
+      "summary": "Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots items check 41"
+    },
+    {
+      "name": "bots items snooze",
+      "summary": "Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "days": {
+          "type": "string",
+          "description": "For how many days, 1 to 90"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Bring it back now"
+        }
+      },
+      "example": "mesa bots items snooze 41 --days 7"
     },
     {
       "name": "bots items seen",

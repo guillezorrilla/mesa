@@ -85,6 +85,18 @@ test.each<[string, Partial<BotItem>, string, string]>([
     'State: Finding',
     'web#12 is merged. The finding closes when a check that includes it passes.',
   ],
+  [
+    'doubted',
+    { unconfirmed: 3, confirmed: { at: AT, text: 'Run 8 failed' } },
+    'State: Finding',
+    'The last 3 checks did not confirm it.',
+  ],
+  [
+    'a duplicate',
+    { group: 'closed', state: 'cancelled', outcome: 'duplicate', duplicateOf: 41 },
+    'State: Discarded: duplicate',
+    'It repeats #41',
+  ],
 ])('a finding that is %s says so', async (_, over, state, words) => {
   await show(over);
   await open();
@@ -102,4 +114,27 @@ test('a fix in review is read again and shows in the list; a merged one is settl
   expect(asked('bots items fixes')).toHaveLength(1);
   const merged = await show({ fix: { state: 'merged', url: URL, at: AT } });
   expect(merged.asked('bots items fixes')).toHaveLength(0);
+});
+
+test('a doubted finding is checked again by its id, and the person is told where the answer comes', async () => {
+  const { asked } = await show({ unconfirmed: 3 }, { 'bots items check': () => envelope({}) });
+  expect(group('Findings')?.textContent).toContain('Not confirmed by the last 3 checks');
+  await open();
+  await click(button('Check again', named('Suggested next step')));
+  expect(asked('bots items check')[0]).toEqual(expect.arrayContaining(['t-45']));
+  expect(document.body.textContent).toContain('Scout is checking it again');
+});
+
+test('a finding is snoozed from its state, and waits in its own folded group', async () => {
+  const { asked } = await show({}, { 'bots items snooze': () => envelope({}) });
+  await open();
+  await click(named('State: Finding'));
+  await click(button('Snooze'));
+  await click(button('1 week'));
+  expect(asked('bots items snooze')[0]).toEqual(expect.arrayContaining(['--days=7', 't-45']));
+  await show({ snoozedUntil: '2099-01-01T09:00:00.000Z' });
+  expect(group('Findings')).toBeNull();
+  expect(group('Snoozed')?.textContent).not.toContain('High water');
+  await click(button('Snoozed', group('Snoozed') ?? document));
+  expect(group('Snoozed')?.textContent).toContain('High water');
 });

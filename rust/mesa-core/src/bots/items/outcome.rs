@@ -88,7 +88,9 @@ pub(crate) fn may_return(item: &Value) -> Result<(), Failure> {
 /// Takes from `item`, open again, what only its last end said.
 pub(crate) fn forget(item: &mut Value) {
     if let Some(item) = item.as_object_mut() {
-        item.shift_remove("outcome");
+        for key in ["outcome", "duplicateOf", "confirmed", "snoozedUntil"] {
+            item.shift_remove(key);
+        }
     }
     super::fix::drop_merged(item);
 }

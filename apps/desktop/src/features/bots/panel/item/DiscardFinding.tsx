@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ChoiceCards } from '@/components/controls/ChoiceCards';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
@@ -18,6 +19,8 @@ const WHY: readonly (readonly [Why, string, string])[] = [
 /** Closes a finding that needs no fix, with the reason its bot reads on later checks. */
 export function DiscardFinding(props: {
   item: BotItem;
+  /** The bot's other open findings, one of which a duplicate repeats. */
+  others: readonly BotItem[];
   onClose: () => void;
   onDone: () => Promise<void>;
 }) {
@@ -40,8 +43,14 @@ export function DiscardFinding(props: {
       onSubmit={(form) =>
         void act(async () => {
           if (!why) return undefined;
-          const reason = String(new FormData(form).get('reason') ?? '').trim();
-          const closed = await call('bots.itemClose', { id: props.item.id, as: why, reason });
+          const fields = new FormData(form);
+          const said = (name: string) => String(fields.get(name) ?? '').trim();
+          const closed = await call('bots.itemClose', {
+            id: props.item.id,
+            as: why,
+            reason: said('reason'),
+            of: said('of'),
+          });
           if (!closed.ok) {
             setFailed(closed.error.message);
             return undefined;
@@ -53,6 +62,19 @@ export function DiscardFinding(props: {
       }
     >
       <ChoiceCards label="Why" value={why} choices={WHY} onChange={setWhy} />
+      {why === 'duplicate' && props.others.length > 0 && (
+        <div className="space-y-2">
+          <Label htmlFor="discard-of">The finding that covers it</Label>
+          <NativeSelect id="discard-of" name="of" defaultValue="">
+            <NativeSelectOption value="">Not said</NativeSelectOption>
+            {props.others.map(({ id, number, title }) => (
+              <NativeSelectOption key={id} value={id}>
+                #{number} {title}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor="discard-reason">Note for the bot (optional)</Label>
         <Textarea id="discard-reason" name="reason" rows={2} maxLength={500} />

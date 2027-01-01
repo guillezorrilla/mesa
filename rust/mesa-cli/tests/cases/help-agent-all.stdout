@@ -1116,12 +1116,13 @@ Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, 
 
 Example: `mesa bots items fixes scout`
 
-### `mesa bots items close <id> [--reason <string>] [--as <string>]`
+### `mesa bots items close <id> [--reason <string>] [--as <string>] [--of <string>]`
 
 Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended
 
 - `--reason <string>`: Why it is closed without being done, or what shows it recovered
 - `--as <string>`: recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate
+- `--of <string>`: With --as duplicate: the finding that covers it, which takes over its links and fixes
 
 Example: `mesa bots items close 41 --reason "the chart was removed"`
 
@@ -1132,6 +1133,29 @@ Open a closed item again with its history, when what it reported came back; a se
 - `--reason <string>`: What came back, with its evidence
 
 Example: `mesa bots items reopen 41 --reason "Build 912 fails the same way"`
+
+### `mesa bots items confirm <id> --reason <string>`
+
+Note that an open finding was seen again, with what was seen; one that the last 3 checks of its rule did not confirm says so
+
+- `--reason <string>` (required): What was seen, with its evidence
+
+Example: `mesa bots items confirm 41 --reason "Build 913 fails the same way"`
+
+### `mesa bots items check <id>`
+
+Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command
+
+Example: `mesa bots items check 41`
+
+### `mesa bots items snooze <id> [--days <string>] [--off]`
+
+Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command
+
+- `--days <string>`: For how many days, 1 to 90
+- `--off`: Bring it back now
+
+Example: `mesa bots items snooze 41 --days 7`
 
 ### `mesa bots items seen <id>`
 

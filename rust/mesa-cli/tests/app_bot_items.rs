@@ -780,3 +780,112 @@ esac
     ];
     assert_eq!(refused(&live, &page, &[]).0, "usage");
 }
+
+#[test]
+fn a_finding_is_confirmed_doubted_and_snoozed() {
+    let live = Live::new();
+    scout(&live);
+    let check = |id: &str, at: &str, state: &str| {
+        let last = json!({"state": state, "confidence": 1, "at": at, "source": "hook"});
+        let of = json!({"rule": "tides", "run": "01KCG00000000000000000TYDE"});
+        live.session(
+            id,
+            json!({"bot": "scout", "automation": of, "startedAt": at, "lastState": last}),
+        );
+    };
+    check("chek0001", "2026-01-01T10:00:00.000Z", "idle");
+    add(
+        &live,
+        "High water",
+        &["--next", "Look"],
+        &inside("chek0001"),
+    );
+    let show = || mesa(&live, &["bots", "items", "show", "1"], &[]);
+    check("chek0002", "2099-01-01T10:00:00.000Z", "idle");
+    check("chek0003", "2099-01-02T10:00:00.000Z", "idle");
+    check("chek0004", "2099-01-03T10:00:00.000Z", "working");
+    assert!(
+        show().get("unconfirmed").is_none(),
+        "one check is not through"
+    );
+    check("chek0004", "2099-01-03T10:00:00.000Z", "idle");
+    assert_eq!(show()["unconfirmed"], 3);
+
+    let bot = inside("chek0001");
+    let confirm = ["bots", "items", "confirm", "1", "--reason", "Run 9 failed"];
+    assert_eq!(
+        mesa(&live, &confirm, &bot)["confirmed"]["text"],
+        "Run 9 failed"
+    );
+
+    let snooze = ["bots", "items", "snooze", "1"];
+    let days = |n| [&snooze[..], &["--days", n]].concat();
+    for wrong in [&snooze[..], &days("0"), &days("91")] {
+        assert_eq!(refused(&live, wrong, &[]).0, "usage");
+    }
+    refused(&live, &days("7"), &bot);
+    let snoozed = mesa(&live, &days("7"), &[]);
+    assert!(snoozed["snoozedUntil"].is_string());
+    assert_eq!(snoozed["group"], "findings");
+    let back = mesa(&live, &[&snooze[..], &["--off"]].concat(), &[]);
+    assert!(back.get("snoozedUntil").is_none());
+
+    // None of it outlives the finding's end.
+    mesa(&live, &days("7"), &[]);
+    mesa(&live, &["bots", "items", "close", "1"], &[]);
+    assert_eq!(refused(&live, &confirm, &bot).0, "usage");
+    let again = mesa(&live, &["bots", "items", "reopen", "1"], &[]);
+    assert_eq!(
+        (again.get("snoozedUntil"), again.get("confirmed")),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_duplicate_gives_its_links_and_fixes_to_the_finding_it_repeats() {
+    let live = Live::new();
+    finding(&live);
+    add(&live, "Low water", &["--next", "Look"], &[]);
+    add(&live, "Plan the tables", &[], &[]);
+    let url = "https://github.com/acme/lantern-cove/pull/12";
+    mesa(&live, &["bots", "items", "link", "2", url, "--fix"], &[]);
+    let close = ["bots", "items", "close", "2", "--as"];
+    for wrong in [
+        ["duplicate", "--of", "2"],
+        ["duplicate", "--of", "3"],
+        ["fixed", "--of", "1"],
+    ] {
+        let wrong = [&close[..], &wrong].concat();
+        assert_eq!(refused(&live, &wrong, &[]).0, "usage", "{wrong:?}");
+    }
+    let closed = mesa(
+        &live,
+        &[&close[..], &["duplicate", "--of", "1"]].concat(),
+        &[],
+    );
+    assert_eq!(
+        (&closed["outcome"], &closed["duplicateOf"]),
+        (&json!("duplicate"), &json!(1))
+    );
+    let kept = mesa(&live, &["bots", "items", "show", "1"], &[]);
+    assert_eq!(kept["links"][0]["url"], url);
+    assert_eq!(kept["fix"], json!({"state": "open", "url": url}));
+}
+
+#[test]
+fn one_finding_is_checked_again_by_its_number_only() {
+    let live = Live::new();
+    finding(&live);
+    mesa(&live, &["bots", "pause", "scout"], &[]);
+    refused(&live, &["bots", "items", "check", "1"], &inside("chek0001"));
+    let asked = mesa(&live, &["bots", "items", "check", "1"], &[]);
+    assert!(asked["waiting"].is_string(), "{asked}");
+    let held = mesa(&live, &["bots", "show", "scout"], &[])["waiting"].to_string();
+    assert!(
+        held.contains("mesa bots items confirm 1") && !held.contains("High water"),
+        "{held}"
+    );
+    mesa(&live, &["bots", "items", "close", "1"], &[]);
+    let (code, _) = refused(&live, &["bots", "items", "check", "1"], &[]);
+    assert_eq!(code, "usage");
+}

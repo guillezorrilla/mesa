@@ -45,6 +45,14 @@ export type BotItem = {
   fix?: FindingFix;
   /** GitHub or Bitbucket may have news of a fix, which `mesa bots items fixes` reads. */
   fixPending?: boolean;
+  /** The finding a closed duplicate repeats, by number. */
+  duplicateOf?: number;
+  /** When a check last saw an open finding again, and what it saw. */
+  confirmed?: { at: string; text: string };
+  /** How many checks since then did not, once they are enough to doubt it. */
+  unconfirmed?: number;
+  /** Until when the person put the finding aside. */
+  snoozedUntil?: string;
   /** It was closed and is open again, with what was seen. */
   cameBack?: { at: string; text: string };
   follows?: string;
