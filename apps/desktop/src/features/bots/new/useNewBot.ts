@@ -165,7 +165,8 @@ export function useNewBot(props: {
     setProject,
     /** The other projects it works on, for a start that can have them. */
     others:
-      !general && (choice?.kind === 'scratch' || choice?.kind === 'template')
+      // An advisor's are those it advises.
+      !general && !advisor && (choice?.kind === 'scratch' || choice?.kind === 'template')
         ? picks.filter((name) => name !== project)
         : undefined,
     setOthers,
