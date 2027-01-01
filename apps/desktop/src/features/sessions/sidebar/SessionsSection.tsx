@@ -2,6 +2,7 @@ import type { TreeRow } from '@mesa/core';
 import { GENERAL_PROJECT, moveSession } from '@mesa/core/browser';
 import { RotateCcw } from 'lucide-react';
 import { useRef } from 'react';
+import { SortableCard, SortableCards } from '@/components/lists/SortableCards';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { projectUrgency } from '@/features/projects/sidebar/projectUrgency';
@@ -17,7 +18,6 @@ import { SessionCard } from './card/SessionCard';
 import { SessionsMenu } from './card/SessionsMenu';
 import { WorkerRows } from './card/WorkerRows';
 import { ProjectSessionsGroup } from './ProjectSessionsGroup';
-import { SortableCard, SortableCards } from './SortableCards';
 import type { SidebarGroups } from './sidebarGroups';
 
 /**

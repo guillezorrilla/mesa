@@ -52,9 +52,11 @@ fn key_of(provider: &str, input: &str) -> Option<Result<String, Failure>> {
     })
 }
 
-/// The ticket `input` names, read live: its provider, its key and what the provider says of it.
-pub(crate) fn read(
+/// The ticket `input` names for `bot`, read live: its provider, its key and what the provider says of
+/// it; refused when the bot is kept to its projects and it is of none of them.
+pub(crate) fn read_for(
     call: &Call,
+    bot: &Value,
     input: &str,
     at: Option<&str>,
 ) -> Result<(&'static str, String, Value), Failure> {
@@ -62,6 +64,7 @@ pub(crate) fn read(
     let (provider, given) = ticket_ref(input);
     let key = key_of(provider, given).ok_or_else(unread)??;
     let src = Sources::of(call).ok_or_else(unread)?;
+    crate::tickets::kept::keep(call, &src, bot, "take", provider, &key, at)?;
     let found = panel::read(&src, provider, &key, at, &[]).ok_or_else(unread)??;
     Ok((provider, key, found))
 }
@@ -84,6 +87,9 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         return Some(statuses(json, &key, &found));
     }
     // tickets assign, comment, progress and move.
+    if let Err(refused) = crate::tickets::kept::check(call, &src, provider, &key, at) {
+        return Some(refused.answer(json));
+    }
     write(call, &src, provider, &key, at)
 }
 

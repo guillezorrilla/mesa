@@ -143,13 +143,12 @@ export const lastWords = (home: BotSession | undefined) => {
     : 'Nothing said yet';
 };
 
+/** How many bots or things wait on the person: "1 needs you". */
+export const needWords = (count: number) => `${count} ${count === 1 ? 'needs' : 'need'} you`;
+
 /** That a bot waits on the person, with what else the person must know: the sidebar's and the panel's words. */
 export const needsYou = (count: number, bot: Bot, working = 0) =>
-  [
-    `${count} ${count === 1 ? 'needs' : 'need'} you`,
-    working > 0 && `${working} working`,
-    bot.paused && 'paused',
-  ]
+  [needWords(count), working > 0 && `${working} working`, bot.paused && 'paused']
     .filter(Boolean)
     .join(', ');
 

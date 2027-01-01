@@ -24,6 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| {
             crate::bots::record::set::set(call)
         }),
+        "bots apps" => crate::bots::apps::answer(call),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
         name if name.starts_with("bots chats") => crate::bots::home::chats::answer(call),
@@ -33,6 +34,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots pass" => crate::bots::passes::command::pass(call),
         "bots passes" => crate::bots::passes::command::list(call),
         "bots send" => crate::bots::home::give::send(call),
+        "bots pins" => crate::bots::pins::pins(call),
         "bots pause" => crate::bots::home::pause::pause(call),
         "bots resume" => crate::bots::home::pause::resume(call),
         "bots fresh" => crate::bots::home::pause::alone(call, call.arg("name"), |_| {
@@ -59,10 +61,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             crate::bots::note::dashboard::answer(call)
         }
         "bots checked" => crate::bots::checks::checked(call),
+        "bots waits" | "bots waits add" | "bots waits cancel" => crate::bots::waits::answer(call),
         "bots usage" => crate::bots::usage::usage(call),
         "bots remember" => crate::bots::note::memory::remember(call),
         "bots forget" => crate::bots::note::memory::forget(call),
         name if name.starts_with("bots memory") => crate::bots::memory::command::answer(call),
+        name if name == "bots look" || name.starts_with("bots look ") => {
+            crate::bots::look_around::command::answer(call)
+        }
         "bots remove" => crate::bots::home::alone(call, call.arg("name"), |bot| {
             crate::bots::record::remove::remove(call, bot)
         }),
@@ -80,9 +86,11 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let costs = Costs::of_wakes(call).ok();
     let proactive = crate::bots::goals::proactive::block(call, &bot, costs.as_ref())?;
     let asks = crate::bots::asks::show::block(call, &bot)?;
+    let waits = crate::bots::waits::rows(call, &bot)?;
     let mut data = shown(&config, bot)?;
     data["asks"] = asks;
     data["waiting"] = json!(waiting);
+    data["waits"] = json!(waits);
     data["proactive"] = proactive;
     data["home"] = crew
         .home(&name)

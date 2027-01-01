@@ -1,0 +1,18 @@
+Usage: mesa bots look <name> [flags]
+
+Subcommands:
+  bots look schedule <name> <every>  Have a bot look around by itself for what waits on you: 4h (every 4 hours from 8:00 to 20:00), twice (8:00 and 13:00), morning (8:00), or off, the default. Each look uses the bot's agent and counts as its usage; one is skipped while the bot is paused, past its weekly budget, or while 5 suggestions wait
+  bots look now <name>               Have a bot look around now: Mesa reads your tickets, pull requests, sessions and the bot's items, and its agent, with no tools, picks up to 5 next steps
+  bots look start <name> <id>        Take up a suggestion: print what to ask the bot and take it off the list. Nothing is sent
+  bots look dismiss <name> <id>      Dismiss a suggestion; the bot suggests nothing about the same thing again
+
+What a bot suggests the person does next, each with why and a link, when it looks around, how the last look went and what it costs a week. A look only reads: the bot's agent gets no tools, and nothing starts by itself
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version

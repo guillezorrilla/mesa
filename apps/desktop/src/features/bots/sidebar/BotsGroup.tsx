@@ -1,3 +1,4 @@
+import type { ProjectRow } from '@mesa/core';
 import {
   Bot as BotIcon,
   CirclePause,
@@ -23,12 +24,12 @@ import { LiveActions } from '@/lib/place/LiveActions';
 import { useNow } from '@/lib/time/useNow';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
-import { type BotState, neediestFirst, withActivity } from '../botActivity';
+import { type BotState, neediestFirst, needWords, withActivity } from '../botActivity';
 import { botLabel } from '../botName';
 import { UnreadDot } from '../unread/UnreadDot';
 import { useBotUnread } from '../unread/useBotUnread';
 import { useBotsContext } from '../useBots';
-import { BotRow } from './BotRow';
+import { BotList } from './BotList';
 import { GroupRows } from './GroupRows';
 import { NeedsYouRow } from './NeedsYouRow';
 import { NoBotsYet } from './NoBotsYet';
@@ -38,14 +39,16 @@ const FOLDED = 4;
 const FILTERS = ['needs-you', 'working', 'paused'] as const;
 
 /**
- * The sidebar's Bots: each bot's row with what it is doing, found by its name, its work or its state, or the
- * first avatars while folded.
+ * The sidebar's Bots: each bot's row with what it is doing (BotList), found by its name, its work or
+ * its state, or the first avatars while folded.
  */
 export function BotsGroup(props: {
   view: WorkspaceView;
   onView: (view: WorkspaceView) => void;
   /** Asks whether to archive or delete a bot's session. */
   onArchiveSession?: (id: string) => void;
+  /** For the names of their groups by project. */
+  projects?: readonly ProjectRow[];
 }) {
   const now = useNow();
   const { view } = props;
@@ -74,7 +77,7 @@ export function BotsGroup(props: {
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pr-1">
             {needing.length > 0 && (
               <span data-testid="bots-need-you" className="text-state-waiting text-xs">
-                {needing.length} {needing.length === 1 ? 'needs' : 'need'} you
+                {needWords(needing.length)}
               </span>
             )}
             {first.slice(0, FOLDED).map(({ bot, activity }) => (
@@ -144,6 +147,12 @@ export function BotsGroup(props: {
                       <Users aria-hidden /> New group
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuCheckboxItem
+                    checked={bots.places.byProject}
+                    onCheckedChange={(on) => void bots.places.setByProject(on)}
+                  >
+                    Group by project
+                  </DropdownMenuCheckboxItem>
                   <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'pause-several' })}>
                     <CirclePause aria-hidden /> Pause or resume several
                   </DropdownMenuItem>
@@ -195,19 +204,16 @@ export function BotsGroup(props: {
             />
           )}
           {found.length > 0 ? (
-            <ul aria-label="Bots" className="space-y-0.5">
-              {found.map(({ bot, activity }) => (
-                <BotRow
-                  key={bot.id}
-                  bot={bot}
-                  bots={bots}
-                  activity={activity}
-                  shown={open?.id === bot.id ? shown : undefined}
-                  onSession={(id) => props.onView({ kind: 'session', id })}
-                  onArchive={props.onArchiveSession}
-                />
-              ))}
-            </ul>
+            <BotList
+              bots={bots}
+              found={found}
+              filtered={words !== '' || only.length > 0}
+              projects={props.projects}
+              shown={shown}
+              open={open}
+              onSession={(id) => props.onView({ kind: 'session', id })}
+              onArchive={props.onArchiveSession}
+            />
           ) : (
             <Muted size="xs" className="px-2 py-1">
               No bot matches

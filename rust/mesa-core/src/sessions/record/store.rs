@@ -146,7 +146,7 @@ fn fields() -> Vec<(&'static str, S)> {
         ),
         // A separate chat with its bot, beside the Home.
         ("botChat", only(true.into())),
-        // The group of bots it has its bot's turns of (ADR-0067).
+        // The group of bots it has its bot's turns of (ADR-0068).
         ("botGroup", o(text())),
         // The request of another bot it works on (bots/passes).
         ("botPass", o(text())),
@@ -159,6 +159,8 @@ fn fields() -> Vec<(&'static str, S)> {
             o(Enum(crate::agents::permission_modes::KEPT_MODES)),
         ),
         ("skills", o(list(text()))),
+        // The apps its bot may not use (bots/apps.rs).
+        ("appsOff", o(crate::bots::store::apps_off())),
         ("reads", o(list(text()))),
         ("parent", o(Matches(is_session_id))),
         ("about", o(Matches(is_session_id))),

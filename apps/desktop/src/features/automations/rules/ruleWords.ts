@@ -12,6 +12,7 @@ export function startWords(
   const { when } = rule;
   if (when === 'cron') return cronWords(rule.cron ?? '');
   if (when === 'asked') return 'When it is asked';
+  if (when === 'once') return 'Once';
   if (when === 'state') return `Session ${rule.state}`;
   if (when === 'file' && rule.file) return `${rule.file} changes`;
   if (rule.changes) return `${cronWords(rule.changes)} if tickets changed`;

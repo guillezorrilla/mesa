@@ -1,4 +1,4 @@
-//! Groups: a few bots and the person in one chat (ADR-0067). A group is a record (store.rs) and what
+//! Groups: a few bots and the person in one chat (ADR-0068). A group is a record (store.rs) and what
 //! was said in it with whose turn it is (log.rs, round.rs); each member answers in a separate chat of
 //! its own (turns.rs).
 

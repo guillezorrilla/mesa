@@ -47,10 +47,22 @@ export function runMark(run: AutomationRun, bots: Bots | undefined) {
     : RUN_MARKS[run.status];
 }
 
+/** How a bot's wait ended, by its trigger's `value`. */
+const WAIT_ENDS: Record<string, string> = {
+  time: 'The time it waited for came',
+  checks: 'The checks finished on',
+  review: 'A review came on',
+  comment: 'A comment came on',
+  merged: 'Merged:',
+  closed: 'Closed without a merge:',
+  expired: 'Its wait expired on',
+  cancelled: 'Its wait was cancelled',
+};
+
 /** What started a run, in words: who did what, and `on`, the pull request or ticket it is about. */
 export function startedBy({ rule, trigger, via }: AutomationRun): { what: string; on?: string } {
   const { author, event } = trigger;
-  const on = trigger.pr ? `pull request #${trigger.pr}` : trigger.ticket;
+  const on = trigger.pr ? `pull request #${trigger.pr}` : (trigger.tag ?? trigger.ticket);
   switch (trigger.kind) {
     case 'manual':
       return { what: via === 'phone' ? 'Run from the phone' : 'Run manually' };
@@ -65,12 +77,17 @@ export function startedBy({ rule, trigger, via }: AutomationRun): { what: string
     }
     case 'ticket':
       return { what: rule.changes ? 'Changed tickets' : 'New ticket', on: trigger.value };
+    case 'once':
+      return { what: WAIT_ENDS[trigger.value] ?? 'Its wait ended', on };
     case 'asked':
       return { what: `${author ?? 'Someone'} asked ${rule.bot ?? 'the bot'} on`, on };
     case 'pr':
       if (event === 'opened') return { what: 'Opened:', on };
       if (event === 'check-failed') return { what: `${trigger.check ?? 'A check'} failed on`, on };
       if (event === 'checks-passed') return { what: 'Checks passed on', on };
+      if (trigger.look) return { what: `Look ${trigger.look} at`, on };
+      if (event === 'merged') return { what: 'Merged:', on };
+      if (event === 'released') return { what: 'Released:', on };
       if (event === 'review-asked') return { what: 'Your review is asked on', on };
       if (event === 'review') return { what: `${author ?? 'Someone'} reviewed`, on };
       return { what: `${author ?? 'Someone'} commented on`, on };

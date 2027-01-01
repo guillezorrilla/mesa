@@ -9,6 +9,9 @@ const LABELS: Record<keyof Shortcuts, string> = {
   newSession: 'New session',
   board: 'Go to Sessions',
   toggleUnread: 'Mark session unread or read',
+  goToBot: 'Go to bot 1 to 9',
+  nextBot: 'Next bot',
+  previousBot: 'Previous bot',
 };
 export const CUSTOM = Object.entries(LABELS).map(([key, label]) => ({
   key: key as keyof Shortcuts,

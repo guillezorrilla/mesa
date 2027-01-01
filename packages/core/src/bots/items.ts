@@ -1,6 +1,7 @@
 import type { Question } from '../reports/reports.js';
 import type { SessionState } from '../sessions/record/states.js';
 import type { Gate, ItemActivity, Task } from '../tasks/task-file.js';
+import type { BotWait } from './bots.js';
 
 // A bot's items as `mesa bots items` gives them (rust/mesa-core/src/bots/items/view.rs).
 
@@ -39,6 +40,8 @@ export type BotItem = {
   /** The session on it now; none while the bot does it itself. */
   worker?: string;
   needs: ItemNeed[];
+  /** What the bot waits for before it goes on with it. */
+  waiting?: BotWait;
   createdAt: string;
   /** Something happened to it that the person has not seen. */
   unread: boolean;

@@ -23,10 +23,12 @@ The private file is `~/.mesa/work/automations.yaml`, an array of rules. Rule nam
 | `when: cron` | `cron: "*/2 * * * *"`: minute, hour, day of month, month, weekday |
 | `when: file` | `file: docs/spec.md`: path within the project |
 | `when: state` | `state: idle`: working, waiting-permission, waiting-question, idle, done or failed |
-| `when: pr` | `pr: check-failed`: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project |
+| `when: pr` | `pr: check-failed`: opened, check-failed, checks-passed, review-asked (your review), review or comment, on an open pull request of the project; merged, a pull request merged into any branch; released, a new release or tag. The last two take an optional `again: "2,8,24"`, the hours after it at which the rule looks again |
 | `when: ticket` | optional `view: Sprint`: one of the project's followed ticket views; without it, every followed view |
 
 A pull request rule reads the project's forge from its `origin` remote: GitHub with `gh`, Bitbucket Cloud with `twg` (`mesa prs setup` shows whether each is ready). Each tick lists the open pull requests with their checks, reviews and comments; Bitbucket's failed checks are the head commit's build statuses. A fork's pull request never triggers. The first look records what is there and queues nothing; each later event queues one run, once. A CLI that is missing, signed out or not answering queues nothing, and `automations status --json` shows it under `forges`.
+
+`merged` and `released` are read only while a rule names them: the merges of the last seven days from `gh` or `twg`, a fork's too, and the tags with `git ls-remote` and the git access you have, as a release has a tag at both forges. What merged or was tagged before the first look never runs. Tags that come together are one run, and the event says which branch a pull request merged into. With `again`, the newest merge or release is looked at once more at each of those hours and then no longer; a newer one takes its place, and looks the Mac slept through are one. Past the bot's weekly budget those later looks are skipped. A rule turned on again takes a first look again. When only the merges or the tags do not read, the other rules of the project go on, and `automations status` names what is `unread`.
 
 A ticket rule reads the project's followed ticket views through its tracker, as `mesa tickets <project>` does. Each view's first read records what it lists and queues nothing; each ticket that newly appears in a watched view then queues one run, once. A project that follows no view, or whose source is not connected or needs a reconnect, queues nothing, and `automations status --json` shows it under `trackers`.
 
@@ -45,6 +47,14 @@ Cron supports numeric values, `*`, comma lists, inclusive ranges and positive st
 Skill, Open and Refresh can specify `agent: claude` or `agent: codex`. Every rule must explicitly choose `guardrail: ask` or `guardrail: allow`, except a bot's, which starts as `allow`; Allow never implies overriding Mesa's blocking guardrails. An absent `enabled` means true.
 
 A `run: ask` rule belongs to its bot. It takes the bot's project when none is given (General for a bot with none, on a `cron` or `state` trigger), follows the bot's new name, is listed under `rules` by `mesa bots show <name> --json`, and is turned off when the bot is removed. A run opens the bot's Home when there is none. While the Home works or waits on the person the run stays queued, by the rule PR events use, and a `cron` rule has one waiting run at most. With `guardrail: ask` each run also shows in the Inbox until it is approved or cancelled. A bot's own sessions cannot add or change a rule: it proposes one in its chat.
+
+What a bot waits for once is no rule. `mesa bots waits add <name> "<note>"` takes `--at "YYYY-MM-DD HH:MM"` (local time), or `--pr <url> --for checks|review|comment|closed` for a pull request on GitHub or Bitbucket. The person or the bot's own session adds one, with no approval, as it only asks that bot. The scheduler looks at each on its tick. Once it is over, the bot gets how it ended and the note as its next prompt, in the chat that made the wait, or in Home when that chat is gone or the person made it. The run stays in the history and the wait is gone.
+
+- Checks count as finished when none has run for a minute. A merge or a close ends every wait on that pull request. A cancelled check counts as one that did not pass. A wait on a pull request expires after 7 days, or `--days` (1 to 30), and the bot is told so.
+- `--item <id>` links one of the bot's items, which shows as Waiting with the reason.
+- A bot has 10 open waits at most. It waits on one pull request, or for a time, 4 times by itself; then it needs a word from the person.
+- While the bot is paused, busy or over its weekly budget, the prompt is held and sent later. One whose sending was cut short is not sent twice: its run shows as failed.
+- `mesa bots waits <name>` lists them, and `mesa bots waits cancel <name> <wait>` ends one.
 
 A bot's Heartbeat and check-ins are such rules too, with a `preset` in place of the prompt. `mesa bots heartbeat` and `mesa bots checkins` make them and `mesa automations add` refuses one. A bot cannot add, change or remove a rule: it proposes one (`mesa bots propose rule`), and the person applies it. A run that is not to happen now ends as `skipped` with its reason: `busy` (a Heartbeat only), `paused`, `budget` or `no active goal`.
 

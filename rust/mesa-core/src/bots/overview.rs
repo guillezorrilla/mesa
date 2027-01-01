@@ -99,8 +99,13 @@ pub(crate) fn overview(call: &Call) -> Result<ExitCode, Failure> {
     let passes = passes.and_then(|at| bots[at]["passTo"].as_array());
     let board = crew::marked(call, crew::board(call)?, true)?;
     let waits = Waits::read(call, &bots, board.clone())?;
+    let me = own
+        .as_deref()
+        .and_then(|own| store::position(&bots, own))
+        .map(|at| &bots[at]);
     let others = bots
         .iter()
+        .filter(|bot| me.is_none_or(|me| guard::may_reach(me, bot).is_ok()))
         .filter(|bot| bot["name"].as_str() != own.as_deref());
     let rows: Vec<Value> = others
         .map(|bot| {

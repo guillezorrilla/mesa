@@ -24,6 +24,7 @@ export function SidebarLists(
         view={section.view}
         onView={section.onView}
         onArchiveSession={section.onArchiveSession}
+        projects={section.groups.visible}
       />
       <SidebarGroup
         name="Projects"

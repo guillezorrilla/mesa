@@ -12,10 +12,13 @@ const wordsOf = (bot: BotDetail) => ({
   avatar: bot.avatar,
   purpose: bot.purpose,
   project: bot.project ?? '',
+  otherProjects: (bot.otherProjects ?? []).join(','),
+  onlyProjects: String(bot.onlyProjects ?? false),
   agent: bot.agent as string,
   model: bot.model ?? '',
   effort: bot.effort ?? '',
   permissionMode: bot.permissionMode as string,
+  usesWorkers: String(bot.usesWorkers),
   workerModel: bot.workerModel ?? '',
   workerEffort: bot.workerEffort ?? '',
   maxWorkers: String(bot.maxWorkers),
@@ -118,6 +121,8 @@ export function useBotChange(bot: BotDetail, onSaved: (name: string) => Promise<
         toast(
           `${kept} running ${kept === 1 ? 'session keeps its' : 'sessions keep their'} permission mode until stopped.`,
         );
+      if (saved.stopped?.length)
+        toast(`For another project, so no longer run: ${saved.stopped.join(', ')}.`);
       await onSaved(queue.base.name);
     }
     settle(next, turn);

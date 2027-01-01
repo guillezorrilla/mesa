@@ -1,4 +1,4 @@
-//! A request one bot passes to another that the person picked for it (ADR-0067): the other works on it
+//! A request one bot passes to another that the person picked for it (ADR-0068): the other works on it
 //! in a separate chat of its own, and its answer is the next prompt of the chat that asked. What was
 //! asked is kept in `bot-passes.json`.
 

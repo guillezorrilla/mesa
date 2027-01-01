@@ -8,7 +8,7 @@ use crate::bots::command::{shown, taken, words};
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
 use crate::bots::record::fields;
-use crate::bots::store;
+use crate::bots::{projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -27,6 +27,7 @@ pub(crate) fn changed(
         }
         fields::put(&mut next, key, value)?;
     }
+    projects::settle(&mut next);
     let now = words(&next["name"]);
     if store::position(bots, &now).is_some_and(|other| other != at) {
         return Err(taken(&now));
@@ -120,7 +121,7 @@ pub(crate) fn changed_to(
         .transpose()?;
     // shortcut: a full disk between the note and bots.yaml keeps the note's half, put it back
     // when that is ever seen.
-    let (was, bot, recorded) = store::update(call, |bots| {
+    let (before, bot, recorded) = store::update(call, |bots| {
         let (at, next) = changed(call, bots, name, pairs)?;
         let (was, now) = (words(&bots[at]["name"]), words(&next["name"]));
         let widened = fields::widened(&bots[at], &next);
@@ -150,12 +151,13 @@ pub(crate) fn changed_to(
                 Ok(())
             })?;
         }
-        bots[at] = next.clone();
+        let before = std::mem::replace(&mut bots[at], next.clone());
         for advised in bots.iter_mut().filter(|bot| bot["advisor"] == was.as_str()) {
             advised["advisor"] = next["name"].clone();
         }
-        Ok((was, next, recorded))
+        Ok((before, next, recorded))
     })?;
+    let was = words(&before["name"]);
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
@@ -171,7 +173,14 @@ pub(crate) fn changed_to(
         crate::bots::advisor::review::hold::let_go_of_bot(call, &name)?;
     }
     let keys: Vec<&str> = pairs.iter().map(|(key, _)| *key).collect();
-    crate::bots::asks::settings::start_again(call, &bot, &keys)?;
+    crate::bots::asks::settings::start_again(call, &before, &bot, &keys)?;
+    let stopped = match ["project", "otherProjects", "onlyProjects"]
+        .iter()
+        .any(|key| keys.contains(key))
+    {
+        true => projects::stopped(&bot, &crate::automations::rules::of_bot(call, &name)?),
+        false => Vec::new(),
+    };
     let keep = if pairs.iter().any(|(key, _)| *key == "permissionMode") {
         let mode = crate::bots::crew::workers::permission(&bot);
         // Read again: a session may have started since.
@@ -212,6 +221,13 @@ pub(crate) fn changed_to(
         })
         .collect();
     data["changes"] = json!(changes);
+    if !stopped.is_empty() {
+        let names = stopped.join(", ");
+        text.push(format!(
+            "note: these rules are for another project and no longer run: {names}"
+        ));
+        data["stopped"] = json!(stopped);
+    }
     if let Some(unheld) = unheld {
         text.push(format!("note: {unheld}"));
         data["unheld"] = json!(unheld);

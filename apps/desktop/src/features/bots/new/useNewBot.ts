@@ -1,4 +1,4 @@
-import type { BotSuggestion, BotTemplate, ProjectRow } from '@mesa/core';
+import type { BotSuggestion, BotTemplate, BotTemplates, ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT, type MonitorSource, monitorSources } from '@mesa/core/browser';
 import { useState } from 'react';
 import { sourcesReady } from '@/features/automations/rules/monitors/sources';
@@ -9,7 +9,7 @@ import type { Bots } from '../useBots';
 import { useCompanyBots } from './useCompanyBots';
 
 /** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
-const FIRST = 'ci-failures';
+export const FIRST = 'ci-failures';
 const GUIDED = 'pr-review';
 const ADVISOR = 'advisor';
 const watchesTickets = (id: string) => id === 'ticket-triage' || id === 'bug-investigation';
@@ -65,12 +65,21 @@ export function useNewBot(props: {
   const [picked, setPicked] = useState<Choice | undefined>(
     props.template ? { kind: 'template', id: props.template } : undefined,
   );
-  const [chosen, setProject] = useState(props.project);
+  const [chosen, setProject] = useState<string>();
+  const [templates, setTemplates] = useState<BotTemplates>();
+  /** Where the first choice was, kept once it is changed, for that choice alone. */
+  const [held, setHeld] = useState<{ key: string; project: string }>();
+  const [picks, setOthers] = useState<readonly string[]>([]);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
+  const known = templates?.templates ?? props.bots.catalog ?? [];
   // Most templates work on a project, so with none in view they start on the first one.
   const project =
     chosen ??
+    (picked && held?.key === keyOf(picked) ? held.project : undefined) ??
+    (picked?.kind === 'template' && known.find(({ id }) => id === picked.id)?.general
+      ? GENERAL_PROJECT
+      : props.project) ??
     props.guided?.connected ??
     (picked?.kind === 'scratch' ||
     (picked?.kind === 'template' && (picked.id === ADVISOR || watchesTickets(picked.id)))
@@ -82,7 +91,6 @@ export function useNewBot(props: {
     project: project === GENERAL_PROJECT ? undefined : project,
   });
   // Another project's answer takes a moment: the list stays meanwhile.
-  const [templates, setTemplates] = useState(read.data);
   if (read.data && read.data !== templates) setTemplates(read.data);
 
   const listed = templates?.templates ?? [];
@@ -150,7 +158,7 @@ export function useNewBot(props: {
       ? `There is a bot named ${name} already.`
       : undefined;
   return {
-    templates: templates?.templates ?? props.bots.catalog ?? [],
+    templates: known,
     checking: !read.data && !read.error,
     broken: templates?.broken ?? [],
     look,
@@ -163,6 +171,13 @@ export function useNewBot(props: {
     item,
     project,
     setProject,
+    /** The other projects it works on, for a start that can have them. */
+    others:
+      // An advisor's are those it advises.
+      !general && !advisor && (choice?.kind === 'scratch' || choice?.kind === 'template')
+        ? picks.filter((name) => name !== project)
+        : undefined,
+    setOthers,
     choose,
     /** The name as it is in its field, and the slug it gives. */
     typed,
@@ -212,7 +227,7 @@ export function useNewBot(props: {
       if (!choice) return;
       if (!picked) {
         setPicked(choice);
-        setProject(project);
+        setHeld({ key: keyOf(choice), project });
       }
       const key = keyOf(choice);
       setDrafts((all) => ({ ...all, [key]: { ...all[key], ...change } }));

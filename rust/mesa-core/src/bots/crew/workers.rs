@@ -7,9 +7,10 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::permission_modes::{AUTO_REVIEW, DEFAULT_BOT_MODE, READ};
 use crate::bots::crew::Crew;
-use crate::bots::{home, store};
+use crate::bots::{home, projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::sessions::record::store::GENERAL_PROJECT;
 use crate::sessions::start::open::{Open, Opened};
 
 /// `open` as the bot that gets the session has it, given that bot; as asked when none does.
@@ -27,6 +28,12 @@ pub(crate) fn opened(
     };
     if asked.bot.is_some() {
         return open(asked, Some(&bot));
+    }
+    let on = std::iter::once(asked.project.unwrap_or(GENERAL_PROJECT));
+    for project in on.chain(asked.with.iter().copied()) {
+        if let Err(failure) = projects::keep(&bot, project, "start a worker") {
+            return Some(Opened::Refused(failure));
+        }
     }
     let text = |key: &str| bot[key].as_str();
     let agent = asked.agent.or(text("agent"));
@@ -113,6 +120,9 @@ pub(crate) fn place(call: &Call, record: &Map<String, Value>) -> Result<(), Fail
         return Ok(());
     };
     let bot = store::get(call, own)?;
+    for project in crate::receipts::record_scope::session_projects(record) {
+        projects::keep(&bot, &project, "bring a worker back")?;
+    }
     match bot["maxWorkers"].as_u64().unwrap_or(0) {
         0 => Ok(()),
         limit => room(call, &bot, limit),
@@ -131,6 +141,9 @@ pub(crate) fn fields(bot: &Value) -> Map<String, Value> {
     if let Some(skills) = bot.get("skills") {
         fields.insert("skills".into(), skills.clone());
     }
+    if let Some(off) = bot.get("appsOff") {
+        fields.insert("appsOff".into(), off.clone());
+    }
     fields
 }
 
@@ -147,7 +160,7 @@ pub(crate) fn carried(call: &Call, record: &Map<String, Value>) -> Map<String, V
 
 fn of_bot(call: &Call, record: &Map<String, Value>) -> Map<String, Value> {
     let had = || {
-        let keys = ["permissionMode", "skills"].into_iter();
+        let keys = ["permissionMode", "skills", "appsOff"].into_iter();
         keys.filter_map(|key| Some((key.to_owned(), record.get(key)?.clone())))
             .collect()
     };
@@ -200,8 +213,8 @@ pub(crate) fn keep_theirs(live: &[&Value], mode: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether the agent of `record` reads its mode when it next starts.
-fn starts_later(record: &Value) -> bool {
+/// Whether the agent of `record` reads its mode and its apps when it next starts.
+pub(crate) fn starts_later(record: &Value) -> bool {
     record.get("sleeping").is_some() || record["lastState"]["state"] == "queued"
 }
 

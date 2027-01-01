@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::bots::crew::{self, Crew};
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -64,6 +65,10 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots items check", ""),
     ("bots items seen", ""),
     ("bots items snooze", ""),
+    ("bots look dismiss", ""),
+    ("bots look now", ""),
+    ("bots look schedule", ""),
+    ("bots look start", ""),
     ("bots memory tidy", ""),
     ("bots memory undo", ""),
     ("bots memory upkeep", ""),
@@ -90,8 +95,18 @@ const PERSONS: &[(&str, &str)] = &[
 const MILESTONES: &str =
     "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";
 
+/// What changes the tickets a project follows.
+const FOLLOWS: &[&str] = &[
+    "tickets follow",
+    "tickets tracker",
+    "tickets unfollow",
+    "tickets views add",
+    "tickets views remove",
+    "tickets views rename",
+];
+
 /// Refuses work given to `bot` by a session, unless that is of a bot that shares a group with it
-/// (ADR-0067): the person gives one bot's work to another, by hand or by putting both in a group.
+/// (ADR-0068): the person gives one bot's work to another, by hand or by putting both in a group.
 /// Asks within a group need no check here, as its rounds ask its own members alone (groups/round.rs).
 pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &Value) -> Result<(), Failure> {
     if crate::profile::context::window_id().is_none() {
@@ -101,7 +116,7 @@ pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &Value) -> Result<(), Fail
         let own = crate::bots::store::get(call, own)?;
         let groups = crate::bots::groups::store::list(call)?;
         if crate::bots::groups::store::share(&groups, &own["id"], &bot["id"]) {
-            return Ok(());
+            return may_reach(&own, bot);
         }
     }
     let own = crew.caller_bot().unwrap_or("this session");
@@ -109,6 +124,22 @@ pub(crate) fn may_give(call: &Call, crew: &Crew, bot: &Value) -> Result<(), Fail
     Err(Failure::usage(format!(
         "{own} cannot give work to {other}: only the person hands one bot's work to another, or a bot of the same group"
     )))
+}
+
+/// Refuses `own`, kept to its projects, to give work or words to `other` when that works in a project
+/// that is not its own, or in any: what it may not do itself, no other bot does for it.
+pub(crate) fn may_reach(own: &Value, other: &Value) -> Result<(), Failure> {
+    let theirs = projects::of(other);
+    if !projects::only(own)
+        || !theirs.is_empty() && theirs.iter().all(|project| projects::has(own, project))
+    {
+        return Ok(());
+    }
+    let other = other["name"].as_str().unwrap_or_default();
+    Err(projects::outside(
+        own,
+        &format!("work with {other}, which has other projects or none"),
+    ))
 }
 
 /// The bot whose session gives `to` a request, when the person lets it pass work there (`passTo`).
@@ -122,7 +153,7 @@ pub(crate) fn may_pass(crew: &Crew, bots: &[Value], to: &Value) -> Result<Value,
     let own = at.map(|at| &bots[at]).unwrap_or(&Value::Null);
     let mut picked = own["passTo"].as_array().into_iter().flatten();
     if picked.any(|id| *id == to["id"]) {
-        return Ok(own.clone());
+        return may_reach(own, to).map(|()| own.clone());
     }
     let (own, to) = (&own["name"], &to["name"]);
     Err(Failure::usage(format!(
@@ -149,7 +180,8 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let persons = PERSONS.iter().find(|(person, _)| *person == name);
     let to_bot = matches!(
         name,
-        "bots ask"
+        "bots apps"
+            | "bots ask"
             | "bots chat"
             | "bots chats"
             | "bots dashboard"
@@ -157,11 +189,24 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
             | "bots proposals"
             | "bots items"
             | "bots items add"
+            | "bots look"
             | "bots memory"
             | "bots reports"
             | "bots show"
             | "bots usage"
+            | "bots waits"
+            | "bots waits add"
+            | "bots waits cancel"
     );
+    // What its projects follow is what it may change (tickets/kept.rs).
+    if FOLLOWS.contains(&name)
+        && let Some(bot) = projects::kept_caller(call)?
+    {
+        return Err(projects::outside(
+            &bot,
+            "change the ticket views its projects follow",
+        ));
+    }
     let target = if to_bot {
         call.one("name")
     } else {

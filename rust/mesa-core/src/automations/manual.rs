@@ -26,7 +26,11 @@ fn matches(rule: &Value, trigger: &Value) -> bool {
     }
     let event = rule["enabled"] == true && trigger["kind"] == rule["when"];
     match rule["when"].as_str() {
-        Some("pr") => event && trigger["event"] == rule["pr"] && trigger["pr"].is_number(),
+        Some("pr") => {
+            event
+                && trigger["event"] == rule["pr"]
+                && (trigger["pr"].is_number() || text("tag").is_some())
+        }
         Some("ticket") if rule.get("changes").is_some() => event && text("excerpt").is_some(),
         Some("ticket") => {
             event
@@ -55,6 +59,7 @@ fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
     });
     if waiting.is_none() {
         match rule["when"].as_str().unwrap_or_default() {
+            "pr" if rule["pr"] == "released" => return Err("This rule needs a new release."),
             "pr" => return Err("This rule needs a pull request."),
             "ticket" => return Err("This rule needs a ticket."),
             _ => {}
@@ -65,6 +70,9 @@ fn plan(rule: &Value, runs: &[Value]) -> Result<Plan, &'static str> {
         let trigger = &r["trigger"];
         if let Some(pr) = trigger.get("pr") {
             return Some(format!("pull request #{pr}"));
+        }
+        if let Some(tag) = trigger["tag"].as_str() {
+            return Some(format!("release {tag}"));
         }
         if trigger["kind"] == "ticket" {
             return trigger["value"].as_str().map(|id| format!("ticket {id}"));

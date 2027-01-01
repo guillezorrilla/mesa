@@ -11,6 +11,7 @@ pub mod identity;
 mod notes;
 pub mod programs;
 mod projects;
+pub(crate) use projects::tags;
 pub mod settings;
 mod sign_in;
 mod state;

@@ -13,6 +13,7 @@ export type BotTemplateRule = {
   /** A look at its goals, not the work it is for. */
   checkIn: boolean;
   schedule?: string;
+  /** Its work, but off until the person turns it on. */
   optional?: boolean;
   monitor?: AutomationRule['monitor'];
 };
@@ -41,6 +42,10 @@ export type BotTemplate = {
   rules: BotTemplateRule[];
   needs: BotNeed[];
   skills: string[];
+  /** It works on no one project, so its chat starts in General. */
+  general?: boolean;
+  /** What it reads with the agent's own connectors, which Mesa cannot check. */
+  connectors?: string[];
   permissionMode: BotMode;
   advisorMode?: Bot['advisorMode'];
   avatar?: string;

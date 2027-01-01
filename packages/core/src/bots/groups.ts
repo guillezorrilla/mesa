@@ -8,7 +8,7 @@ export type GroupTurn = {
   session: string | null;
 };
 
-/** A group of bots and the person in one chat (ADR-0067), its bots by name. */
+/** A group of bots and the person in one chat (ADR-0068), its bots by name. */
 export type BotGroup = {
   id: string;
   name: string;

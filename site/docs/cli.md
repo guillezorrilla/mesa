@@ -676,13 +676,16 @@ Example: `mesa --profile restored backup restore --vault /tmp/restored-vault /tm
 
 ## bots
 
-### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--watch <string>] [--schedules <string>] [--update-tickets] [--sources <string>] [--channel <string>] [--advisor-mode <string>] [--overview <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
+### `mesa bots create [name] [--goal <string>] [--purpose <string>] [--project <string>] [--other-projects <string>] [--only-projects <string>] [--like <string>] [--avatar <string>] [--agent <string>] [--model <string>] [--effort <string>] [--template <string>] [--enable <string>] [--watch <string>] [--schedules <string>] [--update-tickets] [--sources <string>] [--channel <string>] [--advisor-mode <string>] [--overview <string>] [--advises <string>] [--view <string>] [--connect-later] [--dry-run]`
 
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
 - `--goal <string>`: Its first standing goal, such as "Keep the tests steady"
 - `--purpose <string>`: What the bot is for, in your words; it goes in its vault note
-- `--project <string>`: The project it works on; default: none (General)
+- `--project <string>`: The project it works on, where its chat runs; default: none (General)
+- `--other-projects <string>`: The other projects it works on, comma-separated. It is then kept to its projects, unless --only-projects false
+- `--only-projects <string>`: true or false: whether Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own
+- `--like <string>`: Copy the purpose, the settings and the rules (off) of this bot; never its memory, goals, chats, items, who may ask it or Slack channels. Its projects are those given here
 - `--avatar <string>`: Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
 - `--agent <string>`: claude, codex or antigravity; default: the project mesa.yaml, else the profile default
 - `--model <string>`: The model of its Home session; default: the agent's own
@@ -767,12 +770,21 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), usesWorkers (true, the default: it leaves code work to workers; false: it does it itself, in a worktree of its own and never in a shared checkout), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
-- `--widen`: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen
+- `--widen`: Agree to a change that lets the bot do more without asking: Team lead, more workers, any project, or a permissionMode nearer trust than the one chosen
 
 Example: `mesa bots set scout maxWorkers 2 workerModel sonnet`
+
+### `mesa bots apps <name> [--off <string>] [--on <string>]`
+
+The apps a bot's agent has where its chat runs, its connectors and MCP servers, by name: whether each is on for the bot, and signed in when the agent's own files say so, as none is started or asked. --off keeps one from every session of the bot and its workers, by what their agent is started with, and --on gives it back; waiting lists the sessions that keep what they started with until stopped. Antigravity has no setting for it, so its apps are only listed, and a bot with one off cannot use it. A command the bot runs itself is not covered
+
+- `--off <string>`: Keep this app from the bot (repeat for more)
+- `--on <string>`: Let the bot use this app again (repeat for more)
+
+Example: `mesa bots apps scout --off tide-desk`
 
 ### `mesa bots remove <name> [--stop]`
 
@@ -909,6 +921,14 @@ Example: `mesa bots groups go "Launch crew"`
 Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command
 
 Example: `mesa bots groups remove "Launch crew"`
+
+### `mesa bots pins [names...] [--none]`
+
+The pinned bots, which come first in every list of them. With names, pin these in this order and no others
+
+- `--none`: Unpin every bot
+
+Example: `mesa bots pins scout daily-standup`
 
 ### `mesa bots pause <name> [more...] [--stop-workers]`
 
@@ -1177,6 +1197,30 @@ Record how a bot's monitor check went, from inside the check; the person is told
 
 Example: `mesa bots checked "Read 4 builds on main, all passed"`
 
+### `mesa bots waits <name>`
+
+What a bot waits for once: a time, or something on a pull request, the next to end first; each ends by asking the bot its note in the chat that made it, and the run history keeps how it ended
+
+Example: `mesa bots waits scout`
+
+### `mesa bots waits add <name> <note> [--at <string>] [--pr <string>] [--for <string>] [--days <string>] [--item <string>]`
+
+Have a bot wait once and then get the note as its prompt: at a time, or when a pull request's checks finish, it gets a review or a comment, or it merges or closes; a bot adds its own. At most 10 are open at once, and a bot waits on one pull request at most 4 times with no word from the person
+
+- `--at <string>`: A local time, "YYYY-MM-DD HH:MM"
+- `--pr <string>`: The link of a pull request on GitHub or Bitbucket, with --for
+- `--for <string>`: What of the pull request: checks, review, comment or closed
+- `--days <string>`: With --pr, how many days until it expires and the bot is told so, 1 to 30; default 7
+- `--item <string>`: The bot's item it holds up, by number or id, which shows as waiting
+
+Example: `mesa bots waits add scout "Fix what failed, or ask for a review" --pr https://github.com/acme/web/pull/7 --for checks`
+
+### `mesa bots waits cancel <name> <wait>`
+
+End a wait of a bot before its time, with nothing sent to the bot
+
+Example: `mesa bots waits cancel scout a1b2c3d4`
+
 ### `mesa bots remember [words...]`
 
 Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
@@ -1214,6 +1258,39 @@ Example: `mesa bots memory upkeep scout weekly`
 Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/<name>/memory-archive.md
 
 Example: `mesa bots memory tidy scout`
+
+### `mesa bots look <name>`
+
+What a bot suggests the person does next, each with why and a link, when it looks around, how the last look went and what it costs a week. A look only reads: the bot's agent gets no tools, and nothing starts by itself
+
+Example: `mesa bots look scout`
+
+### `mesa bots look schedule <name> <every> [--weekdays <string>] [--focus <string>]`
+
+Have a bot look around by itself for what waits on you: 4h (every 4 hours from 8:00 to 20:00), twice (8:00 and 13:00), morning (8:00), or off, the default. Each look uses the bot's agent and counts as its usage; one is skipped while the bot is paused, past its weekly budget, or while 5 suggestions wait
+
+- `--weekdays <string>`: on: Monday to Friday only, the default; off: every day
+- `--focus <string>`: What to look for, in your words; empty for anything that waits on you
+
+Example: `mesa bots look schedule scout morning --focus "reviews first"`
+
+### `mesa bots look now <name>`
+
+Have a bot look around now: Mesa reads your tickets, pull requests, sessions and the bot's items, and its agent, with no tools, picks up to 5 next steps
+
+Example: `mesa bots look now scout`
+
+### `mesa bots look start <name> <id>`
+
+Take up a suggestion: print what to ask the bot and take it off the list. Nothing is sent
+
+Example: `mesa bots look start scout s2`
+
+### `mesa bots look dismiss <name> <id>`
+
+Dismiss a suggestion; the bot suggests nothing about the same thing again
+
+Example: `mesa bots look dismiss scout s2`
 
 ### `mesa bots forget <name> <line> [--was <string>]`
 

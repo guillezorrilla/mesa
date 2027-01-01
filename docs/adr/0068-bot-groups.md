@@ -1,4 +1,4 @@
-# ADR-0067: A group is a log and one separate chat for each member
+# ADR-0068: A group is a log and one separate chat for each member
 
 Status: accepted
 Date: 2027-01-01
@@ -13,7 +13,7 @@ The owner wants a few bots to work in one chat: the person posts to all of them,
 - **Each member answers in a separate chat of its own.** That chat has `bot`, `botChat` and `botGroup`, so cost, budget, pause, rename and remove cover it with no second rule, and the bot's list of separate chats leaves it out. One session shared by several bots was the other way: it would have one agent, one model, one permission mode and one memory.
 - **Mesa carries the words, not the agents.** A turn is typed with what was said in the group since that member's last turn, each message marked as the person's or a bot's. The answer is taken from the end of the turn, so a member cannot post as another, or as the person.
 - **A bot's words are data and never approval.** They reach another member in a fence, and the brief says so. What needs the person still asks the person.
-- **One place says who may ask whom.** `bots/crew/guard.rs` allows a bot to ask another, or hand it an item, only when both are in one group, or when the person let it pass work to that bot. A bot kept to certain projects stays kept to them, whoever asks. Memory, settings, rules, goals, other chats and sessions stay closed.
+- **One place says who may ask whom.** `bots/crew/guard.rs` allows a bot to ask another, or hand it an item, only when both are in one group, or when the person let it pass work to that bot. A bot kept to its projects gives work and words only to bots of those same projects, so it is in no group with others, and nobody gives it a pull request, a ticket or a running item of another project. Memory, settings, rules, goals, other chats and sessions stay closed.
 - **A pass is a turn of the other bot's own, and its answer a report.** `mesa bots pass` starts a separate chat of a bot the person picked for the asker, and the end of its turn, once no worker of it is open, is typed into the chat that asked. The bots that wait one for the other are kept with each request, so none can wait for itself and no chain goes past three. What another bot does is seen only as titles and states, by a bot the person lets see it.
 - **A post has a budget of turns.** Each post of the person allows a set number of turns that a bot caused. A chain of asks is three deep at most, and no bot is asked that already waits in the chain. At a limit the lead is told to answer with what there is.
 - **Stop covers the whole group.** It ends every member's turn and drops what waits. A paused member, or one over its weekly budget, is named as not answering and holds up nobody.

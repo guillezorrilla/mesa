@@ -75,6 +75,16 @@ test('a pull request rule reads as its event in its project', () => {
   expect(rule('comment')).toBe(
     'When a pull request in lantern-cove gets a comment, open a session, asks first',
   );
+  expect(rule('merged')).toBe(
+    'When a pull request merges in lantern-cove, open a session, asks first',
+  );
+  const again = { ...base, when: 'pr', run: 'open', goal: 'g', guardrail: 'ask' } as const;
+  expect(describeAutomation({ ...again, pr: 'released', again: '2,8,24' })).toBe(
+    'When lantern-cove has a new release or tag, and again 2, 8 and 24 hours later, open a session, asks first',
+  );
+  expect(AutomationRuleSchema.safeParse({ ...again, pr: 'opened', again: '2' }).success).toBe(
+    false,
+  );
 });
 
 test('a ticket rule reads as its view in its project, or every followed view', () => {

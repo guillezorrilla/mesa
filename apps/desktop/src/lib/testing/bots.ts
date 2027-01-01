@@ -1,4 +1,4 @@
-import type { Bot, BotDetail, BotItem, BotItems, BotRuns } from '@mesa/core';
+import type { Bot, BotDetail, BotItem, BotItems, BotLook, BotRuns } from '@mesa/core';
 
 const AT = '2026-12-15T09:00:00.000Z';
 
@@ -9,6 +9,7 @@ export const testBot = (name: string, extra: Partial<Bot> = {}): Bot => ({
   avatar: 'fox-blue',
   agent: 'claude',
   permissionMode: 'ask',
+  usesWorkers: true,
   maxWorkers: 2,
   skills: [],
   branchPrefix: 'bot/',
@@ -23,6 +24,20 @@ export const testBot = (name: string, extra: Partial<Bot> = {}): Bot => ({
 /** How a rule that never ran is doing. */
 export const NO_RUNS: BotRuns = { next: null, last: null, weeklyCost: null };
 
+/** What `mesa bots look` says of a bot that never looked around. */
+export const testLook = (bot: string, extra: Partial<BotLook> = {}): BotLook => ({
+  bot,
+  every: 'off',
+  weekdays: true,
+  focus: null,
+  next: null,
+  last: null,
+  weeklyCost: null,
+  readsOnly: true,
+  suggestions: [],
+  ...extra,
+});
+
 /** What `mesa bots show` says of `bot`. */
 export const testBotDetail = (bot: Bot, extra: Partial<BotDetail> = {}): BotDetail => ({
   ...bot,
@@ -31,6 +46,7 @@ export const testBotDetail = (bot: Bot, extra: Partial<BotDetail> = {}): BotDeta
   note: `bots/${bot.name}.md`,
   goals: [],
   waiting: [],
+  waits: [],
   proactive: {
     heartbeat: { ...NO_RUNS, on: false },
     daily: { ...NO_RUNS, on: false },

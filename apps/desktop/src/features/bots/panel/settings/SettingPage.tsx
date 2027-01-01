@@ -1,9 +1,6 @@
-import { GENERAL_PROJECT } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Switch } from '@/components/ui/switch';
-import { ProjectField } from '@/features/sessions/fields/ProjectField';
-import { useCommand } from '@/lib/calls/useCommand';
 import { SettingLine } from '../../edit/SettingLine';
 import { SkillsField } from '../../edit/SkillsField';
 import { type BotDraft, useBotChange } from '../../edit/useBotChange';
@@ -13,11 +10,13 @@ import { MemoryPage } from '../memory/MemoryPage';
 import { ScheduleTab } from '../schedule/ScheduleTab';
 import { AboutPage } from './AboutPage';
 import { AdvisorPage } from './AdvisorPage';
+import { AppsPage } from './AppsPage';
 import { AskersPage } from './AskersPage';
 import type { SettingsWork } from './BotSettings';
 import { ModelPage } from './ModelPage';
 import { OthersPage } from './OthersPage';
 import { PermissionsPage } from './PermissionsPage';
+import { ProjectPage } from './ProjectPage';
 import type { SettingsPage } from './pages';
 import { SavedInput } from './SavedInput';
 import { WorkersPage } from './WorkersPage';
@@ -36,6 +35,7 @@ export function SettingPage(props: {
   if (page === 'schedule') return <ScheduleTab work={work} />;
   if (page === 'connectors')
     return <ConnectorsTab work={work} onProject={() => props.onPage('project')} />;
+  if (page === 'apps') return <AppsPage bot={work.bot} onChanged={work.refresh} />;
   if (page === 'memory') return <MemoryPage bot={work.bot} onChanged={work.refresh} />;
   if (page === 'askers')
     return <AskersPage work={work} onConnectors={() => props.onPage('connectors')} />;
@@ -43,7 +43,7 @@ export function SettingPage(props: {
 }
 
 const PAGES: Record<
-  Exclude<SettingsPage, 'schedule' | 'connectors' | 'askers' | 'memory'>,
+  Exclude<SettingsPage, 'schedule' | 'connectors' | 'apps' | 'askers' | 'memory'>,
   (props: PageProps) => ReactNode
 > = {
   about: AboutPage,
@@ -72,30 +72,6 @@ function SavedPage({ bots, work, page }: Omit<PageProps, 'draft'> & { page: keyo
       <Page bots={bots} work={work} draft={draft} />
       {draft.refused && <ErrorLine>{draft.refused}</ErrorLine>}
     </div>
-  );
-}
-
-function ProjectPage({ draft }: PageProps) {
-  const projects = useCommand('projects.list').data;
-  return (
-    <SettingLine
-      label="Where its chat runs"
-      htmlFor="bot-project"
-      hint="Its workers can start in any project."
-      waits={draft.waits('project')}
-      control={
-        <div className="w-full">
-          <ProjectField
-            id="bot-project"
-            framed
-            projects={projects}
-            general
-            value={draft.words.project || GENERAL_PROJECT}
-            onChange={(name) => draft.edit({ project: name === GENERAL_PROJECT ? '' : name })}
-          />
-        </div>
-      }
-    />
   );
 }
 

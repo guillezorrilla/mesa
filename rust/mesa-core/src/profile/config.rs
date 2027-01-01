@@ -58,13 +58,18 @@ pub const TERMINAL_THEMES: &[&str] = &[
     "dark",
     "light",
 ];
-const DEFAULT_SHORTCUTS: [(&str, &str); 5] = [
+const DEFAULT_SHORTCUTS: [(&str, &str); 8] = [
     ("search", "Mod+K"),
     ("board", "Mod+1"),
     ("newSession", "Mod+N"),
     ("switchSession", "Mod+Shift+K"),
     ("toggleUnread", "Mod+Shift+U"),
+    (BOT_KEYS, "Mod+Alt+1"),
+    ("nextBot", "Mod+Alt+J"),
+    ("previousBot", "Mod+Alt+K"),
 ];
+/// The one shortcut that is nine: its modifiers with each of 1 to 9, kept as the one with 1.
+const BOT_KEYS: &str = "goToBot";
 const COMMIT_RECIPE: &str = "Write the git commit message for the staged changes below.\n\n- First line: what the change does, in the imperative, under 72 characters, with no trailing period.\n- Then, only when the first line is not enough, a blank line and a short body saying why, wrapped at 72 columns.\n- Match the style of the recent commits when they share one.\n\nBranch: {branch}\n\nRecent commits:\n{recentCommits}\n\nStaged files:\n{stagedFiles}\n\nStaged patch:\n{stagedPatch}";
 const PULL_REQUEST_RECIPE: &str = "Write the title and body of a pull request for the branch below.\n\n- First line: the title alone, under 72 characters, saying what the change does.\n- Then a blank line and the body, for a reviewer who has not seen the branch: what changed and why, in short paragraphs or a list.\n- Name each change the commits make, and nothing the patch does not show.\n\nBranch: {branch}, into {base}\n\nCommits:\n{commits}\n\nPatch:\n{branchPatch}";
 
@@ -113,14 +118,18 @@ fn shape() -> S {
         max: usize::MAX,
     };
     let recipe = |d: &str| def(trimmed(), json!(d));
-    let shortcut = |d: &str| {
-        def(
-            Pattern(
+    let shortcut = |k: &str, d: &str| {
+        let pattern = match k {
+            BOT_KEYS => Pattern(
+                |v| v.is_empty() || v.ends_with("+1") && valid_binding(v),
+                "must be Mod plus 1, which stands for 1 to 9, or empty",
+            ),
+            _ => Pattern(
                 valid_binding,
                 "must be Mod plus a letter or digit, or empty",
             ),
-            json!(d),
-        )
+        };
+        def(pattern, json!(d))
     };
     let paths = || {
         def(
@@ -437,7 +446,7 @@ fn shape() -> S {
                 Box::new(refine(
                     obj(DEFAULT_SHORTCUTS
                         .iter()
-                        .map(|(k, d)| (*k, shortcut(d)))
+                        .map(|(k, d)| (*k, shortcut(k, d)))
                         .collect()),
                     vec![(unique_shortcuts, "shortcuts must be unique", &[])],
                 )),
@@ -451,6 +460,7 @@ fn shape() -> S {
                     opt(list(obj(vec![("id", text()), ("shown", Bool)]))),
                 ),
                 ("tabStyle", pick(&["labels", "compact", "icons"], "compact")),
+                ("botsByProject", def(Bool, json!(false))),
             ])),
         ),
         (
@@ -655,26 +665,44 @@ fn with_carry_renamed(value: Option<Value>) -> Option<Value> {
     }
 }
 
-/// `unbindTakenDefaults`: toggleUnread unbound when another action holds its default key.
+/// `unbindTakenDefaults`: an action added after the first four unbound when another holds its
+/// default key.
 fn unbind_taken_defaults(value: Option<Value>) -> Option<Value> {
-    match value {
-        Some(Value::Object(mut map))
-            if !map.contains_key("toggleUnread") && map.values().any(|v| v == "Mod+Shift+U") =>
+    let Some(Value::Object(mut map)) = value else {
+        return value;
+    };
+    let taken: Vec<String> = map
+        .iter()
+        .flat_map(|(k, v)| bound_keys(k, v.as_str().unwrap_or_default()))
+        .collect();
+    for (action, default) in &DEFAULT_SHORTCUTS[4..] {
+        if !map.contains_key(*action)
+            && bound_keys(action, default)
+                .iter()
+                .any(|key| taken.contains(key))
         {
-            map.insert("toggleUnread".into(), json!(""));
-            Some(Value::Object(map))
+            map.insert((*action).into(), json!(""));
         }
-        other => other,
+    }
+    Some(Value::Object(map))
+}
+
+/// `boundKeys`: every key that `binding` of `action` takes.
+fn bound_keys(action: &str, binding: &str) -> Vec<String> {
+    match binding.strip_suffix('1') {
+        _ if binding.is_empty() => Vec::new(),
+        Some(held) if action == BOT_KEYS => (1..=9).map(|n| format!("{held}{n}")).collect(),
+        _ => vec![binding.to_owned()],
     }
 }
 
 /// shortcuts' refine: the bound keys unique.
 fn unique_shortcuts(keys: &Value) -> bool {
-    let bound: Vec<&Value> = keys
+    let bound: Vec<String> = keys
         .as_object()
         .into_iter()
-        .flat_map(|o| o.values())
-        .filter(|v| *v != "")
+        .flatten()
+        .flat_map(|(k, v)| bound_keys(k, v.as_str().unwrap_or_default()))
         .collect();
     bound
         .iter()
@@ -963,6 +991,16 @@ mod tests {
             issues(json!({"shortcuts": {"search": "Mod+N"}})),
             ["shortcuts: shortcuts must be unique"]
         );
+        assert_eq!(
+            issues(json!({"shortcuts": {"goToBot": "Mod+Shift+1", "search": "Mod+Shift+5"}})),
+            ["shortcuts: shortcuts must be unique"]
+        );
+        assert_eq!(
+            issues(json!({"shortcuts": {"goToBot": "Mod+J"}})),
+            ["shortcuts.goToBot: must be Mod plus 1, which stands for 1 to 9, or empty"]
+        );
+        // One bound before the bots had keys keeps its key, and the bots' are unset.
+        assert!(issues(json!({"shortcuts": {"search": "Mod+Alt+5"}})).is_empty());
         assert_eq!(
             issues(json!({"decisions": {"threshold": 2}, "newSection": {}})),
             [

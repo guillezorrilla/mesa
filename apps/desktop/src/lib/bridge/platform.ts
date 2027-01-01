@@ -164,6 +164,22 @@ export type StudioWindowHost = {
   focus: (main: boolean) => Promise<void>;
 };
 
+/** Speech both ways (ADR-0067), all of it on this Mac: no sound and no text goes anywhere else. */
+export type VoiceHost = {
+  /** Reads `parts` aloud in order, in place of what was being read; `onEnd` once all are. Returns the stop. */
+  speak: (parts: readonly string[], onEnd: () => void) => () => void;
+  /**
+   * Listens with the microphone, which macOS asks about the first time; rejects with why it cannot.
+   * `heard` gets all that was said so far, and `ended` why it ended by itself. Resolves to the stop.
+   */
+  listen: (on: {
+    heard: (text: string) => void;
+    ended: (why: string | null) => void;
+  }) => Promise<() => void>;
+  /** The screen was locked, which ended any listening. Returns the unsubscribe. */
+  onLocked: (handler: () => void) => Promise<() => void>;
+};
+
 /** What the app asks of the OS itself, apart from mesa: dialogs, terminals, the pasteboard. A seam like the bridge. */
 export type Platform = {
   lifecycle: {
@@ -210,6 +226,7 @@ export type Platform = {
   downloads: { save: (name: string, text: string) => Promise<string> };
   /** Keep awake (CONTEXT.md): Rust's one `caffeinate` child, held and released by the app. */
   awake: { hold: () => Promise<void>; release: () => Promise<void> };
+  voice: VoiceHost;
   updates: UpdateHost;
   /** Show the same native About panel as the macOS application menu. */
   menu: { about: () => Promise<void> };

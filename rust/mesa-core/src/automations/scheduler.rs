@@ -85,7 +85,9 @@ fn run_schema() -> S {
             obj(vec![
                 (
                     "kind",
-                    Enum(&["cron", "file", "state", "pr", "ticket", "asked", "manual"]),
+                    Enum(&[
+                        "cron", "file", "state", "pr", "ticket", "asked", "once", "manual",
+                    ]),
                 ),
                 ("at", Time),
                 ("session", opt(text())),
@@ -99,6 +101,10 @@ fn run_schema() -> S {
                 // A pr event's pull request, branch, check, review state and author.
                 ("prUrl", opt(text())),
                 ("branch", opt(text())),
+                // What it merged into, the tags of a release, and which look at it this is (`again`).
+                ("into", opt(text())),
+                ("tag", opt(text())),
+                ("look", opt(text())),
                 ("check", opt(text())),
                 ("state", opt(text())),
                 ("author", opt(text())),

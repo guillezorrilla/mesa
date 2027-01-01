@@ -30,17 +30,27 @@ fn schema() -> S {
         // One this version does not know shows as the name's (bots/record/avatar.rs).
         ("avatar", opt(line())),
         ("project", opt(line())),
+        // The others it works on, and whether Mesa keeps it to them all (bots/projects.rs).
+        ("otherProjects", opt(List(Box::new(line())))),
+        ("onlyProjects", opt(Bool)),
         ("agent", Enum(crate::profile::config::AGENTS)),
         ("model", opt(line())),
         ("effort", opt(line())),
         ("permissionMode", opt(Enum(BOT_MODE_NAMES))),
+        // False: it does code work itself (bots/home/brief.rs).
+        ("usesWorkers", opt(Bool)),
         ("workerModel", opt(line())),
         ("workerEffort", opt(line())),
         ("maxWorkers", opt(int(0.0, f64::MAX))),
         ("skills", opt(List(Box::new(line())))),
+        // The apps its sessions start without, and when that was last changed (bots/apps.rs).
+        ("appsOff", opt(apps_off())),
+        ("appsAt", opt(Time)),
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
+        // Its place among the pinned ones (bots/pins.rs).
+        ("pin", opt(PosInt)),
         // Its notices make no banner, sound or phone push (notifications/muted.rs).
         ("muted", opt(Bool)),
         // Whether it may see how the person's other bots stand, and by id those it may pass work to.
@@ -69,6 +79,8 @@ fn schema() -> S {
         ("branch", opt(line())),
         ("paused", opt(paused())),
         ("goals", opt(crate::bots::goals::schema())),
+        // What it waits for once (bots/waits).
+        ("waits", opt(crate::bots::waits::schema())),
         // Its first chat still asks for what is missing (bots/home/setup_brief.rs).
         ("setup", opt(Enum(&["pending"]))),
     ]);
@@ -76,6 +88,14 @@ fn schema() -> S {
         List(Box::new(bot)),
         vec![(unique, "bot names must be unique", &[])],
     )
+}
+
+/// Each app as its agent named it, a Codex connector with its id (agents/apps).
+pub(crate) fn apps_off() -> S {
+    List(Box::new(obj(vec![
+        ("name", filled(200)),
+        ("connector", opt(filled(200))),
+    ])))
 }
 
 /// Since when a bot is paused, what the pause stopped, and the messages that came since
@@ -112,9 +132,11 @@ fn unique(bots: &Value) -> bool {
         .all(|i| position(&bots[..i], bots[i]["name"].as_str().unwrap_or_default()).is_none())
 }
 
-/// Every bot, in the order they were made; none with no file.
+/// Every bot, the pinned first, then in the order they were made; none with no file.
 pub(crate) fn list(call: &Call) -> Result<Vec<Value>, Failure> {
-    crate::shared::formats::yaml_list::read(&file(call), &schema())
+    let mut bots = crate::shared::formats::yaml_list::read(&file(call), &schema())?;
+    bots.sort_by_key(crate::bots::pins::place);
+    Ok(bots)
 }
 
 /// Where the bot named `name` is in `bots`, case aside.

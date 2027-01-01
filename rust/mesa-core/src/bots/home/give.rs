@@ -48,12 +48,16 @@ pub(crate) fn send(call: &Call) -> Result<ExitCode, Failure> {
     let task = js_trim(call.arg("task"));
     let given = if task.starts_with("https://") || task.starts_with("http://") {
         match link::url_target(call, task) {
-            Ok((project, number)) => pull_request(call, &project, number)?,
+            Ok((project, number)) => {
+                let what = "take a pull request";
+                crate::bots::projects::keep(&bot, &project, what)?;
+                pull_request(call, &project, number)?
+            }
             // It has said why.
             Err(code) => return Ok(code),
         }
     } else {
-        ticket(call, task)?
+        ticket(call, &bot, task)?
     };
     let chat = Thread {
         name: short(
@@ -69,8 +73,9 @@ pub(crate) fn send(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &said))
 }
 
-fn ticket(call: &Call, text: &str) -> Result<Given, Failure> {
-    let (provider, key, found) = crate::tickets::item::read(call, text, call.values.value("site"))?;
+fn ticket(call: &Call, bot: &Value, text: &str) -> Result<Given, Failure> {
+    let (provider, key, found) =
+        crate::tickets::item::read_for(call, bot, text, call.values.value("site"))?;
     let of = |name: &str| found[name].as_str().unwrap_or_default().to_owned();
     let id = format!("{provider}:{key}");
     let title = of("summary");

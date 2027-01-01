@@ -47,6 +47,9 @@ const start = ({ goal, avatar, project, agent, model, enable, connectLater }: Bo
   ...(connectLater ? ['--connect-later'] : []),
 ];
 
+const otherProjects = (others: readonly string[] = []) =>
+  others.length ? [`--other-projects=${others.join(',')}`] : [];
+
 /** The bots' commands: their records, their settings, and the chat with one. */
 export const botsCommands = {
   'bots.list': command<Bot[]>('bots', 'list'),
@@ -65,18 +68,33 @@ export const botsCommands = {
       goal: string;
       avatar?: string;
       project?: string;
+      others?: readonly string[];
       agent?: string;
       model?: string;
     },
     Recorded<BotDetail>
-  >(({ name, goal, avatar, project, agent, model }) => [
+  >(({ name, goal, avatar, project, others, agent, model }) => [
     'bots',
     'create',
     `--goal=${goal}`,
+    ...otherProjects(others),
     ...(avatar ? [`--avatar=${avatar}`] : []),
     ...(project ? [`--project=${project}`] : []),
     ...(agent ? [`--agent=${agent}`] : []),
     ...(model ? [`--model=${model}`] : []),
+    '--',
+    name,
+  ]),
+  /** One with the purpose, the settings and the rules, off, of `like`, for projects of its own. */
+  'bots.like': commandWith<
+    { name: string; like: string; project?: string; others: readonly string[] },
+    Recorded<BotDetail & { skipped: string[] }>
+  >(({ name, like, project, others }) => [
+    'bots',
+    'create',
+    `--like=${like}`,
+    ...(project ? [`--project=${project}`] : []),
+    ...otherProjects(others),
     '--',
     name,
   ]),
@@ -92,6 +110,7 @@ export const botsCommands = {
   'bots.createFrom': commandWith<
     BotStart & {
       template: string;
+      others?: readonly string[];
       advisorMode?: Bot['advisorMode'];
       advises?: string;
       view?: string;
@@ -107,6 +126,7 @@ export const botsCommands = {
     'bots',
     'create',
     `--template=${args.template}`,
+    ...otherProjects(args.others),
     ...(args.advisorMode ? [`--advisor-mode=${args.advisorMode}`] : []),
     ...(args.defaultsOn && !args.enable.length ? ['--enable='] : []),
     ...(args.schedules && Object.keys(args.schedules).length
@@ -154,7 +174,7 @@ export const botsCommands = {
   /** `widen` is the person's yes to a change that lets the bot do more unasked. */
   'bots.set': commandWith<
     { name: string; change: BotChange; widen?: boolean },
-    Recorded<BotDetail & Pick<BotCheck, 'changes'>>
+    Recorded<BotDetail & Pick<BotCheck, 'changes' | 'stopped'>>
   >(({ name, change, widen }) => [
     'bots',
     'set',
@@ -176,6 +196,12 @@ export const botsCommands = {
     { name: string },
     Recorded<SessionRecord & { home: 'open' | 'woke' | 'started' }>
   >(({ name }) => ['bots', 'chat', '--', name]),
+  /** Pins these bots, in this order, and no others. */
+  'bots.pins': commandWith<{ names: readonly string[] }, { pinned: string[] }>(({ names }) => [
+    'bots',
+    'pins',
+    ...(names.length ? ['--', ...names] : ['--none']),
+  ]),
   /** Each of several bots on its own: what it did, or why not. */
   'bots.pause': commandWith<{ names: readonly string[]; stopWorkers?: boolean }, BotEach>(
     ({ names, stopWorkers }) => [

@@ -3,6 +3,7 @@ import { AGENT_LABELS, effortLabel, modelLabel } from '@mesa/core/browser';
 import {
   Bell,
   BellOff,
+  Blocks,
   Bot as BotIcon,
   Brain,
   CalendarClock,
@@ -79,7 +80,11 @@ export function SettingsList({
         </li>
       </ul>
       <Group name="Runs with">
-        {row('project', Folder, bot.project ?? 'General')}
+        {row(
+          'project',
+          Folder,
+          [bot.project ?? 'General', ...(bot.otherProjects ?? [])].join(', '),
+        )}
         {row(
           'model',
           BotIcon,
@@ -94,7 +99,7 @@ export function SettingsList({
           ShieldCheck,
           MODES.find(([mode]) => mode === bot.permissionMode)?.[1] ?? bot.permissionMode,
         )}
-        {row('workers', Users, bot.maxWorkers ? `Up to ${bot.maxWorkers} at once` : 'No limit')}
+        {row('workers', Users, workersWords(bot))}
         {row(
           'budget',
           CircleDollarSign,
@@ -125,6 +130,7 @@ export function SettingsList({
           }),
         )}
         {row('others', Waypoints, othersWords(bot))}
+        {row('apps', Blocks, bot.appsOff?.length ? 'Some off' : 'All on')}
         {row('skills', Wrench, bot.skills.join(', ') || 'None')}
       </Group>
       <Group name="Notifications">
@@ -149,6 +155,11 @@ const othersWords = ({ overview, passTo }: BotDetail) =>
   [overview && 'Sees how they stand', passTo.length > 0 && `may ask ${passTo.length}`]
     .filter(Boolean)
     .join(', ') || 'Nothing';
+
+const workersWords = ({ usesWorkers, maxWorkers }: BotDetail) => {
+  if (!usesWorkers) return 'Does code itself';
+  return maxWorkers ? `Up to ${maxWorkers} at once` : 'No limit';
+};
 
 const Group = ({ name, children }: { name: string; children: ReactNode }) => (
   <section aria-label={name}>

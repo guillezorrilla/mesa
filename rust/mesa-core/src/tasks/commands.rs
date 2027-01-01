@@ -240,6 +240,12 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
         .collect();
     let mut shown = task.as_object().cloned().unwrap_or_default();
     shown.insert("dependencies".into(), Value::Array(dependencies.clone()));
+    // An agent may not read its own id, and has to know whether the task it was sent is its own.
+    let window = crate::profile::context::window_id();
+    let yours = window.as_ref().map(|id| task["worker"] == id.as_str());
+    if let Some(yours) = yours {
+        shown.insert("yours".into(), json!(yours));
+    }
     if let Some(held) = holding.filter(|_| task["state"] == "pending" || task["state"] == "blocked")
     {
         shown.insert("heldBy".into(), held["id"].clone());
@@ -255,6 +261,9 @@ fn show_task(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
         {
             lines.push(format!("{label}{v}"));
         }
+    }
+    if yours == Some(true) {
+        lines.push("  yours: you are its worker".into());
     }
     if let Some(held) = shown.get("heldBy").and_then(Value::as_str) {
         lines.push(format!("  held by {held}"));

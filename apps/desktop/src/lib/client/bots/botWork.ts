@@ -134,6 +134,10 @@ export const botWorkCommands = {
     '--',
     id,
   ]),
+  /** Ends a wait with nothing sent to the bot. */
+  'bots.waitCancel': commandWith<{ name: string; id: string }, { cancelled: string }>(
+    ({ name, id }) => ['bots', 'waits', 'cancel', '--', name, id],
+  ),
   /** The settled ones too. */
   'bots.proposals': commandWith<{ name: string }, BotProposal[]>(({ name }) => [
     'bots',

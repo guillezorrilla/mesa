@@ -1,5 +1,5 @@
 //! The app cases of groups of bots: a post, its turns in each member's own chat, and who may give work
-//! to whom (ADR-0067).
+//! to whom (ADR-0068).
 
 use crate::common;
 

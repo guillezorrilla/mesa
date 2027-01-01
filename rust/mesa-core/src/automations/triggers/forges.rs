@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::automations::triggers::landed;
 use crate::automations::triggers::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
@@ -23,6 +24,8 @@ pub type Forge = ProjectRead<(String, Pulls)>;
 pub struct Pulls {
     pub events: Vec<Value>,
     pub comments: Vec<PrComment>,
+    /// The events of their own read that did not read, each with why: their rules wait, and only theirs.
+    pub unread: Map<String, Value>,
 }
 
 /// A comment, and the pull request it is on.
@@ -54,7 +57,7 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
                     let mut rules = enabled.iter();
                     rules.any(|r| r[key] == value && r["project"] == project)
                 };
-                let (state, read) = read(path, has("when", "asked"), has("pr", "review-asked"));
+                let (state, read) = read(path, has("when", "asked"), &|event| has("pr", event));
                 Forge {
                     project,
                     state,
@@ -72,9 +75,13 @@ pub(crate) fn forge_of(path: Option<&str>) -> Option<(&'static str, String)> {
 }
 
 /// One project's forge state and, when its CLI is ready and answers, its pull requests: with the
-/// comments of those `asked` about, and the events of the `reviews` asked of me, which take a read of
-/// their own.
-fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(String, Pulls)>) {
+/// comments of those `asked` about, and the events that take a read of their own when a rule `waits` for
+/// them: the reviews asked of me, the merges and the releases.
+fn read(
+    path: Option<&str>,
+    asked: bool,
+    waits: &dyn Fn(&str) -> bool,
+) -> (Value, Option<(String, Pulls)>) {
     let Some((provider, repo)) = forge_of(path) else {
         return (json!({"provider": null, "state": "no-forge"}), None);
     };
@@ -90,14 +97,31 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
         bitbucket(&repo, asked)
     };
     let read = read.and_then(|mut pulls| {
-        if reviews {
+        if waits("review-asked") {
             let asked = review_asked(provider, &repo, &pulls.events)?;
             pulls.events.extend(asked);
+        }
+        for what in ["merged", "released"].into_iter().filter(|e| waits(e)) {
+            let read = match what {
+                "merged" => landed::merged(provider, &repo),
+                _ => landed::released(provider, &repo, path.unwrap_or_default()),
+            };
+            match read {
+                Ok(events) => pulls.events.extend(events),
+                Err(why) => {
+                    pulls.unread.insert(what.to_owned(), json!(why));
+                }
+            }
         }
         Ok(pulls)
     });
     match read {
-        Ok(pulls) => (state, Some((provider.to_owned(), pulls))),
+        Ok(pulls) => {
+            if !pulls.unread.is_empty() {
+                state["unread"] = json!(pulls.unread);
+            }
+            (state, Some((provider.to_owned(), pulls)))
+        }
         Err(reason) => {
             state["state"] = json!("unavailable");
             state["reason"] = json!(reason);
@@ -147,9 +171,14 @@ fn checks_passed(on: &PrRef, head: &Value) -> Value {
     event("checks-passed", on, head, on.url.clone()).into()
 }
 
+/// What gh reads of a pull request for its events.
+/// The outcomes of a GitHub check that passed.
+pub(super) const PASSED: [&str; 3] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+
+pub(super) const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
+
 /// gh's open pull requests with their checks, reviews and comments, in one call.
 fn github(repo: &str) -> Result<Pulls, &'static str> {
-    const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
     let args = [
         "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
     ];
@@ -196,11 +225,16 @@ fn github_comment(c: &Value) -> Option<Comment> {
     })
 }
 
-/// One GitHub pull request's events, its authors' text only when trusted; none for a fork's.
+/// One GitHub pull request's events; none for a fork's.
 fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
     if pr["isCrossRepository"] != false {
         return Ok(Vec::new());
     }
+    events_on_github(pr)
+}
+
+/// The events of a GitHub pull request, its authors' text only when trusted.
+pub(super) fn events_on_github(pr: &Value) -> Result<Vec<Value>, &'static str> {
     let mut events = Vec::new();
     let n = pr["number"].as_f64().ok_or("invalid-data")?;
     let url = pr["url"]
@@ -240,7 +274,7 @@ fn github_events(pr: &Value) -> Result<Vec<Value>, &'static str> {
         authored(&mut e, c, "github-actions").ok_or("invalid-data")?;
         events.push(e.into());
     }
-    let passed = |c: &Check| ["SUCCESS", "NEUTRAL", "SKIPPED"].contains(&c.outcome.as_str());
+    let passed = |c: &Check| PASSED.contains(&c.outcome.as_str());
     if checks.iter().all(passed)
         && (!checks.is_empty() || checkless(pr["updatedAt"].as_str().unwrap_or_default()))
     {
@@ -295,7 +329,7 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
 }
 
 /// Whether `twg` could not read what the events of `pr` are made of.
-fn misses_a_part(pr: &Value) -> bool {
+pub(super) fn misses_a_part(pr: &Value) -> bool {
     let parts = ["pull request comments", "pull request statuses"];
     parts.iter().any(|part| unread(pr, part))
 }
@@ -326,6 +360,11 @@ fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
     {
         return Some(Vec::new());
     }
+    events_on_bitbucket(pr)
+}
+
+/// The events of a Bitbucket pull request.
+pub(super) fn events_on_bitbucket(pr: &Value) -> Option<Vec<Value>> {
     let n = pr["id"].as_f64()?;
     let url = pr["links"]["html"]["href"].as_str()?;
     if !crate::shared::formats::https_url::https_url(url) {

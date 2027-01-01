@@ -280,6 +280,10 @@ fn lines(e: &Value) -> Vec<String> {
         "opened" => vec![format!("- opened: {url}")],
         "checks-passed" => vec![format!("- its checks passed: {url}")],
         "review-asked" => vec![format!("- asks for your review: {url}")],
+        "merged" => vec![match e["into"].as_str() {
+            Some(into) => format!("- merged into {into}: {url}"),
+            None => format!("- merged: {url}"),
+        }],
         _ if e["trusted"] != true => {
             let did = if review { "reviewed" } else { "commented" };
             vec![format!("- {who} (not a collaborator) {did}{at}: {url}")]

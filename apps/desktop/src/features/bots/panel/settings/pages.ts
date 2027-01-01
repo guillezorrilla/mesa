@@ -16,6 +16,7 @@ export const PAGE_TITLES = {
   sessions: 'Sessions list',
   schedule: 'Schedule',
   connectors: 'Connectors',
+  apps: 'Apps',
   askers: 'Who can ask',
   others: 'Other bots',
   skills: 'Skills',

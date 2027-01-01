@@ -31,5 +31,6 @@ rules:
       that they can turn on "See how the other bots stand" in your settings.
 permissionMode: read
 needs: []
+general: true
 avatar: owl-purple
 overview: true

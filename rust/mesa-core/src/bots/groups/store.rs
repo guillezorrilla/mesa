@@ -108,6 +108,21 @@ fn named(groups: &[Value], own: &Value, name: &str) -> Result<String, Failure> {
     }
 }
 
+/// Refused when one of the bots `ids` is kept to its projects and another of them is not of those: all
+/// of a group read all that is said in it.
+pub(crate) fn together(bots: &[Value], ids: &[Value]) -> Result<(), Failure> {
+    let members = || {
+        ids.iter()
+            .filter_map(|id| crate::bots::store::by_id(bots, id))
+    };
+    for own in members() {
+        for other in members().filter(|other| other["id"] != own["id"]) {
+            crate::bots::crew::guard::may_reach(own, other)?;
+        }
+    }
+    Ok(())
+}
+
 /// The ids of the bots `names`, a comma-separated list: 2 to 5 of them.
 fn members(bots: &[Value], names: &str) -> Result<Vec<Value>, Failure> {
     let mut ids: Vec<Value> = Vec::new();
@@ -119,7 +134,7 @@ fn members(bots: &[Value], names: &str) -> Result<Vec<Value>, Failure> {
         }
     }
     match MEMBERS.contains(&ids.len()) {
-        true => Ok(ids),
+        true => together(bots, &ids).map(|()| ids),
         false => Err(Failure::usage(format!(
             "a group has {} to {} bots, not {}",
             MEMBERS.start(),

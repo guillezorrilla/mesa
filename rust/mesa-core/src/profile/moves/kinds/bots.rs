@@ -68,9 +68,12 @@ pub(in crate::profile::moves) fn sort(look: &Look, sorted: &mut Sorted) -> Resul
             sorted.put(look, unit, Verdict::Stays(why));
             continue;
         }
+        let others = crate::bots::projects::others(bot);
         let elsewhere = |r: &&&Value| r["project"].as_str().is_some_and(|p| !look.chosen(p));
         let verdict = if !chosen {
             look.ask("it has no project, but works with one that you move", &said)
+        } else if let Some(other) = others.iter().find(|p| !look.chosen(p)) {
+            look.ask(&format!("it works on {other} too"), &said)
         } else if bot["advises"] == json!(["all"]) {
             look.ask("it advises every project", &said)
         } else if let Some(rule) = own.iter().find(elsewhere) {

@@ -1,5 +1,5 @@
 //! The app cases of what waits on the person from every bot, of a bot that sees how the others stand,
-//! and of a request one bot passes to another (ADR-0067).
+//! and of a request one bot passes to another (ADR-0068).
 
 use crate::common;
 
@@ -128,6 +128,40 @@ fn a_request_goes_only_where_the_person_lets_it_and_its_answer_comes_back() {
         (&passes[0]["state"], &passes[0]["from"], &passes[0]["to"]),
         (&json!("answered"), &json!("scout"), &json!("reef"))
     );
+}
+
+#[test]
+fn a_bot_kept_to_its_projects_works_with_bots_of_those_alone() {
+    let (live, home) = two();
+    let env = inside(&home);
+    done(&live, &["create", "gull", "--purpose", "Plan the week."]);
+    set(
+        &live,
+        &[
+            "passTo",
+            "reef,gull",
+            "onlyProjects",
+            "true",
+            "overview",
+            "true",
+        ],
+    );
+    let ask = ["bots", "pass", "gull", "What is planned?"];
+    let (_, why) = refused(&live, &ask, &env);
+    assert!(
+        why.contains("is kept to its projects (lantern-cove)"),
+        "{why}"
+    );
+    let seen = mesa(&live, &["bots", "overview"], &env);
+    assert_eq!(seen["bots"].as_array().unwrap().len(), 1, "{seen}");
+    let group = |members: &'static str| ["bots", "groups", "create", "Crew", "--members", members];
+    assert!(
+        refused(&live, &group("scout,gull"), &[])
+            .1
+            .contains("is kept to its projects")
+    );
+    mesa(&live, &group("scout,reef"), &[]);
+    mesa(&live, &PASS, &env);
 }
 
 #[test]

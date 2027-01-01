@@ -12,10 +12,12 @@ const TRIGGER_FIELDS = {
   cron: ['cron'],
   file: ['file'],
   state: ['state'],
-  pr: ['pr'],
+  pr: ['pr', 'again'],
   ticket: ['view', 'savedView', 'changes'],
   // A bot asked on a ticket or a pull request: a run's rule, never one of the person's.
   asked: [],
+  // What a bot waits for once, which is never one of theirs either.
+  once: [],
 } as const;
 const REQUIRED_TRIGGER = {
   cron: ['cron'],
@@ -24,6 +26,7 @@ const REQUIRED_TRIGGER = {
   pr: ['pr'],
   ticket: [],
   asked: [],
+  once: [],
 } as const;
 /** The pull request events a `when: pr` rule can start on. */
 export const PR_EVENTS = [
@@ -33,6 +36,8 @@ export const PR_EVENTS = [
   'review-asked',
   'review',
   'comment',
+  'merged',
+  'released',
 ] as const;
 const ACTION_FIELDS = {
   skill: ['skill', 'args', 'agent'],
@@ -69,7 +74,7 @@ export const AutomationRuleSchema = z
     name: text.max(80),
     project: text,
     enabled: z.boolean().default(true),
-    when: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked']),
+    when: z.enum(['cron', 'file', 'state', 'pr', 'ticket', 'asked', 'once']),
     cron: text.optional(),
     file: text
       .refine((path) => {
@@ -83,6 +88,11 @@ export const AutomationRuleSchema = z
       .optional(),
     state: z.enum(AGENT_STATES).optional(),
     pr: z.enum(PR_EVENTS).optional(),
+    // Hours after a merge or a release at which the rule looks at it again: 2,8,24.
+    again: z
+      .string()
+      .regex(/^\d{1,2}(,\d{1,2}){0,5}$/)
+      .optional(),
     // One followed ticket view by name; none watches every view the project follows.
     view: text.max(60).optional(),
     savedView: text.max(60).optional(),
@@ -124,6 +134,12 @@ export const AutomationRuleSchema = z
       if (rule[key] === undefined)
         ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required` });
     }
+    if (rule.again && rule.pr !== 'merged' && rule.pr !== 'released')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['again'],
+        message: 'again goes with pr: merged or released',
+      });
     if (rule.savedView && rule.view)
       ctx.addIssue({
         code: 'custom',

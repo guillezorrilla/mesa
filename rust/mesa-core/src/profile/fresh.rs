@@ -128,13 +128,16 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "automations tick" => {
             // First, as it can take minutes and the rules are then read as they are after it.
             crate::bots::memory::upkeep::scheduled(call);
+            crate::bots::look_around::look::scheduled(call);
             // A proposals file that does not read stops no rule: mesa bots proposals says why.
             let _ = crate::bots::proposals::store::expire(call);
             let rules = rules(&path("automations")).and_then(|mut rules| {
                 // Failing here keeps the asks that wait: a tick without these rules cancels them.
-                let bots = crate::bots::store::list(call)?;
+                let mut bots = crate::bots::store::list(call)?;
+                crate::bots::waits::due::prune(call, &mut bots);
                 let held = crate::bots::advisor::advises::reviews(call, &mut rules, &bots)?;
-                rules.extend(bots.iter().filter_map(crate::bots::asks::settings::rule));
+                rules.extend(bots.iter().flat_map(crate::bots::asks::settings::rules));
+                rules.extend(bots.iter().flat_map(crate::bots::waits::due::rules));
                 Ok((rules, held, bots))
             });
             let (rules, held, bots) = match rules {
@@ -223,7 +226,8 @@ pub(crate) fn when_words(rule: &Value) -> String {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
         "asked" => format!("When someone asks {}", s("bot")),
-        "pr" => pr_words(s("pr"), s("project")),
+        "once" => "Once".to_owned(),
+        "pr" => pr_words(s("pr"), s("project")) + &again_words(s("again")),
         "ticket" if rule.get("changes").is_some() => {
             format!("{} if tickets changed", cron_words(s("changes")))
         }
@@ -243,7 +247,22 @@ fn pr_words(event: &str, project: &str) -> String {
         "checks-passed" => format!("When the checks of a pull request in {project} pass"),
         "review-asked" => format!("When a pull request in {project} asks for your review"),
         "review" => format!("When a pull request in {project} gets a review"),
+        "merged" => format!("When a pull request merges in {project}"),
+        "released" => format!("When {project} has a new release or tag"),
         _ => format!("When a pull request in {project} gets a comment"),
+    }
+}
+
+/// describe.ts `againWords`: the later looks of a rule, `2,8,24`, in words.
+fn again_words(hours: &str) -> String {
+    match hours.rsplit_once(',') {
+        _ if hours.is_empty() => String::new(),
+        Some((first, last)) => {
+            let first = first.replace(',', ", ");
+            format!(", and again {first} and {last} hours later")
+        }
+        None if hours == "1" => ", and again 1 hour later".to_owned(),
+        None => format!(", and again {hours} hours later"),
     }
 }
 

@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
 import { SchedulePicker } from './SchedulePicker';
-import { PR_EVENTS, type PrEvent, TRIGGERS, type When } from './triggers';
+import { landed, PR_EVENTS, type PrEvent, TRIGGERS, type When } from './triggers';
 
 /**
  * The rule dialog's When list: one row per trigger, the chosen one opening in place on its
@@ -85,9 +85,26 @@ export function AutomationWhenField(props: {
             </RadioGroupPrimitive.Item>
           ))}
         </RadioGroupPrimitive.Root>
+        {landed(props.pr) && (
+          <div className="space-y-1">
+            <Label htmlFor="automation-again" className="text-xs text-muted-foreground">
+              Look again, hours later (optional)
+            </Label>
+            <Input
+              id="automation-again"
+              name="again"
+              placeholder="2, 8, 24"
+              pattern="\s*\d{1,2}(\s*,\s*\d{1,2}){0,5}\s*"
+              title="Up to six hours, 1 to 72, the soonest first: 2, 8, 24"
+              defaultValue={rule?.again}
+            />
+          </div>
+        )}
         <p className="flex gap-2 text-xs text-muted-foreground">
           <GitFork aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          Read from the project's origin. Pull requests from forks never trigger.
+          {landed(props.pr)
+            ? "Read from the project's origin. Only what is new after the first look triggers."
+            : "Read from the project's origin. Pull requests from forks never trigger."}
         </p>
       </div>
     ),

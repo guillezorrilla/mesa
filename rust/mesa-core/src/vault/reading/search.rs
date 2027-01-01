@@ -455,6 +455,15 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     let project = call.values.value("project");
     let kind = call.values.value("type");
     let theirs = shelf.iter().flat_map(|s| s.of_project(project));
+    // `listed` answered a bot that does not read.
+    let bot = crate::bots::projects::kept_caller(call).ok().flatten();
+    // The company's notes of no project are for everyone.
+    let theirs = theirs.filter(|n| {
+        let on = n.item.get("project").and_then(Value::as_str);
+        bot.as_ref()
+            .zip(on)
+            .is_none_or(|(bot, on)| crate::bots::projects::has(bot, on))
+    });
     let of_kind = |n: &&Note| kind.is_none_or(|k| n.item["kind"] == k || n.item["category"] == k);
     let theirs: Vec<&Note> = theirs.filter(of_kind).collect();
     let company = shelf.as_ref().map(|s| (s.company.as_str(), &theirs[..]));
@@ -495,6 +504,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         );
         found["more"] = json!(more);
         lines.push(more);
+    }
+    if let Some(bot) = &bot {
+        let projects = crate::bots::projects::of(bot);
+        lines.push(format!(
+            "only notes of {}: you are kept to your projects",
+            projects.join(", ")
+        ));
+        found["projects"] = json!(projects);
     }
     if marked {
         found["about"] = json!(ABOUT);

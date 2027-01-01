@@ -3,7 +3,8 @@
 use crate::common;
 
 use common::bots::{
-    SONNET, done, inside, mesa, record, refused, row, scheduled, scout, set, tick, used,
+    HEADLESS, SONNET, answers, done, inside, mesa, record, refused, row, scheduled, scout, set,
+    tick, used,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -13,19 +14,6 @@ fn bots_memory_help() {
     case("bots-memory-help", &["bots", "memory", "--help"], 0);
 }
 
-/// A claude whose headless run keeps what it was asked, does what `during` says, and answers with
-/// `answer.json`.
-const CLAUDE: &str = r#"case "$1" in
-  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
-  agents) echo '[]'; exit 0 ;;
-  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
-  -p) cat > "$HOME/asked"; printf '%s\n' "$@" > "$HOME/argv"
-    echo "$MESA_SESSION_ID" >> "$HOME/ran"
-    [ -f "$HOME/during" ] && . "$HOME/during"
-    cat "$HOME/answer.json"; exit 0 ;;
-esac
-exec cat
-"#;
 const NOTE: &str = "vault/bots/scout.md";
 const ARCHIVE: &str = "vault/bots/scout/memory-archive.md";
 const LINES: [&str; 5] = [
@@ -39,7 +27,7 @@ const LINES: [&str; 5] = [
 /// The bot `scout` with the five lines of `LINES`.
 fn five() -> Live {
     let live = Live::new();
-    live.tool("claude", CLAUDE);
+    live.tool("claude", HEADLESS);
     scout(&live);
     remember(&live, &LINES);
     live
@@ -51,12 +39,6 @@ fn remember(live: &Live, lines: &[&str]) {
         NOTE,
         &format!("{}\n\n{}\n", note.trim_end(), lines.join("\n")),
     );
-}
-
-fn answers(live: &Live, answer: &Value) {
-    let result = json!({"type": "result", "subtype": "success", "is_error": false,
-        "result": answer.to_string(), "session_id": "s", "total_cost_usd": 0.01, "duration_ms": 5});
-    live.write("answer.json", &result.to_string());
 }
 
 fn tidier() -> Value {

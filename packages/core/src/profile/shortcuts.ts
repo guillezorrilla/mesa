@@ -5,10 +5,30 @@ export const DEFAULT_SHORTCUTS = {
   newSession: 'Mod+N',
   switchSession: 'Mod+Shift+K',
   toggleUnread: 'Mod+Shift+U',
+  goToBot: 'Mod+Alt+1',
+  nextBot: 'Mod+Alt+J',
+  previousBot: 'Mod+Alt+K',
 } as const;
 
 export type ShortcutAction = keyof typeof DEFAULT_SHORTCUTS;
 export type Shortcuts = Record<ShortcutAction, string>;
+
+/** The one shortcut that is nine: its modifiers with each of 1 to 9, kept as the one with 1. */
+const isNine = (action: string) => action === 'goToBot';
+
+/** Every key that `binding` of `action` takes. */
+export const boundKeys = (action: string, binding: string): string[] =>
+  !binding
+    ? []
+    : isNine(action)
+      ? Array.from({ length: 9 }, (_, n) => binding.replace(/1$/, String(n + 1)))
+      : [binding];
+
+/** What `action` keeps for the combination `pressed`; none when it takes another kind. */
+export const bindingFor = (action: ShortcutAction, pressed: string) => {
+  if (!isNine(action)) return pressed;
+  return /[1-9]$/.test(pressed) ? pressed.replace(/.$/, '1') : undefined;
+};
 
 /**
  * Shortcuts Mesa fixes rather than the profile: the Keyboard Shortcuts dialog and the command
@@ -58,30 +78,50 @@ export function shortcutFromKeys(keys: {
   ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
+  code?: string;
 }): string | undefined {
   if (!keys.metaKey && !keys.ctrlKey) return undefined;
-  const key = keys.key.toUpperCase();
+  let key = keys.key.toUpperCase();
+  // Option and Shift type another character, such as ¡ for 1: the key pressed is its code's.
+  if (!/^[A-Z0-9]$/.test(key) && (keys.altKey || keys.shiftKey))
+    key = /^(?:Key|Digit)([A-Z0-9])$/.exec(keys.code ?? '')?.[1] ?? '';
   if (!/^[A-Z0-9]$/.test(key)) return undefined;
   const value = `Mod+${keys.shiftKey ? 'Shift+' : ''}${keys.altKey ? 'Alt+' : ''}${key}`;
   return validShortcut(value) ? value : undefined;
 }
 
 /** A shortcut's value: a valid combination, or '' for one left unbound (unbindTakenDefaults). */
-export const validBinding = (value: string) => value === '' || validShortcut(value);
+export const validBinding = (action: string, value: string) =>
+  value === '' || (validShortcut(value) && (!isNine(action) || value.endsWith('+1')));
+
+/** Whether no two of `shortcuts` take the same key. */
+export const uniqueShortcuts = (shortcuts: Record<string, string>) => {
+  const keys = Object.entries(shortcuts).flatMap(([action, key]) => boundKeys(action, key));
+  return new Set(keys).size === keys.length;
+};
 
 /**
  * Actions added after profiles could bind their default key to another action. Such a profile
  * keeps its binding: the newer action, absent from it, is unbound ('') until a person sets it.
  * Any other clash is a person's own and is refused.
  */
-const ADDED_LATER: readonly ShortcutAction[] = ['toggleUnread'];
+const ADDED_LATER: readonly ShortcutAction[] = [
+  'toggleUnread',
+  'goToBot',
+  'nextBot',
+  'previousBot',
+];
 
 /** Leaves each ADDED_LATER action unbound in `input` when another action holds its default key. */
 export function unbindTakenDefaults(input: unknown) {
   if (!input || typeof input !== 'object') return input;
-  const taken = new Set(Object.values(input));
+  const taken = new Set(
+    Object.entries(input).flatMap(([action, key]) => boundKeys(action, String(key))),
+  );
   const unbound = ADDED_LATER.filter(
-    (action) => !(action in input) && taken.has(DEFAULT_SHORTCUTS[action]),
+    (action) =>
+      !(action in input) &&
+      boundKeys(action, DEFAULT_SHORTCUTS[action]).some((key) => taken.has(key)),
   ).map((action) => [action, '']);
   return unbound.length ? { ...input, ...Object.fromEntries(unbound) } : input;
 }

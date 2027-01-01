@@ -83,6 +83,9 @@ fn typed(call: &Call, group: &Value, turn: &Value) -> Result<(String, u64), Fail
     if usage::over_budget(call, bot)? {
         return Err(Failure::usage("it has spent its weekly budget"));
     }
+    // A bot can be kept to its projects after it joined.
+    let members = group["members"].as_array().map(Vec::as_slice);
+    store::together(&all, members.unwrap_or_default())?;
     let team = store::team(group, &all);
     let state = log::read(call, group)?;
     let messages = state["messages"].as_array().cloned().unwrap_or_default();

@@ -7,8 +7,12 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { moveSession } from '@mesa/core/browser';
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -17,8 +21,8 @@ const SLOP = 4;
 const MODIFIERS = [restrictToVerticalAxis, restrictToParentElement];
 
 /**
- * One project's session cards, which drag to a new order among themselves and never leave their
- * rail: press a card and move it, and its siblings slide to open the gap where it would land.
+ * A list's cards, which drag to a new order among themselves and never leave it, such as a
+ * project's sessions or the pinned bots: press a card and move it, and its siblings slide to open the gap where it would land.
  * Release calls `onReorder` with the ids in their new order; Escape cancels. Each card is a
  * SortableCard.
  */
@@ -33,7 +37,7 @@ export function SortableCards(props: {
   );
   const drop = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
-    props.onReorder(moveSession(ids, String(active.id), ids.indexOf(String(over.id))));
+    props.onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
   };
   return (
     <DndContext
@@ -52,12 +56,13 @@ export function SortableCards(props: {
 }
 
 /** A card in SortableCards: raised while dragged, which tints its rail (ProjectSessionsGroup). */
-export function SortableCard(props: { id: string; children: ReactNode }) {
+export function SortableCard(props: { id: string; as?: 'div' | 'li'; children: ReactNode }) {
+  const Root = props.as ?? 'div';
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: props.id,
   });
   return (
-    <div
+    <Root
       ref={setNodeRef}
       data-drag-id={props.id}
       data-dragging={isDragging || undefined}
@@ -71,6 +76,6 @@ export function SortableCard(props: { id: string; children: ReactNode }) {
       }}
     >
       {props.children}
-    </div>
+    </Root>
   );
 }

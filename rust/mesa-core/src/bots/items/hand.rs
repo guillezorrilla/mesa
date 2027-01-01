@@ -57,6 +57,11 @@ pub(super) fn hand(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(bot) = &to {
         guard::may_give(call, &crew, bot)?;
     }
+    let worker = tasks[position(&tasks, &id)?]["worker"].as_str();
+    let works_in = worker.and_then(|worker| crew.record(worker)?["project"].as_str());
+    if let (Some(bot), Some(project)) = (&to, works_in) {
+        crate::bots::projects::keep(bot, project, "take work that runs")?;
+    }
     let at_work = change(call, &super::file(call), |mut tasks, gates| {
         let at = position(&tasks, &id)?;
         moved(&mut tasks[at], &giver, to.as_ref(), note.as_deref(), &crew)?;

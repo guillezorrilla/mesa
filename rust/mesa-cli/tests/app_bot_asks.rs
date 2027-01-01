@@ -694,3 +694,40 @@ fn bots_that_ask_each_other_without_the_mark_are_held_at_the_fourth_with_one_not
     assert_eq!(held(), []);
     assert!(!notices().contains("wait for you"), "{}", notices());
 }
+
+#[test]
+fn a_bot_kept_to_its_projects_changes_only_a_ticket_its_views_list() {
+    let live = tracked(
+        "jira",
+        "site: acme, jql: project = LC",
+        "LC-12",
+        "https://acme.atlassian.net/browse/LC-12",
+    );
+    set(&live, &["onlyProjects", "true"]);
+    live.session(
+        "home0001",
+        json!({"bot": "scout", "project": "lantern-cove"}),
+    );
+    let env = common::bots::inside("home0001");
+    // LC-12 is imported, which the bot can do itself: only what a view lists counts.
+    let listed = json!({"issues": [{"key": "LC-13", "fields": {"summary": "Tides", "labels": [], "updated": "a"}}]});
+    serve(
+        &live,
+        &[
+            ("/search/jql", listed),
+            ("/comment", json!({"id": "9"})),
+            ("/field", json!([])),
+        ],
+    );
+    let own = ["tickets", "comment", "jira:LC-13", "Seen", "--json"];
+    let said = live.json(&own, &env);
+    assert!(!said["data"]["receipt"].is_null(), "{said}");
+    for other in [
+        vec!["tickets", "comment", "jira:LC-12", "Seen"],
+        vec!["tickets", "comment", "jira:HBR-1", "Seen"],
+        vec!["tickets", "follow", "lantern-cove", "Sprint"],
+    ] {
+        let (_, message) = refused(&live, &other, &env);
+        assert!(message.contains("kept to its projects"), "{message}");
+    }
+}

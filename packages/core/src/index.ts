@@ -16,6 +16,7 @@ export type { AutomationRule, ListedAutomation } from './automations/schema.js';
 export type { AutomationStatus } from './automations/service.js';
 export type { AutomationRun } from './automations/state.js';
 export type { Advice, AdvisorCheck } from './bots/advice.js';
+export type { BotApp, BotApps } from './bots/apps.js';
 export type {
   Bot,
   BotAsks,
@@ -31,6 +32,7 @@ export type {
   BotPreset,
   BotProactive,
   BotRuns,
+  BotWait,
 } from './bots/bots.js';
 export type { BotGroup, GroupDetail, GroupMessage, GroupRow, GroupTurn } from './bots/groups.js';
 export type {
@@ -45,6 +47,7 @@ export type {
   ItemHanded,
   ItemNeed,
 } from './bots/items.js';
+export type { BotLook, LookEvery, LookSuggestion } from './bots/look.js';
 export type {
   BotMemory,
   MemoryChange,

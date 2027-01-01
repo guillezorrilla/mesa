@@ -1,7 +1,9 @@
 import type { Bot } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
-import { BellOff, ChevronDown, ChevronRight } from 'lucide-react';
+import { BellOff, ChevronDown, ChevronRight, Pin } from 'lucide-react';
+import { SortableCard } from '@/components/lists/SortableCards';
 import { Spinner } from '@/components/status/Spinner';
+import { Kbd } from '@/components/text/Kbd';
 import { StartingSessions } from '@/features/sessions/start/StartingSessions';
 import { useKept } from '@/lib/keptValue';
 import { useNow } from '@/lib/time/useNow';
@@ -27,7 +29,8 @@ const LINE: Record<BotState, string> = {
 /**
  * One bot in two lines: its animal with its state, its name (bold with something unread, and a dot
  * on the animal while folded) and what it is doing, then how long ago that was or its workers at
- * work. A muted one has a mark. A click opens its chat; its arrow unfolds its sessions without opening it. The open bot is
+ * work, or its key's number while that key's modifiers are held. A muted or pinned one has a mark,
+ * and a pinned one with `onMove` drags or moves with Option+Arrow. A click opens its chat; its arrow unfolds its sessions without opening it. The open bot is
  * unfolded unless the person folded it.
  */
 export function BotRow(props: {
@@ -38,8 +41,11 @@ export function BotRow(props: {
   shown?: string;
   onSession: (id: string) => void;
   onArchive?: (id: string) => void;
+  /** The number of its key, while that shows. */
+  number?: number;
+  onMove?: (by: 1 | -1) => void;
 }) {
-  const { bot, bots, activity, shown } = props;
+  const { bot, bots, activity, shown, number, onMove } = props;
   const { state, line, home, chats, workers, threads, working, lastAt } = activity;
   const unread = useBotUnread()(activity);
   const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
@@ -54,8 +60,8 @@ export function BotRow(props: {
   const of = { bot, bots, activity };
   const now = useNow();
   const Chevron = unfolded ? ChevronDown : ChevronRight;
-  return (
-    <li>
+  const row = (
+    <>
       <BotContextMenu {...of}>
         <div className="group/bot relative">
           <BotHoverCard {...of}>
@@ -71,6 +77,12 @@ export function BotRow(props: {
                 open && !unfolded && 'bg-ring/15 hover:bg-ring/20',
               )}
               onClick={() => void bots.openChat(bot.name)}
+              onKeyDown={(event) => {
+                const by = { ArrowUp: -1, ArrowDown: 1 }[event.key] as 1 | -1 | undefined;
+                if (!onMove || !by || !event.altKey) return;
+                event.preventDefault();
+                onMove(by);
+              }}
             >
               {/* Unfolded, the session that is unread has the dot. */}
               <BotAvatar avatar={bot.avatar} size={32} state={state} unread={unread && !unfolded} />
@@ -83,6 +95,13 @@ export function BotRow(props: {
                   )}
                 >
                   {label}
+                  {bot.pin !== undefined && (
+                    <Pin
+                      role="img"
+                      aria-label="Pinned"
+                      className="ml-1 inline size-3 align-[-1px] text-muted-foreground"
+                    />
+                  )}
                   {bot.muted && (
                     <BellOff
                       role="img"
@@ -101,8 +120,15 @@ export function BotRow(props: {
               </span>
             </button>
           </BotHoverCard>
-          <span className="pointer-events-none absolute top-2 right-1.5 text-[11px] text-muted-foreground tabular-nums group-focus-within/bot:opacity-0 group-hover/bot:opacity-0">
-            {working > 0 ? (
+          <span
+            className={cn(
+              'pointer-events-none absolute top-2 right-1.5 text-[11px] text-muted-foreground tabular-nums',
+              !number && 'group-focus-within/bot:opacity-0 group-hover/bot:opacity-0',
+            )}
+          >
+            {number ? (
+              <Kbd className="-mt-0.5 flex">{number}</Kbd>
+            ) : working > 0 ? (
               <span
                 data-testid="bot-working"
                 title={`${working} at work`}
@@ -114,9 +140,11 @@ export function BotRow(props: {
               lastAt && shortAgo(lastAt, now)
             )}
           </span>
-          <span className="pointer-events-none absolute top-1.5 right-1 flex items-center">
-            <BotMenu {...of} />
-          </span>
+          {!number && (
+            <span className="pointer-events-none absolute top-1.5 right-1 flex items-center">
+              <BotMenu {...of} />
+            </span>
+          )}
           {(home || chats.length > 0 || workers.length > 0 || threads.length > 0) && (
             <button
               type="button"
@@ -141,6 +169,13 @@ export function BotRow(props: {
           onArchive={props.onArchive}
         />
       )}
-    </li>
+    </>
+  );
+  return onMove ? (
+    <SortableCard as="li" id={bot.id}>
+      {row}
+    </SortableCard>
+  ) : (
+    <li>{row}</li>
   );
 }

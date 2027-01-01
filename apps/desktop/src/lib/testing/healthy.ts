@@ -18,6 +18,7 @@ import type {
   VaultStatus,
 } from '@mesa/core';
 import { DEFAULT_SHORTCUTS, DEFAULT_TERMINAL_PREFERENCES } from '@mesa/core/browser';
+import { testLook } from './bots';
 import { shownAsText } from './files';
 import { envelope, failure } from './replies';
 
@@ -79,6 +80,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   'bots list': () => envelope([]),
   'bots groups': () => envelope({ groups: [] }),
   'bots needs': () => envelope({ needs: [] }),
+  'bots look': (args) => envelope(testLook(args.at(-1) ?? '')),
   'bots templates': () => envelope({ templates: [], broken: [] }),
   'bots suggest': () =>
     envelope({ sessions: 0, days: 30, enough: false, estimatedCostUsd: null, suggestions: [] }),
@@ -216,7 +218,7 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
         statusBarPercent: 'used',
         statusBarHidden: [],
       },
-      sidebar: { tabStyle: 'compact' },
+      sidebar: { tabStyle: 'compact', botsByProject: false },
       logs: {
         panel: true,
         cloudTab: true,

@@ -28,10 +28,12 @@ pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("cron", &["cron"], &["cron"]),
     ("file", &["file"], &["file"]),
     ("state", &["state"], &["state"]),
-    ("pr", &["pr"], &["pr"]),
+    ("pr", &["pr", "again"], &["pr"]),
     ("ticket", &["view", "savedView", "changes"], &[]),
     // A bot asked on a ticket or a pull request (bots/asks), never in this file.
     ("asked", &[], &[]),
+    // What a bot waits for once (bots/waits), never in this file either.
+    ("once", &[], &[]),
 ];
 const ACTIONS: &[(&str, &[&str], &[&str])] = &[
     ("skill", &["skill", "args", "agent"], &["skill"]),
@@ -64,6 +66,7 @@ pub fn edit(call: &Call) -> Result<ExitCode, Failure> {
     }
     let rule = checked(call, definition(call.arg("definition"))?)?;
     replaced(call, &was, &rule)?;
+    turned_on(call, &was, &rule)?;
     let text = format!("Changed {}", rule["name"].as_str().unwrap_or_default());
     Ok(say_data(
         call.json,
@@ -125,6 +128,10 @@ pub(crate) fn valid(call: &Call, input: &Value) -> Result<Value, Failure> {
     let rule = parsed(&rule_schema(), input, "automation")?;
     if rule["when"] == "asked" {
         let message = "a bot takes asks with no rule: mesa bots set <name> asks on";
+        return Err(Failure::new("usage", message));
+    }
+    if rule["when"] == "once" {
+        let message = "a bot waits for something once with no rule: mesa bots waits add";
         return Err(Failure::new("usage", message));
     }
     crate::profile::config::opened(call)?;
@@ -207,7 +214,7 @@ fn for_bot(call: &Call, rule: &mut Value) -> Result<(), Failure> {
     if rule.get("guardrail").is_none() {
         rule["guardrail"] = bot_guardrail(rule).into();
     }
-    Ok(())
+    crate::bots::projects::keep_rule(&bot, rule)
 }
 
 /// The rules that ask the bot `name`.
@@ -241,7 +248,7 @@ pub(crate) fn preset_name(name: &str, preset: &str) -> String {
 }
 
 /// The rules of the bot `was` follow it to the name in its record `bot`, and so do their waiting
-/// runs; its presets follow it to its project too.
+/// runs; its presets and waits follow it to its project too.
 /// shortcut: a pull request or ticket that arrives between the last tick and the rename is taken
 /// as seen; carry the observations over if a rename ever loses one.
 pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Failure> {
@@ -250,12 +257,16 @@ pub(crate) fn follow_bot(call: &Call, was: &str, bot: &Value) -> Result<(), Fail
         if let Some(preset) = rule["preset"].as_str() {
             let name = bot["name"].as_str().unwrap_or_default();
             rule["name"] = preset_name(name, preset).into();
+        }
+        if rule.get("preset").is_some() || rule["when"] == "once" {
             rule["project"] = bot["project"].as_str().unwrap_or(GENERAL_PROJECT).into();
         }
-        if rule["when"] == "asked"
-            && let Some(asks) = crate::bots::asks::settings::rule(bot)
-        {
-            *rule = asks;
+        if rule["when"] == "asked" {
+            let mut asks = crate::bots::asks::settings::rules(bot);
+            let same = asks.iter().position(|a| a["project"] == rule["project"]);
+            if !asks.is_empty() {
+                *rule = asks.swap_remove(same.unwrap_or(0));
+            }
         }
     };
     change_of_bot(call, was, follow)?;
@@ -305,6 +316,22 @@ fn followed_view(call: &Call, project: &str, view: &str) -> Result<(), Failure> 
     Err(Failure::new("usage", message))
 }
 
+/// A rule on a merge or a release that was off looks first again: what landed meanwhile is no news.
+fn turned_on(call: &Call, was: &Value, rule: &Value) -> Result<(), Failure> {
+    let landed = LANDED.iter().any(|event| rule["pr"] == *event);
+    let file = crate::profile::context::path_of(call, "automationState");
+    let file = Path::new(&file);
+    if !landed || was["enabled"] == true || rule["enabled"] != true || !file.exists() {
+        return Ok(());
+    }
+    let key = crate::automations::tick::observation_key(rule);
+    crate::automations::scheduler::update(file, |ledger| {
+        if let Some(observations) = ledger["observations"].as_object_mut() {
+            crate::automations::triggers::pr::forget(observations, &key);
+        }
+    })
+}
+
 /// The complete normalized definition, including the current switch position.
 pub(crate) fn revision(rule: &Value) -> String {
     crate::shared::hash::sha256(rule.to_string().as_bytes())
@@ -318,9 +345,11 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
     let name = call.arg("name");
     let file = crate::profile::context::path_of(call, "automations");
     let bots = crate::bots::store::list(call).map_err(|f| f.answer(json))?;
+    let mut was = Value::Null;
     let changed = update(Path::new(&file), |rules| {
         let at = position(rules, name)
             .ok_or_else(|| Failure::new("not_found", format!("no automation {name}")))?;
+        was = rules[at].clone();
         Ok(match call.name.as_str() {
             "automations remove" => rules.remove(at),
             enable => {
@@ -331,6 +360,9 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
                 }
                 let on = enable == "automations enable";
                 let bot = bots.iter().find(|b| b["name"] == rules[at]["bot"]);
+                if on && let Some(bot) = bot {
+                    crate::bots::projects::keep_rule(bot, &rules[at])?;
+                }
                 if on
                     && rules[at].get("preset").is_some()
                     && let Some(bot) = bot
@@ -343,6 +375,7 @@ pub fn change(call: &Call) -> Result<ExitCode, ExitCode> {
         })
     })
     .map_err(|f| f.answer(json))?;
+    turned_on(call, &was, &changed).map_err(|f| f.answer(json))?;
     let verb = match call.name.as_str() {
         "automations remove" => "Removed",
         "automations enable" => "Enabled",
@@ -419,7 +452,26 @@ pub const PR_EVENTS: &[&str] = &[
     "review-asked",
     "review",
     "comment",
+    "merged",
+    "released",
 ];
+/// Those of them a rule can look at `again`, hours after: what they started shows only with time.
+const LANDED: &[&str] = &["merged", "released"];
+
+/// The hours after its event at which `rule` looks again, as `2,8,24`, the soonest first.
+pub(crate) fn again_hours(rule: &Value) -> Vec<i64> {
+    let hours = rule["again"].as_str().unwrap_or_default().split(',');
+    hours.filter_map(|hour| hour.parse().ok()).collect()
+}
+
+fn hours(text: &str) -> bool {
+    let all: Option<Vec<i64>> = text.split(',').map(|hour| hour.parse().ok()).collect();
+    all.is_some_and(|all| {
+        all.len() <= 6
+            && all.iter().all(|hour| (1..=72).contains(hour))
+            && all.windows(2).all(|two| two[0] < two[1])
+    })
+}
 
 /// AutomationRuleSchema.
 pub(crate) fn rule_schema() -> S {
@@ -429,7 +481,7 @@ pub(crate) fn rule_schema() -> S {
         ("enabled", def(Bool, Value::Bool(true))),
         (
             "when",
-            Enum(&["cron", "file", "state", "pr", "ticket", "asked"]),
+            Enum(&["cron", "file", "state", "pr", "ticket", "asked", "once"]),
         ),
         ("cron", opt(trimmed(usize::MAX))),
         (
@@ -445,6 +497,13 @@ pub(crate) fn rule_schema() -> S {
         ),
         ("state", opt(Enum(AGENT_STATES))),
         ("pr", opt(Enum(PR_EVENTS))),
+        (
+            "again",
+            opt(Pattern(
+                hours,
+                "again takes up to six hours after the event, 1 to 72, the soonest first: 2,8,24",
+            )),
+        ),
         ("view", opt(trimmed(60))),
         ("savedView", opt(trimmed(60))),
         ("changes", opt(trimmed(200))),
@@ -514,6 +573,9 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
         if rule.get(*key).is_none() {
             issues.push((*key, format!("{key} is required")));
         }
+    }
+    if rule.get("again").is_some() && !LANDED.iter().any(|event| rule["pr"] == *event) {
+        issues.push(("again", "again goes with pr: merged or released".into()));
     }
     if rule.get("savedView").is_some() && rule.get("view").is_some() {
         issues.push((

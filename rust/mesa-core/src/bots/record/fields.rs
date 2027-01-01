@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE, READ, rank};
 use crate::bots::home::worktree::BRANCH_PREFIX;
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
@@ -19,11 +20,14 @@ const FIELDS: &[(&str, &str)] = &[
     ("avatar", NOW),
     ("purpose", NEXT),
     ("project", NEXT),
+    ("otherProjects", NEXT),
+    ("onlyProjects", NOW),
     ("agent", NEXT),
     ("model", NEXT),
     ("effort", NEXT),
     // Now where every running session takes it: command.rs says which keep theirs.
     ("permissionMode", NOW),
+    ("usesWorkers", NEXT),
     ("workerModel", NOW),
     ("workerEffort", NOW),
     ("maxWorkers", NOW),
@@ -51,9 +55,12 @@ const FIELDS: &[(&str, &str)] = &[
 const OPTIONAL: &[&str] = &[
     "avatar",
     "project",
+    "otherProjects",
+    "onlyProjects",
     "model",
     "effort",
     "permissionMode",
+    "usesWorkers",
     "workerModel",
     "workerEffort",
     "maxWorkers",
@@ -171,7 +178,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             }
         },
         "advisorChecks" => json!(crate::bots::advisor::link::checks(text)?),
-        "advises" => crate::bots::advisor::advises::parsed(text),
+        "advises" | "otherProjects" => crate::bots::advisor::advises::parsed(text),
         "budgetUsdPerWeek" => match text.parse::<f64>() {
             Ok(usd) if usd.is_finite() && usd >= 0.0 => {
                 crate::shared::formats::js_json::number(usd)
@@ -188,7 +195,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             .map(js_trim)
             .filter(|name| !name.is_empty())
             .collect(),
-        "showInSessions" | "muted" | "overview" => match text {
+        "onlyProjects" | "showInSessions" | "muted" | "overview" | "usesWorkers" => match text {
             "true" => json!(true),
             "false" => json!(false),
             _ => {
@@ -216,6 +223,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
 pub(crate) fn settled(mut bot: Value) -> Value {
     let defaults = json!({
         "permissionMode": DEFAULT_BOT_MODE,
+        "usesWorkers": true,
         "maxWorkers": 0,
         "skills": [],
         "branchPrefix": BRANCH_PREFIX,
@@ -235,8 +243,17 @@ pub(crate) fn settled(mut bot: Value) -> Value {
     if let Some(at) = bot["paused"].get("at").cloned() {
         bot["paused"] = json!({"at": at});
     }
+    // And what it waits for, bots/waits'.
+    if let Some(bot) = bot.as_object_mut() {
+        bot.shift_remove("waits");
+    }
     bot["avatar"] = json!(crate::bots::record::avatar::of(&bot));
     bot
+}
+
+/// Whether `bot` leaves code work to workers, as it does until the person says otherwise.
+pub(crate) fn uses_workers(bot: &Value) -> bool {
+    bot["usesWorkers"] != false
 }
 
 /// The fields in which `next` lets the bot do more unasked than the person chose in `was`.
@@ -259,6 +276,9 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
     if limit(next) > limit(was) {
         widened.push("maxWorkers");
     }
+    if projects::only(was) && !projects::only(next) {
+        widened.push("onlyProjects");
+    }
     widened
 }
 
@@ -271,9 +291,10 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     if let Some(why) = crate::agents::permission_modes::no_mode(agent, mode) {
         return Err(Failure::usage(why));
     }
-    if let Some(project) = bot["project"].as_str() {
-        crate::projects::registry::registered_failure(call, project)?;
+    if let Some(why) = crate::bots::apps::refusal(agent, bot.get("appsOff")) {
+        return Err(Failure::usage(why));
     }
+    projects::checked(call, bot)?;
     if bot.get("advisorMode").is_some() && bot.get("advisorLines").is_some() {
         return Err(Failure::usage(
             "an Advisor with a mode cannot sign off pull requests",

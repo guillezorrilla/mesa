@@ -602,7 +602,7 @@ fn a_pr_rule_names_one_of_its_events() {
             "{{name: r, project: lantern-cove, when: {when}, {pr}, run: open, goal: g, guardrail: ask}}"
         )
     };
-    assert_ne!(add(&rule("pr", "pr: merged")), Some(0));
+    assert_ne!(add(&rule("pr", "pr: closed")), Some(0));
     assert_ne!(add(&rule("cron", "cron: '* * * * *', pr: opened")), Some(0));
     assert_ne!(add(&rule("pr", "state: idle")), Some(0));
     assert_eq!(add(&rule("pr", "pr: check-failed")), Some(0));

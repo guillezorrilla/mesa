@@ -99,6 +99,8 @@ pub fn project_of(call: &Call) -> Result<String, ExitCode> {
     if project != crate::sessions::record::store::GENERAL_PROJECT {
         crate::projects::registry::registered(call, &project)?;
     }
+    crate::bots::projects::keep_caller(call, &project, "read the vault's overview")
+        .map_err(|failure| failure.answer(call.json))?;
     Ok(project)
 }
 

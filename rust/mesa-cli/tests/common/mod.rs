@@ -427,6 +427,13 @@ echo "Queued message 01a2b46d-ae85-7c52-846f-bb27d4d069d0 for thread $3.""#);
     }
 }
 
+/// The time `hours` ago, or from now when negative.
+pub fn ago(hours: i64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let at = now.unwrap().as_secs() as i64 - hours * 3_600;
+    js_json::iso_date(at as f64 * 1000.0)
+}
+
 /// Every file of a home that holds `text`.
 pub fn holding(home: &Path, text: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();

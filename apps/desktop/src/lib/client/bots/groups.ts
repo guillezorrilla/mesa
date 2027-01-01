@@ -3,7 +3,7 @@ import { command, commandWith } from '../spec';
 
 const groups = ['bots', 'groups'] as const;
 
-/** The groups of bots, each a chat of the person with a few of them (ADR-0067). */
+/** The groups of bots, each a chat of the person with a few of them (ADR-0068). */
 export const botGroupCommands = {
   'bots.groups': command<{ groups: GroupRow[] }>(...groups),
   'bots.groupShow': commandWith<{ id: string }, GroupDetail>(({ id }) => [

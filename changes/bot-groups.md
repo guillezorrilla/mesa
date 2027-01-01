@@ -2,4 +2,4 @@
 type: added
 ---
 
-Group chats with your bots: put 2 to 5 bots in one chat, ask the lead, one of them or everyone, and they can ask each other before the lead sums up. Each answer shows who worked and for how long, and Stop all ends every turn. Also `mesa bots groups`.
+Bots by project: Group by project in the menu of the sidebar's Bots puts them in a group for each project. A folded group says how many of its bots need you.

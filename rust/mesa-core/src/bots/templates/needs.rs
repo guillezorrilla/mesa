@@ -92,10 +92,11 @@ fn state(call: &Call, need: &str, project: Option<&str>) -> Value {
     }
 }
 
-/// The states of what templates need on one project, each looked up once.
+/// The states of what templates need on the projects of one bot, each looked up once.
 pub(crate) struct Needs<'a> {
     call: &'a Call,
     project: Option<&'a str>,
+    others: Vec<&'a str>,
     known: Vec<Value>,
 }
 
@@ -105,8 +106,30 @@ impl<'a> Needs<'a> {
         Needs {
             call,
             project,
+            others: Vec::new(),
             known: Vec::new(),
         }
+    }
+
+    /// The same for a bot that works on `others` too: each need is there once it is on all of them.
+    pub fn and(mut self, others: Vec<&'a str>) -> Needs<'a> {
+        self.others = others;
+        self
+    }
+
+    fn state(&self, need: &str) -> Value {
+        let main = state(self.call, need, self.project);
+        if main["ready"] != true {
+            return main;
+        }
+        let mut others = self.others.iter().map(|project| {
+            let mut state = state(self.call, need, Some(project));
+            if let Some(why) = state["why"].as_str() {
+                state["why"] = json!(format!("on {project}, {why}"));
+            }
+            state
+        });
+        others.find(|state| state["ready"] != true).unwrap_or(main)
     }
 
     /// The state of each need of `template`.
@@ -118,7 +141,7 @@ impl<'a> Needs<'a> {
                 if let Some(known) = self.known.iter().find(|k| k["need"] == need) {
                     return known.clone();
                 }
-                let state = state(self.call, need, self.project);
+                let state = self.state(need);
                 self.known.push(state.clone());
                 state
             })

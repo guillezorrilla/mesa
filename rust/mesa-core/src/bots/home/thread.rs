@@ -46,10 +46,10 @@ pub(super) fn again(
     let id = found["id"].as_str().unwrap_or_default();
     let dir = crew::sessions(call);
     // The answer to what it asked the person goes to the Home then (Crew::asker).
-    if changed(config, bot, found) && !crew.open_under(id) {
+    let up = is_up(call, found)?;
+    if (changed(config, bot, found) || runs_behind(bot, found, up)) && !crew.open_under(id) {
         return Ok(None);
     }
-    let up = is_up(call, found)?;
     let events = crate::profile::context::path_of(call, "events");
     // A log that does not read says nothing against it.
     let logged = crate::hooks::events::read(events.as_ref(), id).unwrap_or_default();
@@ -137,6 +137,12 @@ fn last_start(r: &Value, logged: &[Map<String, Value>]) -> Start {
     }
 }
 
+/// Whether the agent of `r` runs with apps that the bot may not use now, or without some it may. One that
+/// starts again reads its record, which has them, and keeps its conversation.
+fn runs_behind(bot: &Value, r: &Value, up: bool) -> bool {
+    up && !workers::starts_later(r) && crate::bots::apps::behind(bot, r)
+}
+
 /// Whether `bot` is set otherwise than when its session `r` started.
 /// shortcut: a model or effort the person picked in the session reads as a change too; keep what it
 /// started with on the record if that is missed.
@@ -146,12 +152,22 @@ fn changed(config: &Value, bot: &Value, r: &Value) -> bool {
             .iter()
             .any(|key| bot[key] != r[key])
         || r["permissionMode"] != workers::permission(bot)
+        || brief::workers_changed(bot, r["goal"].as_str().unwrap_or_default())
         || brief::purpose_changed(config, bot, r["goal"].as_str().unwrap_or_default())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_agent_that_runs_is_behind_on_the_apps() {
+        let bot = json!({"appsAt": "2026-01-02T00:00:00.000Z"});
+        let mut r = json!({"startedAt": "2026-01-01T00:00:00.000Z"});
+        assert!(runs_behind(&bot, &r, true) && !runs_behind(&bot, &r, false));
+        r["sleeping"] = json!({"at": "2026-01-01T01:00:00.000Z"});
+        assert!(!runs_behind(&bot, &r, true));
+    }
 
     #[test]
     fn a_start_is_bad_only_when_the_agent_never_took_what_it_was_sent() {

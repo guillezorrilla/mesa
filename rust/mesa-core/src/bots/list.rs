@@ -11,7 +11,7 @@ use crate::bots::crew::{Crew, guard};
 use crate::bots::items::view::View;
 use crate::bots::proposals::store as proposals;
 use crate::bots::record::fields;
-use crate::bots::{items, store};
+use crate::bots::{items, projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 
@@ -103,15 +103,23 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
             None => String::new(),
         })
         .collect();
+    let places: Vec<String> = bots
+        .iter()
+        .map(|bot| match projects::of(bot) {
+            none if none.is_empty() => "General".to_owned(),
+            projects => projects.join(", "),
+        })
+        .collect();
     let rows: Vec<Vec<&str>> = bots
         .iter()
+        .zip(&places)
         .zip(said.iter().zip(&needs))
-        .map(|(b, (said, needs))| {
+        .map(|((b, place), (said, needs))| {
             let text = |key: &str| b[key].as_str();
             vec![
                 text("name").unwrap_or_default(),
                 text("agent").unwrap_or_default(),
-                text("project").unwrap_or("General"),
+                place,
                 text("model").unwrap_or_default(),
                 said,
                 needs,
@@ -123,11 +131,11 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     } else {
         crate::cli::columns::columns(&rows).join("\n")
     };
-    let projects = advised_projects(call, &bots)?;
-    let projects: Vec<&str> = projects.iter().map(String::as_str).collect();
+    let registered = advised_projects(call, &bots)?;
+    let registered: Vec<&str> = registered.iter().map(String::as_str).collect();
     let advising: Vec<Vec<&str>> = bots
         .iter()
-        .map(|bot| crate::bots::advisor::advises::advising(&bots, bot, &projects))
+        .map(|bot| crate::bots::advisor::advises::advising(&bots, bot, &registered))
         .collect();
     let automations = crate::profile::context::path_of(call, "automations");
     let mut monitors = crate::automations::rules::rules(std::path::Path::new(&automations))?;

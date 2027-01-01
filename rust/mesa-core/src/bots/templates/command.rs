@@ -17,19 +17,18 @@ pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) ->
     // In words, the project a rule names when none is picked.
     let project = project.unwrap_or("the project");
     let bot = json!({"name": "bot", "project": project});
-    let own = template["rules"].as_array().into_iter().flatten();
-    let own: Vec<&Value> = own.collect();
+    let given = template["rules"].as_array().into_iter().flatten();
+    let given: Vec<&Value> = given.collect();
     let rules = catalog::rules_of(template, &bot);
     let rules = rules.iter().zip(catalog::rule_names(template)).enumerate();
     let rules: Vec<Value> = rules
         .map(|(at, (rule, name))| {
             let preset = format!("Looks at its goals and writes to you, {name}");
-            let given = own.get(at);
-            let note = given.map_or(json!(preset), |given| given["note"].clone());
+            let note = given.get(at).map_or(json!(preset), |rule| rule["note"].clone());
             let says = crate::profile::fresh::when_words(rule);
-            let check_in = at >= own.len();
+            let check_in = at >= given.len();
             let mut row = json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in});
-            if given.is_some_and(|given| given["optional"] == true) {
+            if given.get(at).is_some_and(|rule| rule["optional"] == true) {
                 row["optional"] = json!(true);
             }
             if let Some(monitor) = rule.get("monitor") {
@@ -77,6 +76,14 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
             text("name"),
             text("pitch")
         ));
+        let connectors = template["connectors"].as_array().into_iter().flatten();
+        let connectors: Vec<&str> = connectors.filter_map(Value::as_str).collect();
+        if !connectors.is_empty() {
+            let connectors = connectors.join(", ");
+            lines.push(format!(
+                "    reads, with your agent's own connectors: {connectors}"
+            ));
+        }
         for need in needs::missing(&needs) {
             lines.push(format!("    needs {}", needs::said(need)));
         }
@@ -232,7 +239,7 @@ pub(crate) fn finish(
                 .into_iter()
                 .flatten()
                 .filter(|rule| {
-                    rule.get("monitor").is_some()
+                    (rule.get("monitor").is_some() && rule["optional"] != true)
                         || (template["id"] == "ticket-triage" && rule.get("changes").is_some())
                 })
                 .filter_map(|rule| rule["name"].as_str()),

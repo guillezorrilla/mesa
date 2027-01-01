@@ -49,8 +49,12 @@ pub(crate) fn removed(
         bots.remove(at);
         Ok(())
     })?;
-    let forgot = crate::bots::memory::log::forget(call, bot);
-    let mut warnings: Vec<String> = forgot.err().map(|e| e.message).into_iter().collect();
+    let forgot = [
+        crate::bots::memory::log::forget(call, bot),
+        crate::bots::look_around::store::forget(call, bot),
+    ];
+    let failed = forgot.into_iter().filter_map(Result::err);
+    let mut warnings: Vec<String> = failed.map(|e| e.message).collect();
     advisor::overdue::pass_on(call);
     let path = note::path(name);
     let mut data = json!({"bot": bot, "note": path, "stopped": ids, "rulesDisabled": rules});

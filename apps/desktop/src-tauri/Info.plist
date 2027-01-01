@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hands-free (ADR-0067). macOS shows these when it is turned on, and not before. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mesa listens while hands-free is on in a bot's chat. What you say is turned into text on this Mac.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Hands-free turns what you say into your message. Mesa only uses recognition that runs on this Mac.</string>
+</dict>
+</plist>
