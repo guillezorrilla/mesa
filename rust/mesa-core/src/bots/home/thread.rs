@@ -13,8 +13,10 @@ use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::now_ms;
 use crate::shared::text::redact;
 
-/// The thread as the session's record keeps it under `slack`, and the name its session gets.
+/// What makes a bot's session no Home, as its record keeps it: the key, its value (a Slack thread
+/// under `slack`, or `botChat` for a separate chat, chats.rs), and the name its session gets.
 pub(crate) struct Thread {
+    pub key: &'static str,
     pub at: Value,
     pub name: String,
 }

@@ -25,6 +25,36 @@ const WAITING: &str =
 const REMEMBERED: &str = "\n\nWhat you remember:\n";
 const NO_PURPOSE: &str = "None yet.";
 
+/// Which of a bot's conversations a brief is for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Kind {
+    Home,
+    Thread,
+    /// A separate chat; `goes_on` when it was handed off in the middle of its job.
+    Chat {
+        goes_on: bool,
+    },
+}
+
+impl Kind {
+    /// The kind of the session that one of this kind is handed off to.
+    pub(crate) fn successor(self) -> Kind {
+        match self {
+            Kind::Chat { .. } => Kind::Chat { goes_on: true },
+            kind => kind,
+        }
+    }
+
+    /// The kind of a session whose record `has` these keys.
+    pub(crate) fn of(has: impl Fn(&str) -> bool) -> Kind {
+        match (has("slack"), has("botChat")) {
+            (true, _) => Kind::Thread,
+            (_, true) => Kind::Chat { goes_on: false },
+            _ => Kind::Home,
+        }
+    }
+}
+
 /// Permissions and connector constraints apply to every conversation of the bot.
 fn tool_instructions(bot: &Value) -> String {
     let mode = crate::bots::crew::workers::permission(bot);
@@ -64,12 +94,12 @@ pub(crate) fn check(config: &Value, bot: &Value) -> Result<String, Failure> {
     ))
 }
 
-/// The goal of `bot`'s next Home session, or of one for a Slack `thread`.
+/// The goal of `bot`'s next session of `kind`.
 pub(crate) fn goal(
     call: &Call,
     config: &Value,
     bot: &Value,
-    thread: bool,
+    kind: Kind,
 ) -> Result<String, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     let body = note::body(config, name)?;
@@ -77,7 +107,7 @@ pub(crate) fn goal(
     open.retain(|proposal| proposal["bot"] == bot["id"]);
     Ok(text(
         bot,
-        thread,
+        kind,
         note::text::purpose(&body),
         &waiting(&open, name),
         &note::text::memory(&body),
@@ -132,11 +162,11 @@ fn waiting(open: &[Value], name: &str) -> String {
     format!("{WAITING}{}", lines.join("\n"))
 }
 
-fn text(bot: &Value, thread: bool, purpose: &str, waiting: &str, memory: &[&str]) -> String {
+fn text(bot: &Value, kind: Kind, purpose: &str, waiting: &str, memory: &[&str]) -> String {
     // The newest lines are kept when not all fit; the note has the rest.
     let mut from = 0;
     loop {
-        let brief = with_memory(bot, thread, purpose, waiting, &memory[from..], from);
+        let brief = with_memory(bot, kind, purpose, waiting, &memory[from..], from);
         let fits = crate::shared::process::shell_word(&brief).len() <= MAX_BYTES;
         if fits || from == memory.len() {
             return brief;
@@ -147,7 +177,7 @@ fn text(bot: &Value, thread: bool, purpose: &str, waiting: &str, memory: &[&str]
 
 fn with_memory(
     bot: &Value,
-    thread: bool,
+    kind: Kind,
     purpose: &str,
     waiting: &str,
     memory: &[&str],
@@ -157,7 +187,7 @@ fn with_memory(
     let path = note::path(name);
     let dashboard = crate::bots::note::dashboard::path(name, crate::bots::note::dashboard::FILE);
     let new = setup_brief::pending(bot);
-    let purpose = if purpose.is_empty() && (new || thread) {
+    let purpose = if purpose.is_empty() && (new || kind != Kind::Home) {
         NO_PURPOSE
     } else if purpose.is_empty() {
         "None yet. Ask the person what you are for; they set it with mesa bots set."
@@ -181,7 +211,7 @@ fn with_memory(
         ),
     };
     let place = match bot["project"].as_str() {
-        Some(project) if thread => format!(
+        Some(project) if kind != Kind::Home => format!(
             "It runs on your project, {project}, in the folder your other sessions use at the same time: change nothing in it, and leave each change to a worker."
         ),
         Some(project) => format!("This session runs on your project, {project}."),
@@ -199,18 +229,31 @@ fn with_memory(
         format!("\n{role}")
     };
     let mark = crate::bots::asks::mark::told();
-    let session = match thread {
-        true => {
+    let session = match kind {
+        Kind::Thread => {
             "This session answers one Slack thread and is not your Home: the person's own chat with you is another session, which reads none of this."
         }
-        false => "This is your Home session, the one chat they come back to.",
+        Kind::Chat { .. } => {
+            "This is a separate chat the person started with you for one job. It is not your Home, which is another session that reads none of this and is where check-ins, rules and news of your proposals arrive. Other chats of yours may run at the same time."
+        }
+        Kind::Home => "This is your Home session, the one chat they come back to.",
     };
-    let answers = match thread {
-        true => "Answer each ask with mesa slack reply, briefly, and not here.",
-        false => "Answer here, briefly.",
+    let answers = match kind {
+        Kind::Thread => "Answer each ask with mesa slack reply, briefly, and not here.",
+        Kind::Chat { .. } | Kind::Home => "Answer here, briefly.",
     };
-    let first = if thread {
+    let outcome = match kind {
+        Kind::Chat { .. } => "their answer goes to your Home",
+        Kind::Thread | Kind::Home => "their answer comes as your next prompt",
+    };
+    let first = if kind == Kind::Thread {
         "Do nothing yet: say only that you are ready. Each ask from the thread comes as a prompt that starts with [mesa]; answer it with mesa slack reply before that turn ends.".to_owned()
+    } else if kind == (Kind::Chat { goes_on: true }) {
+        "This chat was handed off to you in the middle of its job: go on with it from the handoff note."
+            .to_owned()
+    } else if kind == (Kind::Chat { goes_on: false }) {
+        "Do nothing yet: say only that you are ready. The person's next message is the job."
+            .to_owned()
     } else if new {
         setup_brief::steps(bot)
     } else {
@@ -221,7 +264,7 @@ fn with_memory(
 
 How you work:
 - Your purpose and memory are the vault note {path}. The person edits it too. Save with mesa bots remember \"<fact>\", one short fact each, when the person corrects you, states a standing preference, or you learn a lasting fact about the project; drop a wrong one with mesa bots forget {name} <line number>. A later session of yours starts with only this memory.
-- Your goals, rules and settings are the person's to change. Propose a change with mesa bots propose <kind> ... --reason \"<why>\" (mesa help --agent bots): it waits for them, and their answer comes as your next prompt.
+- Your goals, rules and settings are the person's to change. Propose a change with mesa bots propose <kind> ... --reason \"<why>\" (mesa help --agent bots): it waits for them, and {outcome}.
 - Keep the work you own as items, which the person sees. Before you start on something, add one and say what done means: mesa bots items add {name} \"<title>\" --done \"<what done means>\". For a finding instead of planned work, add --next \"<one suggested next step for the person>\". mesa bots items {name} lists them. Start a worker on one with mesa worker <project> --task <its id>; the worker's report closes it. When you do one yourself, first mark it in progress with mesa bots items set <its id> state running. Add its pull request or ticket with mesa bots items link <id> <url>, and close one you did yourself with mesa bots items close <id>. Ask the person to decide with mesa gates create --task <its id> \"<question>\" --options <a>,<b> --recommend <a>.
 - The person sees your dashboard beside this chat: when they ask for one, or what it shows is out of date, write it whole in Markdown with mesa vault save note --title \"<title>\" --path {dashboard}, its text on stdin. It is a draft until they keep it.
 - {answers} Leave code changes to workers: mesa worker <project> \"<task>\" starts one on its own branch, in any registered project (mesa projects), yours or not. Each has your permission mode{limit}; stop one that is finished with mesa stop <session>. Then end your turn: its report (mesa report done, failed, blocked or question) comes as your next prompt, and mesa reports lists them. The mesa skill has the rest.
@@ -253,7 +296,13 @@ mod tests {
     #[test]
     fn says_who_the_bot_is_and_what_it_remembers() {
         let bot = json!({"name": "scout", "project": "lantern-cove"});
-        let brief = text(&bot, false, "Watch the tides.", "", &["2026-01-01: metres"]);
+        let brief = text(
+            &bot,
+            Kind::Home,
+            "Watch the tides.",
+            "",
+            &["2026-01-01: metres"],
+        );
         assert!(brief.starts_with("[mesa] You are scout, a bot"));
         for part in [
             "lantern-cove",
@@ -265,12 +314,12 @@ mod tests {
         ] {
             assert!(brief.contains(part), "{part}");
         }
-        let empty = text(&json!({"name": "scout"}), false, "", "", &[]);
+        let empty = text(&json!({"name": "scout"}), Kind::Home, "", "", &[]);
         assert!(empty.contains("General") && empty.contains("Nothing yet."));
         assert!(!empty.contains("Your goals, each"));
         let goal = |n: usize| json!({"id": format!("g{n}"), "text": format!("goal {n} {}", "x".repeat(400)), "state": "active"});
         let busy = json!({"name": "scout", "goals": [goal(1), goal(2), goal(3), goal(4)]});
-        let brief = text(&busy, false, "", "", &[]);
+        let brief = text(&busy, Kind::Home, "", "", &[]);
         assert!(
             brief.contains("milestones:\n- g1 goal 1 ")
                 && brief.contains("mesa bots reading scout")
@@ -282,7 +331,13 @@ mod tests {
     #[test]
     fn a_slack_thread_is_told_it_is_not_the_home() {
         let bot = json!({"name": "scout", "project": "lantern-cove", "setup": "pending"});
-        let brief = text(&bot, true, "Watch the tides.", "", &["2026-01-01: metres"]);
+        let brief = text(
+            &bot,
+            Kind::Thread,
+            "Watch the tides.",
+            "",
+            &["2026-01-01: metres"],
+        );
         for part in [
             "[mesa] You are scout, a bot",
             "is not your Home",
@@ -299,6 +354,27 @@ mod tests {
     }
 
     #[test]
+    fn a_separate_chat_answers_here_and_leaves_changes_to_workers() {
+        let bot = json!({"name": "scout", "project": "lantern-cove", "setup": "pending"});
+        let brief = |kind| text(&bot, kind, "Watch the tides.", "", &["metres"]);
+        let handed = brief(Kind::of(|key| key == "botChat").successor());
+        assert!(handed.contains("go on with it") && !handed.contains("Do nothing yet"));
+        let brief = brief(Kind::of(|key| key == "botChat"));
+        for part in [
+            "a separate chat",
+            "It is not your Home",
+            "change nothing in it",
+            "Answer here",
+            "- metres",
+            "their answer goes to your Home",
+            "Do nothing yet",
+        ] {
+            assert!(brief.contains(part), "{part}");
+        }
+        assert!(!brief.contains("mesa slack reply before"));
+    }
+
+    #[test]
     fn a_brief_tells_a_changed_purpose_from_the_rest_of_it() {
         let goals = json!([{"id": "g1", "text": "Ship", "state": "active"}]);
         let lead = json!({"name": "scout", "advisorMode": "lead"});
@@ -312,7 +388,13 @@ mod tests {
             (lead, ""),
         ] {
             let role = mode::instructions(&bot);
-            let brief = text(&bot, true, "Watch the tides.\nBoth.", waits, &["metres"]);
+            let brief = text(
+                &bot,
+                Kind::Thread,
+                "Watch the tides.\nBoth.",
+                waits,
+                &["metres"],
+            );
             assert!(!differs(&brief, "Watch the tides.\nBoth.", role), "{brief}");
             for other in [
                 "Watch the tides.",
@@ -324,7 +406,7 @@ mod tests {
             }
         }
         assert!(!differs(
-            &text(&json!({"name": "scout"}), true, "", "", &[]),
+            &text(&json!({"name": "scout"}), Kind::Thread, "", "", &[]),
             "",
             ""
         ));
@@ -350,7 +432,7 @@ mod tests {
         let memory: Vec<&str> = memory.iter().map(String::as_str).collect();
         let brief = text(
             &json!({"name": "scout"}),
-            false,
+            Kind::Home,
             &"p".repeat(4000),
             "",
             &memory,

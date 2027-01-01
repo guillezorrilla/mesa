@@ -1,4 +1,4 @@
-import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import { MessageCirclePlus, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +23,9 @@ export function BotMenu({ name, bots }: { name: string; bots: Bots }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start">
+        <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'chat', name })}>
+          <MessageCirclePlus aria-hidden /> New chat
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'edit', name })}>
           <Pencil aria-hidden /> Edit bot
         </DropdownMenuItem>

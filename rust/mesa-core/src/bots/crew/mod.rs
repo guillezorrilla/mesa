@@ -54,11 +54,18 @@ impl Crew {
 
     /// The bot session `id` belongs to: its own, or that of the nearest session above it.
     pub fn bot_of(&self, id: &str) -> Option<&str> {
+        self.chat_of(id)?["bot"].as_str()
+    }
+
+    /// The bot's own conversation session `id` is or was started under: its Home, a Slack thread's,
+    /// a check's or a separate chat.
+    pub fn chat_of(&self, id: &str) -> Option<&Value> {
         let mut seen = HashSet::new();
         let mut at = id;
         while seen.insert(at) {
-            if let Some(bot) = self.records.get(at)?["bot"].as_str() {
-                return Some(bot);
+            let record = self.records.get(at)?;
+            if record["bot"].is_string() {
+                return Some(record);
             }
             at = self.parents.get(at)?.as_deref()?;
         }
@@ -96,10 +103,11 @@ impl Crew {
     }
 
     /// The session that hears what came of what session `by` asked the person for `bot`: the one
-    /// that asked, while it is of that bot and has not ended, else its Home.
+    /// that asked, while it is of that bot and was not closed or ended, else its Home.
     pub(crate) fn asker(&self, bot: &str, by: &str) -> Option<&Value> {
         let by = self.heir(by);
-        let asked = self.record(by).filter(|r| !is_over(r));
+        let open = |r: &&Value| !is_over(r) && r["sleeping"]["closed"] != true;
+        let asked = self.record(by).filter(open);
         asked
             .filter(|_| self.bot_of(by) == Some(bot))
             .or_else(|| self.home(bot))
@@ -131,7 +139,8 @@ impl Crew {
         self.bot_of(&crate::profile::context::window_id()?)
     }
 
-    /// The Home of `bot`: the newest session not over yet that names it and is no Slack thread's.
+    /// The Home of `bot`: the newest session not over yet that names it and is no Slack thread's or
+    /// separate chat.
     pub fn home(&self, bot: &str) -> Option<&Value> {
         self.chat(bot, &Value::Null)
     }
@@ -140,7 +149,7 @@ impl Crew {
     /// record keeps it; with null, its Home.
     pub fn chat(&self, bot: &str, slack: &Value) -> Option<&Value> {
         let mut live = self.live(bot).into_iter();
-        live.find(|r| r["bot"] == bot && r["slack"] == *slack && !is_check(r))
+        live.find(|r| r["bot"] == bot && r["slack"] == *slack && !is_check(r) && !is_separate(r))
     }
 
     /// Every session of `bot` there was: each Home it had and the sessions under them.
@@ -165,8 +174,9 @@ impl Crew {
                 && r["agent"] != "terminal"
                 // A review's worktree is on the branch of the pull request it reads.
                 && r.get("review").is_none()
-                // A Slack thread or a check only borrows its bot's branch.
+                // A Slack thread, a check or a separate chat only borrows its bot's branch.
                 && !is_check(r)
+                && !is_separate(r)
                 && r.get("slack").is_none()
         };
         let mut found: Vec<&Value> = self.records().filter(on).collect();
@@ -198,9 +208,14 @@ impl Crew {
     }
 }
 
-/// Whether `r` is a bot's Home, not one of its Slack threads or a session under them.
+/// Whether `r` is a bot's Home, not one of its Slack threads or separate chats or a session under them.
 pub(crate) fn is_home(r: &Value) -> bool {
-    r["bot"].is_string() && r.get("slack").is_none() && !is_check(r)
+    r["bot"].is_string() && r.get("slack").is_none() && !is_check(r) && !is_separate(r)
+}
+
+/// Whether `r` is a separate chat the person started with a bot (bots/home/chats.rs).
+pub(crate) fn is_separate(r: &Value) -> bool {
+    r["bot"].is_string() && r["botChat"] == true
 }
 
 pub(crate) fn is_check(r: &Value) -> bool {
@@ -287,6 +302,7 @@ mod tests {
             json!({"id": "asks0001", "bot": "scout", "slack": slack("1.1"), "startedAt": "2"}),
             json!({"id": "asks0002", "bot": "scout", "slack": slack("2.2"), "startedAt": "3"}),
             json!({"id": "work0001", "parent": "asks0002", "startedAt": "4"}),
+            json!({"id": "chat0001", "bot": "scout", "botChat": true, "startedAt": "5"}),
         ]);
         let id = |r: Option<&Value>| r.map(|r| r["id"].clone());
         assert_eq!(id(crew.home("scout")), Some(json!("home0001")));

@@ -8,11 +8,12 @@ import type { BotWork } from '../useBotWork';
 import { titleParts } from './itemTitle';
 
 /** Where and when the item was added, from its first entry. */
-function added({ activity, createdAt }: BotItemDetail, work: BotWork, now: number) {
+function added({ activity, createdAt, chat }: BotItemDetail, work: BotWork, now: number) {
   const by = activity.find(({ kind }) => kind === 'added')?.by;
   const row = work.sessions.find(({ id }) => id === by);
-  const spot =
-    !row || row.home
+  const spot = chat
+    ? `in the chat "${chat.title}"`
+    : !row || row.home
       ? 'in Home chat'
       : row.slack
         ? 'in a Slack thread'

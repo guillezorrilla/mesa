@@ -1280,8 +1280,47 @@
       "example": "mesa bots ask scout \"what changed in the tide tables this week?\""
     },
     {
+      "name": "bots chats",
+      "summary": "The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots chats scout"
+    },
+    {
+      "name": "bots chats start",
+      "summary": "Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused",
+      "args": [
+        "name",
+        "text"
+      ],
+      "flags": {
+        "title": {
+          "type": "string",
+          "description": "What the chat is called; the first line of the message without it"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it when the guardrail would ask first"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Send it past a guardrail block"
+        }
+      },
+      "example": "mesa bots chats start scout \"Compare the two tide sources\" --title \"Tide sources\""
+    },
+    {
+      "name": "bots chats close",
+      "summary": "Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command",
+      "args": [
+        "session"
+      ],
+      "example": "mesa bots chats close 3f9a1c2e"
+    },
+    {
       "name": "bots pause",
-      "summary": "Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed",
+      "summary": "Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed",
       "args": [
         "name",
         "more..."

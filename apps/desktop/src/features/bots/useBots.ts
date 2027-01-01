@@ -13,7 +13,7 @@ import { botLabel } from './botName';
 type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
   | { kind: 'import' | 'pause-several' }
-  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose'; name: string };
+  | { kind: 'edit' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose' | 'chat'; name: string };
 
 /** A Mesa session, as the board has it. */
 export type BotSession = Extract<TreeRow, { managed: true }>;
@@ -38,6 +38,26 @@ export function threadsOf(name: string, sessions: readonly TreeRow[]) {
   }
   return [...newest.values()].sort((a, b) => b.lastState.at.localeCompare(a.lastState.at));
 }
+
+const handedOff = (row: BotSession) =>
+  row.events?.some((event) => event.type === 'handoff' && event.to);
+
+/** The separate chats of the bot `name`, each as the session it goes on in, the last used first. */
+export function chatsOf(name: string, sessions: readonly TreeRow[]) {
+  const own = sessions.filter(
+    (row): row is BotSession => row.managed && row.bot === name && row.botChat === true,
+  );
+  const before = new Set(own.flatMap((row) => [row.handoffFrom, row.resumedFrom]));
+  return (
+    own
+      // The session it goes on in may be archived, so not among these.
+      .filter((row) => !before.has(row.id) && !row.resumedBy && !handedOff(row))
+      .sort((a, b) => b.lastState.at.localeCompare(a.lastState.at))
+  );
+}
+
+/** Whether a separate chat is over for now: the person closed it, or it ended. */
+export const closedChat = (row: BotSession) => Boolean(row.sleeping?.closed || row.endedAt);
 
 const NONE: readonly Bot[] = [];
 
@@ -115,7 +135,7 @@ export function useBots(props: {
         });
       },
       openDialog: (view: BotDialogView) =>
-        off && (view.kind === 'new' || view.kind === 'import') ? toast(off) : setDialog(view),
+        off && ['new', 'import', 'chat'].includes(view.kind) ? toast(off) : setDialog(view),
       closeDialog: () => setDialog(undefined),
       openView: navigateLatest,
       refresh,

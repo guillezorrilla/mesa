@@ -17,9 +17,13 @@ export function RemoveBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
     (row) => row.managed && row.bot === bot.name && activeSession(row),
   );
   const threads = running.filter((row) => row.managed && row.slack).length;
-  const workers = running.filter((row) => row.managed && !row.home && !row.slack).length;
+  const chats = running.filter((row) => row.managed && row.botChat).length;
+  const workers = running.filter(
+    (row) => row.managed && !row.home && !row.slack && !row.botChat,
+  ).length;
   const stops = [
-    running.length > workers + threads && 'Its chat',
+    running.length > workers + threads + chats && 'Its chat',
+    chats > 0 && `${chats} separate ${chats === 1 ? 'chat' : 'chats'}`,
     threads > 0 && `${threads} Slack ${threads === 1 ? 'thread' : 'threads'}`,
     workers > 0 && `${workers} ${workers === 1 ? 'worker' : 'workers'}`,
   ].filter(Boolean);
@@ -50,7 +54,7 @@ export function RemoveBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
         {stops.length > 0 && (
           <li>
             <Square aria-hidden /> {stops.join(' and ')}{' '}
-            {workers > 1 || threads > 1 || stops.length > 1 ? 'stop' : 'stops'} now.
+            {workers > 1 || threads > 1 || chats > 1 || stops.length > 1 ? 'stop' : 'stops'} now.
           </li>
         )}
         <li>

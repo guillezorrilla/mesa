@@ -38,7 +38,7 @@ export function BotRow(props: {
   onArchive?: (id: string) => void;
 }) {
   const { bot, bots, activity, shown } = props;
-  const { state, line, home, workers, threads, working, lastAt } = activity;
+  const { state, line, home, chats, workers, threads, working, lastAt } = activity;
   const unread = useBotUnread()(activity);
   const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
   const open = shown !== undefined;
@@ -105,7 +105,7 @@ export function BotRow(props: {
         <span className="pointer-events-none absolute top-1.5 right-1 flex items-center">
           <BotMenu name={bot.name} bots={bots} />
         </span>
-        {(home || workers.length > 0 || threads.length > 0) && (
+        {(home || chats.length > 0 || workers.length > 0 || threads.length > 0) && (
           <button
             type="button"
             aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${label}`}

@@ -556,8 +556,22 @@
 <li><code>--force</code>: Send it past a guardrail block, or to a session waiting on a person</li>
 </ul>
 <p>Example: <code>mesa bots ask scout &quot;what changed in the tide tables this week?&quot;</code></p>
+<h3 id="mesa-bots-chats"><code>mesa bots chats &lt;name&gt;</code></h3>
+<p>The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended</p>
+<p>Example: <code>mesa bots chats scout</code></p>
+<h3 id="mesa-bots-chats-start"><code>mesa bots chats start &lt;name&gt; &lt;text&gt; [--title &lt;string&gt;] [--yes] [--force]</code></h3>
+<p>Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused</p>
+<ul>
+<li><code>--title &lt;string&gt;</code>: What the chat is called; the first line of the message without it</li>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots chats start scout &quot;Compare the two tide sources&quot; --title &quot;Tide sources&quot;</code></p>
+<h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt;</code></h3>
+<p>Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command</p>
+<p>Example: <code>mesa bots chats close 3f9a1c2e</code></p>
 <h3 id="mesa-bots-pause"><code>mesa bots pause &lt;name&gt; [more...] [--stop-workers]</code></h3>
-<p>Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed</p>
+<p>Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed</p>
 <ul>
 <li><code>--stop-workers</code>: Stop its workers too and make their tasks ready again; one waiting on you is left as it is</li>
 </ul>

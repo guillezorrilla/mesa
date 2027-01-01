@@ -78,7 +78,10 @@ fn home(view: &View, bot: &Value, body: &str, other: Vec<Value>) -> Value {
             continue;
         }
         let worker = item["worker"].as_str();
-        let mut row = json!({"id": item["id"], "title": item["title"], "session": worker.or(home)});
+        let chat = items::findings::chat(&view.crew, item);
+        let chat = chat.as_ref().and_then(|chat| chat["session"].as_str());
+        let session = worker.or(chat).or(home);
+        let mut row = json!({"id": item["id"], "title": item["title"], "session": session});
         // View puts gates first, then questions, then a pending prompt.
         if let Some(first) = reasons.first() {
             covered.extend(worker);
@@ -138,6 +141,8 @@ mod tests {
                 task(1, "work0001"),
                 task(2, "work0002"),
                 task(3, "work0003"),
+                json!({"graph":"bot-b1", "number":4, "id":"t4", "title":"Count boats", "state":"running",
+                    "activity":[{"kind":"added", "by":"chat0001"}]}),
             ],
             gates: vec![json!({"id":"g1","task":"t1","question":"Ship?"})],
             reports: json!({"questions":[{"id":"q1","parent":"home0001","child":"work0002","text":"When?"},
@@ -146,6 +151,7 @@ mod tests {
             crew: Crew::of(vec![
                 json!({"id":"home0001", "bot":"scout"}),
                 json!({"id":"work0002", "parent":"home0001"}),
+                json!({"id":"chat0001", "bot":"scout", "botChat":true, "name":"Boats"}),
             ]),
             board: vec![
                 json!({"managed":true,"id":"work0002","lastState":{"state":"waiting-permission"}}),
@@ -168,5 +174,6 @@ mod tests {
         assert_eq!(row["needs"][1]["session"], "work0002");
         assert_eq!(row["needs"][1]["detail"], "When?");
         assert_eq!(row["inProgress"][0]["session"], "work0003");
+        assert_eq!(row["inProgress"][1]["session"], "chat0001");
     }
 }

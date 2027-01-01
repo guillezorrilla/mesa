@@ -113,6 +113,21 @@ test("a bot's worker and Slack thread have an X that asks to archive or delete t
   expect(views).toEqual([]);
 });
 
+test('a separate chat shows under its bot with an X that closes it, and the menu starts another', async () => {
+  const chat = managedRow('eeeeeeee', { bot: 'scout', botChat: true, name: 'Tide sources' });
+  const { asked, byTestId, views } = await show([scout], [home, chat], {
+    'bots chats close': () => envelope({ session: 'eeeeeeee' }),
+  });
+  await click(named('Unfold Scout'));
+  await click(byTestId('bot-thread').find((each) => each.textContent?.includes('Tide sources')));
+  expect(views).toEqual([{ kind: 'session', id: 'eeeeeeee' }]);
+  await click(named('Close Tide sources (eeeeeeee)'));
+  expect(asked('bots chats close')).toHaveLength(1);
+  await press(named('More actions for Scout'), 'Enter');
+  await click(button('New chat'));
+  expect(byTestId('new-chat-dialog')).toHaveLength(1);
+});
+
 test("a bot's arrow shows its sessions without opening it", async () => {
   const { byTestId, views, asked } = await show([scout], [home, worker], {}, 'eeeeeeee');
   expect(byTestId('bot-thread')).toHaveLength(0);
