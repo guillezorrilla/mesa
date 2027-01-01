@@ -140,7 +140,7 @@ impl Crew {
     /// record keeps it; with null, its Home.
     pub fn chat(&self, bot: &str, slack: &Value) -> Option<&Value> {
         let mut live = self.live(bot).into_iter();
-        live.find(|r| r["bot"] == bot && r["slack"] == *slack && !is_check(r))
+        live.find(|r| r["bot"] == bot && r["slack"] == *slack && !is_check(r) && !is_run(r))
     }
 
     /// Every session of `bot` there was: each Home it had and the sessions under them.
@@ -200,7 +200,12 @@ impl Crew {
 
 /// Whether `r` is a bot's Home, not one of its Slack threads or a session under them.
 pub(crate) fn is_home(r: &Value) -> bool {
-    r["bot"].is_string() && r.get("slack").is_none() && !is_check(r)
+    r["bot"].is_string() && r.get("slack").is_none() && !is_check(r) && !is_run(r)
+}
+
+/// Whether `r` is a headless run that is the bot's only for what it costs (bots/memory/upkeep.rs).
+pub(crate) fn is_run(r: &Value) -> bool {
+    r["kind"] == "run"
 }
 
 pub(crate) fn is_check(r: &Value) -> bool {
@@ -287,6 +292,7 @@ mod tests {
             json!({"id": "asks0001", "bot": "scout", "slack": slack("1.1"), "startedAt": "2"}),
             json!({"id": "asks0002", "bot": "scout", "slack": slack("2.2"), "startedAt": "3"}),
             json!({"id": "work0001", "parent": "asks0002", "startedAt": "4"}),
+            json!({"id": "tidy0001", "bot": "scout", "kind": "run", "startedAt": "5"}),
         ]);
         let id = |r: Option<&Value>| r.map(|r| r["id"].clone());
         assert_eq!(id(crew.home("scout")), Some(json!("home0001")));

@@ -1069,9 +1069,43 @@ Add one dated fact to a bot's memory in its vault note, at most 500 characters; 
 
 Example: `mesa bots remember scout "tide heights are in metres"`
 
-### `mesa bots forget <name> <line>`
+### `mesa bots memory <name>`
+
+A bot's memory, line by line: which of the oldest lines no longer fit what its next session starts with, what tidying archived, its newest changes, each of which can be undone, and how its upkeep is set
+
+Example: `mesa bots memory scout`
+
+### `mesa bots memory edit <name> <line> <text> [--was <string>]`
+
+Change what one line of a bot's memory says, by its number in mesa bots memory; its date stays
+
+- `--was <string>`: The whole line as it was read: refused when another stands there now
+
+Example: `mesa bots memory edit scout 2 "tide heights are in metres"`
+
+### `mesa bots memory undo <name> [id]`
+
+Undo one of the last 20 changes of a bot's memory, a tidy-up whole; default: the newest. A line changed since then stays
+
+Example: `mesa bots memory undo scout m4`
+
+### `mesa bots memory upkeep <name> <every>`
+
+Tidy a bot's memory by itself: nightly, weekly, or off, the default. Each run uses the bot's agent and counts as its usage; one is skipped while the bot is paused or busy, past its weekly budget, or when nothing was added since the last
+
+Example: `mesa bots memory upkeep scout weekly`
+
+### `mesa bots memory tidy <name>`
+
+Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/<name>/memory-archive.md
+
+Example: `mesa bots memory tidy scout`
+
+### `mesa bots forget <name> <line> [--was <string>]`
 
 Take one line out of a bot's memory, by its number in mesa bots show
+
+- `--was <string>`: The whole line as it was read: refused when another stands there now
 
 Example: `mesa bots forget scout 2`
 

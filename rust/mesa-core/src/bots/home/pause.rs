@@ -89,7 +89,8 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
     let mut threads = Vec::new();
     let mut checks = Vec::new();
     let mut warnings = Vec::new();
-    let chats = crew.live(name).into_iter().filter(|r| r["bot"] == name);
+    let own = |r: &&Value| r["bot"] == name && !crew::is_run(r);
+    let chats = crew.live(name).into_iter().filter(own);
     for chat in chats
         .map(now)
         .filter(|r| r["lastState"]["state"] == "working")

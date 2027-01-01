@@ -35,12 +35,7 @@ pub(super) fn read(
     templates: &[Value],
 ) -> Result<(Vec<Value>, usize), Failure> {
     let unread = || Failure::internal("the run's answer is no list of suggestions");
-    let (from, to) = (answer.find('{'), answer.rfind('}'));
-    let (from, to) = from
-        .zip(to)
-        .filter(|(from, to)| from < to)
-        .ok_or_else(unread)?;
-    let answer: Value = serde_json::from_str(&answer[from..=to]).map_err(|_| unread())?;
+    let answer = crate::shared::formats::js_json::object_in(answer).ok_or_else(unread)?;
     let all = answer["suggestions"].as_array().ok_or_else(unread)?;
     let held: Vec<Value> = all
         .iter()

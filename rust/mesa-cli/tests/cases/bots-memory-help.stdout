@@ -1,0 +1,18 @@
+Usage: mesa bots memory <name> [flags]
+
+Subcommands:
+  bots memory edit <name> <line> <text>  Change what one line of a bot's memory says, by its number in mesa bots memory; its date stays
+  bots memory undo <name> [id]           Undo one of the last 20 changes of a bot's memory, a tidy-up whole; default: the newest. A line changed since then stays
+  bots memory upkeep <name> <every>      Tidy a bot's memory by itself: nightly, weekly, or off, the default. Each run uses the bot's agent and counts as its usage; one is skipped while the bot is paused or busy, past its weekly budget, or when nothing was added since the last
+  bots memory tidy <name>                Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/<name>/memory-archive.md
+
+A bot's memory, line by line: which of the oldest lines no longer fit what its next session starts with, what tidying archived, its newest changes, each of which can be undone, and how its upkeep is set
+
+Flags:
+  (none)
+
+Global flags:
+  --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
+  --json              Print the result envelope as JSON on stdout
+  --help              Show help
+  --version           Print the version
