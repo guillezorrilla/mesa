@@ -8,6 +8,7 @@ export const icons = {
   chat: 'MessagesSquare',
   logs: 'ChartNoAxesCombined',
   tickets: 'Tickets',
+  api: 'Cable',
   reviews: 'GitPullRequest',
   automations: 'AlarmClock',
   vault: 'BookOpen',
@@ -20,7 +21,7 @@ export const icons = {
 };
 const groups = [
   ['Work with agents', ['bots', 'sessions', 'chat', 'machines']],
-  ['Ship a change', ['tickets', 'logs', 'reviews', 'automations']],
+  ['Ship a change', ['tickets', 'api', 'logs', 'reviews', 'automations']],
   ['Keep the context', ['vault', 'decisions', 'usage']],
   ['Work together', ['sharing', 'iphone', 'enterprise']],
 ];

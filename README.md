@@ -60,7 +60,7 @@ Search earlier turns, expand commands and edits, or switch to Terminal. Keep dra
 
 **Start with a ticket**
 
-Follow Jira, Linear, GitHub Issues and ClickUp together. Ask for an investigation or start the implementation on a branch.
+Follow Jira, Linear, GitHub Issues and ClickUp together, on a board with your team's own columns. Ask for an investigation or start the implementation on a branch.
 
 [![A Jira ticket open beside the Tasks list](site/img/ticket.webp)](https://mesaai.dev/docs/tickets)
 
@@ -76,6 +76,16 @@ Check GitHub and Bitbucket pull requests, inspect draft findings and send line n
 </td>
 </tr>
 </table>
+
+## Test the API your agent just changed
+
+Bring your Postman collections, or start from the routes a session changed. Send a request, check the answer and ask an agent why it failed. **Fix in code** starts a session in the project that holds the code.
+
+[![API Studio sends a forecast request and all four checks pass on the response](site/img/api.webp)](https://mesaai.dev/docs/api)
+
+API Studio also imports OpenAPI, Insomnia and other formats, and speaks GraphQL, gRPC, WebSocket, MQTT, Kafka and MCP. Run a collection over a spreadsheet, answer calls from a mock server and share one request as an encrypted link. Saved tokens stay encrypted on your Mac. It is in beta.
+
+[Explore API Studio](https://mesaai.dev/features/api) · [Move from Postman](https://mesaai.dev/docs/api#bring-your-requests) · [Run it from the CLI](https://mesaai.dev/docs/cli#mesa-api-run)
 
 ## Every agent remembers your project
 
@@ -100,7 +110,7 @@ Give one agent the goal and let it start workers in separate Git worktrees. Watc
 | [Automations](https://mesaai.dev/docs/automations) | Trigger work from a schedule, file change, ticket or PR event. Review approvals and run history beside the rule. |
 | [Usage](https://mesaai.dev/docs/usage) | Check subscription limits and resets, compare daily token use and see estimated costs by model and session. |
 | [Remote machines](https://mesaai.dev/docs/machines) | Run bots and sessions on Linux over SSH while your Mac sleeps. Bring your own host or create one in Google Cloud, AWS or Azure. |
-| [Session links](https://mesaai.dev/docs/sharing) | Preview an encrypted snapshot, choose whether to include the diff and set an expiry. A teammate can read it in a browser or continue in Mesa. |
+| [Session links](https://mesaai.dev/docs/sharing) | Preview an encrypted snapshot, choose whether to include the diff and set an expiry. Share a coordinator to send its whole Crew. A teammate can read it in a browser or continue in Mesa. |
 | [Enterprise](https://mesaai.dev/enterprise) | Share skills, bots and notes in a private repo. Configure work sign-in, approval rules and audit records on managed Macs. |
 
 ## Mesa for iPhone

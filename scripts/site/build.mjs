@@ -35,7 +35,7 @@ write(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><title>Scout</title>${fox}</svg>`,
 );
 
-const tour = ['bots', 'logs', 'chat', 'reviews', 'automations', 'sessions'].map((id) =>
+const tour = ['bots', 'logs', 'api', 'chat', 'reviews', 'sessions'].map((id) =>
   features.find((f) => f.id === id),
 );
 const title = 'Your coding agents in Slack.';

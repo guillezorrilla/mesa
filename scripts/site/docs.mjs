@@ -58,7 +58,8 @@ const pictures = {
   settings: ['agents'],
   vault: ['vault'],
   reviews: [null, 'reviews'],
-  tickets: [null, 'ticket'],
+  tickets: ['taskboard', 'ticket'],
+  api: [null, 'api'],
 };
 const routes = [
   ['Bot', 'Connect Slack', 'slack'],
@@ -106,6 +107,7 @@ const commands = {
   browser: 'browser',
   worktrees: 'worktrees',
   tickets: 'tickets',
+  api: 'api',
   reviews: 'prs review git diff check',
   logs: 'logs',
   'local-logs': 'logs ports',

@@ -4,7 +4,9 @@ See Jira, Linear, ClickUp and GitHub Issues together. Open a ticket and choose w
 
 ## Follow a backlog
 
-Connect a tracker in **Settings > Connections**. Open **Tasks**, pick a source, and choose a sprint, cycle, list or repository. Use **Assigned to me** to narrow the list. Switch between List and Board and group by status to see what is ready for review.
+Connect a tracker in **Settings > Connections**. Open **Tasks**, pick a source, and choose a sprint, cycle, list or repository. Use **Assigned to me** to narrow the list.
+
+Switch to **Board** to see the columns your team set up in Jira, Linear or ClickUp, or Open and Closed for GitHub. Cards show their epic, project or milestone. Group by one of them to add a row for each and keep the columns. Drag a card to another column to change its status in the tracker. If you connected Jira before Mesa 1.9.1, connect it again to see its columns.
 
 ## Start from a ticket
 

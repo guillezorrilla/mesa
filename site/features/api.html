@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API Studio | Mesa</title>
+<meta name="description" content="Bring your Postman collections, send a request and check the answer. When a check fails, ask an agent why and start the fix in the project that holds the code. API Studio is in beta.">
+<link rel="canonical" href="https://mesaai.dev/features/api">
+<link rel="icon" href="/img/mark.png">
+<meta name="theme-color" content="#08090b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mesaai.dev/features/api">
+<meta property="og:title" content="API Studio | Mesa">
+<meta property="og:description" content="Bring your Postman collections, send a request and check the answer. When a check fails, ask an agent why and start the fix in the project that holds the code. API Studio is in beta.">
+<meta property="og:image" content="https://mesaai.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+<nav id="links" aria-label="Main"><a href="/bots">Bots</a><a aria-current="page" href="/features">Features</a><a href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/enterprise">Enterprise</a></nav>
+<a class="repo" href="https://github.com/guillezorrilla/mesa">GitHub <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
+<a class="button small" href="/download">Download</a></div></header>
+<main id="content"><section class="heading wrap"><h1>Test the API your agent just changed.</h1><p>Bring your Postman collections, send a request and check the answer. When a check fails, ask an agent why and start the fix in the project that holds the code. API Studio is in beta.</p><div class="actions"><a class="button" href="/docs/api">Read the guide</a><a href="/download">Get Mesa</a></div></section><div class="wrap feature"><a class="screen" href="/img/api.webp" aria-label="Enlarge screenshot. API Studio sends a forecast request for station LC-04. All four checks pass on the JSON response below."><img fetchpriority="high" src="/img/api.webp" alt="API Studio sends a forecast request for station LC-04. All four checks pass on the JSON response below."></a><div class="steps prose"><section><h2>Bring your requests</h2><p>Open <strong>API Studio</strong> in the sidebar and choose <strong>Import</strong>. It reads Postman collections and environments, OpenAPI files, cURL commands and exports from Insomnia, Hoppscotch, Thunder Client, SoapUI, ReadyAPI and JMeter. RAML, Smithy and AsyncAPI files work too.</p>
+</section><section><h2>Send and check</h2><p>Pick an environment, then <strong>Send</strong>. Type <code>{{</code> in a field to choose a variable such as the base address or a station ID. Requests go out from this Mac.</p>
+</section><section><h2>Ask why it failed</h2><p>Choose <strong>Ask about response</strong> and review what the agent will read. Recognized credentials are masked, but check the rest yourself. <strong>Fix in code</strong> starts a session in the project that holds the code.</p>
+</section><section><h2>Run a whole collection</h2><p>Open <strong>Collection runner</strong>, choose the requests and add rows from a CSV, JSON or Excel file. Results show which check failed on which row. Run only the failures again, or export JUnit or HTML.</p>
+</section><section><h2>Work without the real server</h2><p>Save a response as an example, then open <strong>More API tools &gt; Mock server</strong> to have Mesa answer with it on your Mac. Add a delay or an error to see how your app copes.</p>
+</section><section><h2>Share a request or a collection</h2><p><strong>Share</strong> makes an encrypted link to one request. Read the preview first: anyone with the link can open it until you revoke it in <strong>Settings &gt; Sharing</strong>. To hand over whole collections, create a handoff file in a Git checkout. Values, hosts and credentials stay out of it.</p>
+</section></div><div class="actions"><a href="/docs/api">API Studio documentation</a><a href="/features">All features</a></div></div></main>
+<footer class="wrap"><div><a class="logo" href="/"><img src="/img/mark.png" width="31" height="31" alt="">Mesa</a><p>For Mac, Linux and iPhone</p></div>
+<nav aria-label="Product"><b>Product</b><a href="/bots">Bots and Slack</a><a href="/features/sessions">Sessions and workers</a><a href="/features/chat">Chat and Terminal</a><a href="/features/logs">Cloud logs</a><a href="/features/tickets">Tasks and tickets</a><a href="/features">All features</a></nav>
+<nav aria-label="Resources"><b>Resources</b><a href="/docs">Documentation</a><a href="/docs/cli">CLI reference</a><a href="/docs/troubleshooting">Troubleshooting</a><a href="/changelog">Changelog</a><a href="/download">Download</a></nav>
+<nav aria-label="Company"><b>Company</b><a href="/enterprise">Enterprise</a><a href="/privacy">Privacy</a><a href="mailto:support@mesaai.dev">Contact support</a></nav></footer>
+</body></html>
