@@ -190,6 +190,9 @@ fn start(
     };
     let mut selected = None;
     if !general {
+        if let Err(failure) = crate::bots::projects::keep_caller(call, &named, "run a skill") {
+            return Some(Err(failure));
+        }
         match crate::sessions::start::open::project_failure(call, &named) {
             Ok(found) => selected = Some(found),
             Err(code) => return Some(Err(code)),

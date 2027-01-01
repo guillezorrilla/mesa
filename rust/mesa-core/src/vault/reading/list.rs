@@ -64,7 +64,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
 }
 
 /// `listVault(vault, filter)` of `call`'s --project and --type: a type neither a kind nor a
-/// category is usage, a missing vault not_found.
+/// category is usage, a missing vault not_found. A bot kept to its projects gets theirs alone.
 pub(crate) fn listed(
     call: &Call,
     vault: &str,
@@ -93,11 +93,28 @@ pub(crate) fn listed(
         )));
     };
     let project = call.values.value("project");
+    let bot = match crate::bots::projects::kept_caller(call) {
+        Ok(bot) => bot,
+        Err(failure) => return Some(Err(failure.answer(json))),
+    };
     items.retain(|i: &Map<String, Value>| {
         project.is_none_or(|p| i.get("project").and_then(Value::as_str) == Some(p))
+            && bot.as_ref().is_none_or(|bot| of_bot(bot, i))
             && kind.is_none_or(|k| i["kind"] == k || i["category"] == k)
     });
     Some(Ok(items))
+}
+
+/// Whether `item` is for `bot`, one kept to its projects: of one of them, or its own notes.
+fn of_bot(bot: &Value, item: &Map<String, Value>) -> bool {
+    let path = item["path"].as_str().unwrap_or_default();
+    let name = bot["name"].as_str().unwrap_or_default();
+    path == crate::bots::note::path(name)
+        || path.starts_with(&format!("bots/{name}/"))
+        || item
+            .get("project")
+            .and_then(Value::as_str)
+            .is_some_and(|project| crate::bots::projects::has(bot, project))
 }
 
 /// Why `inventory_all` gave nothing: readdirSync's error on the vault in Node's words, else an

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agents::permission_modes::{BOT_MODE_NAMES, DEFAULT_BOT_MODE, READ, rank};
 use crate::bots::home::worktree::BRANCH_PREFIX;
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
@@ -19,6 +20,8 @@ const FIELDS: &[(&str, &str)] = &[
     ("avatar", NOW),
     ("purpose", NEXT),
     ("project", NEXT),
+    ("otherProjects", NEXT),
+    ("onlyProjects", NOW),
     ("agent", NEXT),
     ("model", NEXT),
     ("effort", NEXT),
@@ -50,6 +53,8 @@ const FIELDS: &[(&str, &str)] = &[
 const OPTIONAL: &[&str] = &[
     "avatar",
     "project",
+    "otherProjects",
+    "onlyProjects",
     "model",
     "effort",
     "permissionMode",
@@ -169,7 +174,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
             }
         },
         "advisorChecks" => json!(crate::bots::advisor::link::checks(text)?),
-        "advises" => crate::bots::advisor::advises::parsed(text),
+        "advises" | "otherProjects" => crate::bots::advisor::advises::parsed(text),
         "budgetUsdPerWeek" => match text.parse::<f64>() {
             Ok(usd) if usd.is_finite() && usd >= 0.0 => {
                 crate::shared::formats::js_json::number(usd)
@@ -180,7 +185,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
-        "showInSessions" | "muted" | "usesWorkers" => match text {
+        "onlyProjects" | "showInSessions" | "muted" | "usesWorkers" => match text {
             "true" => json!(true),
             "false" => json!(false),
             _ => {
@@ -259,6 +264,9 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
     if limit(next) > limit(was) {
         widened.push("maxWorkers");
     }
+    if projects::only(was) && !projects::only(next) {
+        widened.push("onlyProjects");
+    }
     widened
 }
 
@@ -274,9 +282,7 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     if let Some(why) = crate::bots::apps::refusal(agent, bot.get("appsOff")) {
         return Err(Failure::usage(why));
     }
-    if let Some(project) = bot["project"].as_str() {
-        crate::projects::registry::registered_failure(call, project)?;
-    }
+    projects::checked(call, bot)?;
     if bot.get("advisorMode").is_some() && bot.get("advisorLines").is_some() {
         return Err(Failure::usage(
             "an Advisor with a mode cannot sign off pull requests",

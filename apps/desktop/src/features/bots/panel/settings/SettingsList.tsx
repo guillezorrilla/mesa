@@ -79,7 +79,11 @@ export function SettingsList({
         </li>
       </ul>
       <Group name="Runs with">
-        {row('project', Folder, bot.project ?? 'General')}
+        {row(
+          'project',
+          Folder,
+          [bot.project ?? 'General', ...(bot.otherProjects ?? [])].join(', '),
+        )}
         {row(
           'model',
           BotIcon,

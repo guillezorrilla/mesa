@@ -4,11 +4,14 @@ import {
   BellOff,
   CirclePause,
   CirclePlay,
+  CopyPlus,
   Mail,
   MailOpen,
   MessageCirclePlus,
   MessageSquare,
   Pencil,
+  Pin,
+  PinOff,
   RotateCcw,
   Settings,
   Trash2,
@@ -48,6 +51,8 @@ export function BotMenuItems({
   );
   const mark = unread.length ? unread : [home];
   const ids = mark.flatMap((row) => (row ? [row.id] : []));
+  const pinned = bots.places.order.pinned.map((each) => each.name);
+  const isPinned = pinned.includes(name);
   return (
     <>
       <Item onSelect={() => void bots.openChat(name)}>
@@ -55,6 +60,14 @@ export function BotMenuItems({
       </Item>
       <Item onSelect={() => bots.openDialog({ kind: 'chat', name })}>
         <MessageCirclePlus aria-hidden /> New chat
+      </Item>
+      <Item
+        onSelect={() =>
+          bots.places.pin(isPinned ? pinned.filter((each) => each !== name) : [...pinned, name])
+        }
+      >
+        {isPinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+        {isPinned ? 'Unpin' : 'Pin to top'}
       </Item>
       <Separator />
       {bot.paused ? (
@@ -86,6 +99,9 @@ export function BotMenuItems({
       </Item>
       <Item onSelect={() => bots.openDialog({ kind: 'fresh', name })}>
         <RotateCcw aria-hidden /> Fresh start
+      </Item>
+      <Item onSelect={() => bots.openDialog({ kind: 'like', name })}>
+        <CopyPlus aria-hidden /> New bot like this one
       </Item>
       <Separator />
       <Item variant="destructive" onSelect={() => bots.openDialog({ kind: 'remove', name })}>

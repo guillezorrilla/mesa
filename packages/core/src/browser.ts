@@ -117,7 +117,13 @@ export {
   TERMINAL_APPS,
 } from './profile/preferences.js';
 export { profileSlug, profileVault, validProfileName } from './profile/profile-name.js';
-export { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, shortcutFromKeys } from './profile/shortcuts.js';
+export {
+  bindingFor,
+  boundKeys,
+  DEFAULT_SHORTCUTS,
+  FIXED_SHORTCUTS,
+  shortcutFromKeys,
+} from './profile/shortcuts.js';
 export {
   currentTerminalTheme,
   lightTerminalOptions,

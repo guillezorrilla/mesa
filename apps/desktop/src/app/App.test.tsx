@@ -2763,7 +2763,7 @@ test('shortcut settings validate conflicts and update the active profile key', a
       polling: { claude: 'on', codex: 'on' },
       prices: {},
     },
-    sidebar: { tabStyle: 'compact' },
+    sidebar: { tabStyle: 'compact', botsByProject: false },
     logs: {
       panel: true,
       cloudTab: true,

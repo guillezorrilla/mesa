@@ -213,6 +213,27 @@ fn a_connector_codex_has_no_copy_of_turns_all_its_connectors_off() {
 }
 
 #[test]
+fn a_bot_made_like_one_starts_without_the_apps_that_one_may_not_use() {
+    let live = with_apps();
+    done(&live, &["apps", "scout", "--off", "tide-desk"]);
+    set(&live, &["usesWorkers", "false"]);
+    let wren = done(&live, &["create", "wren", "--like", "scout"]);
+    assert_eq!(wren["usesWorkers"], false);
+    let said = done(&live, &["apps", "wren"]);
+    assert_eq!(app(&said, "Tide Desk")["on"], false);
+    let other = [
+        "bots",
+        "create",
+        "tern",
+        "--like",
+        "scout",
+        "--agent",
+        "antigravity",
+    ];
+    assert_eq!(refused(&live, &other, &[]).0, "usage");
+}
+
+#[test]
 fn a_session_that_was_not_told_is_told_the_next_time() {
     let live = with_apps();
     let (home, _) = chat(&live);

@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::run::headless::{SECRET_FILES, secret};
@@ -14,7 +15,7 @@ use crate::sessions::run::headless::{SECRET_FILES, secret};
 /// shortcut: a folder past it still asks; pass them in a settings file if someone has that many.
 const MAX_BYTES: usize = 1_500;
 
-/// The folders a new Home of `bot` gets: its project's checkout, or with none every registered
+/// The folders a new Home of `bot` gets: its projects' checkouts, or with none every registered
 /// project's, but for those under `cwd`, which it reads as its own; `None` in another mode.
 pub(crate) fn folders(
     call: &Call,
@@ -28,7 +29,10 @@ pub(crate) fn folders(
     let projects = crate::projects::registry::registry_read(Path::new(&file))?;
     let paths = projects
         .iter()
-        .filter(|project| bot["project"].is_null() || project["name"] == bot["project"])
+        .filter(|project| {
+            let name = project["name"].as_str().unwrap_or_default();
+            bot["project"].is_null() || projects::has(bot, name)
+        })
         .filter_map(|project| project["path"].as_str())
         .filter(|path| Path::new(path).is_dir());
     Ok(Some(fitting(paths, cwd)))

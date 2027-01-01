@@ -30,6 +30,9 @@ fn schema() -> S {
         // One this version does not know shows as the name's (bots/record/avatar.rs).
         ("avatar", opt(line())),
         ("project", opt(line())),
+        // The others it works on, and whether Mesa keeps it to them all (bots/projects.rs).
+        ("otherProjects", opt(List(Box::new(line())))),
+        ("onlyProjects", opt(Bool)),
         ("agent", Enum(crate::profile::config::AGENTS)),
         ("model", opt(line())),
         ("effort", opt(line())),
@@ -46,6 +49,8 @@ fn schema() -> S {
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
         ("showInSessions", opt(Bool)),
+        // Its place among the pinned ones (bots/pins.rs).
+        ("pin", opt(PosInt)),
         // Its notices make no banner, sound or phone push (notifications/muted.rs).
         ("muted", opt(Bool)),
         // Its advisor and what that checks, both when it does not say; and of an advisor, the most
@@ -118,9 +123,11 @@ fn unique(bots: &Value) -> bool {
         .all(|i| position(&bots[..i], bots[i]["name"].as_str().unwrap_or_default()).is_none())
 }
 
-/// Every bot, in the order they were made; none with no file.
+/// Every bot, the pinned first, then in the order they were made; none with no file.
 pub(crate) fn list(call: &Call) -> Result<Vec<Value>, Failure> {
-    crate::shared::formats::yaml_list::read(&file(call), &schema())
+    let mut bots = crate::shared::formats::yaml_list::read(&file(call), &schema())?;
+    bots.sort_by_key(crate::bots::pins::place);
+    Ok(bots)
 }
 
 /// Where the bot named `name` is in `bots`, case aside.

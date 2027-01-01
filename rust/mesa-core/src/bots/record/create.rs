@@ -9,7 +9,7 @@ use crate::bots::command::{shown, taken, words};
 use crate::bots::crew::{self, Crew};
 use crate::bots::note::{self, Change, Recorded};
 use crate::bots::record::{avatar, fields, name};
-use crate::bots::{goals, store};
+use crate::bots::{goals, projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -25,8 +25,17 @@ pub(crate) struct New<'a> {
     pub fields: Vec<(&'a str, &'a str)>,
 }
 
-/// The flags of `mesa bots create` that are fields of the bot.
-const FLAGS: &[&str] = &["avatar", "project", "agent", "model", "effort", "advises"];
+/// The flags of `mesa bots create` that are fields of the bot, each with the field.
+const FLAGS: &[(&str, &str)] = &[
+    ("avatar", "avatar"),
+    ("project", "project"),
+    ("other-projects", "otherProjects"),
+    ("only-projects", "onlyProjects"),
+    ("agent", "agent"),
+    ("model", "model"),
+    ("effort", "effort"),
+    ("advises", "advises"),
+];
 
 impl<'a> New<'a> {
     /// What the flags of `call` say, for the bot `name`.
@@ -36,7 +45,10 @@ impl<'a> New<'a> {
             name,
             goal: flag("goal"),
             purpose: flag("purpose"),
-            fields: FLAGS.iter().filter_map(|f| Some((*f, flag(f)?))).collect(),
+            fields: FLAGS
+                .iter()
+                .filter_map(|(f, field)| Some((*field, flag(f)?)))
+                .collect(),
         }
     }
 }
@@ -88,6 +100,11 @@ pub(crate) fn record(
     }
     for (key, value) in &new.fields {
         fields::put(&mut bot, key, value)?;
+    }
+    projects::settle(&mut bot);
+    // One made for several projects is kept to them, unless the person says otherwise.
+    if field("onlyProjects").is_none() && !projects::others(&bot).is_empty() {
+        bot["onlyProjects"] = json!(true);
     }
     if bot.get("avatar").is_none() {
         let taken = avatar::taken(bots);
@@ -141,7 +158,8 @@ pub(crate) fn made(
 pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     let config = crate::profile::config::opened(call)?;
     crew::refuse_from_a_bot(&Crew::load(call)?, "making a bot")?;
-    if let Some(id) = call.values.value("template") {
+    let like = call.values.value("like");
+    if let Some(id) = call.values.value("template").filter(|_| like.is_none()) {
         return crate::bots::templates::command::create(call, &config, id);
     }
     if let Some(flag) = [
@@ -161,6 +179,9 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     {
         let message = format!("--{flag} goes with --template");
         return Err(Failure::usage(message));
+    }
+    if let Some(like) = like {
+        return crate::bots::record::like::create(call, &config, like);
     }
     let new = New::given(call, call.one("name"));
     let (bot, kept, recorded) = made(call, &config, &new, |_, _| {})?;

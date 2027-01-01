@@ -7,7 +7,7 @@ use crate::agents::permission_modes::READ;
 use crate::bots::advisor::mode;
 use crate::bots::home::setup_brief;
 use crate::bots::record::fields::uses_workers;
-use crate::bots::{goals, note, proposals};
+use crate::bots::{goals, note, projects, proposals};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
@@ -74,9 +74,10 @@ fn tool_instructions(bot: &Value) -> String {
             }
             false => "stop for the person's yes",
         };
-        let whose = match bot["project"].is_null() {
-            true => "every registered project",
-            false => "your project",
+        let whose = match projects::of(bot).len() {
+            0 => "every registered project",
+            1 => "your project",
+            _ => "your projects",
         };
         format!(
             "\n- To answer a question, read without asking: the Read, Grep and Glob tools, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff or branches <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects {rest}. Files that hold secrets are closed to you; do not look for a way around it."
@@ -256,6 +257,18 @@ fn with_memory(
         Some(project) => format!("This session runs on your project, {project}."),
         None => "You have no project of your own, so this session runs in General.".to_owned(),
     };
+    let others = projects::others(bot);
+    let place = match others.is_empty() {
+        true => place,
+        false => format!("{place} You work on {} too.", projects::listed(&others)),
+    };
+    let kept = match projects::only(bot) {
+        true => format!(
+            "in {} only: Mesa refuses you a worker, a rule or a ticket change in any other project, and your vault searches stay in yours",
+            projects::listed(&projects::of(bot))
+        ),
+        false => "in any registered project (mesa projects), yours or not".to_owned(),
+    };
     let limit = match bot["maxWorkers"].as_u64() {
         None | Some(0) => String::new(),
         Some(n) => format!(", and at most {n} are open at once, whatever their project"),
@@ -265,14 +278,14 @@ fn with_memory(
         bot["project"].as_str().filter(|_| kind == Kind::Home),
     ) {
         (true, _) => format!(
-            "{LEAVES_CODE}: mesa worker <project> \"<task>\" starts one on its own branch, in any registered project (mesa projects), yours or not. Each has your permission mode{limit}; stop one that is finished with mesa stop <session>. Then end your turn: its report (mesa report done, failed, blocked or question) comes as your next prompt, and mesa reports lists them."
+            "{LEAVES_CODE}: mesa worker <project> \"<task>\" starts one on its own branch, {kept}. Each has your permission mode{limit}; stop one that is finished with mesa stop <session>. Then end your turn: its report (mesa report done, failed, blocked or question) comes as your next prompt, and mesa reports lists them."
         ),
         (false, own) => {
             let own = own.map_or(String::new(), |project| {
                 format!("On {project}, work in this session's folder, a worktree of your own, and stay on its branch, brought up to date before each change. ")
             });
             format!(
-                "Do code changes yourself, never in a project's shared checkout. {own}For {} make a worktree with mesa worktrees create <project> <branch>, and work in the folder it names. Start a worker only when the person asks for one: mesa worker <project> \"<task>\"{limit}. Its report comes as your next prompt.",
+                "Do code changes yourself, never in a project's shared checkout. {own}For {} make a worktree with mesa worktrees create <project> <branch>, {kept}, and work in the folder it names. Start a worker only when the person asks for one: mesa worker <project> \"<task>\"{limit}. Its report comes as your next prompt.",
                 if own.is_empty() {
                     "each change"
                 } else {
@@ -431,6 +444,9 @@ mod tests {
             let uses = json!({"name": "scout", "usesWorkers": true});
             assert!(workers_changed(&uses, &brief) && !workers_changed(bot, &brief));
         }
+        let kept = json!({"name": "scout", "project": "lantern-cove", "onlyProjects": true, "usesWorkers": false});
+        let brief = text(&kept, Kind::Home, "Watch.", "", &[]).0;
+        assert!(brief.contains("in lantern-cove only"), "{brief}");
         let before = text(&json!({"name": "scout"}), Kind::Home, "Watch.", "", &[]).0;
         assert!(before.contains(LEAVES_CODE) && workers_changed(&general, &before));
         assert!(!workers_changed(&general, "Fix the clock"));

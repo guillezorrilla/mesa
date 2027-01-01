@@ -88,7 +88,9 @@ export function WorkersPage({ work, draft }: PageProps) {
             onAgree={draft.agree}
             onCancel={draft.cancel}
           >
-            Each is an agent of its own, at work in any of your projects and counted in your usage.
+            Each is an agent of its own, at work in{' '}
+            {words.onlyProjects === 'true' ? 'its projects' : 'any of your projects'} and counted in
+            your usage.
           </WidenWarning>
         )}
       </SettingLine>

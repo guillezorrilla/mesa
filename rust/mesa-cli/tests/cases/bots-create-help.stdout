@@ -3,25 +3,28 @@ Usage: mesa bots create [name] [flags]
 Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/<name>.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins
 
 Flags:
-  --goal <string>          Its first standing goal, such as "Keep the tests steady"
-  --purpose <string>       What the bot is for, in your words; it goes in its vault note
-  --project <string>       The project it works on; default: none (General)
-  --avatar <string>        Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
-  --agent <string>         claude, codex or antigravity; default: the project mesa.yaml, else the profile default
-  --model <string>         The model of its Home session; default: the agent's own
-  --effort <string>        The effort of its Home session; default: the agent's own
-  --template <string>      Start from a template (mesa bots templates) with its goal, purpose and rules
-  --enable <string>        Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors and Ticket triage change checks. Use --enable= for none.
-  --watch <string>         What to watch with a monitor template, such as a job, workflow or service
-  --schedules <string>     JSON object mapping timed template rule names to five-field cron schedules
-  --update-tickets         With Ticket triage, ask the agent to update related descriptions and links instead of drafting in chat
-  --sources <string>       Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel
-  --channel <string>       Read a monitor template's alerts from this Slack channel through the agent
-  --advisor-mode <string>  With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)
-  --advises <string>       With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project
-  --view <string>          With a ticket template, watch this saved view independently of the chat project
-  --connect-later          With --template, make it though something it needs is not connected yet: its rules that are on start once it is
-  --dry-run                With --template, print what would be written and write nothing
+  --goal <string>            Its first standing goal, such as "Keep the tests steady"
+  --purpose <string>         What the bot is for, in your words; it goes in its vault note
+  --project <string>         The project it works on, where its chat runs; default: none (General)
+  --other-projects <string>  The other projects it works on, comma-separated. It is then kept to its projects, unless --only-projects false
+  --only-projects <string>   true or false: whether Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own
+  --like <string>            Copy the purpose, the settings and the rules (off) of this bot; never its memory, goals, chats, items, who may ask it or Slack channels. Its projects are those given here
+  --avatar <string>          Its animal and colour, such as fox-blue (mesa bots avatars); default: picked from its name, one no other bot has
+  --agent <string>           claude, codex or antigravity; default: the project mesa.yaml, else the profile default
+  --model <string>           The model of its Home session; default: the agent's own
+  --effort <string>          The effort of its Home session; default: the agent's own
+  --template <string>        Start from a template (mesa bots templates) with its goal, purpose and rules
+  --enable <string>          Rules to switch on, such as failed-check,weekly. Defaults to shipped monitors and Ticket triage change checks. Use --enable= for none.
+  --watch <string>           What to watch with a monitor template, such as a job, workflow or service
+  --schedules <string>       JSON object mapping timed template rule names to five-field cron schedules
+  --update-tickets           With Ticket triage, ask the agent to update related descriptions and links instead of drafting in chat
+  --sources <string>         Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel
+  --channel <string>         Read a monitor template's alerts from this Slack channel through the agent
+  --advisor-mode <string>    With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)
+  --advises <string>         With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project
+  --view <string>            With a ticket template, watch this saved view independently of the chat project
+  --connect-later            With --template, make it though something it needs is not connected yet: its rules that are on start once it is
+  --dry-run                  With --template, print what would be written and write nothing
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")
