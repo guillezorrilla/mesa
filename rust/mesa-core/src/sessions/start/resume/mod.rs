@@ -80,7 +80,9 @@ pub fn resume(
         return Some(Err(("not_found", message)));
     }
     let values: Vec<Value> = records.into_iter().map(Value::Object).collect();
-    if let Some(bot) = text("bot").filter(|_| !old.contains_key("automation")) {
+    // A bot has any number of separate chats, and one of each of the others.
+    let only = !old.contains_key("automation") && !old.contains_key("botChat");
+    if let Some(bot) = text("bot").filter(|_| only) {
         let crew = crate::bots::crew::Crew::of(values.clone());
         let slack = old.get("slack").unwrap_or(&Value::Null);
         if let Some(now) = crew.chat(bot, slack).filter(|now| now["id"] != id.as_str()) {
@@ -163,6 +165,7 @@ pub fn resume(
         "apiAsk",
         "bot",
         "slack",
+        "botChat",
         "reads",
         "parent",
         "worktree",

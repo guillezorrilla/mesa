@@ -67,7 +67,7 @@ export function SessionComposer(
     acting: props.acting,
     answerAbove: blocked,
     suggestion: chat?.suggestion,
-    bot: row?.managed && row.home ? row.bot : undefined,
+    bot: row?.managed && (row.home || row.botChat) ? row.bot : undefined,
     files: row?.project
       ? { project: row.project, checkout: row.managed ? sessionFolder(row) : undefined }
       : undefined,

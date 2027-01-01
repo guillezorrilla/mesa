@@ -32,11 +32,18 @@ export function SessionRecovery({
         className="m-4 flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm"
       >
         <p className="flex-1">
-          This session is asleep: its agent quit to save memory. It is waking, and its conversation
-          reopens here.
+          {row.sleeping.closed
+            ? 'This chat is closed. Open it again, or write to it, to go on where it stopped.'
+            : 'This session is asleep: its agent quit to save memory. It is waking, and its conversation reopens here.'}
         </p>
         <Button disabled={acting} onClick={() => onWake(row.id)}>
-          <Moon aria-hidden /> Wake
+          {row.sleeping.closed ? (
+            'Open again'
+          ) : (
+            <>
+              <Moon aria-hidden /> Wake
+            </>
+          )}
         </Button>
       </div>
     );

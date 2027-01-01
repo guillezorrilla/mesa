@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { AutomationRun } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
-import { click, envelope, managedRow } from '@/lib/testing';
-import { button, group, home, openTab, panel, showPanel as show } from './panelTesting';
+import { click, envelope, failure, fill, managedRow } from '@/lib/testing';
+import { button, group, home, named, openTab, panel, showPanel as show } from './panelTesting';
 
 beforeEach(() => localStorage.clear());
 
@@ -58,6 +58,71 @@ test("its Home chat, its Slack threads and its rules' runs, newest first, each o
   // Its Home chat shows the chat itself, not the run left open beside it.
   await click(button('Home chat', panel()));
   expect(runs[1]).toEqual(['aaaaaaaa']);
+});
+
+test('a separate chat is started, opened, closed and found again in the Chats tab', async () => {
+  const chat = (id: string, name: string, more: object = {}) =>
+    managedRow(id, { bot: 'scout', botChat: true, name, ...more });
+  let blocked = true;
+  const { asked, byTestId, views } = await show(
+    {
+      sessions: [
+        home,
+        chat('eeeeeeee', 'Tide sources'),
+        chat('ffffffff', 'Old log', {
+          sleeping: { at: '2026-12-15T10:00:00.000Z', closed: true },
+        }),
+      ],
+    },
+    {
+      'bots chats start': () =>
+        blocked
+          ? failure('the guardrail asks first', 'guardrail_blocked', { verdict: 'ask' })
+          : envelope({ session: 'cccccccc', title: 'Boats' }),
+      'bots chats close': () => envelope({ session: 'eeeeeeee' }),
+    },
+  );
+  await openTab('Chats');
+  const open = () => group('Separate chats') ?? undefined;
+  expect(open()?.textContent).not.toContain('Old log');
+  await click(button('Tide sources', open()));
+  expect(views).toEqual([{ kind: 'session', id: 'eeeeeeee' }]);
+  await click(named('Close Tide sources'));
+  expect(asked('bots chats close')).toEqual([['bots', 'chats', 'close', '--', 'eeeeeeee']]);
+  await click(button('Closed chats'));
+  await click(button('Old log', group('Closed chats') ?? undefined));
+  expect(views.at(-1)).toEqual({ kind: 'session', id: 'ffffffff' });
+
+  await click(button('New chat'));
+  expect(byTestId('start-chat')[0]?.hasAttribute('disabled')).toBe(true);
+  await fill(document.querySelector('#new-chat-text'), 'Count the boats');
+  await click(byTestId('start-chat')[0]);
+  expect(byTestId('new-chat-dialog')[0]?.textContent).toContain('the guardrail asks first');
+  blocked = false;
+  await click(byTestId('start-chat')[0]);
+  expect(asked('bots chats start')).toEqual([
+    ['bots', 'chats', 'start', '--', 'scout', 'Count the boats'],
+    ['bots', 'chats', 'start', '--yes', '--', 'scout', 'Count the boats'],
+  ]);
+  expect(byTestId('new-chat-dialog')).toEqual([]);
+  expect(views.at(-1)).toEqual({ kind: 'session', id: 'cccccccc' });
+});
+
+test('a chat that started without its message is opened and not started twice', async () => {
+  const { asked, byTestId, views } = await show(
+    { sessions: [home] },
+    {
+      'bots chats start': () => failure('no input yet', 'timeout', { session: 'cccccccc' }),
+    },
+  );
+  await openTab('Chats');
+  await click(button('New chat'));
+  await fill(document.querySelector('#new-chat-text'), 'Count the boats');
+  await click(byTestId('start-chat')[0]);
+  expect(views).toEqual([]);
+  await click(button('Open chat'));
+  expect(views).toEqual([{ kind: 'session', id: 'cccccccc' }]);
+  expect(asked('bots chats start')).toHaveLength(1);
 });
 
 test('a check opens its own transcript from Home and Chats even after it sleeps', async () => {

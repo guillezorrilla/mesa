@@ -44,12 +44,18 @@ export function HomeTab(props: {
   const decided = work.advice.filter(
     (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
   );
-  const { home, workers, threads, checks, rested } = botActivity(work.bot, work.sessions, now);
-  const active = [...(home ? [home] : []), ...workers, ...threads].filter(atWork);
+  const { home, chats, workers, threads, checks, rested } = botActivity(
+    work.bot,
+    work.sessions,
+    now,
+  );
+  const active = [...(home ? [home] : []), ...chats, ...workers, ...threads].filter(atWork);
   const inProgress = items?.inProgress ?? [];
-  // An item running with no worker is done in the Home chat, as the phone has it too.
-  const on = ({ worker, state }: BotItem) =>
-    active.find(({ id }) => id === (worker ?? (state === 'running' ? home?.id : undefined)));
+  // An item running with no worker is done in the chat it came from, the Home but for a separate one.
+  const on = ({ worker, state, chat }: BotItem) => {
+    const own = state === 'running' ? (chat?.session ?? home?.id) : undefined;
+    return active.find(({ id }) => id === (worker ?? own));
+  };
   const shown = inProgress.map(on);
   // A bot may start work without adding an item for it.
   const working = active.filter((row) => !shown.includes(row));
