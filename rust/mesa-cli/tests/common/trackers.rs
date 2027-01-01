@@ -16,7 +16,7 @@ pub struct Trackers {
 fn jira_issue(key: &str, sprints: Value, parent: Value) -> Value {
     json!({"key": key, "fields": {
         "summary": format!("Tide work {key}"),
-        "status": {"name": "In Review", "statusCategory": {"key": "indeterminate"}},
+        "status": {"id": "42", "name": "In Review", "statusCategory": {"key": "indeterminate"}},
         "priority": {"name": "High"},
         "assignee": {"displayName": "Mira Keel", "accountId": "me-1"},
         "project": {"id": "10001", "key": "HBR", "name": "Harbour"},
@@ -153,13 +153,20 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("/issue/HBR-1/transitions") {
         json!({})
     } else if has("/issue/HBR-1?fields=status") {
+        // A transition's id is not its status's.
         let to = |id: &str, name: &str, category: &str| {
             json!({"id": id, "name": name,
-            "to": {"name": name, "statusCategory": {"key": category}}})
+            "to": {"id": format!("4{id}"), "name": name, "statusCategory": {"key": category}}})
         };
         json!({"fields": {"status": {"name": "To Do", "statusCategory": {"key": "new"}}},
             "transitions": [to("11", "Blocked", "new"), to("21", "In Progress", "indeterminate"),
                 to("31", "Done", "done")]})
+    } else if has("/board/12/configuration") {
+        // In the board's order: a column of two statuses, and one no ticket is in.
+        let column = |name: &str, held: &[&str]| json!({"name": name, "statuses": held.iter().map(|id| json!({"id": id, "self": ""})).collect::<Vec<_>>()});
+        json!({"id": 12, "name": "Guest", "columnConfig": {"constraintType": "none", "columns": [
+            column("To Do", &["41"]), column("On hold", &["411"]), column("Reviewing", &["42", "43"]),
+            column("Done", &["431"])]}})
     } else if has("/board/12/sprint") {
         let past = json!({"id": 7, "name": "Guest 7", "originBoardId": 12});
         let next = json!({"id": 8, "name": "Guest 8", "originBoardId": 12});
@@ -220,7 +227,7 @@ fn answer(path: &str, query: &str) -> Option<Value> {
         json!({"user": {"id": 80, "username": "Mira Keel"}})
     } else if has("/v2/team/9/space") {
         json!({"spaces": [{"id": "s1", "name": "Harbour desk"}]})
-    } else if has("/v2/team/9/task") || has("/v2/list/l1/task") {
+    } else if has("/v2/team/9/task") || has("/v2/list/l1/task") || has("/v2/view/v1/task") {
         json!({"last_page": true, "tasks": [{"id": "8a7f", "name": "Export the berths",
             "status": {"status": "doing", "type": "custom", "color": "#ff8800"},
             "priority": {"priority": "normal"}, "assignees": [{"id": 80, "username": "Mira Keel"}],
@@ -228,9 +235,12 @@ fn answer(path: &str, query: &str) -> Option<Value> {
     } else if has("/v2/task/8a7f/comment") {
         json!({"comments": []})
     } else if has("/v2/list/l1") {
-        json!({"statuses": [{"status": "shipped", "type": "closed", "orderindex": 2},
+        // An order index counts within its group.
+        json!({"statuses": [{"status": "shipped", "type": "closed", "orderindex": 0},
             {"status": "to do", "type": "open", "orderindex": 0, "color": "#87909e"},
             {"status": "doing", "type": "custom", "orderindex": 1}]})
+    } else if has("/v2/view/") {
+        json!({"view": {"id": "v1", "name": "Late", "type": "board", "parent": {"id": "l1", "type": 6}}})
     } else if has("/v2/task/8a7f") {
         let status = if query.contains("shipped") {
             "shipped"
@@ -251,6 +261,18 @@ fn answer(path: &str, query: &str) -> Option<Value> {
             "createdAt": "2026-11-30T09:00:00Z", "creator": {"name": "Rowan Tide"},
             "team": {"key": "FRN", "name": "Docs"}, "labels": {"nodes": []},
             "comments": {"nodes": [], "pageInfo": {"hasNextPage": false}}}}})
+    } else if query.contains("query TicketColumns") {
+        let states = |team: &str, review: u32| {
+            let state = |name: &str, kind: &str, position: u32| json!({"id": format!("{team}-{name}"), "name": name, "type": kind, "color": "#5e6ad2", "position": position});
+            // In Review stands after Done by position alone, as Linear makes it.
+            json!({"states": {"nodes": [state("Done", "completed", 3), state("In Review", "started", review),
+                state("Doing", "started", 2), state("Backlog", "backlog", 0)]}})
+        };
+        if query.contains("project(id:") {
+            json!({"data": {"project": {"teams": {"nodes": [states("a", 1002), states("b", 1)]}}}})
+        } else {
+            json!({"data": {"team": states("a", 1002)}})
+        }
     } else if query.contains("query TicketWorkflow") {
         json!({"data": {"issue": {"state": {"name": "Backlog", "type": "backlog"},
             "team": {"states": {"nodes": [

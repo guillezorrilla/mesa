@@ -17,6 +17,8 @@ const COLUMNS =
 export function TaskList(props: {
   tickets: readonly ListedTicket[];
   grouping: Grouping;
+  /** What the tracker calls it. */
+  groupedBy: string | undefined;
   opened: string | undefined;
   onOpen: (ticket: ListedTicket) => void;
 }) {
@@ -41,7 +43,7 @@ export function TaskList(props: {
       <GroupedTickets
         // Each grouping folds its own.
         key={props.grouping}
-        groups={groupTickets(props.grouping, props.tickets)}
+        groups={groupTickets(props.grouping, props.tickets, props.groupedBy)}
         selected={props.opened}
         onSelect={props.onOpen}
         rowClassName={cn(COLUMNS, 'h-11 border-b border-border/60 text-[13px]')}

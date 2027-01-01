@@ -10,6 +10,7 @@ use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{linear, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
+use crate::tickets::columns;
 use crate::tickets::jira::got;
 use crate::tickets::label::label;
 use crate::tickets::scope_id::{self, ScopeId};
@@ -22,7 +23,7 @@ const TICKETS: usize = 100;
 const TEAM: &str = "id key name color";
 const CYCLE: &str = "id number name startsAt endsAt";
 const LISTED: &str =
-    "identifier title url priority priorityLabel state { name type color } assignee { id name }";
+    "identifier title url priority priorityLabel state { id name type color } assignee { id name }";
 /// What tells that an issue changed: a comment may leave its `updatedAt` as it was.
 const ACTIVITY: &str = "updatedAt labels { nodes { name } } comments(first: 1) { nodes { id } }";
 /// Where a listed issue is, beside its cycle.
@@ -544,6 +545,9 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
                 "status": i["state"]["name"],
                 "category": category(i["state"]["type"].as_str().unwrap_or_default()),
             });
+            if i["state"]["id"].is_string() {
+                t["statusId"] = i["state"]["id"].clone();
+            }
             if i["priority"].as_f64().is_some_and(|p| p != 0.0) {
                 t["priority"] = i["priorityLabel"].clone();
             }
@@ -580,6 +584,92 @@ pub fn read(s: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
     out["more"] = json!(next.is_some());
     out["next"] = json!(next);
     Some(Ok(out))
+}
+
+/// Linear's order of a workflow's states, by type: a state's position counts within its type.
+const TYPES: [&str; 7] = [
+    "triage",
+    "backlog",
+    "unstarted",
+    "started",
+    "completed",
+    "canceled",
+    "duplicate",
+];
+
+/// The workflow states of the teams `view` lists issues of, in Linear's order; none for a custom
+/// view on no team, and for every team at once.
+pub(super) fn columns(s: &Sources, view: &Value) -> Got<Option<Vec<Value>>> {
+    const STATES: &str = "states { nodes { id name type color position } }";
+    let id = |k: &str| view[k].as_str().filter(|id| !id.is_empty());
+    let (id, query) = if let Some(team) = id("team").or(id("scope")) {
+        let query = format!("query TicketColumns($id: String!) {{ team(id: $id) {{ {STATES} }} }}");
+        (team, query)
+    } else if let Some(project) = id("project") {
+        let query = format!(
+            "query TicketColumns($id: String!) {{ project(id: $id) {{ teams(first: 10) {{ nodes {{ {STATES} }} }} }} }}"
+        );
+        (project, query)
+    } else if let Some(custom) = id("customView") {
+        let query = format!(
+            "query TicketColumns($id: String!) {{ customView(id: $id) {{ team {{ {STATES} }} }} }}"
+        );
+        (custom, query)
+    } else {
+        return Some(Ok(None));
+    };
+    let teams = |d: &Value| -> Vec<Value> {
+        match &d["project"]["teams"]["nodes"] {
+            Value::Array(teams) => teams.clone(),
+            _ => [&d["team"], &d["customView"]["team"]]
+                .into_iter()
+                .filter(|team| team.is_object())
+                .cloned()
+                .collect(),
+        }
+    };
+    let data = got!(linear(
+        s,
+        &query,
+        json!({"id": id}),
+        "Linear workflow states",
+        |d| {
+            teams(d).iter().all(|team| {
+                list_of(&team["states"]["nodes"], |n| {
+                    text_of(n, "id")
+                        && text_of(n, "name")
+                        && text_of(n, "type")
+                        && nullish(n, "color")
+                        && n["position"].is_number()
+                })
+            })
+        }
+    ));
+    let teams = teams(&data);
+    let mut states: Vec<&Value> = teams
+        .iter()
+        .filter_map(|team| team["states"]["nodes"].as_array())
+        .flatten()
+        .collect();
+    let place = |n: &Value| {
+        let of = TYPES.iter().position(|t| n["type"] == *t);
+        (of.unwrap_or(TYPES.len()), n["position"].as_f64())
+    };
+    states.sort_by(|a, b| {
+        place(a)
+            .partial_cmp(&place(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let of = |n: &Value| {
+        columns::of_status(
+            &n["id"],
+            &n["name"],
+            category(s_of(&n["type"])),
+            &n["color"],
+        )
+    };
+    let all = columns::joined(states.into_iter().map(of));
+    Some(Ok((!all.is_empty()).then_some(all)))
 }
 
 /// The provider's `team`: what team `input` (its key or id) can follow, its cycles, open

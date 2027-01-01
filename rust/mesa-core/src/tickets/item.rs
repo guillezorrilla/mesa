@@ -183,7 +183,10 @@ fn statuses(json: bool, key: &str, found: &Value) -> ExitCode {
     to.retain(|x| x["name"] != found["status"]);
     for x in &mut to {
         if let Some(x) = x.as_object_mut() {
-            x.remove("id");
+            // Jira's `id` is its transition's; a ClickUp status is told by its name.
+            let id = x.remove("id");
+            let own = x.remove("statusId").or(id);
+            x.insert("statusId".into(), own.unwrap_or_else(|| x["name"].clone()));
         }
     }
     let mut lines = vec![format!("{key} is in {}", s(&found["status"]))];

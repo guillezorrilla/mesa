@@ -365,6 +365,7 @@ export type { Gate, ItemActivity, Task } from './tasks/task-file.js';
 export type {
   ListedTicket,
   TicketScope,
+  TrackerColumn,
   TrackerScopes,
   TrackerTickets,
 } from './tickets/across.js';

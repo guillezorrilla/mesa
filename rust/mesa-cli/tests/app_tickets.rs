@@ -40,7 +40,7 @@ fn tickets_of_every_tracker_with_scope_sprint_epic_and_session() {
     assert_eq!(
         tickets[0],
         json!({"key": "HBR-1", "summary": "Tide work HBR-1", "status": "In Review",
-            "category": "indeterminate", "priority": "High", "assignee": "Mira Keel",
+            "statusId": "42", "category": "indeterminate", "priority": "High", "assignee": "Mira Keel",
             "assigneeId": "me-1", "url": "https://tide.example.com/browse/HBR-1", "site": "site-1",
             "mine": true, "id": "jira:HBR-1", "provider": "jira",
             "scope": {"id": "jira:site-1/10001", "key": "HBR", "name": "Harbour", "site": "Tide"},
@@ -528,6 +528,104 @@ fn tickets_scopes_in_a_scope_narrow_to_a_teams_sprint_a_cycle_or_a_list() {
     }
 }
 
+/// Each column of `listed`'s one tracker, as its name and the statuses it holds.
+fn columns(listed: &Value) -> Vec<String> {
+    let all = listed["trackers"][0]["columns"].as_array();
+    let of = |c: &Value| {
+        let held = c["statuses"].as_array().unwrap().iter();
+        let held: Vec<&str> = held.map(|id| id.as_str().unwrap()).collect();
+        format!("{}: {}", c["name"].as_str().unwrap(), held.join(", "))
+    };
+    all.into_iter().flatten().map(of).collect()
+}
+
+#[test]
+fn tickets_of_one_view_come_with_its_trackers_own_columns() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, None);
+    let of = |scope: &str| trackers.json(&live, &["tickets", "--scope", scope]);
+    let jira = of("jira:site-1/board/12");
+    let board = [
+        "To Do: 41",
+        "On hold: 411",
+        "Reviewing: 42, 43",
+        "Done: 431",
+    ];
+    assert_eq!(columns(&jira), board);
+    assert_eq!(jira["tickets"][0]["statusId"], "42");
+    // The page after has none: the board keeps the first page's.
+    let next = jira["trackers"][0]["next"].as_str().unwrap();
+    let after = [
+        "tickets",
+        "--scope",
+        "jira:site-1/board/12",
+        "--after",
+        next,
+    ];
+    assert!(columns(&trackers.json(&live, &after)).is_empty());
+    assert!(columns(&of("jira:site-1/10001")).is_empty());
+
+    let team = [
+        "Backlog: a-Backlog",
+        "Doing: a-Doing",
+        "In Review: a-In Review",
+        "Done: a-Done",
+    ];
+    assert_eq!(columns(&of("linear:team-1")), team);
+    let list = of("clickup:9/list/l1");
+    assert_eq!(
+        columns(&list),
+        ["to do: to do", "doing: doing", "shipped: shipped"]
+    );
+    assert_eq!(
+        list["trackers"][0]["columns"][0],
+        json!({"name": "to do", "statuses": ["to do"], "category": "new", "color": "#87909e"})
+    );
+    let github = of("github:tide-co/quay");
+    assert_eq!(columns(&github), ["Open: open", "Closed: closed"]);
+    assert_eq!(
+        github["tickets"][0]["milestone"],
+        json!({"id": "tide-co/quay#1", "name": "v2"})
+    );
+
+    // A project's teams share the columns of one name, and a saved view has its List's.
+    live.write(
+        ".mesa/default/tickets.yaml",
+        "views:\n  - name: Docs\n    provider: linear\n    project: p1\n    everyone: true\n  - name: Late\n    provider: clickup\n    workspace: '9'\n    kind: view\n    id: v1\n    everyone: true\n",
+    );
+    let view = |name: &str| columns(&trackers.json(&live, &["tickets", "--view", name]));
+    assert_eq!(
+        view("Docs"),
+        [
+            "Backlog: a-Backlog, b-Backlog",
+            "In Review: b-In Review, a-In Review",
+            "Doing: a-Doing, b-Doing",
+            "Done: a-Done, b-Done"
+        ]
+    );
+    assert_eq!(view("Late").len(), 3);
+
+    // With every tracker in one list, none says its own.
+    let all = trackers.json(&live, &["tickets"]);
+    assert!(
+        all["trackers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t.get("columns").is_none())
+    );
+}
+
+#[test]
+fn tickets_of_a_board_whose_columns_do_not_read_still_list() {
+    let live = Live::new();
+    let trackers = Trackers::start(&live, Some("/configuration"));
+    let listed = trackers.json(&live, &["tickets", "--scope", "jira:site-1/board/12"]);
+    assert_eq!(ids(&listed), ["jira:HBR-1"]);
+    assert!(columns(&listed).is_empty());
+    assert!(entry(&listed, "jira").get("error").is_none());
+}
+
 #[test]
 fn tickets_last_project_is_kept_for_each_scope_while_it_is_registered() {
     let live = Live::new();
@@ -584,15 +682,15 @@ fn tickets_move_in_every_tracker_to_a_status_it_can_reach() {
     assert_eq!(
         statuses,
         json!({"key": "HBR-1", "status": "To Do", "statuses": [
-            {"name": "Blocked", "category": "new"},
-            {"name": "In Progress", "category": "indeterminate"},
-            {"name": "Done", "category": "done"}]})
+            {"name": "Blocked", "category": "new", "statusId": "411"},
+            {"name": "In Progress", "category": "indeterminate", "statusId": "421"},
+            {"name": "Done", "category": "done", "statusId": "431"}]})
     );
     let statuses = trackers.json(&live, &["tickets", "statuses", "clickup:8a7f"]);
     assert_eq!(
         statuses["statuses"],
-        json!([{"name": "to do", "category": "new", "color": "#87909e"},
-            {"name": "shipped", "category": "done"}])
+        json!([{"name": "to do", "category": "new", "color": "#87909e", "statusId": "to do"},
+            {"name": "shipped", "category": "done", "statusId": "shipped"}])
     );
     for (key, to, status, sent) in [
         (

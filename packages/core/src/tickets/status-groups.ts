@@ -41,8 +41,8 @@ const rank = (category: string) => {
  * With `always`, To Do, In Progress and Done are groups also when no ticket is in them;
  * one that a tracker files under another category (a ClickUp custom to do) is not there twice.
  */
-// ponytail: names order the statuses of one category; the workflow's own order needs each
-// tracker's board configuration, a read (and for Jira a scope) Mesa does not have yet.
+// shortcut: names order the statuses of one category; a view of one tracker that says its own
+// columns (TrackerColumn) is shown by those instead, and several trackers have no order in common.
 export function groupByStatus<T extends { status: string; category: string }>(
   tickets: readonly T[],
   always = false,

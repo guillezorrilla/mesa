@@ -343,6 +343,29 @@ fn sprints_of(s: &Sources, site: &Value, id: f64, state: &str) -> Got<(Vec<Value
     Some(Ok((own, body["isLast"] == false)))
 }
 
+/// The columns of the board `view` follows, as the board's settings have them.
+pub(super) fn columns(s: &Sources, view: &Value) -> Got<Option<Vec<Value>>> {
+    let Some(board) = view["board"].as_f64() else {
+        return Some(Ok(None));
+    };
+    let url = format!(
+        "{}/board/{}/configuration",
+        agile_api(view["site"].as_str()?),
+        crate::shared::formats::js_json::number(board)
+    );
+    let response = got!(s.get("atlassian", &url));
+    let body = got!(Some(jira_json(response, "Jira board", |b| {
+        list_of(&b["columnConfig"], "columns", |c| {
+            is_str(c, "name") && list_of(c, "statuses", |x| is_str(x, "id"))
+        })
+    })));
+    let columns = body["columnConfig"]["columns"].as_array()?.iter().map(|c| {
+        let held = c["statuses"].as_array().into_iter().flatten();
+        json!({"name": c["name"], "statuses": held.map(|x| &x["id"]).collect::<Vec<_>>()})
+    });
+    Some(Ok(Some(columns.collect())))
+}
+
 fn filter_shape(f: &Value) -> bool {
     is_str(f, "id") && is_str(f, "name")
 }
@@ -551,6 +574,9 @@ pub fn search(
                 "status": f["status"]["name"].as_str().unwrap_or_default(),
                 "category": f["status"]["statusCategory"]["key"].as_str().unwrap_or("new"),
             });
+            if f["status"]["id"].is_string() {
+                t["statusId"] = f["status"]["id"].clone();
+            }
             if f["priority"].is_object() {
                 t["priority"] = f["priority"]["name"].clone();
             }
@@ -833,7 +859,8 @@ pub fn reachable(s: &Sources, site_name: Option<&str>, key: &str) -> Got<Value> 
         // Two transitions can lead to one status: the first is the one Jira lists first.
         if to.iter().all(|x| x["name"] != *name) {
             let category = t["to"]["statusCategory"]["key"].as_str().unwrap_or("new");
-            to.push(json!({"id": t["id"], "name": name, "category": category}));
+            let status = &t["to"]["id"];
+            to.push(json!({"id": t["id"], "statusId": status, "name": name, "category": category}));
         }
     }
     // A status with no category is not known to be To Do.

@@ -86,6 +86,7 @@ fn asks(call: &Call, live: &Sessions) -> Result<Vec<Ask>, ExitCode> {
                 .map_err(|_| usage("--after takes the next a tracker's entry gave"))?,
         ),
     };
+    let alone = tracker.is_some();
     Ok(chosen(tracker)
         .into_iter()
         .map(|tracker| Ask {
@@ -93,6 +94,7 @@ fn asks(call: &Call, live: &Sessions) -> Result<Vec<Ask>, ExitCode> {
             scope: scope.clone(),
             view: view.clone(),
             mine: call.values.given("mine"),
+            alone,
             after: after.clone(),
             only: call.values.given("with-session").then(|| {
                 let own = format!("{tracker}:");

@@ -3,6 +3,7 @@
 pub mod across;
 mod activity;
 pub mod clickup;
+mod columns;
 pub mod github;
 pub mod item;
 pub mod jira;

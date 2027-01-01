@@ -14,6 +14,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::sources::calls::{clickup, clickup_post, nullish, text_of};
 use crate::sources::fetch::{Got, Sources};
 use crate::sources::items::links::is_clickup_id as is_id;
+use crate::tickets::columns;
 use crate::tickets::jira::got;
 use crate::tickets::label::label;
 use crate::tickets::scope_id::{self, ScopeId};
@@ -411,7 +412,7 @@ pub fn read(src: &Sources, view: &Value, at: Option<&str>) -> Got<Value> {
                 })
                 .collect();
             let status = &t["status"];
-            let mut out = json!({"key": key_of(t), "summary": t["name"], "status": status["status"], "category": category(&status["type"])});
+            let mut out = json!({"key": key_of(t), "summary": t["name"], "status": status["status"], "statusId": status["status"], "category": category(&status["type"])});
             if let Some(color) = status["color"].as_str().filter(|c| !c.is_empty()) {
                 out["color"] = json!(color);
             }
@@ -914,36 +915,97 @@ pub fn assign(src: &Sources, key: &str, at: Option<&str>) -> Got<String> {
     Some(Ok(s(&user["name"]).to_owned()))
 }
 
+/// The `statuses` of a List, Folder or Space.
+fn statuses_ok(b: &Value) -> bool {
+    maybe(b, "statuses", |all| {
+        list_of(all, |x| {
+            x.is_object()
+                && text_of(x, "status")
+                && text_of(x, "type")
+                && x.get("orderindex")
+                    .is_some_and(|o| crate::shared::formats::js_json::number_value(o).is_finite())
+        })
+    })
+}
+
+/// The `statuses` of `place` in ClickUp's order: its groups, and the order index within one.
+fn ordered(place: &Value) -> Vec<&Value> {
+    let mut all: Vec<&Value> = place["statuses"].as_array().into_iter().flatten().collect();
+    let at = |x: &Value| {
+        let group = match s(&x["type"]) {
+            "open" => 0,
+            "done" => 2,
+            "closed" => 3,
+            _ => 1,
+        };
+        let order = crate::shared::formats::js_json::number_value(&x["orderindex"]);
+        (group, order)
+    };
+    all.sort_by(|a, b| {
+        at(a)
+            .partial_cmp(&at(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    all
+}
+
+/// The statuses of the List, Folder or Space `view` lists the tasks of, a saved view's being where
+/// it is kept; none for Everything. A status is told by its name, as a task's is.
+pub(super) fn columns(src: &Sources, view: &Value) -> Got<Option<Vec<Value>>> {
+    let mut kind = s(&view["kind"]);
+    let mut id = s(&view["id"]).to_owned();
+    if kind == "view" {
+        let path = format!("/v2/view/{id}");
+        let body = got!(clickup(src, &path, "ClickUp view", None, Value::is_object));
+        let parent = &body["view"]["parent"];
+        kind = match parent["type"].as_u64() {
+            Some(4) => "space",
+            Some(5) => "folder",
+            Some(6) => "list",
+            _ => "",
+        };
+        id = parent["id"]
+            .as_str()
+            .map_or_else(|| parent["id"].to_string(), str::to_owned);
+    }
+    if !["list", "folder", "space"].contains(&kind) || !is_id(&id) {
+        return Some(Ok(None));
+    }
+    let what = format!("ClickUp {kind} {id}'s statuses");
+    let path = format!("/v2/{kind}/{id}");
+    let place = got!(clickup(src, &path, &what, None, statuses_ok));
+    let of = |x: &Value| {
+        columns::of_status(
+            &x["status"],
+            &x["status"],
+            category(&x["type"]),
+            &x["color"],
+        )
+    };
+    let all: Vec<Value> = ordered(&place).into_iter().map(of).collect();
+    Some(Ok((!all.is_empty()).then_some(all)))
+}
+
 /// The row's `reachable`: task `key`'s status, and its List's, that one too, in ClickUp's order; `in` is the
 /// Workspace it was found in.
 pub fn reachable(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     let (found, workspace) = got!(task(src, key, at));
     let now = &found["status"];
-    let mut to: Vec<(f64, Value)> = Vec::new();
+    let mut to: Vec<Value> = Vec::new();
     if let Some(list) = found["list"]["id"].as_str().filter(|l| !l.is_empty()) {
         let path = format!("/v2/list/{list}");
         let what = format!("The List of {key}");
         let read = got!(clickup(src, &path, &what, None, |b| {
-            list_of(&b["statuses"], |x| {
-                x.is_object()
-                    && text_of(x, "status")
-                    && text_of(x, "type")
-                    && x.get("orderindex").is_some_and(|o| {
-                        crate::shared::formats::js_json::number_value(o).is_finite()
-                    })
-            })
+            b["statuses"].is_array() && statuses_ok(b)
         }));
-        for x in read["statuses"].as_array()? {
-            let order = crate::shared::formats::js_json::number_value(&x["orderindex"]);
+        for x in ordered(&read) {
             let mut status = json!({"name": x["status"], "category": category(&x["type"])});
             if x["color"].is_string() {
                 status["color"] = x["color"].clone();
             }
-            to.push((order, status));
+            to.push(status);
         }
     }
-    to.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let to: Vec<Value> = to.into_iter().map(|(_, status)| status).collect();
     Some(Ok(
         json!({"status": now["status"], "category": category(&now["type"]), "in": workspace, "to": to}),
     ))

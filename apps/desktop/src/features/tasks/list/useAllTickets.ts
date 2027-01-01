@@ -64,6 +64,8 @@ export function useAllTickets(ask: {
       ...listed,
       ...(pages?.tickets.filter((ticket) => first && !known.has(rowId(ticket))) ?? []),
     ],
+    /** The view's own columns, when one tracker alone said them. */
+    columns: first?.trackers.length === 1 ? first.trackers[0]?.columns : undefined,
     error: list.error,
     busy: list.busy,
     read: first,

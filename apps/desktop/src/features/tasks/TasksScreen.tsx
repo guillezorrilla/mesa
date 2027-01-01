@@ -10,6 +10,7 @@ import { useCommand } from '@/lib/calls/useCommand';
 import { useReadAt } from '@/lib/time/useReadAt';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import { TaskBoard } from './board/TaskBoard';
+import { groupingsOf } from './list/groupTickets';
 import { inStatus } from './list/inStatus';
 import { MoreTickets } from './list/MoreTickets';
 import { rowId } from './list/rowId';
@@ -82,6 +83,9 @@ export function TasksScreen(props: {
   const openedId = opened && rowId(opened);
   const selected = open ? openedId : undefined;
 
+  const groupings = groupingsOf(tracker);
+  // Another tracker may have been grouped by what this one does not have.
+  const grouping = filter.grouping in groupings ? filter.grouping : 'status';
   const move = useMoveTicket(list.place);
   const readAll = () => {
     return Promise.all([list.refresh(), scopes.refreshEverywhere(), sources.refresh()]);
@@ -91,6 +95,9 @@ export function TasksScreen(props: {
   const noRepos = github !== undefined && !github.error && github.scopes.length === 0;
   const more = trackers.some((entry) => entry.more);
   const read = trackers.filter((entry) => !neverConnected(entry, sources.data?.sources));
+  // A board whose tracker says its columns shows them with no ticket in them too.
+  const narrowed = words || withSession || (mine && !view);
+  const bare = list.columns && !narrowed && read.every((entry) => !entry.error);
   const undo = (label: string, onClick: () => void) => (
     <Button size="sm" variant="outline" onClick={onClick}>
       {label}
@@ -145,7 +152,8 @@ export function TasksScreen(props: {
         mine={mine}
         onMine={setMine}
         mineFixed={view !== undefined}
-        grouping={filter.grouping}
+        grouping={grouping}
+        groupings={groupings}
         onGrouping={filter.group}
         layout={filter.layout}
         onLayout={filter.layAs}
@@ -163,16 +171,26 @@ export function TasksScreen(props: {
         onConnected={readAll}
       />
       <div className="min-h-0 flex-1 overflow-auto">
-        {tickets.length > 0 && filter.layout === 'board' ? (
+        {filter.layout === 'board' && (tickets.length > 0 || bare) ? (
           <TaskBoard
+            // Each grouping folds its own.
+            key={grouping}
             tickets={tickets}
-            grouping={filter.grouping}
+            columns={list.columns}
+            grouping={grouping}
+            groupedBy={groupings[grouping]}
             opened={selected}
             onOpen={show}
             onMove={(ticket, to, own) => void move(ticket, to, own)}
           />
         ) : tickets.length > 0 ? (
-          <TaskList tickets={tickets} grouping={filter.grouping} opened={selected} onOpen={show} />
+          <TaskList
+            tickets={tickets}
+            grouping={grouping}
+            groupedBy={groupings[grouping]}
+            opened={selected}
+            onOpen={show}
+          />
         ) : list.trackers ? (
           <div className="grid h-4/5 border-t">
             <CenteredState {...empty} />
