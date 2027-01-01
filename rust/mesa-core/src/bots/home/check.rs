@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::automations::{holder::WAITING, to_bot};
-use crate::bots::{crew, store};
+use crate::bots::{checks, crew, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::{end::stop::put_to_sleep, input::send};
@@ -24,8 +24,11 @@ pub(crate) fn ask(
         let rule = &run["rule"]["name"];
         retire(call, name, rule)?;
         let brief = super::brief::check(&config, bot)?;
-        let prompt = format!("{brief}\n\n{text}");
-        let origin = json!({"rule": rule, "run": run["id"]});
+        let prompt = format!("{brief}\n\n{text}\n\n{}", checks::TOLD);
+        let mut origin = json!({"rule": rule, "run": run["id"]});
+        if checks::troubled(&crew::Crew::load(call)?, name, rule) {
+            origin["troubled"] = json!(true);
+        }
         let check = super::launch(call, config, bot, None, Some(origin))?;
         let id = super::id_of(&check.record);
         let mut asked = super::typed(call, super::input(call, check, false)?, &prompt, flags)

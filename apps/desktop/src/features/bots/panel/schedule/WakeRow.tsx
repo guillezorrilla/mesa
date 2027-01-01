@@ -7,6 +7,7 @@ import { SchedulerOffer } from '@/features/automations/scheduler/SchedulerStep';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
+import { inTrouble } from '../../checkResult';
 import { useBotsContext } from '../../useBots';
 import { HomeRow, RowValue } from '../home/HomeRow';
 import { costWords, runWords } from '../runWords';
@@ -40,7 +41,7 @@ export function WakeRow(props: {
   const [offering, setOffering] = useState(false);
   const id = useId();
   const now = useNow();
-  const failed = on && runs.last?.status === 'failed';
+  const failed = on && (runs.last?.status === 'failed' || inTrouble(runs.last?.checked));
   const off = useBotsContext()?.off;
   const shown = !!props.edit || !on || failed;
   const value = failed && !props.edit ? `Failed ${shortAgo(runs.last?.at ?? '', now)}` : props.when;

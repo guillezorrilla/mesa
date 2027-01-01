@@ -65,7 +65,7 @@ export function PhonePushSection() {
       <SettingRow
         icon={CircleCheck}
         title="Finished turns"
-        description="Push when a session finishes a turn, too. The phone can change this as well."
+        description="Push when a session finishes a turn or a bot's check has news, too. The phone can change this as well."
         htmlFor="phone-finished"
         keywords="phone push finished done turn"
         control={

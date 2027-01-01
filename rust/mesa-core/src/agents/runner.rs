@@ -23,6 +23,8 @@ pub struct Signal {
     pub doing: Option<String>,
     /// The turn is over; a message now starts the next one.
     pub turn_ended: bool,
+    /// What the agent said of a turn that ended because it failed.
+    pub failed: Option<String>,
     /// The process's running list price, when the agent says one.
     pub cost: Option<f64>,
     /// The conversation's id, when the agent picks it (Codex's thread, Antigravity's session).
@@ -775,6 +777,8 @@ fn claude_signal(e: &Value) -> Option<Signal> {
         "result" => Some(Signal {
             doing: Some("idle".into()),
             turn_ended: true,
+            failed: (e["isError"] == true)
+                .then(|| e["result"].as_str().unwrap_or_default().to_owned()),
             cost: defined(&e["costUsd"]).and_then(Value::as_f64),
             ..Signal::default()
         }),
@@ -799,10 +803,11 @@ fn codex_signal(e: &Value) -> Option<Signal> {
             ..Signal::default()
         })
     };
-    let ended = || {
+    let ended = |failed: bool| {
         Some(Signal {
             doing: Some("idle".into()),
             turn_ended: true,
+            failed: failed.then(|| e["error"].as_str().unwrap_or_default().to_owned()),
             ..Signal::default()
         })
     };
@@ -830,12 +835,12 @@ fn codex_signal(e: &Value) -> Option<Signal> {
             doing(&format!("waiting for permission: {what}"))
         }
         "server_request" => doing("waiting for an answer"),
-        "turn_completed" => ended(),
+        "turn_completed" => ended(e["status"] == "failed"),
         // A turn Codex refused never completes.
         "response"
             if e["ok"] != true && codex::starts_turn(e["method"].as_str().unwrap_or_default()) =>
         {
-            ended()
+            ended(true)
         }
         "turn_started" | "resolved" | "delta" | "item_started" => doing("working"),
         _ => None,

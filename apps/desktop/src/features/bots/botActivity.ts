@@ -10,6 +10,7 @@ import {
   reportedState,
   waitingForInput,
 } from '@mesa/core/browser';
+import { checkWords, inTrouble } from './checkResult';
 import { type BotSession, homeOf, threadsOf } from './useBots';
 import { since } from './when';
 
@@ -100,7 +101,11 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };
   if (working) return { ...of, state: 'working', line: `${working} working` };
   if (home && atWork(home)) return { ...of, state: 'working', line: 'Working' };
-  const failed = failure(home, workers, threads);
+  // A monitor that is off has no next check to clear what its last one said.
+  const watching = checks.filter(
+    ({ automation }) => !bot.paused && (bot.monitors?.includes(automation?.rule ?? '') ?? true),
+  );
+  const failed = failure(home, workers, threads, watching);
   if (failed) return { ...of, state: 'failed', line: failed };
   if (bot.paused)
     return { ...of, state: 'paused', line: `Paused since ${since(bot.paused.at, now)}` };
@@ -154,14 +159,17 @@ export const saysNow = (row: BotSession | undefined) =>
     ? row.progress.text
     : undefined;
 
-/** What failed: the chat itself, a worker the chat has said nothing since, or a Slack thread. */
+/** What failed: the chat itself, a worker or a check the chat has said nothing since, or a Slack thread. */
 function failure(
   home: BotSession | undefined,
   workers: readonly BotSession[],
   threads: readonly BotSession[],
+  checks: readonly BotSession[],
 ) {
   if (home?.lastState.state === 'failed') return doingNow(home) ?? 'Its chat failed';
   const handled = home?.lastReply?.at ?? '';
+  const check = checks.find(({ checked }) => inTrouble(checked) && (checked?.at ?? '') > handled);
+  if (check) return `${check.automation?.rule}: ${checkWords(check.checked)}`;
   const worker = workers
     .filter(
       (row) => reportedState(row) === 'failed' && (row.report?.at ?? row.lastState.at) > handled,

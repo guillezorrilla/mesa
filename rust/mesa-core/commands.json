@@ -1880,6 +1880,24 @@
       "example": "mesa bots usage scout --days 30"
     },
     {
+      "name": "bots checked",
+      "summary": "Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read",
+      "args": [
+        "text"
+      ],
+      "flags": {
+        "found": {
+          "type": "boolean",
+          "description": "It added or changed a finding"
+        },
+        "blocked": {
+          "type": "string",
+          "description": "A source it could not read, and the setup step"
+        }
+      },
+      "example": "mesa bots checked \"Read 4 builds on main, all passed\""
+    },
+    {
       "name": "bots remember",
       "summary": "Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out",
       "args": [

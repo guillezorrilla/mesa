@@ -121,6 +121,9 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         .iter()
         .map(|bot| crate::bots::advisor::advises::advising(&bots, bot, &projects))
         .collect();
+    let automations = crate::profile::context::path_of(call, "automations");
+    let mut monitors = crate::automations::rules::rules(std::path::Path::new(&automations))?;
+    monitors.retain(|r| r["enabled"] == true && r.get("monitor").is_some());
     let bots: Vec<Value> = bots
         .into_iter()
         .zip(weeks)
@@ -128,6 +131,11 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         .map(|(at, (bot, week))| {
             let mut bot = fields::settled(bot);
             bot["cost7dUsd"] = json!(week.map(crate::shared::formats::js_json::number));
+            bot["monitors"] = monitors
+                .iter()
+                .filter(|r| r["bot"] == bot["name"])
+                .map(|r| r["name"].clone())
+                .collect();
             if !advising[at].is_empty() {
                 bot["advising"] = json!(advising[at]);
             }
