@@ -12,6 +12,7 @@ use crate::shared::formats::schema::*;
 
 const HEADER: &str = "Mesa bot groups: change them with mesa bots groups set.";
 pub(crate) const NAME_CHARS: usize = 40;
+const TITLE_CHARS: usize = 60;
 /// Every turn of every member starts with the rules, so they are one short page.
 pub(crate) const RULES_CHARS: usize = 2_000;
 const MEMBERS: std::ops::RangeInclusive<usize> = 2..=5;
@@ -30,11 +31,32 @@ fn schema() -> S {
         // Of a team (bots/team), each bot's role by its id, and what all of it may spend in a week.
         ("team", opt(record(filled(200)))),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
+        // Who answers a post that names nobody: all of them, else the lead.
+        ("replies", opt(Enum(&["everyone"]))),
+        // Its chats after the first, whose id has no number (`chat_id`).
+        (
+            "chats",
+            opt(List(Box::new(obj(vec![
+                ("n", num(2.0, f64::MAX)),
+                ("at", text()),
+                ("title", opt(text())),
+            ])))),
+        ),
     ])))
 }
 
 pub(crate) fn list(call: &Call) -> Result<Vec<Value>, Failure> {
     crate::shared::formats::yaml_list::read(&file(call), &schema())
+}
+
+/// The id of chat `n` of the group `id`: each chat has its own messages, turns and sessions.
+fn chat_id(id: &str, n: &Value) -> String {
+    format!("{id}~{n}")
+}
+
+/// The group a chat's `id` is of.
+pub(crate) fn group_of(id: &str) -> &str {
+    id.split_once('~').map_or(id, |(group, _)| group)
 }
 
 fn position(groups: &[Value], named: &str) -> Result<usize, Failure> {
@@ -53,11 +75,75 @@ fn position(groups: &[Value], named: &str) -> Result<usize, Failure> {
     })
 }
 
-/// The group with the name or the id `named`.
+/// The group with the name or the id `named`; with the id of one of its later chats, the group under
+/// that id, so that its log, its turns and its sessions are that chat's.
 pub(crate) fn get(call: &Call, named: &str) -> Result<Value, Failure> {
-    let mut groups = list(call)?;
-    let at = position(&groups, named)?;
-    Ok(groups.swap_remove(at))
+    let groups = list(call)?;
+    if let Ok(at) = position(&groups, named) {
+        return Ok(groups[at].clone());
+    }
+    let group = &groups[position(&groups, group_of(named))?];
+    chats(group)
+        .into_iter()
+        .find(|chat| chat["id"] == named)
+        .ok_or_else(|| Failure::new("not_found", format!("no chat {named} in {}", group["name"])))
+}
+
+/// `group` once for each of its chats, under that chat's id, the first one first.
+pub(crate) fn chats(group: &Value) -> Vec<Value> {
+    let id = group_of(group["id"].as_str().unwrap_or_default());
+    let as_chat = |id: String| {
+        let mut chat = group.clone();
+        chat["id"] = json!(id);
+        chat
+    };
+    let later = group["chats"].as_array().into_iter().flatten();
+    std::iter::once(as_chat(id.to_owned()))
+        .chain(later.map(|chat| as_chat(chat_id(id, &chat["n"]))))
+        .collect()
+}
+
+/// Each chat of `group` as a list shows it: its id, its title once something was said, and its start.
+pub(crate) fn chat_rows(group: &Value) -> Vec<Value> {
+    let id = group_of(group["id"].as_str().unwrap_or_default());
+    let later = group["chats"].as_array().into_iter().flatten();
+    std::iter::once(json!({"id": id, "title": null, "at": null}))
+        .chain(later.map(|chat| {
+            json!({"id": chat_id(id, &chat["n"]), "title": chat.get("title"), "at": chat["at"]})
+        }))
+        .collect()
+}
+
+/// A new chat of the group `of`: the group under its id.
+pub(crate) fn start_chat(call: &Call, of: &str) -> Result<Value, Failure> {
+    let (group, n) = update(call, |groups| {
+        let at = position(groups, group_of(of))?;
+        let chats = groups[at]["chats"].as_array().cloned().unwrap_or_default();
+        let last = chats.iter().filter_map(|chat| chat["n"].as_u64()).max();
+        let n = json!(last.unwrap_or(1) + 1);
+        let chat = json!({"n": n, "at": crate::shared::state::now_iso()});
+        groups[at]["chats"] = chats.into_iter().chain([chat]).collect();
+        Ok((groups[at].clone(), n))
+    })?;
+    get(call, &chat_id(group["id"].as_str().unwrap_or_default(), &n))
+}
+
+/// Names the chat `group` is under by what was said first in it, when it has no title yet.
+pub(crate) fn title_chat(call: &Call, group: &Value, text: &str) -> Result<(), Failure> {
+    let id = group["id"].as_str().unwrap_or_default();
+    let Some((base, n)) = id.split_once('~') else {
+        return Ok(());
+    };
+    let first = text.lines().next().unwrap_or_default();
+    let title = crate::shared::text::untrusted::short(first, TITLE_CHARS);
+    update(call, |groups| {
+        let at = position(groups, base)?;
+        let chats = groups[at]["chats"].as_array_mut().into_iter().flatten();
+        for chat in chats.filter(|chat| chat["n"].to_string() == n && chat.get("title").is_none()) {
+            chat["title"] = json!(title.as_deref().unwrap_or("Chat"));
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn update<T>(
@@ -244,8 +330,21 @@ fn put(group: &mut Value, bots: &[Value], key: &str, value: &str) -> Result<(), 
             })?;
             group["budgetUsdPerWeek"] = json!(usd);
         }
+        "replies" => match value {
+            "everyone" => group["replies"] = json!(value),
+            "lead" => {
+                if let Some(group) = group.as_object_mut() {
+                    group.shift_remove("replies");
+                }
+            }
+            _ => {
+                return Err(Failure::usage(format!(
+                    "replies is lead or everyone, not {value}"
+                )));
+            }
+        },
         _ => {
-            let message = format!("set name, lead, members, rules or budget, not {key}");
+            let message = format!("set name, lead, members, rules, budget or replies, not {key}");
             return Err(Failure::usage(message));
         }
     }

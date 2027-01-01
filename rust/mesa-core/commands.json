@@ -1389,10 +1389,16 @@
     },
     {
       "name": "bots groups show",
-      "summary": "A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command",
+      "summary": "A group, by its name or id, or one of its chats by its id: its shared rules, the newest messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command",
       "args": [
         "group"
       ],
+      "flags": {
+        "count": {
+          "type": "string",
+          "description": "How many of the newest messages; default: 200"
+        }
+      },
       "example": "mesa bots groups show \"Launch crew\""
     },
     {
@@ -1420,7 +1426,7 @@
     },
     {
       "name": "bots groups set",
-      "summary": "Change a group's name, lead, members (a comma-separated list), rules (empty for none) or budget (dollars a week all of them share, 0 for none). A person's command",
+      "summary": "Change a group's name, lead, members (a comma-separated list), rules (empty for none), budget (dollars a week all of them share, 0 for none) or replies (lead or everyone: who answers a post that names nobody). A person's command",
       "args": [
         "group",
         "key",
@@ -1471,18 +1477,32 @@
       "flags": {
         "to": {
           "type": "string",
-          "description": "Bots of the group, a comma-separated list, or everyone; its lead without it"
+          "description": "Bots of the group, a comma-separated list, or everyone; without it who its replies setting says, the lead unless you changed it"
         }
       },
       "example": "mesa bots groups post \"Launch crew\" \"Are we ready?\" --to everyone"
     },
     {
       "name": "bots groups stop",
-      "summary": "Stop every turn in a group, and what waits for one. A person's command",
+      "summary": "Stop every turn in a chat of a group, and what waits for one, or those of one bot, which the others go on without. A person's command",
       "args": [
         "group"
       ],
+      "flags": {
+        "bot": {
+          "type": "string",
+          "description": "Stop this bot alone"
+        }
+      },
       "example": "mesa bots groups stop \"Launch crew\""
+    },
+    {
+      "name": "bots groups chat",
+      "summary": "Start a new chat in a group: its bots begin there with nothing said before, and its other chats stay. Its id, such as g1~2, stands for the group in show, post and stop. A person's command",
+      "args": [
+        "group"
+      ],
+      "example": "mesa bots groups chat \"Launch crew\""
     },
     {
       "name": "bots groups go",

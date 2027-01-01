@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{CLOSED, View, closed_at};
 use crate::bots::crew::Crew;
+use crate::bots::groups::store::group_of;
 use crate::bots::items;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -56,5 +57,6 @@ pub(crate) fn of(call: &Call, group: &Value, members: &[&Value]) -> Result<Work,
 fn added_in(crew: &Crew, item: &Value, id: &Value) -> bool {
     let by = items::findings::added_by(item);
     by.and_then(|by| crew.chat_of(by))
-        .is_some_and(|chat| chat["botGroup"] == *id)
+        .and_then(|chat| chat["botGroup"].as_str())
+        .is_some_and(|of| group_of(of) == group_of(id.as_str().unwrap_or_default()))
 }

@@ -173,6 +173,24 @@ pub(crate) fn stop(state: &mut Value) -> Vec<Value> {
     ran
 }
 
+/// The open turns of `bot` ended, which the group reads and goes on without: the turns that ran.
+pub(crate) fn stop_one(state: &mut Value, team: &Team, bot: &str) -> Vec<Value> {
+    let open = list(state, "turns").iter();
+    let open: Vec<Value> = (open.filter(|turn| turn["bot"] == bot && is_open(turn)))
+        .cloned()
+        .collect();
+    for id in open.iter().filter_map(|turn| turn["id"].as_str()) {
+        failed(state, team, id, "you stopped it");
+        // Not failed: what it still says is no answer.
+        if let Some(turn) = turn_mut(state, id) {
+            turn["state"] = json!("stopped");
+        }
+    }
+    open.into_iter()
+        .filter(|turn| turn["state"] != "waiting")
+        .collect()
+}
+
 /// Turns for the members that `text`, the answer of `turn`, asks: each comes back to the one that asked.
 fn ask(state: &mut Value, team: &Team, turn: &Value, text: &str) {
     // The last word at a limit asks nobody.
@@ -408,5 +426,18 @@ mod tests {
         is(&state, &[]);
         post(&mut state, &team(), &[], "Again");
         is(&state, &[("a", "post")]);
+    }
+
+    #[test]
+    fn with_one_bot_stopped_the_others_go_on_and_the_lead_still_sums_up() {
+        let mut state = empty();
+        post(&mut state, &team(), &EVERYONE, "Go");
+        let first = next(&state).unwrap()["id"].as_str().unwrap().to_owned();
+        turn_mut(&mut state, &first).unwrap()["state"] = json!("running");
+        assert_eq!(stop_one(&mut state, &team(), "b").len(), 1);
+        is(&state, &[("c", "post"), ("d", "post")]);
+        answer(&mut state, "Yes");
+        answer(&mut state, "Yes");
+        is(&state, &[("a", "final")]);
     }
 }

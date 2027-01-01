@@ -53,6 +53,7 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots goals reopen", "goal --id <goal> --state active"),
     ("bots goals resume", "goal --id <goal> --state active"),
     ("bots groups", ""),
+    ("bots groups chat", ""),
     ("bots groups create", ""),
     ("bots groups go", ""),
     ("bots groups post", ""),

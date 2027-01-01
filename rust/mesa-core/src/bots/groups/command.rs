@@ -12,9 +12,11 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, add_warning, say_data};
 use crate::shared::formats::schema::js_trim;
 
-/// The most messages a look at a group gives, the newest.
+/// How many messages a look at a group gives, the newest, unless it asks for another number.
 const SHOWN: usize = 200;
 const TEXT_CHARS: usize = 8_000;
+/// How much of its last message a list of the groups gives.
+const LAST_CHARS: usize = 120;
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {
@@ -39,10 +41,15 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             said(call, &now, "changed")
         }
         "bots groups remove" => remove(call),
+        "bots groups chat" => {
+            let chat = store::start_chat(call, call.arg("group"))?;
+            said(call, &chat, "started a new chat in")
+        }
         "bots groups post" => post(call),
         "bots groups stop" => {
             let group = store::get(call, call.arg("group"))?;
-            let (stopped, warnings) = turns::stop(call, &group)?;
+            let bot = call.values.value("bot");
+            let (stopped, warnings) = turns::stop(call, &group, bot)?;
             let mut data = json!({"group": group["id"], "stopped": stopped});
             let mut text = format!("stopped {stopped} turns in {}", name(&group));
             add_warning(&mut data, &mut text, joined(&warnings));
@@ -64,7 +71,10 @@ fn joined(warnings: &[String]) -> Option<String> {
 fn named(group: &Value, team: &Team) -> Value {
     let names: Vec<&str> = team.members.iter().map(|(_, name)| name.as_str()).collect();
     let lead = (!names.is_empty()).then(|| team.name(&team.lead));
-    json!({"id": group["id"], "name": group["name"], "members": names, "lead": lead,
+    let id = group["id"].as_str().unwrap_or_default();
+    json!({"id": store::group_of(id), "chat": id, "chats": store::chat_rows(group),
+        "name": group["name"], "members": names, "lead": lead,
+        "replies": group["replies"].as_str().unwrap_or("lead"),
         "rules": group.get("rules"), "budgetUsdPerWeek": group.get("budgetUsdPerWeek"),
         "team": group.get("team").is_some()})
 }
@@ -94,11 +104,23 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     let mut rows = Vec::new();
     for group in store::list(call)? {
         let team = store::team(&group, &all);
-        let state = log::read(call, &group)?;
         let mut row = named(&group, &team);
-        row["open"] = json!(open(&state, &team));
-        let last = state["messages"].as_array().and_then(|all| all.last());
-        row["lastAt"] = last.map_or(Value::Null, |message| message["at"].clone());
+        let (mut turns, mut last) = (Vec::new(), Value::Null);
+        for chat in store::chats(&group) {
+            let state = log::read(call, &chat)?;
+            turns.extend(open(&state, &team));
+            let newest = state["messages"].as_array().and_then(|all| all.last());
+            if let Some(said) = newest.filter(|m| m["at"].as_str() > last["at"].as_str()) {
+                let from = said["from"].as_str().unwrap_or_default();
+                let text = said["text"].as_str().unwrap_or_default();
+                last = json!({"at": said["at"], "chat": chat["id"],
+                    "text": crate::shared::text::untrusted::short(text, LAST_CHARS),
+                    "bot": team.members.iter().find(|(id, _)| id == from).map(|(_, name)| name)});
+            }
+        }
+        row["open"] = json!(turns);
+        row["lastAt"] = last["at"].clone();
+        row["last"] = last;
         rows.push(row);
     }
     let line = |row: &Value| {
@@ -131,7 +153,13 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let messages: Vec<Value> = all[all.len().saturating_sub(SHOWN)..]
+    let count = match call.values.value("count") {
+        None => SHOWN,
+        Some(text) => (text.parse().ok().filter(|n| *n > 0))
+            .ok_or_else(|| Failure::usage(format!("--count is a whole number, not {text}")))?,
+    };
+    let more = all.len() > count;
+    let messages: Vec<Value> = all[all.len().saturating_sub(count)..]
         .iter()
         .map(|message| {
             let mut message = message.clone();
@@ -154,9 +182,16 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
         .filter_map(|(id, _)| bots::by_id(&bots, &json!(id)))
         .collect();
     let work = crate::bots::items::view::group::of(call, &group, &members)?;
-    // With the older messages left out, what happened between those is too.
-    let since = messages.first().filter(|_| all.len() > SHOWN);
-    let since = since.and_then(|m| m["at"].as_str()).unwrap_or_default();
+    // With the older messages left out, what happened between those is too; what happened before a
+    // later chat was started is not of it.
+    let started = store::chat_rows(&group)
+        .into_iter()
+        .find(|chat| chat["id"] == group["id"])
+        .and_then(|chat| chat["at"].as_str().map(str::to_owned));
+    let first = messages.first().filter(|_| more);
+    let since = first.and_then(|m| m["at"].as_str()).or(started.as_deref());
+    let since = since.unwrap_or_default();
+    data["more"] = json!(more);
     let shown = |e: &&Value| e["at"].as_str().is_some_and(|at| at >= since);
     data["activity"] = work.activity.iter().filter(shown).cloned().collect();
     data["items"] = json!(work.items);
@@ -206,6 +241,10 @@ fn post(call: &Call) -> Result<ExitCode, Failure> {
             to.push(id);
         }
     }
+    if to.is_empty() && group["replies"] == "everyone" {
+        to = round::EVERYONE.to_vec();
+    }
+    store::title_chat(call, &group, text)?;
     let waits = log::change(call, &group, |state| {
         round::post(state, &team, &to, text);
         open(state, &team)
@@ -221,7 +260,7 @@ fn post(call: &Call) -> Result<ExitCode, Failure> {
 
 /// The group gone, with what was said in it; its members' chats are archived and their bots stay.
 fn remove(call: &Call) -> Result<ExitCode, Failure> {
-    let group = store::get(call, call.arg("group"))?;
+    let group = store::get(call, store::group_of(call.arg("group")))?;
     let warnings = removed(call, &group)?;
     let mut data = json!({"group": group["id"], "removed": true});
     let mut text = format!("removed {}", name(&group));
@@ -231,15 +270,22 @@ fn remove(call: &Call) -> Result<ExitCode, Failure> {
 
 /// `group` gone: what of it is still there.
 pub(crate) fn removed(call: &Call, group: &Value) -> Result<Vec<String>, Failure> {
-    let (_, mut warnings) = turns::stop(call, group)?;
+    let chats = store::chats(group);
+    let mut warnings = Vec::new();
+    for chat in &chats {
+        warnings.extend(turns::stop(call, chat, None)?.1);
+    }
     let crew = crate::bots::crew::Crew::load(call)?;
-    let own = |r: &&Value| r["botGroup"] == group["id"] && r.get("archivedAt").is_none();
+    let of = |r: &Value| chats.iter().any(|chat| chat["id"] == r["botGroup"]);
+    let own = |r: &&Value| of(r) && r.get("archivedAt").is_none();
     for id in crew.records().filter(own).filter_map(|r| r["id"].as_str()) {
         if let Err(failure) = crate::sessions::ops::archived(call, id) {
             warnings.push(format!("chat {id} is still there: {}", failure.message));
         }
     }
     store::remove(call, group["id"].as_str().unwrap_or_default())?;
-    log::remove(call, group)?;
+    for chat in &chats {
+        log::remove(call, chat)?;
+    }
     Ok(warnings)
 }

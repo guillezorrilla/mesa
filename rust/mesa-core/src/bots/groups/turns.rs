@@ -238,9 +238,32 @@ pub(crate) fn settled(call: &Call, group: &Value) -> Result<Value, Failure> {
     Ok(state)
 }
 
-/// Every turn of `group` stopped: how many.
-pub(crate) fn stop(call: &Call, group: &Value) -> Result<(usize, Vec<String>), Failure> {
-    let ran = log::change(call, group, round::stop)?;
+/// Every turn of `group` stopped, or those of the member named `bot`, which the others go on without:
+/// how many.
+pub(crate) fn stop(
+    call: &Call,
+    group: &Value,
+    bot: Option<&str>,
+) -> Result<(usize, Vec<String>), Failure> {
+    let ran = match bot {
+        None => log::change(call, group, round::stop)?,
+        Some(name) => {
+            let team = store::team(group, &bots::list(call)?);
+            let named = |(_, member): &&(String, String)| member.eq_ignore_ascii_case(name);
+            let (id, _) = (team.members.iter().find(named))
+                .ok_or_else(|| Failure::usage(format!("{name} is not in {}", group["name"])))?;
+            let (ran, waits) = log::change(call, group, |state| {
+                (
+                    round::stop_one(state, &team, id),
+                    round::next(state).is_some(),
+                )
+            })?;
+            if waits {
+                begin(call, group);
+            }
+            ran
+        }
+    };
     let mut warnings = Vec::new();
     for session in ran.iter().filter_map(|turn| turn["session"].as_str()) {
         if let Err(failure) = interrupt(call, session) {

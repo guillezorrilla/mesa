@@ -196,6 +196,37 @@ fn a_post_names_several_and_what_is_worked_on_there_shows_in_the_group() {
 }
 
 #[test]
+fn a_new_chat_starts_with_nothing_said_and_one_bot_can_be_stopped_alone() {
+    let live = crew();
+    post(&live, "First", &[]);
+    let first = turn(&live, "scout");
+    say(&live, &first, "Done.");
+    done(
+        &live,
+        &["groups", "set", "Launch crew", "replies", "everyone"],
+    );
+    let chat = done(&live, &["groups", "chat", "Launch crew"]);
+    let id = chat["chat"].as_str().unwrap();
+    assert!(id.ends_with("~2") && chat["id"] != *id, "{chat}");
+    done(&live, &["groups", "post", id, "Ready?\nAll of you"]);
+    let now = || done(&live, &["groups", "show", id]);
+    assert_eq!(now()["messages"][0]["to"], json!(["everyone"]));
+    assert_eq!(now()["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(words(&live).len(), 2);
+    done(&live, &["groups", "stop", id, "--bot", "reef"]);
+    let said = now();
+    assert_eq!(
+        said["messages"][1]["text"], "reef did not answer: you stopped it",
+        "{said}"
+    );
+    let row = &done(&live, &["groups"])["groups"][0];
+    assert_eq!(row["chats"][1]["title"], "Ready?");
+    assert_eq!(row["last"]["chat"], *id);
+    done(&live, &["groups", "remove", "Launch crew"]);
+    refused(&live, &["bots", "groups", "show", id], &[]);
+}
+
+#[test]
 fn only_a_shared_group_lets_a_bot_hand_its_item_to_another() {
     let live = crew();
     let (home, _) = chat(&live);
