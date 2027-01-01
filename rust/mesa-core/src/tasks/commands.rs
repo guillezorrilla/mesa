@@ -346,8 +346,22 @@ fn list_gates(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
 /// gates.ts `resolve`: open gate `id` resolved with one of its options, outside a Mesa window,
 /// and its task's coordinator told through a `gate` report (reports.ts `gateReport`).
 fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
-    let (id, option) = (call.arg("id"), js_trim(call.arg("option")));
-    let own_words = call.values.given("own-words") && !option.is_empty();
+    let own_words = call.values.given("own-words");
+    let gate = resolved(call, file, call.arg("id"), call.arg("option"), own_words)?;
+    let text = format!("{} resolved: {}", s(&gate["id"]), s(&gate["option"]));
+    Ok(say_data(call.json, &gate, &text))
+}
+
+/// Gate `id` resolved with `option`, which with `own_words` need be none of those it offers.
+pub(crate) fn resolved(
+    call: &Call,
+    file: &Path,
+    id: &str,
+    option: &str,
+    own_words: bool,
+) -> Result<Value, Failure> {
+    let option = js_trim(option);
+    let own_words = own_words && !option.is_empty();
     let profile = crate::profile::context::current(call);
     let sessions = crate::profile::context::path_of(call, "sessions");
     // callerOf: store.find of the window's record throws when it does not read.
@@ -405,8 +419,7 @@ fn resolve_gate(call: &Call, file: &Path) -> Result<ExitCode, Failure> {
     if let Some(coordinator) = coordinator {
         report_gate(call, &gate, &coordinator)?;
     }
-    let text = format!("{} resolved: {}", s(&gate["id"]), s(&gate["option"]));
-    Ok(say_data(call.json, &gate, &text))
+    Ok(gate)
 }
 
 /// reports-service `gate`: a pending `gate` report to `coordinator`, or the session that
@@ -434,7 +447,7 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
         "message": short(s(&gate["question"]), 2_000),
         "gate": id,
         "task": gate["task"],
-        "option": short(s(&gate["option"]), 80),
+        "option": short(s(&gate["option"]), 2_000),
     });
     let file = crate::profile::context::path_of(call, "reports");
     let added = crate::reports::ledger::change(Path::new(&file), |mut state| {

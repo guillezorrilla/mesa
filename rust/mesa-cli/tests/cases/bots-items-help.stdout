@@ -11,6 +11,8 @@ Subcommands:
   bots items reopen <id>             Open a closed item again with its history, when what it reported came back; a session says why
   bots items confirm <id>            Note that an open finding was seen again, with what was seen
   bots items unseen <id>             Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone
+  bots items comment <id> <text>     Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept
+  bots items hand <id>               Hand an open item over to another bot, which is woken, or to the person. Its links, comments and history stay; a worker on it goes on under the bot that started it, and its report settles the item and is passed on. A bot hands its items to the person
   bots items check <id>              Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command
   bots items snooze <id>             Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command
   bots items seen <id>               Mark what happened to an item as seen, so it is unread no more; a person's command
@@ -18,7 +20,8 @@ Subcommands:
 The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)
 
 Flags:
-  --all  Every closed item, not only the last 12
+  --all              Every closed item, not only the last 12
+  --search <string>  Only the items with each of these words in their number, title or texts, every closed one included
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

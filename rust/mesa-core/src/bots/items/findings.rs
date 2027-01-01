@@ -34,7 +34,7 @@ pub(crate) fn ready(call: &Call, mut tasks: Vec<Value>) -> Result<Vec<Value>, Fa
     {
         recognize(call, &Crew::load(call)?, &mut tasks, |_| true);
     }
-    tasks.retain(|t| t["itemKind"] != "finding");
+    tasks.retain(|t| t["itemKind"] != "finding" && !super::hand::is_persons(t));
     Ok(tasks)
 }
 

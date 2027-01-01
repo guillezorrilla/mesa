@@ -220,6 +220,10 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
             ));
         };
         let first = |key: &str| bot["paused"][key].as_array().filter(|a| !a.is_empty());
+        let to = match first("stopped") {
+            Some(_) => None,
+            None => first("waiting").and_then(|waiting| waiting[0]["to"].as_str()),
+        };
         let text = match (first("stopped"), first("waiting")) {
             (Some(stopped), _) => stop_note(since, stopped),
             (None, Some(waiting)) => held::as_typed(call, &waiting[0]),
@@ -245,7 +249,7 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
             resumes: true,
             ..Default::default()
         };
-        let asked = home::asked(call, name, &text, flags)?;
+        let asked = home::asked_in(call, name, to, &text, flags)?;
         session = json!(asked.session);
         warnings.extend(asked.sent.warning);
         let note = first("stopped").is_some();

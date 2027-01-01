@@ -1131,11 +1131,12 @@ Take one line out of a bot's memory, by its number in mesa bots show
 
 Example: `mesa bots forget scout 2`
 
-### `mesa bots items <name> [--all]`
+### `mesa bots items <name> [--all] [--search <string>]`
 
 The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)
 
 - `--all`: Every closed item, not only the last 12
+- `--search <string>`: Only the items with each of these words in their number, title or texts, every closed one included
 
 Example: `mesa bots items scout`
 
@@ -1212,6 +1213,27 @@ Example: `mesa bots items confirm 41 --reason "Build 913 fails the same way"`
 Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone
 
 Example: `mesa bots items unseen 41`
+
+### `mesa bots items comment <id> <text> [--yes] [--force]`
+
+Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept
+
+- `--yes`: Send it when the guardrail would ask first
+- `--force`: Send it past a guardrail block
+
+Example: `mesa bots items comment 41 "Use metres in the table too"`
+
+### `mesa bots items hand <id> [--to <string>] [--person] [--note <string>] [--yes] [--force]`
+
+Hand an open item over to another bot, which is woken, or to the person. Its links, comments and history stay; a worker on it goes on under the bot that started it, and its report settles the item and is passed on. A bot hands its items to the person
+
+- `--to <string>`: The bot that takes it
+- `--person`: The person takes it; no session of the bot starts it then
+- `--note <string>`: What whoever takes it should know
+- `--yes`: Send it when the guardrail would ask first
+- `--force`: Send it past a guardrail block
+
+Example: `mesa bots items hand 41 --to reef --note "The chart is yours"`
 
 ### `mesa bots items check <id>`
 

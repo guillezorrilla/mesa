@@ -774,10 +774,11 @@
 <li><code>--was &lt;string&gt;</code>: The whole line as it was read: refused when another stands there now</li>
 </ul>
 <p>Example: <code>mesa bots forget scout 2</code></p>
-<h3 id="mesa-bots-items"><code>mesa bots items &lt;name&gt; [--all]</code></h3>
+<h3 id="mesa-bots-items"><code>mesa bots items &lt;name&gt; [--all] [--search &lt;string&gt;]</code></h3>
 <p>The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)</p>
 <ul>
 <li><code>--all</code>: Every closed item, not only the last 12</li>
+<li><code>--search &lt;string&gt;</code>: Only the items with each of these words in their number, title or texts, every closed one included</li>
 </ul>
 <p>Example: <code>mesa bots items scout</code></p>
 <h3 id="mesa-bots-items-add"><code>mesa bots items add &lt;name&gt; &lt;title&gt; --done &lt;string&gt; [--deps &lt;string&gt;] [--next &lt;string&gt;]</code></h3>
@@ -829,6 +830,23 @@
 <h3 id="mesa-bots-items-unseen"><code>mesa bots items unseen &lt;id&gt;</code></h3>
 <p>Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone</p>
 <p>Example: <code>mesa bots items unseen 41</code></p>
+<h3 id="mesa-bots-items-comment"><code>mesa bots items comment &lt;id&gt; &lt;text&gt; [--yes] [--force]</code></h3>
+<p>Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept</p>
+<ul>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots items comment 41 &quot;Use metres in the table too&quot;</code></p>
+<h3 id="mesa-bots-items-hand"><code>mesa bots items hand &lt;id&gt; [--to &lt;string&gt;] [--person] [--note &lt;string&gt;] [--yes] [--force]</code></h3>
+<p>Hand an open item over to another bot, which is woken, or to the person. Its links, comments and history stay; a worker on it goes on under the bot that started it, and its report settles the item and is passed on. A bot hands its items to the person</p>
+<ul>
+<li><code>--to &lt;string&gt;</code>: The bot that takes it</li>
+<li><code>--person</code>: The person takes it; no session of the bot starts it then</li>
+<li><code>--note &lt;string&gt;</code>: What whoever takes it should know</li>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots items hand 41 --to reef --note &quot;The chart is yours&quot;</code></p>
 <h3 id="mesa-bots-items-check"><code>mesa bots items check &lt;id&gt;</code></h3>
 <p>Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command</p>
 <p>Example: <code>mesa bots items check 41</code></p>

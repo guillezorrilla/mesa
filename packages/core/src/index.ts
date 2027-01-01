@@ -39,7 +39,9 @@ export type {
   BotItems,
   FindingFix,
   FindingOutcome,
+  ItemCommented,
   ItemGroup,
+  ItemHanded,
   ItemNeed,
 } from './bots/items.js';
 export type {

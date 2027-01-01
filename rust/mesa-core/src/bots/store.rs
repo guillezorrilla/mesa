@@ -83,7 +83,13 @@ fn paused() -> S {
         ("what", Enum(&["turn", "worker"])),
         ("task", opt(text())),
     ]);
-    let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
+    let message = obj(vec![
+        ("text", text()),
+        ("from", opt(text())),
+        // The separate chat it is for; none for the Home.
+        ("to", opt(text())),
+        ("at", Time),
+    ]);
     obj(vec![
         ("at", Time),
         (

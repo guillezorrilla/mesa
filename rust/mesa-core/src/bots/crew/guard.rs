@@ -78,6 +78,18 @@ const PERSONS: &[(&str, &str)] = &[
 const MILESTONES: &str =
     "milestones <goal> '[{text: ..., measure: ..., target: ...}, {id: ..., state: ...}]'";
 
+/// Refuses work given to `bot` by a session: the person alone gives one bot's work to another.
+pub(crate) fn may_give(crew: &Crew, bot: &serde_json::Value) -> Result<(), Failure> {
+    if crate::profile::context::window_id().is_none() {
+        return Ok(());
+    }
+    let own = crew.caller_bot().unwrap_or("this session");
+    let other = bot["name"].as_str().unwrap_or_default();
+    Err(Failure::usage(format!(
+        "{own} cannot give work to {other}: only the person hands one bot's work to another"
+    )))
+}
+
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.
 pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     crate::bots::advisor::link::guard(call)?;

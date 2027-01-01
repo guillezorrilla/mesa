@@ -7,6 +7,7 @@ import {
   ListFilter,
   MoreHorizontal,
   RotateCcw,
+  Search,
   Settings,
 } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -36,6 +37,7 @@ export function PanelHeader(props: {
   work: BotWork;
   only: readonly ItemGroup[];
   onOnly: (only: readonly ItemGroup[]) => void;
+  onSearch: () => void;
   onSettings: () => void;
 }) {
   const now = useNow();
@@ -63,6 +65,7 @@ export function PanelHeader(props: {
         </p>
       </div>
       <div className="flex shrink-0 items-center">
+        <IconButton label="Find an item" icon={Search} onClick={props.onSearch} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <IconButton label="Filter groups" icon={ListFilter} active={only.length > 0} />

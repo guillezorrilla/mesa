@@ -8,31 +8,41 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
-use crate::cli::output::{fail, say_data, usage_error};
+use crate::cli::output::{Failure, say_data};
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
-    let json = call.json;
-    let id = call.one("question")?;
-    let answer = call.one("answer")?;
+    Some(
+        match replied(call, call.one("question")?, call.one("answer")?)? {
+            Ok((data, text)) => say_data(call.json, &data, &text),
+            Err(failure) => failure.answer(call.json),
+        },
+    )
+}
+
+/// The open question `id` answered with `answer`, and what is said of it.
+pub(crate) fn replied(
+    call: &Call,
+    id: &str,
+    answer: &str,
+) -> Option<Result<(Value, String), Failure>> {
     let reports = crate::profile::context::path(call, "reports")?;
     let file = Path::new(&reports);
     let state = match crate::reports::ledger::read(file)? {
         Ok(state) => state.unwrap_or(json!({})),
-        Err(message) => return Some(fail(json, "invalid_config", &message)),
+        Err(message) => return Some(Err(Failure::new("invalid_config", message))),
     };
     let questions = state["questions"].as_array().cloned().unwrap_or_default();
     let Some(asked) = questions.iter().find(|q| q["id"] == id) else {
         let message = format!("no question {id}; see mesa reports");
-        return Some(fail(json, "not_found", &message));
+        return Some(Err(Failure::new("not_found", message)));
     };
     if let Some(at) = asked["answeredAt"].as_str().filter(|a| !a.is_empty()) {
-        return Some(usage_error(
-            json,
-            &format!("question {id} was answered at {at}"),
-        ));
+        return Some(Err(Failure::usage(format!(
+            "question {id} was answered at {at}"
+        ))));
     }
     if crate::shared::formats::schema::js_trim(answer).is_empty() {
-        return Some(usage_error(json, "the answer is empty"));
+        return Some(Err(Failure::usage("the answer is empty")));
     }
     let sessions = crate::profile::context::path(call, "sessions")?;
     let dir = Path::new(&sessions);
@@ -52,7 +62,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
     if in_window && caller_id.as_deref() != Some(parent.as_str()) {
         let message =
             format!("question {id} is for session {parent}; only it, or a person, answers it");
-        return Some(usage_error(json, &message));
+        return Some(Err(Failure::usage(message)));
     }
     // Claimed first, under the lock, so two replies never both reach the worker.
     let answered = json!({
@@ -93,15 +103,14 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some((state, Some((question, report))))
     });
     let (question, report) = match claimed {
-        None => return Some(crate::profile::fresh::unchanged(file).answer(json)),
+        None => return Some(Err(crate::profile::fresh::unchanged(file))),
         Some(Ok(Some(claim))) => claim,
         Some(Ok(None)) => {
-            return Some(usage_error(
-                json,
-                &format!("question {id} was answered meanwhile"),
-            ));
+            return Some(Err(Failure::usage(format!(
+                "question {id} was answered meanwhile"
+            ))));
         }
-        Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),
+        Some(Err(message)) => return Some(Err(Failure::new("invalid_config", message))),
     };
     let prompt = format!("[mesa] answer to your question {id}:\n{answer}");
     let flags = crate::sessions::input::send::Flags {
@@ -115,7 +124,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             let mut text = format!("answered {id} in {child}");
             let mut data = data;
             crate::cli::output::add_warning(&mut data, &mut text, sent.warning);
-            return Some(say_data(json, &data, &text));
+            return Some(Ok((data, text)));
         }
         Err(refused) => refused,
     };
@@ -144,5 +153,5 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         Some((state, ()))
     });
     let crate::sessions::input::send::Refused::Failed(failure) = refused;
-    Some(failure.answer(json))
+    Some(Err(failure))
 }

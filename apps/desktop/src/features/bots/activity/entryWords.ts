@@ -7,9 +7,12 @@ import {
   type LucideIcon,
   MessageCircleQuestion,
   MessageCircleReply,
+  MessageSquare,
   MoveRight,
   Play,
+  Send,
 } from 'lucide-react';
+import { botLabel } from '../botName';
 import { MARKS } from '../panel/item/itemState';
 
 /** What happened to an item, as its timeline and its bot's chat have it. */
@@ -88,6 +91,22 @@ export function entryWords(entry: ItemEntry): {
       };
     case 'gate':
       return { icon: MessageCircleQuestion, parts: ['Asked you about', ITEM], said };
+    case 'comment':
+      return {
+        icon: MessageSquare,
+        parts: [entry.by === 'person' ? 'You commented on' : 'Noted on', ITEM],
+        said,
+      };
+    case 'handed':
+      return {
+        icon: Send,
+        parts: [
+          entry.by === 'person' ? 'You handed' : 'Handed',
+          ITEM,
+          `from ${botLabel(entry.fromBot ?? '')} to ${entry.bot ? botLabel(entry.bot) : 'you'}`,
+        ],
+        said,
+      };
     case 'decided':
       return { icon: MessageCircleReply, parts: ['You decided on', ITEM], said: entry.option };
   }

@@ -1,9 +1,11 @@
 import type { Bot, ItemGroup } from '@mesa/core';
+import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { Tabs } from 'radix-ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { PanelBody } from '@/features/sessions/pane/PanelBody';
+import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { cn } from '@/lib/utils';
 import { OpenItemContext } from '../activity/openItem';
 import { botLabel } from '../botName';
@@ -14,6 +16,7 @@ import { ChatsTab, type OpenRun } from './ChatsTab';
 import { DashboardTab, type Suggest } from './DashboardTab';
 import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
+import { ItemSearch } from './ItemSearch';
 import { ItemView } from './item/ItemView';
 import { PanelHeader } from './PanelHeader';
 import { PausedBanner } from './PausedBanner';
@@ -81,8 +84,24 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const sessions = bots.sessions.filter((each): each is BotSession => each.managed);
   const work = useBotWork(bot, sessions);
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
+  // Kept while an item it found is open, to go back to.
+  const [words, setWords] = useState<string>();
+  const field = useRef<HTMLInputElement>(null);
+  const find = () => {
+    setOver(undefined);
+    setWords((current) => current ?? '');
+    field.current?.select();
+  };
   return (
-    <PanelBody label={`${botLabel(bot.name)}'s panel`} className="@container">
+    <PanelBody
+      label={`${botLabel(bot.name)}'s panel`}
+      className="@container"
+      onKeyDown={(event) => {
+        if (!pressed(event, FIXED_SHORTCUTS.findItem)) return;
+        event.preventDefault();
+        find();
+      }}
+    >
       {bot.paused && (
         <PausedBanner
           bots={bots}
@@ -120,13 +139,28 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
               work={work}
               only={only}
               onOnly={setOnly}
+              onSearch={find}
               onSettings={() => setOver({ settings: 'all' })}
             />
             <TourCard work={work} suggest={props.suggest} />
+            {words !== undefined && (
+              <ItemSearch
+                name={bot.name}
+                words={words}
+                onWords={setWords}
+                inputRef={field}
+                onClose={() => {
+                  // The keyboard stays in the panel, where its keys work.
+                  field.current?.closest<HTMLElement>('[data-panel-body]')?.focus();
+                  setWords(undefined);
+                }}
+              />
+            )}
             <Tabs.Root
+              hidden={words !== undefined}
               value={tab}
               onValueChange={(next) => setTab(next as TabId)}
-              className="flex min-h-0 flex-1 flex-col"
+              className={cn('min-h-0 flex-1 flex-col', words === undefined && 'flex')}
             >
               <Tabs.List aria-label="Bot" className="flex shrink-0 gap-1 px-2.5 pb-1">
                 {TABS.map(([id, name]) => (

@@ -38,16 +38,17 @@ pub(crate) fn to_session(
     let record = record.into();
     match paused_home(call, &record)? {
         // Held, one to a Slack thread would reach the Home: the send refuses it.
-        Some(bot) if crate::bots::crew::is_home(&record) => hold(call, &bot, text, flags),
+        Some(bot) if crate::bots::crew::is_home(&record) => hold(call, &bot, None, text, flags),
         _ => Ok(None),
     }
 }
 
-/// `text` held for `bot` while it is paused, checked as a send checks it: its answer, or none when
-/// the bot is not paused and takes it now.
+/// `text` held for `bot` while it is paused, for its chat `to` or else its Home, checked as a send
+/// checks it: its answer, or none when the bot is not paused and takes it now.
 pub(crate) fn hold(
     call: &Call,
     bot: &Value,
+    to: Option<&str>,
     text: &str,
     flags: &Flags,
 ) -> Result<Option<Map<String, Value>>, Failure> {
@@ -84,6 +85,9 @@ pub(crate) fn hold(
     let mut message = json!({"text": typed, "at": crate::shared::state::now_iso()});
     if let Some(sender) = &sender {
         message["from"] = sender["id"].clone();
+    }
+    if let Some(to) = to {
+        message["to"] = json!(to);
     }
     let held = store::edit(call, &bot["id"], |kept| {
         let paused = kept.get_mut("paused")?;

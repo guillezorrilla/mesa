@@ -32,6 +32,12 @@ export function NeedAnswer(props: {
         />
       </div>
     );
+  if (need.kind === 'handed')
+    return (
+      <p className="whitespace-pre-wrap">
+        Handed over to you{need.text ? `: ${need.text}` : '. Mark it done, or hand it on.'}
+      </p>
+    );
   return (
     <div className="grid gap-2">
       <p className="font-medium">{need.gate.question}</p>

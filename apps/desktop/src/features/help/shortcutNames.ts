@@ -17,6 +17,7 @@ export const CUSTOM = Object.entries(LABELS).map(([key, label]) => ({
 export const PROJECT = [
   ['Go to file', FIXED_SHORTCUTS.goToFile],
   ['Filter the file tree', FIXED_SHORTCUTS.filterFiles],
+  ["Find an item in a bot's panel", FIXED_SHORTCUTS.findItem],
   ['Find in files', FIXED_SHORTCUTS.findInFiles],
   ['Start session from the goal box', FIXED_SHORTCUTS.startSession],
 ] as const;

@@ -90,6 +90,8 @@ fn home(view: &View, bot: &Value, body: &str, other: Vec<Value>) -> Value {
                 row["detail"] = first["gate"]["question"].clone();
             } else if first["kind"] == "question" {
                 row["detail"] = first["question"]["text"].clone();
+            } else if first["kind"] == "handed" {
+                row["detail"] = json!("Handed over to you");
             } else {
                 row["detail"] = json!(prompt(&first["state"]));
             }

@@ -77,7 +77,7 @@ pub(crate) fn ask(call: &Call) -> Result<ExitCode, Failure> {
 /// `text` typed into the Home of the bot `name`, or held while it is paused, and the answer.
 pub(crate) fn ask_text(call: &Call, name: &str, text: &str) -> Result<ExitCode, Failure> {
     let flags = send::flags(call);
-    if let Some(held) = held::hold(call, &store::get(call, name)?, text, &flags)? {
+    if let Some(held) = held::hold(call, &store::get(call, name)?, None, text, &flags)? {
         let said = held::said(name);
         return Ok(say_data(call.json, &held.into(), &said));
     }
@@ -152,6 +152,74 @@ pub(crate) fn asked(
     flags: send::Flags,
 ) -> Result<Asked, Failure> {
     typed(call, taking_input(call, name, None)?, text, flags)
+}
+
+/// `text` typed into the separate chat of the bot `name` that `chat` is or goes on as, while it is
+/// open; into the Home otherwise.
+pub(crate) fn asked_in(
+    call: &Call,
+    name: &str,
+    chat: Option<&str>,
+    text: &str,
+    flags: send::Flags,
+) -> Result<Asked, Failure> {
+    let crew = Crew::load(call)?;
+    let open = chat.and_then(|chat| crew.asker(name, chat));
+    let Some(chat) = open.filter(|r| crate::bots::crew::is_separate(r)) else {
+        return asked(call, name, text, flags);
+    };
+    let home = Home {
+        since: String::new(),
+        record: chat.as_object().cloned().unwrap_or_default(),
+        how: "open",
+        warning: None,
+    };
+    typed(call, home, text, flags)
+}
+
+/// What became of a message to a bot.
+pub(crate) struct Told {
+    /// The session it was typed in; none while it is held.
+    session: Option<String>,
+    /// `paused` or `hook`, while it waits.
+    waiting: Value,
+    pub warning: Option<String>,
+}
+
+impl Told {
+    /// As a command says it: where it went `as` what, and what it waits for.
+    pub(crate) fn data(&self, kind: &str) -> Value {
+        let mut data = json!({"as": kind, "session": self.session});
+        if self.waiting.is_string() {
+            data["waiting"] = self.waiting.clone();
+        }
+        data
+    }
+}
+
+/// `text` given to `bot` in its separate chat `chat`, else its Home; held for there while it is paused.
+pub(crate) fn tell(
+    call: &Call,
+    bot: &Value,
+    chat: Option<&str>,
+    text: &str,
+    flags: send::Flags,
+) -> Result<Told, Failure> {
+    if let Some(held) = held::hold(call, bot, chat, text, &flags)? {
+        return Ok(Told {
+            session: None,
+            waiting: held["waiting"].clone(),
+            warning: None,
+        });
+    }
+    let name = bot["name"].as_str().unwrap_or_default();
+    let asked = asked_in(call, name, chat, text, flags)?;
+    let waiting = asked.sent.result.get("waiting").cloned();
+    Ok(Told {
+        session: Some(asked.session),
+        waiting: waiting.unwrap_or_default(),
+        warning: asked.sent.warning,
+    })
 }
 
 /// `text` typed into `home`, as `taking_input` gave it.

@@ -63,6 +63,10 @@ fn item_entries(call: &Call, bot: &Value) -> Result<Vec<Value>, Failure> {
             if entry["kind"] == "state" && planned("from") && planned("to") {
                 continue;
             }
+            // The person's comment is a message of the chat already.
+            if entry["kind"] == "comment" && entry["by"] == activity::PERSON {
+                continue;
+            }
             entry["id"] = json!(format!("{}:{at}", item["number"]));
             entry["item"] = of.clone();
             all.push(entry);

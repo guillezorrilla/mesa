@@ -2020,6 +2020,10 @@
         "all": {
           "type": "boolean",
           "description": "Every closed item, not only the last 12"
+        },
+        "search": {
+          "type": "string",
+          "description": "Only the items with each of these words in their number, title or texts, every closed one included"
         }
       },
       "example": "mesa bots items scout"
@@ -2156,6 +2160,55 @@
         "id"
       ],
       "example": "mesa bots items unseen 41"
+    },
+    {
+      "name": "bots items comment",
+      "summary": "Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept",
+      "args": [
+        "id",
+        "text"
+      ],
+      "flags": {
+        "yes": {
+          "type": "boolean",
+          "description": "Send it when the guardrail would ask first"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Send it past a guardrail block"
+        }
+      },
+      "example": "mesa bots items comment 41 \"Use metres in the table too\""
+    },
+    {
+      "name": "bots items hand",
+      "summary": "Hand an open item over to another bot, which is woken, or to the person. Its links, comments and history stay; a worker on it goes on under the bot that started it, and its report settles the item and is passed on. A bot hands its items to the person",
+      "args": [
+        "id"
+      ],
+      "flags": {
+        "to": {
+          "type": "string",
+          "description": "The bot that takes it"
+        },
+        "person": {
+          "type": "boolean",
+          "description": "The person takes it; no session of the bot starts it then"
+        },
+        "note": {
+          "type": "string",
+          "description": "What whoever takes it should know"
+        },
+        "yes": {
+          "type": "boolean",
+          "description": "Send it when the guardrail would ask first"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Send it past a guardrail block"
+        }
+      },
+      "example": "mesa bots items hand 41 --to reef --note \"The chart is yours\""
     },
     {
       "name": "bots items check",
