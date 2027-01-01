@@ -38,7 +38,7 @@ pub(crate) fn ready(call: &Call, mut tasks: Vec<Value>) -> Result<Vec<Value>, Fa
     Ok(tasks)
 }
 
-pub(super) fn author<'a>(crew: &'a Crew, item: &Value) -> Option<&'a Value> {
+fn author<'a>(crew: &'a Crew, item: &Value) -> Option<&'a Value> {
     activity::entries(item)
         .iter()
         .find(|e| e["kind"] == "added")

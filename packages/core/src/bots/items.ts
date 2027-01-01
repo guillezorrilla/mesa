@@ -49,7 +49,7 @@ export type BotItem = {
   duplicateOf?: number;
   /** When a check last saw an open finding again, and what it saw. */
   confirmed?: { at: string; text: string };
-  /** How many checks since then did not, once they are enough to doubt it. */
+  /** How many checks looked since then and did not see it, once they are enough to doubt it. */
   unconfirmed?: number;
   /** Until when the person put the finding aside. */
   snoozedUntil?: string;

@@ -2022,7 +2022,7 @@
     },
     {
       "name": "bots items confirm",
-      "summary": "Note that an open finding was seen again, with what was seen; one that the last 3 checks of its rule did not confirm says so",
+      "summary": "Note that an open finding was seen again, with what was seen",
       "args": [
         "id"
       ],
@@ -2034,6 +2034,14 @@
         }
       },
       "example": "mesa bots items confirm 41 --reason \"Build 913 fails the same way\""
+    },
+    {
+      "name": "bots items unseen",
+      "summary": "Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots items unseen 41"
     },
     {
       "name": "bots items check",

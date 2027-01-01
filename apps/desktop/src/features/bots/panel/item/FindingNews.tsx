@@ -43,7 +43,7 @@ export function FindingNews({ item }: { item: BotItem }) {
           Last confirmed {stamp(confirmed.at, now)}: {confirmed.text}
         </p>
       )}
-      {unconfirmed && <p>The last {unconfirmed} checks did not confirm it. It may be gone.</p>}
+      {unconfirmed && <p>The last {unconfirmed} checks did not see it. It may be gone.</p>}
       {snoozedUntil && <p>Snoozed until {nextAt(snoozedUntil, now)}.</p>}
       {fix?.state === 'started' && (
         <p>

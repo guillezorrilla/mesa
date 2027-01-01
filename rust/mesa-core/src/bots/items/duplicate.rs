@@ -1,13 +1,13 @@
 //! A finding closed as a duplicate of another, which takes over its links and fixes.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{fix, label, link, position, recheck::open_finding};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 
 /// Where the finding `close --of` names is in `tasks`: another open one of the same bot.
-pub(super) fn other(tasks: &[Value], at: usize, call: &Call) -> Result<Option<usize>, Failure> {
+pub(super) fn other(tasks: &mut [Value], at: usize, call: &Call) -> Result<Option<usize>, Failure> {
     let Some(of) = call.values.value("of") else {
         return Ok(None);
     };
@@ -21,7 +21,7 @@ pub(super) fn other(tasks: &[Value], at: usize, call: &Call) -> Result<Option<us
             label(&tasks[into])
         )));
     }
-    open_finding(&tasks[into])?;
+    open_finding(call, &mut tasks[into])?;
     Ok(Some(into))
 }
 
@@ -32,6 +32,6 @@ pub(super) fn merge(tasks: &mut [Value], at: usize, into: usize) -> Result<(), F
         link(&mut tasks[into], of["url"].as_str().unwrap_or_default())?;
     }
     fix::take_over(&mut tasks[into], &from);
-    tasks[at]["duplicateOf"] = json!(tasks[into]["number"]);
+    tasks[at]["duplicateOf"] = tasks[into]["id"].clone();
     Ok(())
 }

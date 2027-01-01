@@ -106,13 +106,22 @@ pub(super) fn pending(item: &Value) -> bool {
     !is_closed(item) && fixes(item).iter().any(undecided)
 }
 
-/// The fixes of `from`, a duplicate of `item`, on `item` too.
+/// The fixes of `from`, a duplicate of `item`, on `item` too, but one that merged before `item` came
+/// back: it did not hold.
 pub(super) fn take_over(item: &mut Value, from: &Value) {
-    let same = |a: &Value, b: &Value| ["session", "url"].iter().all(|key| a[key] == b[key]);
-    let new = fixes(from)
-        .iter()
-        .filter(|f| !fixes(item).iter().any(|has| same(has, f)));
-    let all: Vec<Value> = new.chain(fixes(item)).cloned().collect();
+    let back = super::outcome::reopened(item).and_then(|e| e["at"].as_str());
+    let failed = |f: &Value| f["mergedAt"].as_str().is_some_and(|at| Some(at) < back);
+    let (mut all, mut kept) = (Vec::new(), fixes(item).to_vec());
+    for fix in fixes(from).iter().filter(|f| !failed(f)) {
+        let known = |k: &&mut Value| same(k, fix) || k["url"].is_string() && k["url"] == fix["url"];
+        match kept.iter_mut().find(known) {
+            // The one that knows its pull request says more.
+            Some(known) if known["url"].is_null() => *known = fix.clone(),
+            Some(_) => {}
+            None => all.push(fix.clone()),
+        }
+    }
+    all.append(&mut kept);
     if !all.is_empty() {
         item["fixes"] = json!(all);
     }

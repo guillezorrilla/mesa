@@ -1,4 +1,4 @@
-//! `mesa bots items add|set|link|fix|fixes|close|reopen|confirm|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
+//! `mesa bots items add|set|link|fix|fixes|close|reopen|confirm|unseen|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
@@ -152,10 +152,23 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             into.map_or(Ok(()), |into| duplicate::merge(tasks, at, into))
         }),
         "bots items reopen" => outcome::reopen(call),
-        "bots items confirm" => edit(call, |item, _| recheck::confirm(item, call.flag("reason"))),
+        "bots items confirm" => edit(call, |item, _| {
+            recheck::open_finding(call, item)?;
+            recheck::confirm(call, item)
+        }),
+        "bots items unseen" => {
+            let crew = Crew::load(call)?;
+            edit(call, |item, _| {
+                recheck::open_finding(call, item)?;
+                recheck::unseen(&crew, item)
+            })
+        }
         // The rest is the person's only: bots/crew/guard.rs.
         "bots items check" => recheck::check(call),
-        "bots items snooze" => edit(call, |item, _| snooze::set(item, call)),
+        "bots items snooze" => edit(call, |item, _| {
+            recheck::open_finding(call, item)?;
+            snooze::set(item, call)
+        }),
         "bots items seen" => edit(call, |item, _| {
             item["seen"] = json!(activity::entries(item).len());
             Ok(())

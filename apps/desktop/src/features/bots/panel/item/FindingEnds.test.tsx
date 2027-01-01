@@ -89,7 +89,7 @@ test.each<[string, Partial<BotItem>, string, string]>([
     'doubted',
     { unconfirmed: 3, confirmed: { at: AT, text: 'Run 8 failed' } },
     'State: Finding',
-    'The last 3 checks did not confirm it.',
+    'The last 3 checks did not see it.',
   ],
   [
     'a duplicate',
@@ -118,7 +118,7 @@ test('a fix in review is read again and shows in the list; a merged one is settl
 
 test('a doubted finding is checked again by its id, and the person is told where the answer comes', async () => {
   const { asked } = await show({ unconfirmed: 3 }, { 'bots items check': () => envelope({}) });
-  expect(group('Findings')?.textContent).toContain('Not confirmed by the last 3 checks');
+  expect(group('Findings')?.textContent).toContain('Not seen by the last 3 checks');
   await open();
   await click(button('Check again', named('Suggested next step')));
   expect(asked('bots items check')[0]).toEqual(expect.arrayContaining(['t-45']));
@@ -137,4 +137,16 @@ test('a finding is snoozed from its state, and waits in its own folded group', a
   expect(group('Snoozed')?.textContent).not.toContain('High water');
   await click(button('Snoozed', group('Snoozed') ?? document));
   expect(group('Snoozed')?.textContent).toContain('High water');
+});
+
+test('a duplicate opens the finding that covers it', async () => {
+  const { asked } = await show({
+    group: 'closed',
+    state: 'cancelled',
+    outcome: 'duplicate',
+    duplicateOf: 41,
+  });
+  await open();
+  await click(button('#41'));
+  expect(asked('bots items show').at(-1)).toEqual(expect.arrayContaining(['41']));
 });

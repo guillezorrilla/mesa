@@ -516,9 +516,18 @@ fn schema() -> S {
         // How a closed finding ended, and what fixes an open one (bots/items/outcome.rs, fix.rs).
         ("outcome", opt(Enum(crate::bots::items::outcome::NAMES))),
         ("fixes", opt(crate::bots::items::fix::schema())),
-        ("duplicateOf", opt(int(1.0, 9_007_199_254_740_991.0))),
-        // When a check last saw an open one, and until when the person put it aside.
+        // The id of the finding it repeats.
+        ("duplicateOf", opt(text())),
+        // When a check last saw an open one, how many looks since did not, and until when the
+        // person put it aside (bots/items/recheck.rs, snooze.rs).
         ("confirmed", opt(obj(vec![("at", Time), ("text", text())]))),
+        (
+            "unseen",
+            opt(obj(vec![
+                ("count", int(1.0, 9_007_199_254_740_991.0)),
+                ("run", text()),
+            ])),
+        ),
         ("snoozedUntil", opt(Time)),
         ("activity", opt(activity::schema())),
         ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),

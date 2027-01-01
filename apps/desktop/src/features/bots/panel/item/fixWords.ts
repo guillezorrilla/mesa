@@ -16,6 +16,6 @@ export function findingNote(
   if (fix?.state === 'merged') return 'Fix merged, waiting for a passing check';
   if (fix?.state === 'open') return `Fix in review: ${linkName(fix.url)}`;
   if (fix) return 'A session is fixing it';
-  if (unconfirmed) return `Not confirmed by the last ${unconfirmed} checks`;
+  if (unconfirmed) return `Not seen by the last ${unconfirmed} checks`;
   return cameBack && `Came back: ${cameBack.text}`;
 }

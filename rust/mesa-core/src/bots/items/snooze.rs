@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::recheck::{is_open_finding, open_finding};
+use super::recheck::is_open_finding;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::iso_ms;
@@ -13,7 +13,6 @@ const MOST_DAYS: i64 = 90;
 
 /// `mesa bots items snooze`.
 pub(super) fn set(item: &mut Value, call: &Call) -> Result<(), Failure> {
-    open_finding(item)?;
     let days = call.values.value("days");
     if call.values.given("off") == days.is_some() {
         return Err(Failure::usage("say --days <n> or --off"));

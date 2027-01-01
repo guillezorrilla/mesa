@@ -143,13 +143,7 @@ impl View {
             "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
             "unread": activity::unread(item)});
         for key in [
-            "reason",
-            "outcome",
-            "duplicateOf",
-            "follows",
-            "worker",
-            "nextStep",
-            "itemKind",
+            "reason", "outcome", "follows", "worker", "nextStep", "itemKind",
         ] {
             if let Some(value) = item.get(key) {
                 row[key] = value.clone();
@@ -157,6 +151,10 @@ impl View {
         }
         if group == "closed" {
             row["closedAt"] = closed_at(item);
+            let of = self.tasks.iter().find(|t| t["id"] == item["duplicateOf"]);
+            if let Some(of) = of {
+                row["duplicateOf"] = of["number"].clone();
+            }
         }
         if let Some(fix) = items::fix::standing(&self.crew, item) {
             row["fix"] = fix;
@@ -171,7 +169,7 @@ impl View {
             if let Some(confirmed) = item.get("confirmed") {
                 row["confirmed"] = confirmed.clone();
             }
-            if let Some(missed) = items::recheck::unconfirmed(&self.crew, item) {
+            if let Some(missed) = items::recheck::unconfirmed(item) {
                 row["unconfirmed"] = json!(missed);
             }
             if let Some(until) = items::snooze::until(item) {
@@ -210,7 +208,7 @@ fn line(row: &Value) -> String {
         line.push_str(&format!("  (snoozed until {until})"));
     }
     if let Some(missed) = row["unconfirmed"].as_u64() {
-        line.push_str(&format!("  (not confirmed by the last {missed} checks)"));
+        line.push_str(&format!("  (not seen by the last {missed} checks)"));
     }
     if row["fix"].is_object() {
         line.push_str(&format!("  ({})", items::fix::line(&row["fix"])));

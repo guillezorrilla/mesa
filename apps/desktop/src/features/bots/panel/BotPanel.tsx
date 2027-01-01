@@ -88,67 +88,69 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
           onChanged={work.refresh}
         />
       )}
-      {item ? (
-        <ItemView
-          key={item}
-          bots={bots}
-          work={work}
-          id={item}
-          onRun={props.onRun}
-          onBack={() => setItem(undefined)}
-        />
-      ) : (
-        <OpenItemContext value={setItem}>
-          <PanelHeader bots={bots} work={work} only={only} onOnly={setOnly} />
-          <TourCard work={work} suggest={props.suggest} />
-          <Tabs.Root
-            value={tab}
-            onValueChange={(next) => setTab(next as TabId)}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <Tabs.List
-              aria-label="Bot"
-              className="flex shrink-0 scroll-pr-8 gap-1 overflow-x-auto pr-8 pb-1 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {TABS.map(([id, name, Icon]) => (
-                <Tabs.Trigger
-                  key={id}
-                  value={id}
-                  // One cut off at the edge comes fully into view when picked.
-                  onClick={(event) =>
-                    event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-                  }
-                  className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset data-[state=active]:bg-picked data-[state=active]:font-medium data-[state=active]:text-foreground"
-                >
-                  <Icon aria-hidden className="size-4 shrink-0" />
-                  {name}
-                  {id === 'home' && work.waits.count > 0 && (
-                    <>
-                      <CountPill count={work.waits.count} />
-                      <span className="sr-only">
-                        {work.waits.count === 1 ? 'needs you' : 'need you'}
-                      </span>
-                    </>
-                  )}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-            <Tabs.Content
+      <OpenItemContext value={setItem}>
+        {item ? (
+          <ItemView
+            key={item}
+            bots={bots}
+            work={work}
+            id={item}
+            onRun={props.onRun}
+            onBack={() => setItem(undefined)}
+          />
+        ) : (
+          <>
+            <PanelHeader bots={bots} work={work} only={only} onOnly={setOnly} />
+            <TourCard work={work} suggest={props.suggest} />
+            <Tabs.Root
               value={tab}
-              className={cn('min-h-0 flex-1 overflow-y-auto outline-none', ABOVE_TOAST)}
+              onValueChange={(next) => setTab(next as TabId)}
+              className="flex min-h-0 flex-1 flex-col"
             >
-              {tab === 'home' && <HomeTab work={work} only={only} onRun={props.onRun} />}
-              {tab === 'goals' && <GoalsTab work={work} />}
-              {tab === 'schedule' && <ScheduleTab work={work} />}
-              {tab === 'chats' && (
-                <ChatsTab bots={bots} work={work} onRun={props.onRun} shownRun={props.shownRun} />
-              )}
-              {tab === 'connectors' && <ConnectorsTab work={work} />}
-              {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
-            </Tabs.Content>
-          </Tabs.Root>
-        </OpenItemContext>
-      )}
+              <Tabs.List
+                aria-label="Bot"
+                className="flex shrink-0 scroll-pr-8 gap-1 overflow-x-auto pr-8 pb-1 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {TABS.map(([id, name, Icon]) => (
+                  <Tabs.Trigger
+                    key={id}
+                    value={id}
+                    // One cut off at the edge comes fully into view when picked.
+                    onClick={(event) =>
+                      event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                    }
+                    className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset data-[state=active]:bg-picked data-[state=active]:font-medium data-[state=active]:text-foreground"
+                  >
+                    <Icon aria-hidden className="size-4 shrink-0" />
+                    {name}
+                    {id === 'home' && work.waits.count > 0 && (
+                      <>
+                        <CountPill count={work.waits.count} />
+                        <span className="sr-only">
+                          {work.waits.count === 1 ? 'needs you' : 'need you'}
+                        </span>
+                      </>
+                    )}
+                  </Tabs.Trigger>
+                ))}
+              </Tabs.List>
+              <Tabs.Content
+                value={tab}
+                className={cn('min-h-0 flex-1 overflow-y-auto outline-none', ABOVE_TOAST)}
+              >
+                {tab === 'home' && <HomeTab work={work} only={only} onRun={props.onRun} />}
+                {tab === 'goals' && <GoalsTab work={work} />}
+                {tab === 'schedule' && <ScheduleTab work={work} />}
+                {tab === 'chats' && (
+                  <ChatsTab bots={bots} work={work} onRun={props.onRun} shownRun={props.shownRun} />
+                )}
+                {tab === 'connectors' && <ConnectorsTab work={work} />}
+                {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
+              </Tabs.Content>
+            </Tabs.Root>
+          </>
+        )}
+      </OpenItemContext>
     </PanelBody>
   );
 }
