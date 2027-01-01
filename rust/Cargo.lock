@@ -1252,6 +1252,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "data-encoding",
+ "js-json",
  "mesa-core",
  "rcgen",
  "regex",
