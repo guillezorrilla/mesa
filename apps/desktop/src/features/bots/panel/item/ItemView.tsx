@@ -55,7 +55,7 @@ export function ItemView(props: {
         <Button
           size="sm"
           variant="ghost"
-          className="min-w-0 text-muted-foreground"
+          className="min-w-0 shrink text-muted-foreground"
           onClick={props.onBack}
         >
           <ArrowLeft aria-hidden />

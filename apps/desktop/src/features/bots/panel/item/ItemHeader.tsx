@@ -35,9 +35,7 @@ export function ItemHeader(props: { item: BotItemDetail; work: BotWork; state: R
         <span className="font-normal text-muted-foreground tabular-nums">#{item.number}</span>{' '}
         {headline}
       </h2>
-      {rest && (
-        <p className="text-pretty break-words leading-relaxed first-letter:uppercase">{rest}</p>
-      )}
+      {rest && <p className="text-pretty break-words leading-relaxed">{rest}</p>}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1">
         {props.state}
         <Muted size="xs">{added(item, props.work, now)}</Muted>
