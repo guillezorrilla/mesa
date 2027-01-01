@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useCopied } from '@/lib/bridge/useCopied';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { FixFinding } from './FixFinding';
 
 /** Ask by number only. Neither a title nor a proposed step is a trusted instruction. */
 export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
@@ -33,23 +34,30 @@ export function FindingStep({ item, bot }: { item: BotItemDetail; bot: Bot }) {
     <section aria-label="Suggested next step" className="space-y-2">
       <h3 className="font-medium">Suggested next step</h3>
       {step ? (
-        <>
-          <p className="whitespace-pre-wrap break-words">{step}</p>
+        <p className="whitespace-pre-wrap break-words">{step}</p>
+      ) : (
+        <Muted>
+          {asked
+            ? 'Suggestion requested. Check Home chat for the reply.'
+            : 'No suggestion yet. Ask in Home chat for advice only.'}
+        </Muted>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {/* In one place whatever is suggested meanwhile, so its open dialog stays. */}
+        {item.itemKind === 'finding' && item.group !== 'closed' && <FixFinding item={item} />}
+        {step ? (
           <Button size="xs" variant="outline" onClick={() => copy(step)}>
             {copied ? 'Copied' : 'Copy suggestion'}
           </Button>
-          {failed && <ErrorLine>Could not copy the suggestion.</ErrorLine>}
-        </>
-      ) : asked ? (
-        <Muted>Suggestion requested. Check Home chat for the reply.</Muted>
-      ) : (
-        <>
-          <Muted>No suggestion yet. Ask in Home chat for advice only.</Muted>
-          <Button size="xs" variant="outline" disabled={acting || !!bot.paused} onClick={ask}>
-            {bot.paused ? 'Resume bot to ask' : 'Ask for a suggestion'}
-          </Button>
-        </>
-      )}
+        ) : (
+          !asked && (
+            <Button size="xs" variant="outline" disabled={acting || !!bot.paused} onClick={ask}>
+              {bot.paused ? 'Resume bot to ask' : 'Ask for a suggestion'}
+            </Button>
+          )
+        )}
+      </div>
+      {step && failed && <ErrorLine>Could not copy the suggestion.</ErrorLine>}
     </section>
   );
 }

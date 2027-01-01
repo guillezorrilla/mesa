@@ -143,7 +143,7 @@ export function ItemView(props: {
               )}
             </header>
             <div className="space-y-4 p-4 text-sm">
-              {(item.group === 'findings' || item.nextStep) && (
+              {((item.itemKind === 'finding' && item.group !== 'closed') || item.nextStep) && (
                 <FindingStep key={id} item={item} bot={work.bot} />
               )}
               <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-2">

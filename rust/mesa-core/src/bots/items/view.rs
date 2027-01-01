@@ -277,7 +277,8 @@ pub(crate) fn show(call: &Call) -> Result<ExitCode, Failure> {
     let wanted = tasks[items::position(&tasks, id)?]["id"].clone();
     let view = View::load(call, |t| t["id"] == wanted)?;
     let item = &view.tasks[items::position(&view.tasks, id)?];
-    let bot = items::bot_of(call, item)?.map(|b| b["name"].clone());
+    let owner = items::bot_of(call, item)?;
+    let bot = owner.as_ref().map(|b| b["name"].clone());
     if let Some(own) = view.crew.caller_bot().filter(|own| bot != Some(json!(own))) {
         let message = format!(
             "{own}, a bot, cannot read another bot's items, and {} is one",
@@ -287,6 +288,9 @@ pub(crate) fn show(call: &Call) -> Result<ExitCode, Failure> {
     }
     let mut data = view.row(item);
     data["bot"] = json!(bot);
+    if let Some(project) = items::findings::fix_project(&view.crew, item, owner.as_ref()) {
+        data["fixProject"] = json!(project);
+    }
     let on = |dep: &Value| view.tasks.iter().find(|t| t["id"] == *dep);
     let deps = item["deps"].as_array().into_iter().flatten();
     data["dependencies"] = deps
