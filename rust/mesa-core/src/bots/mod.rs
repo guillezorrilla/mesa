@@ -11,6 +11,7 @@ pub mod goals;
 pub mod home;
 pub mod items;
 pub mod list;
+pub mod memory;
 pub mod note;
 pub mod proposals;
 pub mod record;

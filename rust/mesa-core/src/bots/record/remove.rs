@@ -49,6 +49,8 @@ pub(crate) fn removed(
         bots.remove(at);
         Ok(())
     })?;
+    let forgot = crate::bots::memory::log::forget(call, bot);
+    let mut warnings: Vec<String> = forgot.err().map(|e| e.message).into_iter().collect();
     advisor::overdue::pass_on(call);
     let path = note::path(name);
     let mut data = json!({"bot": bot, "note": path, "stopped": ids, "rulesDisabled": rules});
@@ -63,10 +65,12 @@ pub(crate) fn removed(
             text.push_str(&format!(", and its branch {branch} in the project"));
             data["worktree"] = json!({"removed": worktree, "branch": branch});
         }
-        Err(why) => {
-            text.push_str(&format!("\nwarning: {why}"));
-            data["warning"] = json!(why);
-        }
+        Err(why) => warnings.push(why),
+    }
+    if !warnings.is_empty() {
+        let why = warnings.join("\n");
+        text.push_str(&format!("\nwarning: {why}"));
+        data["warning"] = json!(why);
     }
     Ok((data, text))
 }

@@ -1,5 +1,6 @@
 import type { ItemGroup } from '@mesa/core';
 import {
+  Brain,
   CirclePause,
   CirclePlay,
   FileOutput,
@@ -34,6 +35,7 @@ export function PanelHeader(props: {
   work: BotWork;
   only: readonly ItemGroup[];
   onOnly: (only: readonly ItemGroup[]) => void;
+  onMemory: () => void;
 }) {
   const now = useNow();
   const { bots, work, only } = props;
@@ -105,6 +107,9 @@ export function PanelHeader(props: {
                 <CirclePause aria-hidden /> Pause
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onSelect={props.onMemory}>
+              <Brain aria-hidden /> Memory
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'fresh', name: bot.name })}>
               <RotateCcw aria-hidden /> Fresh start
             </DropdownMenuItem>

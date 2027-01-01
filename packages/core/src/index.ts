@@ -43,6 +43,13 @@ export type {
   ItemGroup,
   ItemNeed,
 } from './bots/items.js';
+export type {
+  BotMemory,
+  MemoryChange,
+  MemoryEvery,
+  MemoryLine,
+  MemoryTook,
+} from './bots/memory.js';
 export type { BotProposal, ProposalKind } from './bots/proposals.js';
 export type {
   BotDashboard,
