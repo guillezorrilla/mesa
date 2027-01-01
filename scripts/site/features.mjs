@@ -11,7 +11,7 @@ export const features = [
 
 Open **Bots** in the sidebar and choose **+**. Pick a template for CI failures, ticket triage or pull request review, or start with a goal. Choose a project and an agent. Try a specific goal such as "Keep station imports green and flag any new failures."
 
-In the first chat, review the milestones your bot proposes. Open **Home** to see which items need you, which are running and which are planned. Use **Goals** to check progress and **Schedule** to turn on a Heartbeat or a daily, weekly or monthly check-in.
+In the first chat, review the milestones your bot proposes. Open **Home** to see which items need you, which are running and which are planned. Use **Goals** to check progress. The gear opens the bot's settings: use **Schedule** there to turn on a Heartbeat or a daily, weekly or monthly check-in.
 
 ## Connect Slack
 

@@ -3,7 +3,7 @@ import type { SlackAsk, SlackStatus } from '@mesa/core';
 import { act } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { click, envelope, failure, fakePlatform, fill } from '@/lib/testing';
-import { button, named, openTab, showPanel } from '../../panelTesting';
+import { button, named, openPage, showPanel } from '../../panelTesting';
 import type { ConnectedSlack } from './slackWords';
 
 beforeEach(() => localStorage.clear());
@@ -70,7 +70,7 @@ async function show(
     },
     platform,
   );
-  await openTab('Connectors');
+  await openPage('Connectors');
   return {
     ...shown,
     sent,
@@ -108,6 +108,10 @@ const pick = (name: string) =>
     ),
   );
 
+/** The setup's Back, not the one of the settings behind it. */
+const back = () =>
+  button('Back', document.querySelector('[data-testid="slack-setup"]') ?? undefined);
+
 test('not connected: one step a page, each with its Slack page, and a name for an id', async () => {
   const given: (string | undefined)[] = [];
   const { asked, sent } = await show(
@@ -142,7 +146,7 @@ test('not connected: one step a page, each with its Slack page, and a name for a
   expect(link('OAuth')).toBe('https://api.slack.com/apps/A0COVE/oauth');
   await fill(input('bot token'), BOT);
   // Back keeps what was given.
-  await click(button('Back'));
+  await click(back());
   await click(submit());
   expect(input('bot token').value).toBe(BOT);
   await click(submit());
@@ -195,10 +199,10 @@ test("another workspace's bot token asks who they are again", async () => {
   await toBot();
   await click(submit());
   await pick('Wren');
-  await click(button('Back'));
+  await click(back());
   await click(submit());
   expect(submit()?.disabled).toBe(false);
-  await click(button('Back'));
+  await click(back());
   answer = () => envelope([{ id: 'U0TERN', name: 'Tern' }]);
   await click(submit());
   expect(page()).toBe('me');

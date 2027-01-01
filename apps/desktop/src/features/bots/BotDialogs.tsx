@@ -1,11 +1,12 @@
 import type { ProjectRow } from '@mesa/core';
 import { NewChatDialog } from './chats/NewChatDialog';
-import { EditBotDialog } from './edit/EditBotDialog';
 import { FreshBotDialog } from './FreshBotDialog';
 import { NewBotDialog } from './new/NewBotDialog';
+import { BotSettingsDialog } from './panel/settings/BotSettingsDialog';
 import { PauseBotDialog } from './pause/PauseBotDialog';
 import { PauseSeveralDialog } from './pause/PauseSeveralDialog';
 import { RemoveBotDialog } from './RemoveBotDialog';
+import { RenameBotDialog } from './RenameBotDialog';
 import { ExportBotDialog } from './share/ExportBotDialog';
 import { ImportBotDialog } from './share/ImportBotDialog';
 import { ProposeBotDialog } from './share/ProposeBotDialog';
@@ -31,7 +32,11 @@ export function BotDialogs(props: {
     );
   if (open.kind === 'import') return <ImportBotDialog bots={bots} projects={props.projects} />;
   if (open.kind === 'pause-several') return <PauseSeveralDialog bots={bots} />;
-  const bot = 'name' in open ? bots.named(open.name) : undefined;
+  if (open.kind === 'settings') {
+    const bot = bots.bots?.find(({ id }) => id === open.id);
+    return bot ? <BotSettingsDialog bots={bots} bot={bot} page={open.page} /> : null;
+  }
+  const bot = bots.named(open.name);
   if (!bot) return null;
   if (open.kind === 'remove') return <RemoveBotDialog bots={bots} bot={bot} />;
   if (open.kind === 'pause') return <PauseBotDialog bots={bots} bot={bot} />;
@@ -39,5 +44,5 @@ export function BotDialogs(props: {
   if (open.kind === 'chat') return <NewChatDialog bots={bots} bot={bot} />;
   if (open.kind === 'export') return <ExportBotDialog bots={bots} bot={bot} />;
   if (open.kind === 'propose') return <ProposeBotDialog bots={bots} bot={bot} />;
-  return <EditBotDialog bots={bots} projects={props.projects} name={bot.name} />;
+  return <RenameBotDialog bots={bots} bot={bot} />;
 }

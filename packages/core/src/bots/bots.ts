@@ -33,6 +33,8 @@ export type Bot = {
   /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;
   showInSessions: boolean;
+  /** Its notices stay unread in the Inbox with no banner, sound or phone push. */
+  muted: boolean;
   /** The advisor it and its sessions ask and check with (CONTEXT.md, Advisor). */
   advisor?: string;
   /** What that advisor checks; both when it does not say. */

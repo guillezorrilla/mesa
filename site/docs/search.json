@@ -157,7 +157,7 @@
   {
     "title": "Bots and Slack / Give your bot a job",
     "href": "/docs/bots#give-your-bot-a-job",
-    "text": "Give your bot a job Open Bots in the sidebar and choose +. Pick a template for CI failures, ticket triage or pull request review, or start with a goal. Choose a project and an agent. Try a specific goal such as \"Keep station imports green and flag any new failures.\" In the first chat, review the milestones your bot proposes. Open Home to see which items need you, which are running and which are planned. Use Goals to check progress and Schedule to turn on a Heartbeat or a daily, weekly or monthly check-in."
+    "text": "Give your bot a job Open Bots in the sidebar and choose +. Pick a template for CI failures, ticket triage or pull request review, or start with a goal. Choose a project and an agent. Try a specific goal such as \"Keep station imports green and flag any new failures.\" In the first chat, review the milestones your bot proposes. Open Home to see which items need you, which are running and which are planned. Use Goals to check progress. The gear opens the bot's settings: use Schedule there to turn on a Heartbeat or a daily, weekly or monthly check-in."
   },
   {
     "title": "Bots and Slack / Connect Slack",
@@ -197,7 +197,7 @@
   {
     "title": "Connect Slack / Create your Slack app",
     "href": "/docs/slack#create-your-slack-app",
-    "text": "Create your Slack app On the Mac that will receive requests, open the bot's Connectors tab. Choose Connect beside Slack. Select Open Slack, sign in to the right workspace and create the app from the manifest. If the page is empty, expand the fallback in Mesa and paste the manifest. Create an app-level token with connections:write. Copy it into Mesa. Follow the setup step for messages received while your Mac sleeps. Install the app to the workspace. Paste the bot token from OAuth & Permissions into Mesa. Tokens stay in the Mac's Keychain. Keep them out of conversations and shell history. Copy your member ID from your Slack profile. Identify yourself in the setup and invite the app to the channel."
+    "text": "Create your Slack app On the Mac that will receive requests, open the bot's settings with the gear, then Connectors. Choose Connect beside Slack. Select Open Slack, sign in to the right workspace and create the app from the manifest. If the page is empty, expand the fallback in Mesa and paste the manifest. Create an app-level token with connections:write. Copy it into Mesa. Follow the setup step for messages received while your Mac sleeps. Install the app to the workspace. Paste the bot token from OAuth & Permissions into Mesa. Tokens stay in the Mac's Keychain. Keep them out of conversations and shell history. Copy your member ID from your Slack profile. Identify yourself in the setup and invite the app to the channel."
   },
   {
     "title": "Connect Slack / Send a test mention",
@@ -227,7 +227,7 @@
   {
     "title": "Goals and schedules / Schedule a check-in",
     "href": "/docs/goals#schedule-a-check-in",
-    "text": "Schedule a check-in Open Schedule with an active goal. A heartbeat takes the next step. A daily check-in reads milestones, a weekly one writes a report and a monthly one reviews goals. Choose the smallest schedule that can catch the problem in time. Use an automation to run a specific prompt on an event instead. Check that the machine is awake when a run is due."
+    "text": "Schedule a check-in With an active goal, open the bot's settings with the gear, then Schedule. A heartbeat takes the next step. A daily check-in reads milestones, a weekly one writes a report and a monthly one reviews goals. Choose the smallest schedule that can catch the problem in time. Use an automation to run a specific prompt on an event instead. Check that the machine is awake when a run is due."
   },
   {
     "title": "Goals and schedules / Watch the budget",
@@ -1657,7 +1657,7 @@
   {
     "title": "CLI reference / mesa bots set",
     "href": "/docs/cli#mesa-bots-set",
-    "text": "mesa bots set <name> [pairs...] [--check] [--widen] Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode --check: Change nothing: say when each change would apply, and which need --widen --widen: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen Example: mesa bots set scout maxWorkers 2 workerModel sonnet"
+    "text": "mesa bots set <name> [pairs...] [--check] [--widen] Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode --check: Change nothing: say when each change would apply, and which need --widen --widen: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen Example: mesa bots set scout maxWorkers 2 workerModel sonnet"
   },
   {
     "title": "CLI reference / mesa bots remove",
@@ -3697,7 +3697,7 @@
   {
     "title": "CLI reference / mesa search",
     "href": "/docs/cli#mesa-search",
-    "text": "mesa search [words...] [--sessions] Find places, actions, settings, projects, and sessions, best match first --sessions: Only sessions, open ones waiting on you first: the app session switcher Example: mesa search lantern"
+    "text": "mesa search [words...] [--sessions] Find places, actions, settings, projects, bots, and sessions, best match first --sessions: Only sessions, open ones waiting on you first: the app session switcher Example: mesa search lantern"
   },
   {
     "title": "CLI reference / send",

@@ -83,7 +83,7 @@ Home lists the latest check for each rule. Chats lists previous runs. In `mesa a
 
 ## Edit a monitor
 
-In **Edit bot**, look under **Schedule and connectors** for the source and timing. Choose **Edit monitor** to change sources, scope, connection, response, schedule or permission. Choose **Edit schedule** to go straight to timing on a saved monitor. Schedule controls save separately from the bot settings. Switching an existing source to **Read status first** requires the scoped credential described above.
+Open the bot's settings with the gear in its panel, then **Schedule**, and expand the monitor to see its source and timing. Choose **Edit monitor** to change sources, scope, connection, response, schedule or permission. Choose **Edit schedule** to go straight to timing on a saved monitor. Switching an existing source to **Read status first** requires the scoped credential described above.
 
 ## Add another monitor
 

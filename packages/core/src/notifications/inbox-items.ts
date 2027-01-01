@@ -29,6 +29,8 @@ export type InboxItem = {
     | 'cleanup'
     /** The profile's Company library has a new version; `detail` is what changed, from whom. */
     | 'library';
+  /** It is of a muted bot: no banner, sound or phone push. */
+  muted?: true;
   title: string;
   /**
    * What a session's notice calls it: its card's title (sessionTitle), else `Session <id>`. Read

@@ -1,17 +1,16 @@
 // @vitest-environment happy-dom
 
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
-  choose,
   click,
   fill,
+  itemGroups,
   managedRow,
-  NO_RUNS,
-  PROJECTS,
-  pick,
   press,
   testBot,
   testBotDetail,
+  testItem,
 } from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
 import { button, named, settled, show } from './botsFixture';
@@ -256,216 +255,109 @@ test('bots that cannot be read leave their sessions under Projects', async () =>
   ).toBe('2');
 });
 
-test('Edit bot shows the saved connector and schedule and opens its monitor without losing a draft', async () => {
-  const rule = {
-    ...NO_RUNS,
-    name: 'Nightly tests',
-    bot: scout.name,
-    project: 'lantern-cove',
-    enabled: false,
-    when: 'cron' as const,
-    cron: '0 9 * * *',
-    run: 'ask' as const,
-    prompt: 'Check failures',
-    guardrail: 'allow' as const,
-    monitor: {
-      source: 'Bitrise',
-      scope: 'harbor/ios',
-      server: 'builds',
-      response: 'investigate' as const,
-    },
-  };
-  const { byTestId, asked } = await show([scout], [home], {
-    'bots show': () => envelope(testBotDetail(scout, { rules: [rule] })),
-    'bots reports': () => envelope([]),
-    projects: () => envelope(PROJECTS),
-    'automations edit': () => envelope(rule),
-    'bots set': () => envelope({ changes: [], widens: [] }),
-  });
+/** What a menu of Scout's row offers. */
+const offers = () =>
+  [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim());
+const OFFERS = [
+  'Open chat',
+  'New chat',
+  'Pause',
+  'Mute notifications',
+  'Mark unread',
+  'Rename',
+  'Settings',
+  'Fresh start',
+  'Remove',
+];
+
+test("a row's menu and its right click offer the same", async () => {
+  const { byTestId } = await show([scout], [home]);
   await press(named('More actions for Scout'), 'Enter');
-  await click(button('Edit bot'));
-  const dialog = byTestId('edit-bot-dialog')[0];
-  expect(button('Edit schedule')).toBeDefined();
-  expect(button('Goals (0)')).toBeDefined();
-  expect(button('Who can ask')).toBeDefined();
-  expect(dialog?.textContent).toContain('Bitrise · builds · harbor/ios');
-  expect(dialog?.textContent).toContain('Every day at 09:00');
-  await click(dialog?.querySelector<HTMLElement>('button[title="Nightly tests"]') ?? undefined);
-  expect(button('Run now')?.getAttribute('type')).toBe('button');
-  await fill('bot-purpose', 'Keep my draft');
-  await click(button('Goals (0)'));
-  expect(byTestId('bot-work')[0]?.textContent).toContain('No goal yet');
-  await click(byTestId('close-bot-work')[0]);
-  await click(button('Edit monitor'));
-  expect((document.getElementById('monitor-server') as HTMLSelectElement).value).toBe('builds');
-  expect(named('Check method for Bitrise')).toBeTruthy();
-  await fill('monitor-scope', 'harbor/android');
-  await click(byTestId('monitor-submit')[0]);
-  await click(byTestId('monitor-submit')[0]);
-  await click(byTestId('monitor-submit')[0]);
-  const saved = asked('automations edit')[0]?.find((arg) => arg.startsWith('{'));
-  expect(JSON.parse(saved ?? '{}')).toMatchObject({
-    enabled: false,
-    cron: rule.cron,
-    monitor: { ...rule.monitor, scope: 'harbor/android' },
+  expect(offers()).toEqual(OFFERS);
+  await press(document.activeElement as HTMLElement, 'Escape');
+  await act(async () => {
+    byTestId('sidebar-bot')[0]?.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 80 }),
+    );
   });
-  expect((document.getElementById('bot-purpose') as HTMLTextAreaElement).value).toBe(
-    'Keep my draft',
-  );
-  expect(asked('bots set').every((args) => args.includes('--check'))).toBe(true);
+  expect(offers()).toEqual(OFFERS);
 });
 
-test('Edit bot saves what changed once, marks what waits, and asks for a yes before it widens', async () => {
-  const { byTestId, asked } = await show([scout], [home], {
-    'bots set': (args) => {
-      const widens = args.includes('trust') ? ['permissionMode'] : [];
-      const changes = [
-        { key: 'model', applies: 'next-session' },
-        ...(args.includes('trust') ? [{ key: 'permissionMode', applies: 'now' }] : []),
-      ];
-      return args.includes('--check')
-        ? envelope({ changes, widens })
-        : envelope({ ...scout, changes, receipt: null });
-    },
+test('a paused, muted and unread bot is offered the way back from each', async () => {
+  const bot = { ...scout, muted: true, paused: { at: '2026-12-15T09:00:00.000Z', waiting: [] } };
+  const { asked, byTestId } = await show([bot], [{ ...home, unread: true }], {
+    'bots set': () => envelope({ ...bot, changes: [], widens: [], receipt: null }),
   });
+  expect(byTestId('sidebar-bot')[0]?.querySelector('[aria-label="Muted"]')).not.toBeNull();
   await press(named('More actions for Scout'), 'Enter');
-  await click(button('Edit bot'));
-  const save = () => byTestId('edit-bot-save')[0] as HTMLButtonElement;
-  expect((document.getElementById('bot-purpose') as HTMLTextAreaElement).value).toBe(
-    'Keeps CI on main green.',
-  );
-  expect(save().disabled).toBe(true);
-  await pick(document.getElementById('bot-model'), 'Sonnet 9.1');
-  await settled();
-  expect(
-    byTestId('edit-bot-dialog')[0]?.textContent?.match(/Waits for its next session/g),
-  ).toHaveLength(1);
-  expect(save().disabled).toBe(false);
-  await click(button('Trust'));
-  expect(save().disabled).toBe(true);
-  await settled();
-  expect(byTestId('bot-widens')[0]?.textContent).toContain(
-    'Scout and its workers will stop asking you',
-  );
-  expect(save().disabled).toBe(true);
-  await click(
-    byTestId('bot-widens')[0]?.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined,
-  );
-  await click(save());
-  expect(asked('bots set --widen')).toEqual([
-    [
-      '--json',
-      'bots',
-      'set',
-      '--widen',
-      '--',
-      'scout',
-      'model',
-      'sonnet',
-      'permissionMode',
-      'trust',
-    ],
-  ]);
-  expect(asked('bots set --').filter((args) => !args.includes('--check'))).toHaveLength(1);
-  expect(byTestId('edit-bot-dialog')).toHaveLength(0);
+  expect(offers().slice(2, 5)).toEqual(['Resume', 'Unmute notifications', 'Mark read']);
+  await click(button('Unmute notifications'));
+  expect(asked('bots set')).toEqual([['--json', 'bots', 'set', '--', 'scout', 'muted', 'false']]);
 });
 
-test('Read only says that the bot answers without a yes', async () => {
-  const { byTestId } = await show([scout], [home], {
-    'bots set': () =>
-      envelope({
-        changes: [{ key: 'permissionMode', applies: 'next-session' }],
-        widens: ['permissionMode'],
-      }),
-  });
-  await press(named('More actions for Scout'), 'Enter');
-  await click(button('Edit bot'));
-  await click(button('Read only'));
-  await settled();
-  expect(byTestId('bot-widens')[0]?.textContent).toContain('Scout will answer without asking you');
-});
-
-test('a change the CLI refuses says why and cannot be saved', async () => {
-  const { byTestId } = await show([scout], [], {
+test('Rename says why a name cannot be, and keeps what was typed', async () => {
+  const { byTestId, asked } = await show([scout], [], {
     'bots set': () => failure('there is a bot named tide already'),
   });
   await press(named('More actions for Scout'), 'Enter');
-  await click(button('Edit bot'));
-  await fill('bot-name', 'Tide');
-  await settled();
-  expect(byTestId('edit-bot-dialog')[0]?.textContent).toContain(
+  await click(button('Rename'));
+  await fill('rename-bot-name', 'Tide');
+  await click(byTestId('rename-bot')[0]);
+  expect(asked('bots set')).toEqual([['--json', 'bots', 'set', '--', 'scout', 'name', 'tide']]);
+  expect(byTestId('rename-bot-dialog')[0]?.textContent).toContain(
     'there is a bot named tide already',
   );
-  expect((byTestId('edit-bot-save')[0] as HTMLButtonElement).disabled).toBe(true);
 });
 
-test('Edit bot picks an advisor and what it checks, once a bot is one', async () => {
-  const advisor = testBot('harbour-advisor', { advisorLines: 400 });
-  const { asked, byTestId } = await show([scout, advisor], [], {
-    'bots set': () =>
-      envelope({ ...scout, changes: [{ key: 'advisor', applies: 'next-session' }], widens: [] }),
-  });
-  await press(named('More actions for Scout'), 'Enter');
-  await click(button('Edit bot'));
-  expect(byTestId('advisor-checks')).toHaveLength(0);
-  await choose(document.getElementById('bot-advisor') ?? undefined, 'harbour-advisor');
-  await choose(byTestId('advisor-checks')[0], 'plan');
-  await settled();
-  await click(byTestId('edit-bot-save')[0]);
-  expect(asked('bots set').at(-1)).toEqual([
-    ...['--json', 'bots', 'set', '--', 'scout', 'advisor', 'harbour-advisor'],
-    ...['advisorChecks', 'plan'],
-  ]);
+test('Settings of a bot never started open in a dialog, and start nothing', async () => {
+  const { byTestId, asked, views } = await show([standup]);
+  await press(named('More actions for Daily standup'), 'Enter');
+  await click(button('Settings'));
+  expect(byTestId('bot-settings-dialog')[0]?.textContent).toContain('Agent and model');
+  expect(asked('bots chat')).toEqual([]);
+  expect(views).toEqual([]);
 });
 
-test('Edit bot reuses the mode choices for a session advisor', async () => {
-  const sage = testBot('sage', { advisorMode: 'questions' });
-  const { asked, byTestId } = await show([sage], [], {
-    'bots set': () =>
-      envelope({ ...sage, changes: [{ key: 'advisorMode', applies: 'next-session' }], widens: [] }),
+test('renamed in that dialog, a bot keeps it open, and closing it asks nothing of what is saved', async () => {
+  let bot = standup;
+  const { byTestId } = await show([standup], [], {
+    'bots list': () => envelope([bot]),
+    'bots show': () => envelope(testBotDetail(bot)),
+    'bots set': (args) => {
+      if (!args.includes('--check')) bot = { ...bot, name: 'tide' };
+      return envelope({ ...bot, changes: [], widens: [], receipt: null });
+    },
   });
-  await press(named('More actions for Sage'), 'Enter');
-  await click(button('Edit bot'));
-  await click(button('Plan review'));
+  await press(named('More actions for Daily standup'), 'Enter');
+  await click(button('Settings'));
+  await click(byTestId('bot-settings')[0]?.querySelector('button') ?? undefined);
+  await act(async () => document.getElementById('bot-name')?.focus());
+  await fill('bot-name', 'Tide');
+  await press(document.getElementById('bot-name'), 'Enter');
   await settled();
-  await click(byTestId('edit-bot-save')[0]);
-  expect(asked('bots set').at(-1)).toEqual([
-    '--json',
-    'bots',
-    'set',
-    '--',
-    'sage',
-    'advisorMode',
-    'plans',
-  ]);
+  expect(byTestId('bot-settings-dialog')[0]?.textContent).toContain("Tide's settings");
+  await click(byTestId('close-bot-settings')[0]);
+  expect(byTestId('bot-settings-dialog')).toHaveLength(0);
 });
 
-test('Edit bot of an advisor sets what it advises, and warns before all projects', async () => {
-  const sage = testBot('sage', { advisorLines: 400, project: 'lantern-cove', advises: ['this'] });
-  const { asked, byTestId } = await show([scout, sage], [], {
-    'bots set': () =>
-      envelope({ ...sage, changes: [{ key: 'advises', applies: 'now' }], widens: [] }),
+test('with the keyboard on a row, its card says what the bot is for and what needs the person', async () => {
+  const { byTestId } = await show([scout], [home], {
+    'bots items': () =>
+      envelope(itemGroups('scout', [testItem(4, 'Pick a tide table', { group: 'needsYou' })])),
   });
-  await press(named('More actions for Sage'), 'Enter');
-  await click(button('Edit bot'));
-  const field = document.getElementById('bot-advises') as HTMLSelectElement;
-  expect(field.value).toBe('this');
-  expect(document.body.textContent).not.toContain('This includes projects you add later.');
-  await choose(field, 'all');
-  expect(document.body.textContent).toContain(
-    'Claude Code waits for approval before editing files.',
-  );
-  await settled();
-  await click(byTestId('edit-bot-save')[0]);
-  expect(asked('bots set').at(-1)).toEqual([
-    '--json',
-    'bots',
-    'set',
-    '--',
-    'sage',
-    'advises',
-    'all',
-  ]);
+  await act(async () => byTestId('sidebar-bot')[0]?.focus());
+  await act(async () => new Promise((done) => setTimeout(done, 600)));
+  const card = document.querySelector('[data-slot="hover-card-content"]');
+  expect(card?.textContent).toContain('Keeps CI on main green.');
+  expect(card?.textContent).toContain('#4 Pick a tide table');
+  const row = byTestId('sidebar-bot')[0];
+  expect(row?.getAttribute('aria-describedby')).toBe(card?.id);
+  // Its menu puts the card away, also once what the menu opened has the focus.
+  await act(async () => {
+    row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  });
+  await act(async () => row?.blur());
+  expect(row?.getAttribute('aria-describedby')).toBeNull();
 });
 
 test('Remove says what stops and what stays, and asks first', async () => {

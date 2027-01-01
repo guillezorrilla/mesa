@@ -347,6 +347,14 @@ fn a_rule_that_asks_waits_in_the_inbox() {
         "{}",
         notices()
     );
+    // Muted, it still waits there unread, and makes no banner.
+    let banner =
+        || live.json(&["notifications", "delivery", "--json"], &[])["data"]["kind"].clone();
+    set(&live, &["muted", "true"]);
+    assert!(notices().contains(r#""muted":true"#) && notices().contains(r#""read":false"#));
+    assert_eq!(banner(), "none");
+    set(&live, &["muted", "false"]);
+    assert!(!notices().contains(r#""muted":true"#));
     let id = run["id"].as_str().unwrap();
     live.json(&["automations", "approve", id, "--json"], &[]);
     assert!(!notices().contains("asks before"));

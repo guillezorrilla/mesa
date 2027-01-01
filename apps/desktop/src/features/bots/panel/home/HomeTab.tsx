@@ -12,6 +12,7 @@ import type { OpenRun } from '../ChatsTab';
 import { settledProposals } from '../openWaits';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
+import { AutomationLines } from './AutomationLines';
 import { ClosedItems } from './ClosedItems';
 import { ItemRow } from './ItemRow';
 import { NeedsYou } from './needs/NeedsYou';
@@ -25,9 +26,14 @@ const RECENT = 5;
 const SNOOZED = 'Snoozed';
 
 /**
- * The bot's work in folding groups, what waits on the person first, then what it costs. `only` leaves the groups the person picked.
+ * The bot's work in folding groups, what waits on the person first, then what it costs and what it does by itself. `only` leaves the groups the person picked.
  */
-export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRun?: OpenRun }) {
+export function HomeTab(props: {
+  work: BotWork;
+  only: readonly ItemGroup[];
+  onRun?: OpenRun;
+  onSchedule: () => void;
+}) {
   const { work, only, onRun } = props;
   const now = useNow();
   const { detail, items, refresh } = work;
@@ -158,6 +164,11 @@ export function HomeTab(props: { work: BotWork; only: readonly ItemGroup[]; onRu
         </Muted>
       )}
       {detail && <UsageLine bot={work.bot} />}
+      {detail && !only.length && (
+        <FoldGroup name="Automations">
+          <AutomationLines bot={detail} onSchedule={props.onSchedule} />
+        </FoldGroup>
+      )}
     </div>
   );
 }

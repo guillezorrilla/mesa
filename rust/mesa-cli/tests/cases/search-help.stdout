@@ -1,6 +1,6 @@
 Usage: mesa search [words...] [flags]
 
-Find places, actions, settings, projects, and sessions, best match first
+Find places, actions, settings, projects, bots, and sessions, best match first
 
 Flags:
   --sessions  Only sessions, open ones waiting on you first: the app session switcher

@@ -470,6 +470,7 @@ fn bots_set_checks_each_setting_and_shows_its_default() {
         ("skills", json!([])),
         ("branchPrefix", json!("bot/")),
         ("showInSessions", json!(false)),
+        ("muted", json!(false)),
     ] {
         assert_eq!(shown[key], value, "{key}");
     }
@@ -481,6 +482,7 @@ fn bots_set_checks_each_setting_and_shows_its_default() {
         ("branchPrefix", "bot branch/"),
         ("workerEffort", "huge"),
         ("showInSessions", "yes"),
+        ("muted", "yes"),
     ] {
         let args = ["bots", "set", "scout", key, value];
         assert_eq!(refused(&live, &args, &[]).0, "usage", "{key} {value}");

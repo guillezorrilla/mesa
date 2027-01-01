@@ -14,6 +14,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{fail, say_data};
 use crate::notifications::hook_notice::hash20;
 use crate::notifications::items::{doctor_item, projected, release_item};
+use crate::notifications::muted::Muted;
 use crate::shared::formats::schema::*;
 use crate::shared::state::{Change, change_json, read_json};
 use crate::shared::text::collate::{js_cmp, locale_cmp};
@@ -166,12 +167,13 @@ struct Delta {
 
 /// What the Inbox reads beside its state: the records, their hook logs, the failed runs and open
 /// gates (`projected`), the
-/// changelog's notes, and this Mesa's version.
+/// changelog's notes, the bots that are muted, and this Mesa's version.
 struct Sources<'a> {
     records: &'a [Value],
     events: &'a Path,
     projected: &'a [Value],
     notes: &'a [Value],
+    muted: &'a Muted,
     version: &'a str,
     now: &'a str,
 }
@@ -398,8 +400,13 @@ impl Store<'_> {
                         .cloned(),
                     _ => None,
                 };
+                let muted = self.from.muted.covers(&e);
                 let map = e.as_object_mut()?;
                 map.shift_remove("fingerprint");
+                map.shift_remove("bot");
+                if muted {
+                    map.insert("muted".into(), json!(true));
+                }
                 if let Some(notes) = release {
                     map.insert("notes".into(), notes);
                 }
@@ -456,7 +463,7 @@ fn plan_delivery(
         let finished = kind == "finished";
         let seen =
             finished && js_cmp(&seen_at(item["session"].as_str()?).unwrap_or_default(), at).is_ge();
-        if item["read"] == true || mode(item)? == "off" || seen {
+        if item["read"] == true || item["muted"] == true || mode(item)? == "off" || seen {
             skipped.push(id.to_owned());
         } else if finished && now_ms - iso_ms(at)? < FINISHED_HOLD_MS {
             continue;
@@ -590,11 +597,12 @@ fn delivery(store: &mut Store, settings: &Value) -> Option<Value> {
 }
 
 /// `pendingPushes(since)` with pushPending's own filter: the unread question and permission notices
-/// since then no push took, and finished turns and what checks told when `finished`.
+/// since then no push took, and finished turns and what checks told when `finished`. Those of a
+/// muted bot count as pushed, so none comes late once it is unmuted.
 fn pending(store: &mut Store, since: &str, finished: bool) -> Option<Vec<Value>> {
     store.read()?;
     let taken = strings(&store.state["pushed"]);
-    let items = store.all()?.into_iter().filter(|item| {
+    let due = store.all()?.into_iter().filter(|item| {
         let kind = item["kind"].as_str().unwrap_or_default();
         let check = kind == "automation" && item["target"]["kind"] == "session";
         (kind == "input-required" || ((kind == "finished" || check) && finished))
@@ -602,7 +610,17 @@ fn pending(store: &mut Store, since: &str, finished: bool) -> Option<Vec<Value>>
             && js_cmp(item["at"].as_str().unwrap_or_default(), since).is_ge()
             && !taken.iter().any(|t| item["id"] == t.as_str())
     });
-    Some(items.collect())
+    let (muted, items): (Vec<Value>, Vec<Value>) = due.partition(|item| item["muted"] == true);
+    if !muted.is_empty() {
+        let ids = muted
+            .iter()
+            .filter_map(|i| i["id"].as_str().map(str::to_owned));
+        store.write(Delta {
+            pushed: ids.collect(),
+            ..Delta::default()
+        })?;
+    }
+    Some(items)
 }
 
 /// `op` over the state file's value `current`: the outcome, and the next state when core writes.
@@ -953,6 +971,7 @@ pub(super) fn outcome(call: &Call, op: &Op) -> Option<Outcome> {
         events: &events,
         projected: &gates,
         notes: &notes,
+        muted: &Muted::load(call, &records),
         version: &crate::cli::table::table().version,
         now: &now,
     };
@@ -984,6 +1003,7 @@ fn write(
             let from = Sources {
                 records: &records,
                 projected: &gates,
+                muted: &Muted::load(call, &records),
                 ..*from
             };
             match run(op, current, &from, config) {
@@ -1043,6 +1063,7 @@ mod tests {
             events: &events,
             projected: &[],
             notes: &[],
+            muted: &Muted::of(&[], &[]),
             version: "0.0.0",
             now: "2026-11-02T00:00:09.000Z",
         };
@@ -1071,5 +1092,66 @@ mod tests {
             .collect();
         assert!(shown.contains(&("coordinator", true)));
         assert!(shown.contains(&("input-required", false)));
+    }
+
+    #[test]
+    fn a_muted_bots_notices_stay_unread_and_reach_no_banner_or_phone_even_later() {
+        let events = std::env::temp_dir().join("mesa-inbox-muted-test-none");
+        let records = [
+            json!({"id": "home0001", "bot": "scout"}),
+            json!({"id": "work0001", "parent": "home0001"}),
+            json!({"id": "mine0001"}),
+        ];
+        let asks = |session: &str, at: &str| json!({"session": session, "at": at, "kind": "input-required", "title": "Session needs permission", "fingerprint": session, "target": {"kind": "session", "id": session}});
+        let state = json!({"read": [], "cleared": [], "startedAt": "2026-11-01T00:00:00.000Z", "items": [
+            asks("work0001", "2026-11-02T00:00:01.000Z"),
+            asks("mine0001", "2026-11-02T00:00:05.000Z"),
+        ]});
+        let budget = json!({"session": "", "at": "2026-11-02T00:00:03.000Z", "kind": "automation", "bot": "scout", "title": "t", "detail": "d", "fingerprint": "budget", "target": {"kind": "automations"}});
+        let muted = |on: bool| Muted::of(&[json!({"name": "scout", "muted": on})], &records);
+        let config = json!({"notifications": {"inputRequired": "sound", "automation": "sound", "quiet": false}});
+        let go = |op: &Op, state: &Value, on: bool| {
+            let from = Sources {
+                records: &records,
+                events: &events,
+                projected: std::slice::from_ref(&budget),
+                notes: &[],
+                muted: &muted(on),
+                version: "0.0.0",
+                now: "2026-11-02T00:00:09.000Z",
+            };
+            let (said, next) = run(op, Some(state), &from, Some(&config)).unwrap();
+            (said.unwrap().0, next.unwrap_or_else(|| state.clone()))
+        };
+        let pushes = Op::Pending {
+            since: "2026-11-01T00:00:00.000Z".into(),
+            finished: false,
+        };
+        let sessions = |items: &Value| -> Vec<String> {
+            let items = items.as_array().unwrap().iter();
+            items
+                .map(|i| i["session"].as_str().unwrap().to_owned())
+                .collect()
+        };
+
+        let (listed, _) = go(&Op::List, &state, true);
+        assert_eq!(sessions(&listed), ["mine0001", "", "work0001"]);
+        for (at, muted) in [(0, None), (1, Some(true)), (2, Some(true))] {
+            assert_eq!(listed[at]["read"], false);
+            assert_eq!(listed[at].get("muted").and_then(Value::as_bool), muted);
+            assert!(listed[at].get("bot").is_none());
+        }
+        let (plan, state) = go(&Op::Delivery { claim: true }, &state, true);
+        assert_eq!(plan["kind"], "notice");
+        assert_eq!(plan["target"]["id"], "mine0001");
+        let (pushed, state) = go(&pushes, &state, true);
+        assert_eq!(sessions(&pushed), ["mine0001"]);
+
+        // Unmuted, what came meanwhile is not sent late.
+        assert_eq!(
+            go(&Op::Delivery { claim: true }, &state, false).0["kind"],
+            "none"
+        );
+        assert_eq!(sessions(&go(&pushes, &state, false).0), ["mine0001"]);
     }
 }

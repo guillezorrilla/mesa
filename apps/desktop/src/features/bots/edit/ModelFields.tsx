@@ -3,7 +3,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ModelField } from '@/features/models/ModelField';
 import type { RunsWith } from '@/features/models/modelItems';
 
-/** A model and an effort, side by side; empty is the agent's own. */
+/** A model and an effort, side by side where both fit; empty is the agent's own. */
 export function ModelFields(props: {
   id: string;
   /** Whose: the bot's, picked with its agent, or its workers', which run on that agent. */
@@ -18,8 +18,8 @@ export function ModelFields(props: {
 }) {
   const bot = props.of === 'bot';
   return (
-    <div className="flex gap-2">
-      <div className="w-66">
+    <div className="flex w-full max-w-92 flex-wrap gap-2">
+      <div className="min-w-60 flex-1">
         <ModelField
           id={props.id}
           framed
@@ -30,7 +30,7 @@ export function ModelFields(props: {
           onChange={props.onModel}
         />
       </div>
-      <div className="w-24">
+      <div className="w-24 shrink-0">
         <NativeSelect
           aria-label={bot ? 'Effort' : 'Worker effort'}
           value={props.effort}

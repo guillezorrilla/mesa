@@ -22,7 +22,6 @@ export function WakeRow(props: {
   icon: LucideIcon;
   name: string;
   note?: string;
-  edit?: ReactNode;
   /** When it runs, in a few words. */
   when?: string;
   /** The rule as a sentence. */
@@ -43,8 +42,8 @@ export function WakeRow(props: {
   const now = useNow();
   const failed = on && (runs.last?.status === 'failed' || inTrouble(runs.last?.checked));
   const off = useBotsContext()?.off;
-  const shown = !!props.edit || !on || failed;
-  const value = failed && !props.edit ? `Failed ${shortAgo(runs.last?.at ?? '', now)}` : props.when;
+  const shown = !on || failed;
+  const value = failed ? `Failed ${shortAgo(runs.last?.at ?? '', now)}` : props.when;
   return (
     <li className="group/wake relative">
       <HomeRow
@@ -77,7 +76,6 @@ export function WakeRow(props: {
           } else props.onSwitch(next);
         }}
       />
-      {props.edit}
       {open && (
         <div id={id} className="space-y-1.5 pt-0.5 pb-2.5 pl-6.5 text-muted-foreground text-xs">
           {offering && scheduler.missing && (
