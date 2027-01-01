@@ -31,6 +31,7 @@ import { useChatTools, type WorkspaceTools } from './tools/useChatTools';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
 import { PlanProgress } from './work/PlanProgress';
+import { TurnProgress } from './work/TurnProgress';
 
 /**
  * The one column every part of the chat shares, messages to composer: the pane's width with even
@@ -106,10 +107,11 @@ function TranscriptChat(props: ChatPanelProps) {
 
 function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   const { error, sending, loadingOlder } = read;
+  const working = props.row?.lastState.state === 'working';
   const { chat, transcript, scroll, navigation, announcement, reveal, divider } = useTranscript(
     props.sessionId,
     read,
-    props.row?.lastState.state === 'working',
+    working,
     props.run?.id,
   );
   const { scroller, atBottom, fresh, onScroll, toBottom, keepBottom, readOlder } = scroll;
@@ -205,6 +207,9 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
                   sent={props.sent}
                   sending={sending}
                 />
+              )}
+              {working && !blocked && !props.run && (
+                <TurnProgress messages={messages} workingSince={props.row?.lastState.at} />
               )}
             </ol>
           </div>

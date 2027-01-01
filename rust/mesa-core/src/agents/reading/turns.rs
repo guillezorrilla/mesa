@@ -61,8 +61,10 @@ pub struct Inspection {
     /// The command target contains the entire invocation, not a multiline preview.
     pub single_command: bool,
     pub edit_name: Option<Box<str>>,
-    pub result: Option<String>,
-    pub output_at: Option<String>,
+    /// The file as the agent named it, to open: a target is short, and from the folder it was in.
+    pub file: Option<Box<str>>,
+    pub result: Option<Box<str>>,
+    pub output_at: Option<Box<str>>,
 }
 
 impl Inspection {
@@ -301,8 +303,11 @@ fn fold<'a>(
         for event in &line.events {
             match event {
                 Event::Start(step) => {
+                    // A line can say something and call a tool (Antigravity's do): the words come first.
+                    let said = line.message.as_ref().is_some_and(|m| m.role == "assistant")
+                        && !matches!(step.kind, StepKind::Thought { .. });
                     by_id.insert(step.id.clone(), steps.len());
-                    steps.push((step.clone(), messages.len()));
+                    steps.push((step.clone(), messages.len() + usize::from(said)));
                 }
                 Event::Result { id, failed, output } => {
                     for &at in by_id.values() {
@@ -330,6 +335,12 @@ fn fold<'a>(
                 stats.duration(&facts.duration);
             }
             if message.is_some_and(|m| m.role == "assistant") {
+                // A turn's model, time and tokens are under its last reply; an error stays put.
+                if let Some(last) = reply
+                    && messages[last].footer["error"].is_null()
+                {
+                    messages[last].footer = Value::Null;
+                }
                 reply = Some(messages.len());
             }
         }
@@ -644,7 +655,7 @@ pub(crate) fn edit_of(
 }
 
 /// `inFolder`: an absolute path under `cwd` relative to it (path.relative), else as written.
-fn in_folder(cwd: &str, written: &str) -> Option<String> {
+pub(crate) fn in_folder(cwd: &str, written: &str) -> Option<String> {
     if cwd.is_empty() || !written.starts_with('/') {
         return Some(written.to_owned());
     }
@@ -771,7 +782,7 @@ pub fn finish(
         return Some(());
     }
     step.status = if failed { "failed" } else { "done" };
-    step.inspect.output_at = at.map(str::to_owned);
+    step.inspect.output_at = at.map(Into::into);
     if let StepKind::Tool {
         kind, output: kept, ..
     } = &mut step.kind
@@ -781,7 +792,7 @@ pub fn finish(
             *kept = keep(output)?;
         }
     } else {
-        step.inspect.result = keep(output);
+        step.inspect.result = keep(output).map(Into::into);
     }
     Some(())
 }
@@ -825,6 +836,7 @@ fn claude_tool(block: &Value, cwd: &str) -> Option<Option<Step>> {
     let path = in_folder(cwd, written)?;
     let edited = edit_of(name, input)?;
     let mut inspect = Inspection::input(&block["input"]);
+    inspect.file = (!written.is_empty()).then(|| written.into());
     if let Some((added, removed, hunk)) = edited
         && !path.is_empty()
     {
@@ -887,6 +899,27 @@ mod tests {
         assert_eq!(h, [" x", "-y", "+Y", " z"]);
         assert_eq!(in_folder("/a/b", "/a/b/c/d.rs").unwrap(), "c/d.rs");
         assert_eq!(in_folder("/a/b", "/a/x.rs").unwrap(), "/a/x.rs");
+    }
+
+    #[test]
+    fn a_read_keeps_the_file_to_open_beside_the_short_name() {
+        let line = r#"{"type":"assistant","cwd":"/w/rust","message":{"role":"assistant","content":[{"type":"tool_use","id":"r","name":"Read","input":{"file_path":"/w/rust/src/tide.rs"}}]}}"#;
+        let (_, steps) = turns(&[line.to_owned()], "claude", true).unwrap();
+        let step = &steps[0].0;
+        assert!(matches!(&step.kind, StepKind::Tool { target, .. } if target == "src/tide.rs"));
+        assert_eq!(step.inspect.file.as_deref(), Some("/w/rust/src/tide.rs"));
+    }
+
+    #[test]
+    fn a_line_that_speaks_and_calls_a_tool_speaks_first() {
+        let line = json!({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "thinking", "thinking": "Look first"},
+            {"type": "text", "text": "I will look"},
+            {"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "ls"}}]}});
+        let (messages, steps) = turns(&[line.to_string()], "claude", true).unwrap();
+        assert_eq!(messages.len(), 1);
+        let placed: Vec<usize> = steps.iter().map(|(_, before)| *before).collect();
+        assert_eq!(placed, [0, 1]);
     }
 
     #[test]

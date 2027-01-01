@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::reading::turns::{Step, StepKind};
+use crate::agents::reading::turns::{Step, StepKind, in_folder};
 use crate::cli::dispatch::Call;
 use crate::cli::output::say_data;
 use crate::sessions::host::chat_merge::History;
@@ -127,7 +127,6 @@ fn run_sentence(steps: &[&Step]) -> String {
         .iter()
         .map(|&(key, n)| match key {
             "edit" => counted("Edited", edited.len(), "file", "files"),
-            "notice" => counted("Shared", n, "update", "updates"),
             "answer" => counted("Answered", n, "question", "questions"),
             "thought" if n == 1 => "Thought".to_owned(),
             "thought" => format!("Thought {n} times"),
@@ -166,8 +165,8 @@ fn run_sentence(steps: &[&Step]) -> String {
 }
 
 /// chatRun: a run of steps (time order) as one item, none when there are none.
-pub fn chat_run(steps: &[&Step], at: Option<&str>, live: bool) -> Option<Value> {
-    run_with_workers(steps, at, live, worker_ids(steps.iter().copied()))
+pub fn chat_run(steps: &[&Step], at: Option<&str>) -> Option<Value> {
+    run_with_workers(steps, at, false, worker_ids(steps.iter().copied()))
 }
 
 fn worker_ids<'a>(steps: impl Iterator<Item = &'a Step>) -> Vec<Vec<String>> {
@@ -357,14 +356,44 @@ fn unread(json: bool, id: &str, what: &str) -> ExitCode {
     crate::cli::output::fail(json, "internal", &message)
 }
 
+/// Antigravity's transcript does not say its folder, so its steps name files whole: here they are
+/// named from the session's folder, as the other agents' are.
+fn name_from_folder(call: &Call, record: &Map<String, Value>, read: &mut Responses) {
+    if record.get("agent") != Some(&json!("antigravity")) {
+        return;
+    }
+    let project = record
+        .get("project")
+        .and_then(Value::as_str)
+        .filter(|p| *p != crate::sessions::record::store::GENERAL_PROJECT);
+    let root = project
+        .and_then(|p| crate::sessions::start::launch::project_dir(call, p)?.ok())
+        .flatten();
+    let Ok(folder) = crate::sessions::start::launch::folder_of(record, root.as_deref()) else {
+        return;
+    };
+    for (step, _, _) in &mut read.steps {
+        if let StepKind::Edit { path, .. }
+        | StepKind::Tool {
+            kind: "read" | "list",
+            target: path,
+            ..
+        } = &mut step.kind
+            && let Some(short) = in_folder(&folder, path)
+        {
+            *path = short;
+        }
+    }
+}
+
 /// Read through one extra reply to tell whether there is another page. A long tool result
 /// or post-fork traffic can fill the initial tail. Without a page size keep the caller's
 /// byte limit (a bounded share, or the whole transcript for Find).
 fn read_page(
+    call: &Call,
     record: &Map<String, Value>,
     id: &str,
     count: Option<usize>,
-    json: bool,
     mut bytes: u64,
     before: Option<&str>,
 ) -> Option<Result<Responses, ExitCode>> {
@@ -373,13 +402,17 @@ fn read_page(
         _ => usize::MAX,
     };
     loop {
-        let page = crate::sessions::native::responses::read_last(record, id, limit, json, bytes)?;
-        let Ok(read) = &page else { return Some(page) };
+        let mut page =
+            crate::sessions::native::responses::read_last(record, id, limit, call.json, bytes)?;
+        let Ok(read) = &mut page else {
+            return Some(page);
+        };
         let mut replies = read
             .rows
             .iter()
             .filter(|row| before.is_none_or(|cut| row.at.as_deref().is_some_and(|at| at < cut)));
         if !read.truncated || count.is_none_or(|n| replies.nth(n).is_some()) {
+            name_from_folder(call, record, read);
             return Some(page);
         }
         bytes = bytes.saturating_mul(2);
@@ -399,7 +432,7 @@ pub(crate) fn chat_of(
     let unread = |what: &str| unread(json, id, what);
     let size = (count != usize::MAX).then_some(count);
     let mut read =
-        read_page(record, id, size, json, bytes, None).ok_or_else(|| unread("transcript"))??;
+        read_page(call, record, id, size, bytes, None).ok_or_else(|| unread("transcript"))??;
     let structured = record.get("view") == Some(&json!("structured"));
     let agent = record
         .get("agent")
@@ -500,7 +533,7 @@ fn before_fork(
     bytes: u64,
 ) -> Option<Result<(Vec<Value>, bool), ExitCode>> {
     let id = from.get("id").and_then(Value::as_str).unwrap_or_default();
-    let read = match read_page(from, id, count, call.json, bytes, Some(cut))? {
+    let read = match read_page(call, from, id, count, bytes, Some(cut))? {
         Ok(read) => read,
         Err(code) => return Some(Err(code)),
     };

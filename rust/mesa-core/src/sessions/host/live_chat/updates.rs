@@ -51,7 +51,8 @@ impl Stream {
             "done",
         );
         step.inspect = Inspection::input(&input["questions"]);
-        step.inspect.result = keep(&crate::shared::formats::js_json::compact(&json!(answers)));
+        step.inspect.result =
+            keep(&crate::shared::formats::js_json::compact(&json!(answers))).map(Into::into);
         step.at = Some(at.into());
         self.begin(step);
     }
@@ -80,7 +81,7 @@ impl Stream {
             {
                 output.push_str(delta);
                 *output = keep(output)?;
-                step.inspect.output_at = Some(at.to_owned());
+                step.inspect.output_at = Some(at.into());
             }
             Some(())
         })
