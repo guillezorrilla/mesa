@@ -177,7 +177,7 @@ pub(super) fn prompt(rule: &Value, trigger: &Value) -> String {
     }
     text.push_str(match monitor["response"].as_str() {
         Some("ticket") => "Investigate impact and cause. Check for an existing ticket before creating one with evidence and a next step. Do not change code.",
-        Some("pr") => "Investigate first. Only for a confirmed regression, check for an existing PR, then use a worker in the named project to make and test a minimal fix and open a draft PR. Never merge, deploy or weaken tests.",
+        Some("pr") => "Investigate first. Only for a confirmed regression, check for an existing PR, then have a worker in the named project, or yourself when your instructions say that you do code work yourself, make and test a minimal fix and open a draft PR. Never merge, deploy or weaken tests.",
         Some("investigate") => "Investigate and report severity, impact, likely cause, evidence links, uncertainty and next step in this check. Do not change code or external systems.",
         _ => "Summarize affected items with links in this check. Do not change code or external systems.",
     });

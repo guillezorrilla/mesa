@@ -18,6 +18,7 @@ const wordsOf = (bot: BotDetail) => ({
   model: bot.model ?? '',
   effort: bot.effort ?? '',
   permissionMode: bot.permissionMode as string,
+  usesWorkers: String(bot.usesWorkers),
   workerModel: bot.workerModel ?? '',
   workerEffort: bot.workerEffort ?? '',
   maxWorkers: String(bot.maxWorkers),

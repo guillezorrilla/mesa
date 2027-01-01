@@ -4,19 +4,26 @@ use serde_json::Value;
 
 use crate::bots::goals;
 use crate::bots::note::reports;
+use crate::bots::record::fields::uses_workers;
 
 /// The prompt of `preset` for `bot` on the local day `day`.
 pub(crate) fn text(bot: &Value, preset: &str, day: &str) -> String {
     let name = bot["name"].as_str().unwrap_or_default();
+    let (or_hand_over, or_worker) = match uses_workers(bot) {
+        true => (", or hand it to a worker", ", yourself or with a worker"),
+        false => ("", ""),
+    };
     let (what, ask) = match preset {
         "heartbeat" => (
             "Heartbeat",
-            "Pick the next step that moves one of these goals on and do it, or hand it to a worker. If nothing is worth doing now, do nothing. Work quietly: write to the person only when you need them, else end with one short line.".to_owned(),
+            format!(
+                "Pick the next step that moves one of these goals on and do it{or_hand_over}. If nothing is worth doing now, do nothing. Work quietly: write to the person only when you need them, else end with one short line."
+            ),
         ),
         "daily" => (
             "Daily check-in",
             format!(
-                "Take a fresh reading of each milestone by its measure, record it with mesa bots reading {name} <milestone> <value>, and say it here with the one before. Then go on with the next step toward the goal that needs it most, yourself or with a worker."
+                "Take a fresh reading of each milestone by its measure, record it with mesa bots reading {name} <milestone> <value>, and say it here with the one before. Then go on with the next step toward the goal that needs it most{or_worker}."
             ),
         ),
         "weekly" => (
@@ -64,6 +71,12 @@ mod tests {
             let text = text(&bot, preset, "2026-01-02");
             assert!(text.contains("- g1 Keep the tables right\n\n"), "{text}");
             assert!(text.contains(part), "{text}");
+        }
+        for preset in ["heartbeat", "daily"] {
+            assert!(text(&bot, preset, "2026-01-02").contains("a worker"));
+            let mut alone = bot.clone();
+            alone["usesWorkers"] = json!(false);
+            assert!(!text(&alone, preset, "2026-01-02").contains("worker"));
         }
     }
 }

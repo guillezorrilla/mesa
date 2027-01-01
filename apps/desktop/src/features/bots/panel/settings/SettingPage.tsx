@@ -10,6 +10,7 @@ import { MemoryPage } from '../memory/MemoryPage';
 import { ScheduleTab } from '../schedule/ScheduleTab';
 import { AboutPage } from './AboutPage';
 import { AdvisorPage } from './AdvisorPage';
+import { AppsPage } from './AppsPage';
 import { AskersPage } from './AskersPage';
 import type { SettingsWork } from './BotSettings';
 import { ModelPage } from './ModelPage';
@@ -33,6 +34,7 @@ export function SettingPage(props: {
   if (page === 'schedule') return <ScheduleTab work={work} />;
   if (page === 'connectors')
     return <ConnectorsTab work={work} onProject={() => props.onPage('project')} />;
+  if (page === 'apps') return <AppsPage bot={work.bot} onChanged={work.refresh} />;
   if (page === 'memory') return <MemoryPage bot={work.bot} onChanged={work.refresh} />;
   if (page === 'askers')
     return <AskersPage work={work} onConnectors={() => props.onPage('connectors')} />;
@@ -40,7 +42,7 @@ export function SettingPage(props: {
 }
 
 const PAGES: Record<
-  Exclude<SettingsPage, 'schedule' | 'connectors' | 'askers' | 'memory'>,
+  Exclude<SettingsPage, 'schedule' | 'connectors' | 'apps' | 'askers' | 'memory'>,
   (props: PageProps) => ReactNode
 > = {
   about: AboutPage,

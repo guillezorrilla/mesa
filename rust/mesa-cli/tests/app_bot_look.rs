@@ -274,7 +274,7 @@ fn a_bot_with_several_projects_looks_at_each_of_them_alone() {
             "endedAt": ended, "unread": true});
         live.session(id, fields);
     }
-    set(&live, &["otherProjects", "my-app"]);
+    set(&live, &["otherProjects", "my-app", "onlyProjects", "true"]);
     answers(&live, &json!({"steps": []}));
     done(&live, &["look", "now", "scout"]);
     let asked = live.read("asked");
@@ -283,6 +283,27 @@ fn a_bot_with_several_projects_looks_at_each_of_them_alone() {
         "{asked}"
     );
     assert!(!asked.contains("In lark-nest"), "{asked}");
+}
+
+#[test]
+fn what_an_app_that_is_off_holds_is_kept_from_a_look() {
+    let live = cove();
+    let remote = json!({"mcpServers": {"github": {"command": "true"}}});
+    live.write(".claude.json", &remote.to_string());
+    answers(&live, &json!({"steps": [step(3, "Review 7")]}));
+    done(&live, &["look", "now", "scout"]);
+    assert!(live.read("asked").contains("Tide change 7"));
+    done(&live, &["apps", "scout", "--off", "github"]);
+    prs(&live, &[pr(7, "me"), pr(9, "me")]);
+    answers(&live, &json!({"steps": []}));
+    let look = done(&live, &["look", "now", "scout"]);
+    let asked = live.read("asked");
+    assert!(
+        asked.contains("Count the boats") && !asked.contains("Tide change"),
+        "{asked}"
+    );
+    // What it had suggested of it goes too.
+    assert_eq!(titles(&look), [""; 0]);
 }
 
 #[test]
@@ -300,6 +321,22 @@ fn a_bot_with_no_project_reads_the_persons_tickets_too() {
     assert_eq!(
         look["suggestions"][0]["url"],
         "https://tide.example.com/browse/HBR-1"
+    );
+    // With its app off none of its tickets is given.
+    let apps = json!({"mcpServers": {"atlassian": {"command": "true"}}});
+    live.write(".claude.json", &apps.to_string());
+    done(
+        &live,
+        &["create", "fern", "--purpose", "Look after my week"],
+    );
+    done(&live, &["apps", "fern", "--off", "atlassian"]);
+    answers(&live, &json!({"steps": []}));
+    std::fs::remove_file(live.home.join("asked")).unwrap();
+    trackers.json(&live, &["bots", "look", "now", "fern"]);
+    let asked = live.read("asked");
+    assert!(
+        asked.contains("\"ticket\"") && !asked.contains("HBR-"),
+        "{asked}"
     );
     // With its tracker disconnected it may still wait.
     trackers.disconnect(&live, "atlassian");

@@ -9,6 +9,7 @@ export const testBot = (name: string, extra: Partial<Bot> = {}): Bot => ({
   avatar: 'fox-blue',
   agent: 'claude',
   permissionMode: 'ask',
+  usesWorkers: true,
   maxWorkers: 2,
   skills: [],
   branchPrefix: 'bot/',

@@ -1,6 +1,7 @@
 //! Bots (ADR-0039): named agents a person keeps, each a record, a vault note and a Home session.
 
 pub mod advisor;
+pub mod apps;
 pub mod asks;
 pub mod bot_file;
 pub(crate) mod checks;

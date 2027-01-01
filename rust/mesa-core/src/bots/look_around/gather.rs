@@ -62,7 +62,30 @@ fn read(call: &Call, words: &[&str], values: &[&str]) -> Result<Value, String> {
     crate::phone::answer::command(call, words, values)
 }
 
+/// The apps of `bot` that are off, by their key: what such a service holds is kept from it here too.
+struct Off(Vec<String>);
+
+impl Off {
+    fn of(bot: &Value) -> Off {
+        let names = bot["appsOff"].as_array().into_iter().flatten();
+        let names = names.filter_map(|app| app["name"].as_str());
+        Off(names.map(crate::agents::apps::key).collect())
+    }
+
+    /// Whether the app of `provider`, a tracker or a forge, is one: `atlassian` is that of two.
+    fn has(&self, provider: &Value) -> bool {
+        let provider = provider.as_str().unwrap_or_default();
+        let maker = match provider {
+            "jira" | "bitbucket" => "atlassian",
+            other => other,
+        };
+        let named = |key: &String| key.starts_with(provider) || key.starts_with(maker);
+        !provider.is_empty() && self.0.iter().any(named)
+    }
+}
+
 pub(crate) fn waiting(call: &Call, bot: &Value) -> Waiting {
+    let off = Off::of(bot);
     let own = projects::of(bot);
     let mut all = Waiting::default();
     all.put("item:", "its items", items(call, bot));
@@ -78,9 +101,9 @@ pub(crate) fn waiting(call: &Call, bot: &Value) -> Waiting {
             || "pull-request:".to_owned(),
             |project| format!("pull-request:{project}#"),
         );
-        all.put(&of, "pull requests", pull_requests(call, project));
+        all.put(&of, "pull requests", pull_requests(call, project, &off));
         // A ticket does not say its project, so one project unread leaves all of them open.
-        all.put("ticket:", "tickets", tickets(call, project));
+        all.put("ticket:", "tickets", tickets(call, project, &off));
     }
     // A ticket can be in the lists of two projects.
     let mut seen = std::collections::HashSet::new();
@@ -155,11 +178,12 @@ fn sessions(call: &Call, own: &[&str]) -> Result<Found, Failure> {
 }
 
 /// Those whose turn it is mine, and my own that someone answered, whose checks fail or that conflict.
-fn pull_requests(call: &Call, project: Option<&str>) -> Result<Found, String> {
+fn pull_requests(call: &Call, project: Option<&str>, off: &Off) -> Result<Found, String> {
     let only = project.map(|project| format!("--project={project}"));
     let words: Vec<&str> = ["prs"].into_iter().chain(only.as_deref()).collect();
     let data = read(call, &words, &[])?;
-    let things = rows(&data, "prs").filter_map(|pr| {
+    let shown = rows(&data, "prs").filter(|pr| !off.has(&pr["provider"]));
+    let things = shown.filter_map(|pr| {
         let (bucket, reason) = (pr["bucket"].as_str()?, pr["reason"].as_str()?);
         let failing = pr["checks"]["state"] == "failing";
         let conflict = pr["conflict"] == true;
@@ -201,11 +225,19 @@ fn pull_requests(call: &Call, project: Option<&str>) -> Result<Found, String> {
 }
 
 /// The person's own open tickets that no session works on.
-fn tickets(call: &Call, project: Option<&str>) -> Result<Found, String> {
-    let data = match project {
+fn tickets(call: &Call, project: Option<&str>, off: &Off) -> Result<Found, String> {
+    let mut data = match project {
         Some(project) => read(call, &["tickets"], &[project])?,
         None => read(call, &["tickets", "--mine"], &[])?,
     };
+    if off.has(&data["tracker"]) {
+        return Ok(Found::default());
+    }
+    for (key, provider) in [("tickets", "provider"), ("trackers", "tracker")] {
+        if let Some(rows) = data[key].as_array_mut() {
+            rows.retain(|row| !off.has(&row[provider]));
+        }
+    }
     let things = rows(&data, "tickets").filter_map(|ticket| {
         let free = ticket["sessions"].as_array().is_none_or(Vec::is_empty);
         let waits = ticket["mine"] == true && ticket["category"] != "done" && free;

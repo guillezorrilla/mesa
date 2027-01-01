@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::agents::apps::Denied;
 use crate::sessions::run::skill::RunInput;
 use crate::sessions::start::launch::{Ctx, GENERAL};
 use crate::shared::process::shell_word;
@@ -50,10 +51,11 @@ pub(crate) const SUGGEST_MODEL: &str = "claude-sonnet-5-5";
 
 /// The run's agent command (`AGENTS[agent].headless.command`), with the permissions its skill
 /// gets: a text-only run none, a read-only run its few reads, else the profile's `run`; a
-/// pipeline skill's run no vault saves; one of Mesa's own Claude runs its lean profile.
+/// pipeline skill's run no vault saves; one of Mesa's own Claude runs its lean profile. `apps` are
+/// those its bot may not use.
 pub(super) fn headless(
     ctx: &Ctx,
-    agent: &str,
+    (agent, apps): (&str, &Denied),
     session_id: Option<&str>,
     prompt: &str,
     folder: &str,
@@ -98,8 +100,13 @@ pub(super) fn headless(
             // A run that only writes text needs no more, whatever the company allows.
             let read_only = text_only || read_tools.is_some();
             let sandbox = managed("agents.codex.sandbox").filter(|_| !read_only);
+            let apps: String = apps
+                .codex
+                .iter()
+                .map(|w| format!(" {}", shell_word(w)))
+                .collect();
             format!(
-                "{env}codex exec --json -C {} -c approval_policy={} -c sandbox_mode={} {prompt_word}",
+                "{env}codex exec{apps} --json -C {} -c approval_policy={} -c sandbox_mode={} {prompt_word}",
                 shell_word(folder),
                 policy.as_deref().unwrap_or("never"),
                 sandbox.as_deref().unwrap_or(match read_only {
@@ -191,6 +198,10 @@ pub(super) fn headless(
                     "--settings={}",
                     crate::shared::formats::js_json::compact(&settings)
                 )));
+            } else if let Some(apps) = &apps.claude {
+                let settings =
+                    crate::shared::formats::js_json::compact(&json!({"deniedMcpServers": apps}));
+                words.push(shell_word(&format!("--settings={settings}")));
             }
             if read_tools.is_some() {
                 words.push(format!("--tools {}", shell_word("Bash,Read,Grep,Glob")));
@@ -349,6 +360,7 @@ fn cloud_log_launches() {
         automation: None,
     };
     let launch = |agent: &str, run: &RunInput| {
+        let agent = (agent, &Denied::default());
         headless(&ctx, agent, None, "/cloud-logs", folder, "sample", run)
     };
     let codex = launch("codex", &input);
@@ -386,6 +398,42 @@ fn cloud_log_launches() {
     assert!(claude.contains("hook ask-guard"));
     input.project = Some("tide");
     assert!(!launch("codex", &input).contains("--skip-git-repo-check"));
+
+    // What a bot may not use is kept from a skill it runs, and goes to no run of Mesa's own.
+    let apps = Denied {
+        claude: Some(json!([{"serverName": "tide-desk"}])),
+        codex: vec!["-c".into(), "features.apps=false".into()],
+    };
+    let run = |agent: &str, skill: &'static str| {
+        let input = RunInput {
+            skill,
+            project: Some("tide"),
+            input: None,
+            args: &[],
+            code: None,
+            session: None,
+            agent: None,
+            model: None,
+            flags: false,
+            detached: false,
+            yes: false,
+            automation: None,
+        };
+        headless(
+            &ctx,
+            (agent, &apps),
+            None,
+            "/tides",
+            folder,
+            "sample",
+            &input,
+        )
+    };
+    assert!(
+        run("claude", "tides").contains(r#"{"deniedMcpServers":[{"serverName":"tide-desk"}]}"#)
+    );
+    assert!(run("codex", "tides").contains("codex exec '-c' 'features.apps=false' --json"));
+    assert!(!run("claude", "git-text").contains("deniedMcpServers"));
 
     // A bot's memory is tidied, and its looks are made, by an agent with no tool at all, whichever it is.
     input.project = Some(GENERAL);

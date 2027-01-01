@@ -27,6 +27,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("effort", NEXT),
     // Now where every running session takes it: command.rs says which keep theirs.
     ("permissionMode", NOW),
+    ("usesWorkers", NEXT),
     ("workerModel", NOW),
     ("workerEffort", NOW),
     ("maxWorkers", NOW),
@@ -57,6 +58,7 @@ const OPTIONAL: &[&str] = &[
     "model",
     "effort",
     "permissionMode",
+    "usesWorkers",
     "workerModel",
     "workerEffort",
     "maxWorkers",
@@ -183,7 +185,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
-        "onlyProjects" | "showInSessions" | "muted" => match text {
+        "onlyProjects" | "showInSessions" | "muted" | "usesWorkers" => match text {
             "true" => json!(true),
             "false" => json!(false),
             _ => {
@@ -211,6 +213,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
 pub(crate) fn settled(mut bot: Value) -> Value {
     let defaults = json!({
         "permissionMode": DEFAULT_BOT_MODE,
+        "usesWorkers": true,
         "maxWorkers": 0,
         "skills": [],
         "branchPrefix": BRANCH_PREFIX,
@@ -234,6 +237,11 @@ pub(crate) fn settled(mut bot: Value) -> Value {
     }
     bot["avatar"] = json!(crate::bots::record::avatar::of(&bot));
     bot
+}
+
+/// Whether `bot` leaves code work to workers, as it does until the person says otherwise.
+pub(crate) fn uses_workers(bot: &Value) -> bool {
+    bot["usesWorkers"] != false
 }
 
 /// The fields in which `next` lets the bot do more unasked than the person chose in `was`.
@@ -269,6 +277,9 @@ pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
     let mode = crate::bots::crew::workers::permission(bot);
     let agent = bot["agent"].as_str().unwrap_or_default();
     if let Some(why) = crate::agents::permission_modes::no_mode(agent, mode) {
+        return Err(Failure::usage(why));
+    }
+    if let Some(why) = crate::bots::apps::refusal(agent, bot.get("appsOff")) {
         return Err(Failure::usage(why));
     }
     projects::checked(call, bot)?;
