@@ -170,7 +170,7 @@ export function BotSettings(props: {
         <SettingLine
           label="Weekly budget"
           htmlFor="bot-budget"
-          hint="In dollars, estimated. Past it, its Heartbeat and check-ins stop. 0 is no budget."
+          hint="In dollars, estimated. Past it, its Heartbeat, check-ins, monitors and other scheduled rules stop. 0 is no budget."
           waits={waits('budgetUsdPerWeek')}
           control={
             <Input

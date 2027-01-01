@@ -97,7 +97,13 @@ fn observe(
                         let Some(batch) = monitors.get(rule["name"].as_str()?) else {
                             continue;
                         };
-                        if paused || !checks::observe(ledger, rule, batch, &mut trigger, waits)? {
+                        let new = match batch {
+                            Some(batch) => {
+                                checks::observe(ledger, rule, batch, &mut trigger, waits)?
+                            }
+                            None => !waits,
+                        };
+                        if paused || !new {
                             continue;
                         }
                     }
@@ -272,7 +278,7 @@ type Seen<'a> = (
     &'a [Forge],
     &'a [Tracker],
     &'a [Look],
-    &'a HashMap<String, checks::Batch>,
+    &'a HashMap<String, Option<checks::Batch>>,
 );
 
 /// The ledger's `key`: each project's state, or no key when there is none.
@@ -605,7 +611,9 @@ fn tick(
         {
             monitors.insert(
                 rule["name"].as_str().ok_or_else(unobserved)?.to_owned(),
-                checks::read(&profile, bot, rule, now),
+                // Past its budget nothing is read, so that a change is still new once it can act.
+                (!crate::bots::usage::over_budget(call, bot).unwrap_or(false))
+                    .then(|| checks::read(&profile, bot, rule, now)),
             );
         }
     }

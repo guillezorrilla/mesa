@@ -29,7 +29,7 @@ export type Bot = {
   maxWorkers: number;
   skills: string[];
   branchPrefix: string;
-  /** What it may cost a week, estimated, before its presets stop; 0 is no budget. */
+  /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;
   showInSessions: boolean;
   /** The advisor it and its sessions ask and check with (CONTEXT.md, Advisor). */
