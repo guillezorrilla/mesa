@@ -13,6 +13,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::git::remote::{is_host, one_name, ssh_host, written};
 use crate::shared::at_once::at_once;
+use crate::shared::process::Ran;
 
 pub const READ: Duration = Duration::from_secs(15);
 
@@ -83,7 +84,8 @@ impl Project {
 
     /// Reads it with plain git.
     pub fn read(&mut self) {
-        self.tried = ls_remote(&self.path, &[], "origin", &[], READ);
+        let ran = ls_remote(&self.path, &[], &["origin", "HEAD"], &[], READ);
+        self.tried = tried(ran.as_ref());
     }
 }
 
@@ -175,18 +177,29 @@ pub fn reads(host: &Host, repo: &str, user: &str, token: &str, limit: Duration) 
     let rules: Vec<String> = rules.map(|(key, value)| format!("{key}={value}")).collect();
     let with: Vec<&str> = rules.iter().flat_map(|rule| ["-c", rule]).collect();
     let env = [("MESA_CODE_USER", user), ("MESA_CODE_TOKEN", token)];
-    ls_remote(&crate::profile::context::home(), &with, &url, &env, limit)
+    let home = crate::profile::context::home();
+    tried(ls_remote(&home, &with, &[&url, "HEAD"], &env, limit).as_ref())
 }
 
-/// Reads the main branch's name of `remote`, from the folder `path`, with `settings` and `env` added; nothing
+/// The names of every tag on the origin of the project at `path`, with the git access the person has.
+/// None when git does not answer or may not read it.
+pub(crate) fn tags(path: &str) -> Option<Vec<String>> {
+    let ran = ls_remote(path, &[], &["--tags", "--refs", "origin"], &[], READ)?;
+    let names = ran.stdout.lines();
+    let names = names.filter_map(|line| line.split_once("\trefs/tags/"));
+    ran.ok
+        .then(|| names.map(|(_, name)| name.trim().to_owned()).collect())
+}
+
+/// Runs `git ls-remote` on `what`, from the folder `path`, with `settings` and `env` added; nothing
 /// is asked and nothing changes.
 fn ls_remote(
     path: &str,
     settings: &[&str],
-    remote: &str,
+    what: &[&str],
     env: &[(&str, &str)],
     limit: Duration,
-) -> Tried {
+) -> Option<Ran> {
     let own = crate::git::command::git(path, &["config", "--get", "core.sshCommand"]);
     let ssh = own.and_then(Result::ok).unwrap_or_else(|| "ssh".to_owned());
     let ssh = format!("{} -o BatchMode=yes", ssh.trim());
@@ -197,14 +210,13 @@ fn ls_remote(
         ("GIT_ALLOW_PROTOCOL", "https:http:ssh"),
         ("LC_ALL", "C"),
     ];
-    let args = [
-        &["-C", path],
-        settings,
-        &["ls-remote", "-q", remote, "HEAD"],
-    ]
-    .concat();
+    let args = [&["-C", path], settings, &["ls-remote", "-q"], what].concat();
     let env = [&quiet, env].concat();
-    match crate::shared::process::run_input_env("git", &args, limit.as_secs(), b"", &env) {
+    crate::shared::process::run_input_env("git", &args, limit.as_secs(), b"", &env)
+}
+
+fn tried(ran: Option<&Ran>) -> Tried {
+    match ran {
         None => Tried::NoAnswer,
         Some(ran) if ran.ok => Tried::Reached,
         Some(ran) => read(&ran.stderr),

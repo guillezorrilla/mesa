@@ -66,12 +66,16 @@ const BOT_COMMANDS: [&str; 26] = [
 ];
 
 /// Reads a bot's sessions run unasked as written only: their subcommands write.
-const BOT_READS: [&str; 7] = [
+const BOT_READS: [&str; 11] = [
     "mesa projects",
     "mesa projects --json",
     "mesa sessions",
     "mesa sessions --json",
     "mesa sessions --bots --json",
+    "mesa sessions --all --json",
+    "mesa prs --json",
+    "mesa prs --mine --json",
+    "mesa tickets --mine --json",
     "mesa usage",
     "mesa usage --json",
 ];

@@ -1,0 +1,62 @@
+id: release-watcher
+group: Releases
+name: Release watcher
+pitch: Compares errors before and after each release, for its first day.
+purpose: >-
+  Notice what a release broke before users have to say so: compare production before and after it,
+  and name the change that likely did it. Report only what is new or clearly worse.
+does:
+  - Compares errors before and after a release or a merge to main
+  - Looks again 2, 8 and 24 hours later, then stops
+  - Names the release and the change that likely caused it
+goals:
+  - text: A release that breaks something is known within hours
+    milestones:
+      - text: Every new error after a release names its likely change
+        measure: new errors with no likely change
+        target: "0"
+rules:
+  - name: after-release
+    note: Compares errors before and after it
+    optional: true
+    when: pr
+    pr: released
+    again: '2,8,24'
+    prompt: >-
+      This project has a new release. Use the monitor sources of your daily summary (mesa bots show with your name) and only access you already have. Compare the same length of time before
+      and after the release went out: new errors, and errors or slowness clearly above what was
+      normal before. Raise a finding only for what is new or clearly worse: an item that names the
+      release, the numbers before and after, a link, and the change merged in it that most likely
+      did it, with how sure you are. On a later look update your items rather than add again. If
+      nothing got worse say so in one line; on the last look say that you stop watching this
+      release. If you cannot read a source, or cannot tell when it was deployed, say that and never
+      call it healthy. Change, roll back, resolve and mute nothing.
+  - name: after-merge
+    note: For a project that ships each merge to main
+    optional: true
+    when: pr
+    pr: merged
+    again: '2,8,24'
+    prompt: >-
+      A pull request merged. If it did not merge into the main branch, or this project does not
+      deploy from it, say nothing more and stop. Use the monitor sources of your daily summary (mesa bots show with your name) and only access you already have. Compare errors for the same
+      length of time before and after it was deployed, and raise an item only for what is new or
+      clearly worse, with the numbers, a link, this pull request or the likelier change, and how
+      sure you are. On a later look update your items rather than add again. If nothing got worse
+      say so in one line. If you cannot read a source, say that and never call it healthy. Change,
+      roll back, resolve and mute nothing.
+  - name: daily-summary
+    note: Sums up production once a day
+    optional: true
+    when: cron
+    cron: 0 9 * * *
+    monitor:
+      source: Sentry
+      response: report
+    prompt: >-
+      Sum up the last day of production for this project in at most five lines: what is new, what
+      got worse or better, and the releases that went out. Compare with the day before. When nothing
+      changed, say only that. Do not resolve, assign or mute anything.
+permissionMode: trust
+needs: [forge]
+avatar: owl-red

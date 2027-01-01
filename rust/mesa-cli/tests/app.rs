@@ -90,6 +90,7 @@ mod app_installs;
 mod app_instructions;
 mod app_interrupt;
 mod app_keys;
+mod app_landed_rules;
 mod app_library;
 mod app_library_access;
 mod app_library_adopt;

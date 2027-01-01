@@ -28,9 +28,9 @@ export function TemplateRuleRow({
   const disabled = bot.blocked(rule);
   const ticketUpdates =
     bot.template?.id === 'ticket-triage' && name === 'related-changes' && !bot.suggestion;
-  const Icon = when === 'cron' || rule.schedule || rule.optional ? Clock : Zap;
+  const Icon = when === 'cron' || rule.schedule ? Clock : Zap;
   const says =
-    selectedView && when === 'ticket' && !rule.optional
+    selectedView && when === 'ticket'
       ? 'When a new ticket appears in the selected view'
       : rule.says;
   const note = rule.checkIn && schedule ? 'Looks at its goals and writes to you' : rule.note;

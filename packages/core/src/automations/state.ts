@@ -18,6 +18,10 @@ const TriggerSchema = z.strictObject({
   // A pr event's pull request, branch, check, review state and author.
   prUrl: z.string().optional(),
   branch: z.string().optional(),
+  // What it merged into, the tags of a release, and which look at it this is.
+  into: z.string().optional(),
+  tag: z.string().optional(),
+  look: z.string().optional(),
   check: z.string().optional(),
   state: z.string().optional(),
   author: z.string().optional(),
@@ -60,6 +64,8 @@ const StateSchema = z.strictObject({
         cli: z.enum(['gh', 'twg']).optional(),
         state: z.string(),
         reason: z.string().optional(),
+        // The events that did not read while the rest did, each with why: merged, released.
+        unread: z.record(z.string(), z.string()).optional(),
       }),
     )
     .optional(),

@@ -24,14 +24,28 @@ const SHIPPED: &[(&str, &str)] = shipped![
     "pr-review",
     "bug-investigation",
     "advisor",
+    "acceptance-tester",
+    "agent-work",
+    "dependency-updates",
+    "security-check",
     "ci-failures",
     "release-readiness",
+    "release-assistant",
+    "release-watcher",
     "ticket-triage",
     "docs-upkeep",
+    "daily-standup",
+    "work-coach",
     "e2e-guardian",
     "ci-guardian",
     "incident-triage",
     "infrastructure-watch",
+    "replies-owed",
+    "personal-assistant",
+    "research",
+    "content",
+    "hiring",
+    "finance",
 ];
 /// What a template can need before its bot can work.
 const NEEDS: &[&str] = &["forge", "tracker", "slack"];
@@ -54,6 +68,8 @@ fn schema() -> S {
     let mut rule = vec![("name", Pattern(store::is_name, "a rule's name is a slug"))];
     rule.push(("note", line()));
     rule.push(("prompt", long()));
+    // Off in New bot and with no `--enable` too, where other rules that are its work start on.
+    rule.push(("optional", opt(Bool)));
     rule.push(("monitor", opt(crate::automations::monitor::schema())));
     rule.push(("when", line()));
     // Each trigger's own keys, checked as the rule's when it is made one.
@@ -74,6 +90,10 @@ fn schema() -> S {
             def(Enum(BOT_MODE_NAMES), json!(DEFAULT_BOT_MODE)),
         ),
         ("needs", def(list(Enum(NEEDS)), json!([]))),
+        // It works on no one project, so its chat starts in General.
+        ("general", opt(Bool)),
+        // What it reads with the agent's own connectors, which Mesa cannot check.
+        ("connectors", opt(list(line()))),
         ("skills", def(list(line()), json!([]))),
         ("avatar", opt(line())),
         ("advisorMode", opt(Enum(crate::bots::advisor::mode::MODES))),
@@ -236,7 +256,7 @@ mod tests {
         let (_, good) = SHIPPED[0];
         for (from, to, why) in [
             ("id: pr-review", "id: PR review", "slug"),
-            ("pr: review-asked", "pr: merged", "pr"),
+            ("pr: review-asked", "pr: closed", "pr"),
             (
                 "group: Code",
                 "group: Code\ncheckIns:\n  yearly: 0 9 * * 1",

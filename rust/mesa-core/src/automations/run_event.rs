@@ -15,6 +15,14 @@ pub fn event_of(trigger: &Value) -> Option<&str> {
 /// any quoted text fenced; a ticket's id and view.
 pub fn with_event(text: &str, trigger: &Value) -> String {
     match trigger["kind"].as_str() {
+        Some("pr") if trigger["event"] == "released" => {
+            let text_of = |key: &str| trigger[key].as_str().unwrap_or_default();
+            let (tag, url) = (text_of("tag"), text_of("url"));
+            format!(
+                "{text}\n\n[mesa] New release, tagged {tag} ({url}).{}",
+                look(trigger)
+            )
+        }
         Some("pr") => {
             let mut e = trigger.clone();
             e["kind"] = trigger["event"].clone();
@@ -23,7 +31,8 @@ pub fn with_event(text: &str, trigger: &Value) -> String {
             format!(
                 "{text}
 
-{block}"
+{block}{}",
+                look(trigger)
             )
         }
         Some("once") => crate::bots::waits::wake::text(text, trigger),
@@ -47,6 +56,14 @@ pub fn with_event(text: &str, trigger: &Value) -> String {
         }
         _ => text.to_owned(),
     }
+}
+
+/// Which look at the event this is, when it is not the first.
+fn look(trigger: &Value) -> String {
+    let look = trigger["look"].as_str();
+    look.map_or_else(String::new, |look| {
+        format!("\n[mesa] You were told of this before: this is look {look}.")
+    })
 }
 
 #[cfg(test)]

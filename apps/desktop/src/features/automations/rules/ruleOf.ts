@@ -1,6 +1,6 @@
 import type { AutomationRule } from '@mesa/core';
 import { AGENT_NAMES, AGENT_STATES } from '@mesa/core/browser';
-import type { PrEvent, When } from './triggers';
+import { landed, type PrEvent, type When } from './triggers';
 
 /** A rule that starts an agent of its own, not one that types to a session there is. */
 export const runsAgent = (action: AutomationRule['run']) => action !== 'send' && action !== 'ask';
@@ -28,6 +28,8 @@ export function ruleOf(
   if (when === 'file') rule.file = value('file');
   if (when === 'state') rule.state = AGENT_STATES.find((s) => s === value('state'));
   if (when === 'pr') rule.pr = pr;
+  if (when === 'pr' && landed(pr) && value('again'))
+    rule.again = value('again').replaceAll(' ', '');
   if (when === 'ticket') {
     if (value('view')) rule.view = value('view');
     if (value('savedView')) rule.savedView = value('savedView');

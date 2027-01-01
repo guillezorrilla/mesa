@@ -1,10 +1,11 @@
 import { Building2, PencilLine, Sparkles } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
+import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
-import type { Choice, NewBot } from './useNewBot';
+import { type Choice, FIRST, type NewBot } from './useNewBot';
 
 /** New bot's left column: From scratch, From my sessions with what was found there, From the company, then the templates by group. */
 export function StartList({ bot }: { bot: NewBot }) {
@@ -32,6 +33,9 @@ export function StartList({ bot }: { bot: NewBot }) {
       </button>
     );
   };
+  const at = choice && 'id' in choice ? choice.id : FIRST;
+  const start = templates.find(({ id }) => id === at)?.group;
+  const groups = [...new Set(templates.map(({ group }) => group))];
   const glyph = 'mx-1 size-4 shrink-0';
   return (
     <nav aria-label="Start from" className="-mx-2 space-y-0.5">
@@ -59,24 +63,34 @@ export function StartList({ bot }: { bot: NewBot }) {
       {templates.length > 0 && (
         <section aria-label="Templates" className="!mt-2 border-t pt-2">
           <h3 className="px-2 font-semibold text-[13px]">Templates</h3>
-          {templates.map((template, at) => (
-            <Fragment key={template.id}>
-              {template.group !== templates[at - 1]?.group && (
-                <Muted size="xs" className="px-2 pt-1.5 pb-0.5">
-                  {template.group}
-                </Muted>
-              )}
-              {entry(
-                { kind: 'template', id: template.id },
-                <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
-                template.name,
-                !bot.checking && !template.available && (
-                  <span className="text-xs text-muted-foreground">
-                    <span className="sr-only">, </span>Setup
-                  </span>
-                ),
-              )}
-            </Fragment>
+          {groups.map((group) => (
+            <FoldGroup
+              // Opens once what the dialog starts on is known.
+              key={`${group}${choice ? '' : ' reading'}`}
+              name={group}
+              count={templates.filter((template) => template.group === group).length}
+              folded={group !== start}
+              className="px-2 pt-1"
+            >
+              <div className="-mx-2 space-y-0.5">
+                {templates
+                  .filter((template) => template.group === group)
+                  .map((template) => (
+                    <Fragment key={template.id}>
+                      {entry(
+                        { kind: 'template', id: template.id },
+                        <BotAvatar avatar={template.avatar ?? DEFAULT_AVATAR} size={24} />,
+                        template.name,
+                        !bot.checking && !template.available && (
+                          <span className="text-xs text-muted-foreground">
+                            <span className="sr-only">, </span>Setup
+                          </span>
+                        ),
+                      )}
+                    </Fragment>
+                  ))}
+              </div>
+            </FoldGroup>
           ))}
         </section>
       )}

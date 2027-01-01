@@ -180,7 +180,7 @@ mod tests {
             (|idea: &mut Value| idea["sessions"] = json!(["tide0001", "tide0001", "made-up"]))
                 as fn(&mut Value),
             |idea| idea["trigger"] = json!({"when": "cron", "cron": "often"}),
-            |idea| idea["trigger"] = json!({"when": "pr", "pr": "merged"}),
+            |idea| idea["trigger"] = json!({"when": "pr", "pr": "closed"}),
             |idea| idea["trigger"] = Value::Null,
             |idea| idea["does"] = json!([]),
             |idea| idea["goal"] = Value::Null,
