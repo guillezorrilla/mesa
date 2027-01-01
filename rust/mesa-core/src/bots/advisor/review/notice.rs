@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::bots::advisor::{overdue, store};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
-use crate::notifications::items::{automation_item, title};
+use crate::notifications::items::{automation_item, of_bot, title};
 
 /// How long one stays in the Inbox.
 const DAYS: i64 = 7;
@@ -22,12 +22,13 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
     let since = crate::shared::state::now_ms() - DAYS * 24 * 3_600_000;
     let item = |entry: &Value| {
         let advisor = bots::by_id(&bots, &entry["advisor"]);
-        let advisor = advisor.and_then(|bot| bot["name"].as_str());
-        let advisor = advisor.unwrap_or("Mesa");
-        match entry["kind"] == store::PULL {
+        let name = advisor.map_or(&Value::Null, |bot| &bot["name"]);
+        let advisor = name.as_str().unwrap_or("Mesa");
+        let item = match entry["kind"] == store::PULL {
             true => of_pull(&all, entry, advisor, since),
             false => asked(entry, advisor),
-        }
+        };
+        Some(of_bot(item?, name))
     };
     all.iter().filter_map(item).collect()
 }

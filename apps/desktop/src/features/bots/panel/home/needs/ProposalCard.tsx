@@ -7,7 +7,7 @@ import { useChange } from '@/lib/calls/useChange';
 import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../../../botName';
 import { WidenTick } from '../../../edit/SettingLine';
-import { NeedCard } from './NeedCard';
+import { NeedCard, NeedTitle } from './NeedCard';
 import { leftWords, proposalTitle, proposalWords } from './proposalWords';
 
 /** A change the bot asks for: how it is, how it would be, why, and the person's answer. */
@@ -20,15 +20,12 @@ export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promi
   const { id } = proposal;
   return (
     <NeedCard
-      calm
+      mark={<GitPullRequestArrow aria-hidden />}
       label={`${bot} proposes: ${proposal.summary}`}
       title={
-        <>
-          <GitPullRequestArrow aria-hidden className="size-4 shrink-0 text-primary" />
-          <span className="truncate font-medium text-foreground text-sm">
-            {bot} proposes {proposalTitle(proposal)}
-          </span>
-        </>
+        <NeedTitle>
+          {bot} proposes {proposalTitle(proposal)}
+        </NeedTitle>
       }
       aside={`expires ${leftWords(proposal.expiresAt, now)}`}
     >

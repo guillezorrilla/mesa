@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use crate::bots::asks::settings::{TAGS, name_of};
-use crate::notifications::items::automation_item;
+use crate::notifications::items::{automation_item, of_bot};
 
 /// The runs of `ledger` without the earlier ask that `refused` takes the place of: one notice for each
 /// person a bot does not take asks from, however often they ask.
@@ -46,13 +46,14 @@ pub(crate) fn items(runs: &[Value]) -> Vec<Value> {
         let (bot, trigger) = (run["rule"]["bot"].as_str()?, &run["trigger"]);
         let who = trigger["author"].as_str().unwrap_or("Someone");
         let place = name_of(trigger["source"].as_str()?);
-        Some(automation_item(
+        let item = automation_item(
             &trigger["at"],
             format!("{who} asked {bot} on {place}, but may not"),
             run["reason"].clone(),
             format!("asked:{}", run["id"].as_str()?),
             "inbox",
-        ))
+        );
+        Some(of_bot(item, &run["rule"]["bot"]))
     };
     refused.filter_map(item).collect()
 }

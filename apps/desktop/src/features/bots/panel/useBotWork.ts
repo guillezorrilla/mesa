@@ -28,6 +28,8 @@ export function useBotWork(bot: Bot, sessions: readonly BotSession[]) {
     home,
     sessions,
     detail: detail.data,
+    /** Why its record and its note cannot be shown, with none read before. */
+    detailFailed: detail.data ? undefined : detail.error?.message,
     items: items.data,
     /** Why its items cannot be shown, with none read before. */
     failed: items.data ? undefined : items.error?.message,

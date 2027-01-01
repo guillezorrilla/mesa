@@ -25,6 +25,8 @@ export function usePaletteChoice(props: {
   const { view, navigate, act, prompts, requests, bots, openSettings, profileMenu } = props;
   const { openVault } = useOpenInObsidian();
   return (hit: SearchHit) => {
+    // Before the fixed hits, whose ids a bot may have for its name.
+    if (hit.kind === 'bot') return void bots.openChat(hit.id);
     const target = paletteView(hit);
     if (hit.kind === 'prompt' && view.kind === 'session') {
       const saved = prompts?.find((prompt) => prompt.name === hit.id);

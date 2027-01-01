@@ -25,7 +25,9 @@ import { botActivity, needsYou } from '../botActivity';
 import { botLabel } from '../botName';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
+import { nextAt } from '../when';
 import { HOME_GROUPS } from './homeGroups';
+import { nextRun } from './runWords';
 import type { BotWork } from './useBotWork';
 
 /** Who the bot is, what it is at, and what can be done with it. */
@@ -34,6 +36,7 @@ export function PanelHeader(props: {
   work: BotWork;
   only: readonly ItemGroup[];
   onOnly: (only: readonly ItemGroup[]) => void;
+  onSettings: () => void;
 }) {
   const now = useNow();
   const { bots, work, only } = props;
@@ -42,6 +45,7 @@ export function PanelHeader(props: {
   const { resume } = usePauses(bots);
   const activity = botActivity(bot, bots.sessions, now);
   const needs = waits.count > 0;
+  const next = activity.state === 'idle' && work.detail && nextRun(work.detail);
   const library = useOptional('library.status').data;
   return (
     <header className="flex items-center gap-3 px-4 pt-4 pb-3">
@@ -54,7 +58,7 @@ export function PanelHeader(props: {
               {needsYou(waits.count, bot, activity.working)}
             </span>
           ) : (
-            activity.line
+            (next && `Idle, next ${nextAt(next.at, now)}, ${next.name}`) || activity.line
           )}
         </p>
       </div>
@@ -77,11 +81,7 @@ export function PanelHeader(props: {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <IconButton
-          label="Edit bot"
-          icon={Settings}
-          onClick={() => bots.openDialog({ kind: 'edit', name: bot.name })}
-        />
+        <IconButton label="Settings" icon={Settings} onClick={props.onSettings} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <IconButton label={`${botLabel(bot.name)} menu`} icon={MoreHorizontal} />

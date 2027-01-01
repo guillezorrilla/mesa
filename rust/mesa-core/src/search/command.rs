@@ -1,6 +1,6 @@
 //! `mesa search` (packages/cli/src/commands/search.ts) over core's search/search.ts
-//! (`searchWorkspace`): the fixed places, actions and settings, the profile's projects and the
-//! board's sessions, best match first, ranked by search/match_sorter.rs. Answered while the board is empty
+//! (`searchWorkspace`): the fixed places, actions and settings, the profile's projects and bots
+//! and the board's sessions, best match first, ranked by search/match_sorter.rs. Answered while the board is empty
 //! (sessions/board/list.rs) and with words.
 
 use std::path::Path;
@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::search::match_sorter::{CONTAINS, MATCHES, sorted};
+use crate::shared::text::capitalize::capitalize;
 
 /// At most this many hits of a kind (`GROUP_LIMIT`).
 const GROUP_LIMIT: usize = 50;
@@ -47,7 +48,9 @@ fn search(call: &Call) -> Result<ExitCode, ExitCode> {
             .take(GROUP_LIMIT)
             .collect()
     } else {
-        workspace(&projects, &config["shortcuts"], &text, &sessions)
+        // Bots that cannot be read are none, as in the app.
+        let bots = crate::bots::store::list(call).unwrap_or_default();
+        workspace(&projects, &bots, &config["shortcuts"], &text, &sessions)
     };
     let shown = if hits.is_empty() {
         "no matches".to_owned()
@@ -154,9 +157,10 @@ impl SessionHits {
     }
 }
 
-/// `searchWorkspace(projects, sessions, text, {shortcuts})`.
+/// `searchWorkspace(projects, sessions, text, {bots, shortcuts})`.
 fn workspace(
     projects: &[Value],
+    bots: &[Value],
     shortcuts: &Value,
     text: &str,
     sessions: &SessionHits,
@@ -165,6 +169,14 @@ fn workspace(
     let mut hits = commands(shortcuts, can_start);
     hits.extend(projects.iter().map(|p| {
         json!({"kind": "project", "id": p["name"], "label": p["label"], "detail": format!("{} · {}", p["name"].as_str().unwrap_or_default(), p["path"].as_str().unwrap_or_default())})
+    }));
+    hits.extend(bots.iter().map(|bot| {
+        let name = bot["name"].as_str().unwrap_or_default();
+        let detail = match bot["project"].as_str() {
+            Some(project) => format!("Bot in {project}"),
+            None => "Bot".to_owned(),
+        };
+        json!({"kind": "bot", "id": name, "label": capitalize(&name.replace('-', " ")), "detail": detail})
     }));
     hits.extend(sessions.hits.iter().cloned());
     let hits = sessions.first(ranked(hits, text));

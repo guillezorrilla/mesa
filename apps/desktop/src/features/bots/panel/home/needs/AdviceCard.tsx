@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
 import { useChange } from '@/lib/calls/useChange';
 import { AdviceSubject } from '../../../advisor/AdviceSubject';
-import { NeedCard } from './NeedCard';
+import { NeedCard, NeedTitle } from './NeedCard';
 
 /** The card's words by what it is about: who does what, and what a typed answer is. */
 const WORDS = {
@@ -31,7 +31,7 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
   const why = [entry.reason, ...(entry.forced ?? [])].filter(Boolean).join('\n');
   const title = `${asker} ${words.asks}`;
   return (
-    <NeedCard label={title} title={<span className="truncate">{title}</span>} at={entry.at}>
+    <NeedCard label={title} title={<NeedTitle>{title}</NeedTitle>} at={entry.at}>
       <AdviceSubject entry={entry} />
       <FactList
         facts={[

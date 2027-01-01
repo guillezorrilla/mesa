@@ -2,7 +2,7 @@
 import type { BotAsks, BotPlace } from '@mesa/core';
 import { beforeEach, expect, test } from 'vitest';
 import { click, envelope, fakePlatform, fill, press, testBotDetail } from '@/lib/testing';
-import { button, named, openTab, scout, showPanel } from '../panelTesting';
+import { button, named, openPage, scout, showPanel } from '../panelTesting';
 
 beforeEach(() => localStorage.clear());
 
@@ -38,7 +38,7 @@ async function show(
     { 'bots show': detail, 'bots set': detail, ...answers },
     platform,
   );
-  await openTab('Connectors');
+  await openPage('Connectors');
   return {
     ...shown,
     change: (next: Partial<BotAsks>) => {

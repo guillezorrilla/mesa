@@ -40,7 +40,7 @@ test('typing selects the best match first, and Enter opens it', async () => {
   await pressKey({ key: 'k', metaKey: true });
   expect(palette()?.dataset.mode).toBe('all');
   expect((byTestId('palette-query')[0] as HTMLInputElement).getAttribute('placeholder')).toBe(
-    'Search commands, settings, projects, sessions...',
+    'Search commands, settings, projects, bots, sessions...',
   );
   await searchFor('grid');
   expect(rows()[0]?.dataset.value).toBe('navigation:grid');

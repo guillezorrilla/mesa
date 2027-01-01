@@ -9,6 +9,14 @@ use crate::cli::dispatch::Call;
 use crate::notifications::hook_notice::hash20;
 use crate::shared::state::read_json;
 
+/// The notice `item` as one of the bot named `bot`, which muted.rs reads; none for a rule of no bot.
+pub(crate) fn of_bot(mut item: Value, bot: &Value) -> Value {
+    if bot.is_string() {
+        item["bot"] = bot.clone();
+    }
+    item
+}
+
 /// A notice of an automation or a bot, on no session, which opens `opens`: the Inbox or Automations.
 pub(crate) fn automation_item(
     at: &Value,
@@ -84,13 +92,14 @@ fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
                 .get("reason")
                 .and_then(Value::as_str)
                 .unwrap_or("Review the failed run in Automations.");
-            Some(automation_item(
+            let item = automation_item(
                 &at,
                 format!("Automation failed: {}", run["rule"]["name"].as_str()?),
                 detail.into(),
                 format!("automation:{}", run["id"].as_str()?),
                 "automations",
-            ))
+            );
+            Some(of_bot(item, &run["rule"]["bot"]))
         })
         .collect()
 }
@@ -106,7 +115,7 @@ fn approval_items(runs: &[Value]) -> Vec<Value> {
         .filter(asks)
         .map(|run| {
             let rule = &run["rule"];
-            automation_item(
+            let item = automation_item(
                 &run["trigger"]["at"],
                 format!(
                     "{} asks before it runs {}",
@@ -116,7 +125,8 @@ fn approval_items(runs: &[Value]) -> Vec<Value> {
                 "Approve or cancel it in Automations.".into(),
                 format!("approve:{}", text(&run["id"])),
                 "automations",
-            )
+            );
+            of_bot(item, &rule["bot"])
         })
         .collect()
 }
@@ -138,13 +148,14 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
             continue;
         }
         stopped.push(bot);
-        items.push(automation_item(
+        let item = automation_item(
             &run["trigger"]["at"],
             format!("{bot} has spent its weekly budget"),
             "Its Heartbeat and check-ins are skipped until its last 7 days cost less. It still answers you.".into(),
             format!("budget:{}", run["id"].as_str().unwrap_or_default()),
             "automations",
-        ));
+        );
+        items.push(of_bot(item, &run["rule"]["bot"]));
     }
     items
 }

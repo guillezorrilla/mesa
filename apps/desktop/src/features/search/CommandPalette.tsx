@@ -1,4 +1,4 @@
-import type { ProjectRow, SavedPrompt, Shortcuts, TreeRow } from '@mesa/core';
+import type { Bot, ProjectRow, SavedPrompt, Shortcuts, TreeRow } from '@mesa/core';
 import { type CommandId, type SearchHit, searchWorkspace } from '@mesa/core/browser';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -19,6 +19,7 @@ const HEADINGS: Record<SearchHit['kind'], string> = {
   action: 'Actions',
   setting: 'Settings',
   project: 'Projects',
+  bot: 'Bots',
   session: 'Recent sessions',
   prompt: 'Saved prompts',
   vault: 'Vault',
@@ -52,6 +53,7 @@ export function CommandPalette(props: {
   onClose: () => void;
   onSelect: (hit: SearchHit) => void;
   projects: readonly ProjectRow[];
+  bots?: readonly Bot[];
   sessions: readonly TreeRow[];
   prompts?: readonly SavedPrompt[];
   shortcuts: Shortcuts;
@@ -82,6 +84,7 @@ export function CommandPalette(props: {
   const found = useFoundFiles(props.files, typed ? query : undefined);
   const files = found.hits.slice(0, FILES);
   const hits = searchWorkspace(props.projects, props.sessions, query, {
+    bots: props.bots,
     prompts: props.prompts,
     shortcuts: props.shortcuts,
     canShare: props.canShare,
@@ -118,6 +121,7 @@ export function CommandPalette(props: {
               ? props.sessions.find((session) => session.id === hit.id)
               : undefined
           }
+          bot={hit.kind === 'bot' ? props.bots?.find(({ name }) => name === hit.id) : undefined}
           switcher={switcher}
           onChoose={() => choose(hit)}
         />
@@ -151,7 +155,7 @@ export function CommandPalette(props: {
               placeholder={
                 switcher
                   ? 'Switch to a session...'
-                  : 'Search commands, settings, projects, sessions...'
+                  : 'Search commands, settings, projects, bots, sessions...'
               }
               className="h-14 text-base"
               onKeyDown={(event) => {
@@ -170,7 +174,7 @@ export function CommandPalette(props: {
                   ? query
                     ? 'No session matches.'
                     : 'No open sessions.'
-                  : 'No matches. Try a project, session, or action.'}
+                  : 'No matches. Try a project, bot, session, or action.'}
               </Muted>
             )}
             {runs.filter((run) => !after.includes(run)).map(group)}

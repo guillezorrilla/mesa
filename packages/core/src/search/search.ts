@@ -1,16 +1,17 @@
 import { matchSorter, rankings } from 'match-sorter';
+import type { Bot } from '../bots/bots.js';
 import { DEFAULT_SHORTCUTS, FIXED_SHORTCUTS, type Shortcuts } from '../profile/shortcuts.js';
 import type { ProjectRow } from '../projects/projects.js';
 import type { SavedPrompt } from '../prompts/prompts.js';
 import type { TreeRow } from '../sessions/board/tree.js';
-import { sessionDetail, sessionLabel } from '../sessions/record/labels.js';
+import { botLabel, sessionDetail, sessionLabel } from '../sessions/record/labels.js';
 import { isOver } from '../sessions/record/lifecycle.js';
 import { WAITING_STATES } from '../sessions/record/states.js';
 
 /** A fixed command's hit carries its `CommandId`; the rest an id their kind gives them. */
 export type SearchHit = (
   | { kind: 'navigation' | 'action' | 'setting'; id: CommandId }
-  | { kind: 'project' | 'session' | 'prompt' | 'vault'; id: string }
+  | { kind: 'project' | 'bot' | 'session' | 'prompt' | 'vault'; id: string }
   /** The Impact of one project or one session; `id` only keeps hits apart. */
   | { kind: 'impact'; id: string; project?: string; session?: string }
 ) & {
@@ -221,6 +222,7 @@ function ranked(hits: SearchHit[], text: string): SearchHit[] {
 }
 
 type SearchOptions = {
+  bots?: readonly Pick<Bot, 'name' | 'project'>[];
   prompts?: readonly SavedPrompt[];
   /** The profile's keys, shown on the hits they trigger. */
   shortcuts?: Shortcuts;
@@ -285,6 +287,14 @@ export function searchWorkspace(
             id: project.name,
             label: project.label,
             detail: `${project.name} · ${project.path}`,
+          }),
+        ),
+        ...(options.bots ?? []).map(
+          ({ name, project }): SearchHit => ({
+            kind: 'bot',
+            id: name,
+            label: botLabel(name),
+            detail: project ? `Bot in ${project}` : 'Bot',
           }),
         ),
         ...sessionHits,

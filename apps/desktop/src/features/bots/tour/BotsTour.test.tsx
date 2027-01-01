@@ -109,7 +109,7 @@ async function render(
 }
 const welcome = () => document.querySelector('[data-testid="bots-tour-dialog"]');
 const note = () => document.querySelector('[data-testid="bots-tour"]')?.textContent ?? '';
-const tab = () => document.querySelector('[aria-label="Bot"] [aria-selected="true"]')?.textContent;
+const page = () => document.querySelector('[data-testid="bot-settings"] h2')?.textContent;
 
 test('the tour makes the first bot, gives it a routine, and shows Slack and pull requests', async () => {
   const { ran } = await render('pending');
@@ -128,7 +128,7 @@ test('the tour makes the first bot, gives it a routine, and shows Slack and pull
   );
   expect(note()).toContain('Say hi to Ci failures');
   await click(button('Continue'));
-  expect(tab()).toBe('Schedule');
+  expect(page()).toBe('Schedule');
 
   await click(button('Set up a morning question'));
   expect(document.querySelector<HTMLInputElement>('#automation-name')?.value).toBe(
@@ -141,7 +141,7 @@ test('the tour makes the first bot, gives it a routine, and shows Slack and pull
   expect(note()).toContain('Its routine is set');
 
   await click(button('Continue'));
-  expect(tab()).toBe('Connectors');
+  expect(page()).toBe('Connectors');
   expect(note()).toContain('@Mesa ci-failures');
   await click(button('Connect Slack'));
   expect(document.querySelector('[data-testid="slack-setup"]')).not.toBeNull();

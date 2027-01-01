@@ -1,9 +1,10 @@
 import { Clock3, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { Muted } from '@/components/text/Muted';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 
-/** One of Edit bot's settings: its name and what it does, its control at the right, what it waits for. */
+/** One of a bot's settings: its name and what it does, its control at the right, what it waits for. */
 export function SettingLine(props: {
   label: string;
   hint?: ReactNode;
@@ -38,14 +39,15 @@ export const Waits = () => (
   </p>
 );
 
-/** What a change lets the bot do unasked, which the person ticks before it can be saved. */
+/** What a change lets the bot do unasked, which the person ticks before it is saved. */
 export function WidenWarning(props: {
   bot: string;
   title: string;
   children: ReactNode;
-  agreed: boolean;
-  onAgree: (agreed: boolean) => void;
+  onAgree: () => void;
+  onCancel: () => void;
 }) {
+  const [agreed, setAgreed] = useState(false);
   return (
     <div
       role="alert"
@@ -58,7 +60,15 @@ export function WidenWarning(props: {
       </p>
       <p className="pl-6 text-muted-foreground text-xs">{props.children}</p>
       <div className="pl-6 text-xs">
-        <WidenTick {...props} />
+        <WidenTick bot={props.bot} agreed={agreed} onAgree={setAgreed} />
+      </div>
+      <div className="flex gap-1.5 pl-6">
+        <Button type="button" size="xs" disabled={!agreed} onClick={props.onAgree}>
+          Save
+        </Button>
+        <Button type="button" size="xs" variant="outline" onClick={props.onCancel}>
+          Cancel
+        </Button>
       </div>
     </div>
   );

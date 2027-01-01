@@ -1,5 +1,4 @@
 import type { Bot, ItemGroup } from '@mesa/core';
-import { CalendarClock, House, LayoutDashboard, MessagesSquare, Plug, Target } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 import { CountPill } from '@/components/figures/CountPill';
@@ -12,17 +11,19 @@ import { TourCard } from '../tour/TourCard';
 import { type TourStep, useBotsTourContext } from '../tour/useBotsTour';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
 import { ChatsTab, type OpenRun } from './ChatsTab';
-import { ConnectorsTab } from './connectors/ConnectorsTab';
 import { DashboardTab, type Suggest } from './DashboardTab';
 import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
 import { ItemView } from './item/ItemView';
 import { PanelHeader } from './PanelHeader';
 import { PausedBanner } from './PausedBanner';
-import { ScheduleTab } from './schedule/ScheduleTab';
+import { BotSettings } from './settings/BotSettings';
+import type { SettingsView } from './settings/pages';
 import { useBotWork } from './useBotWork';
 
-export type BotTarget = { item: string; tab?: never } | { tab: 'goals'; item?: never };
+/** What takes the place of the tabs: an item, or the settings. */
+type Over = { item: string } | { settings: SettingsView; direct?: boolean };
+export type BotTarget = Over | { tab: 'goals' };
 
 type BotPanelProps = {
   row: BotSession;
@@ -41,37 +42,40 @@ export function BotPanel(props: BotPanelProps) {
 }
 
 const TABS = [
-  ['home', 'Home', House],
-  ['goals', 'Goals', Target],
-  ['schedule', 'Schedule', CalendarClock],
-  ['chats', 'Chats', MessagesSquare],
-  ['connectors', 'Connectors', Plug],
-  ['dashboard', 'Dashboard', LayoutDashboard],
+  ['home', 'Home'],
+  ['goals', 'Goals'],
+  ['chats', 'Chats'],
+  ['dashboard', 'Dashboard'],
 ] as const;
 type TabId = (typeof TABS)[number][0];
-/** The tab each step of the bots tour is about. */
-const TOUR_TABS: Partial<Record<TourStep, TabId>> = {
+/** The settings each step of the bots tour is about. */
+const TOUR_PAGES: Partial<Record<TourStep, SettingsView>> = {
   schedule: 'schedule',
   slack: 'connectors',
   events: 'connectors',
+};
+const overOf = (asked: BotTarget | undefined, touring: TourStep | undefined): Over | undefined => {
+  // A step of the tour shows its page, over an item asked for.
+  const page = touring && TOUR_PAGES[touring];
+  if (page) return { settings: page, direct: true };
+  return touring || !asked || 'tab' in asked ? undefined : asked;
 };
 
 function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const { bots, bot, asked } = props;
   const touring = useBotsTourContext()?.stepOf(bot.name);
-  // A step of the tour shows its tab, over an item asked for.
-  const [item, setItem] = useState(touring ? undefined : asked?.item);
-  const [tab, setTab] = useState<TabId>((touring && TOUR_TABS[touring]) ?? asked?.tab ?? 'home');
+  const [over, setOver] = useState(overOf(asked, touring));
+  const [tab, setTab] = useState<TabId>(asked && 'tab' in asked ? asked.tab : 'home');
   const [last, setLast] = useState({ asked, touring });
   if (last.asked !== asked || last.touring !== touring) {
     setLast({ asked, touring });
     if (asked && last.asked !== asked) {
-      setItem(asked.item);
-      if (asked.tab) setTab(asked.tab);
+      setOver(overOf(asked, undefined));
+      if ('tab' in asked) setTab(asked.tab);
     }
     if (touring && last.touring !== touring) {
-      setItem(undefined);
-      setTab(TOUR_TABS[touring] ?? 'home');
+      setOver(overOf(undefined, touring));
+      setTab('home');
     }
   }
   const sessions = bots.sessions.filter((each): each is BotSession => each.managed);
@@ -88,40 +92,49 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
           onChanged={work.refresh}
         />
       )}
-      <OpenItemContext value={setItem}>
-        {item ? (
+      <OpenItemContext value={(item) => setOver({ item })}>
+        {over && 'item' in over ? (
           <ItemView
-            key={item}
+            key={over.item}
             bots={bots}
             work={work}
-            id={item}
+            id={over.item}
             onRun={props.onRun}
-            onBack={() => setItem(undefined)}
+            onBack={() => setOver(undefined)}
           />
+        ) : over ? (
+          <BotSettings
+            bots={bots}
+            work={work}
+            view={over.settings}
+            direct={over.direct}
+            onView={(settings) => setOver({ settings })}
+            onLeave={() => setOver(undefined)}
+          >
+            <TourCard work={work} suggest={props.suggest} />
+          </BotSettings>
         ) : (
           <>
-            <PanelHeader bots={bots} work={work} only={only} onOnly={setOnly} />
+            <PanelHeader
+              bots={bots}
+              work={work}
+              only={only}
+              onOnly={setOnly}
+              onSettings={() => setOver({ settings: 'all' })}
+            />
             <TourCard work={work} suggest={props.suggest} />
             <Tabs.Root
               value={tab}
               onValueChange={(next) => setTab(next as TabId)}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <Tabs.List
-                aria-label="Bot"
-                className="flex shrink-0 scroll-pr-8 gap-1 overflow-x-auto pr-8 pb-1 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              >
-                {TABS.map(([id, name, Icon]) => (
+              <Tabs.List aria-label="Bot" className="flex shrink-0 gap-1 px-2.5 pb-1">
+                {TABS.map(([id, name]) => (
                   <Tabs.Trigger
                     key={id}
                     value={id}
-                    // One cut off at the edge comes fully into view when picked.
-                    onClick={(event) =>
-                      event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-                    }
                     className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/80 focus-visible:ring-inset data-[state=active]:bg-picked data-[state=active]:font-medium data-[state=active]:text-foreground"
                   >
-                    <Icon aria-hidden className="size-4 shrink-0" />
                     {name}
                     {id === 'home' && work.waits.count > 0 && (
                       <>
@@ -138,13 +151,18 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                 value={tab}
                 className={cn('min-h-0 flex-1 overflow-y-auto outline-none', ABOVE_TOAST)}
               >
-                {tab === 'home' && <HomeTab work={work} only={only} onRun={props.onRun} />}
+                {tab === 'home' && (
+                  <HomeTab
+                    work={work}
+                    only={only}
+                    onRun={props.onRun}
+                    onSchedule={() => setOver({ settings: 'schedule', direct: true })}
+                  />
+                )}
                 {tab === 'goals' && <GoalsTab work={work} />}
-                {tab === 'schedule' && <ScheduleTab work={work} />}
                 {tab === 'chats' && (
                   <ChatsTab bots={bots} work={work} onRun={props.onRun} shownRun={props.shownRun} />
                 )}
-                {tab === 'connectors' && <ConnectorsTab work={work} />}
                 {tab === 'dashboard' && <DashboardTab work={work} suggest={props.suggest} />}
               </Tabs.Content>
             </Tabs.Root>

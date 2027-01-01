@@ -19,7 +19,7 @@ import {
   group,
   home,
   named,
-  openTab,
+  openPage,
   panel,
   scout,
   showPanel as show,
@@ -295,7 +295,7 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   const off = { ...NO_RUNS, on: false };
   const proactive = { heartbeat, daily: off, weekly: off, monthly: off };
   await show({ detail: { goals: [], proactive } });
-  await openTab('Schedule');
+  await openPage('Schedule');
   expect((named('Heartbeat') as HTMLButtonElement).disabled).toBe(true);
   expect(named('Heartbeat')?.getAttribute('aria-checked')).toBe('false');
   expect(panel()?.textContent).toContain('Give it a goal first');
@@ -328,7 +328,7 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
       'bots checkins': () => envelope({ bot: 'scout', proactive }),
     },
   );
-  await openTab('Schedule');
+  await openPage('Schedule');
   expect(button('Heartbeat')?.textContent).toBe('HeartbeatEvery 4 hours');
   await click(button('Heartbeat'));
   expect(panel()?.textContent).toContain('skipped, busy · $1.20 a week');
@@ -360,7 +360,7 @@ test('with no scheduler nothing looks on, and switching one on installs it first
     },
     'bots checkins': () => envelope({ bot: 'scout', proactive }),
   });
-  await openTab('Schedule');
+  await openPage('Schedule');
   expect(button('Heartbeat')?.textContent).toBe('HeartbeatEvery hour');
   const switchOf = (name: string) =>
     document.querySelector(`[role="switch"][aria-label="${name}"]`);
@@ -375,7 +375,7 @@ test('with no scheduler nothing looks on, and switching one on installs it first
   expect(switchOf('Heartbeat')?.getAttribute('aria-checked')).toBe('true');
   document.body.innerHTML = '';
   await show(of);
-  await openTab('Schedule');
+  await openPage('Schedule');
   expect(button('Daily check-in')?.textContent).toBe('Daily check-inFailed now');
 });
 
@@ -400,7 +400,7 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
       projects: () => envelope(PROJECTS),
     },
   );
-  await openTab('Schedule');
+  await openPage('Schedule');
   expect(button('morning-digest')?.textContent).toBe('morning-digestEvery day at 09:00');
   await click(button('morning-digest'));
   expect(panel()?.textContent).toContain('Every day at 09:00, ask scout, runs without asking');
@@ -501,7 +501,7 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
       'automations edit': () => envelope(start),
     },
   );
-  await openTab('Schedule');
+  await openPage('Schedule');
   const next = () => click(byTestId('monitor-submit')[0]);
   await click(button('Status check'));
   expect(document.body.textContent).toContain('96 status checks');
@@ -544,7 +544,7 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await click(button('Weekdays'));
   await fill(named('Run at') as HTMLInputElement, '06:00');
   await click(button('Apply schedule'));
-  await click(button('Back'));
+  await click(button('Back', byTestId('monitor-dialog')[0]));
   await next();
   expect(byTestId('change-schedule')[0]?.textContent).toContain('Weekdays at 06:00');
   expect(byTestId('monitor-dialog')[0]?.textContent).toContain(
@@ -584,6 +584,44 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   const { next: _next, last: _last, weeklyCost: _cost, ...rule } = start;
   expect(sent('automations edit')).toEqual(rule);
   expect(asked('bots create')).toHaveLength(0);
+});
+
+test('Home ends with its automations, and the header names the run that comes next', async () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const at = (hour: number) => new Date(tomorrow.setHours(hour, 0, 0, 0)).toISOString();
+  const rule = {
+    ...NO_RUNS,
+    name: 'Morning digest',
+    project: 'lantern-cove',
+    enabled: true,
+    when: 'cron' as const,
+    cron: '0 9 * * *',
+    run: 'ask' as const,
+    bot: 'scout',
+    prompt: 'What changed?',
+    guardrail: 'allow' as const,
+    next: at(9),
+  };
+  // Without a goal its Heartbeat wakes nothing, though it comes sooner.
+  const heartbeat = { ...rule, name: 'scout-heartbeat', preset: 'heartbeat' as const, next: at(8) };
+  const off = { ...rule, name: 'Tide report', enabled: false, next: null };
+  const { byTestId } = await show({
+    detail: { rules: [rule, heartbeat, off] },
+    sessions: [{ ...home, lastState: { state: 'idle', at: '2026-12-15T09:00:00.000Z' } }],
+  });
+  expect(byTestId('bot-counts')[0]?.textContent).toMatch(
+    /^Idle, next tomorrow .*9.*, Morning digest$/,
+  );
+  const groups = [...(panel()?.querySelectorAll<HTMLElement>('[data-group]') ?? [])];
+  expect(groups.at(-1)?.dataset.group).toBe('Automations');
+  expect(
+    [...(group('Automations')?.querySelectorAll('li') ?? [])].map((line) => line.textContent),
+  ).toEqual(['Morning digestEvery day at 09:00', 'Tide reportOff']);
+  await click(button('Morning digest', group('Automations') ?? undefined));
+  expect(document.querySelector('[data-testid="bot-settings"] h2')?.textContent).toBe('Schedule');
+  await click(button('Back to Scout'));
+  expect(group('Automations')).not.toBeNull();
 });
 
 test('the usage line opens its card, by period', async () => {

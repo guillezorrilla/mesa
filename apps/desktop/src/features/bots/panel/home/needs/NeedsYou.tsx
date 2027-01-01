@@ -10,17 +10,17 @@ import type { BotWork } from '../../useBotWork';
 import { AdviceCard } from './AdviceCard';
 import { ImprovementCard } from './ImprovementCard';
 import { NeedAnswer } from './NeedAnswer';
-import { NeedCard } from './NeedCard';
+import { NeedCard, NeedTitle } from './NeedCard';
 import { ProposalCard } from './ProposalCard';
 import { SettledProposal } from './SettledProposal';
 
-/** What of the bot waits on the person, each a card answered where it is. */
+/** What of the bot waits on the person, each a row answered where it is. */
 export function NeedsYou({ work }: { work: BotWork }) {
   const now = useNow();
   const { waits, refresh, sessions } = work;
   const openItem = useOpenItem();
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-3">
       {waits.items.map((item) => (
         <NeedCard
           key={item.id}
@@ -30,7 +30,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
               <span className="tabular-nums">#{item.number}</span>
               <button
                 type="button"
-                className="truncate hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="truncate text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={() => openItem?.(item.id)}
               >
                 {item.title}
@@ -51,7 +51,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
         <NeedCard
           key={question.id}
           label={`${question.childName} asks`}
-          title={`${question.childName} asks. It belongs to no item.`}
+          title={<NeedTitle>{question.childName} asks. It belongs to no item.</NeedTitle>}
           at={question.at}
         >
           <NeedAnswer need={{ kind: 'question', question }} onDone={refresh} />
@@ -63,7 +63,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
           <NeedCard
             key={`${row.id}:${row.lastState.at}`}
             label={`${who} asks`}
-            title={`${who} asks. It belongs to no item.`}
+            title={<NeedTitle>{who} asks. It belongs to no item.</NeedTitle>}
             at={row.lastState.at}
           >
             <PendingPromptCard quiet session={row.id} className="mx-0 mt-0" />
