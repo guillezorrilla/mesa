@@ -24,7 +24,7 @@ pub fn quiet_failure() -> Failure {
 
 /// `automationAction` for `run`: what the ledger keeps as its result, or the status the run takes
 /// (`pending` when the guardrail asked, `queued` while it waits for a busy session, `skipped` for a
-/// bot's preset that is not to run now, else `failed`) with the failure's message redacted; `None` before anything is done for the original's.
+/// bot's preset or schedule that is not to run now, else `failed`) with the failure's message redacted; `None` before anything is done for the original's.
 pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static str, String)>> {
     let rule = &run["rule"];
     let (name, action) = (rule["name"].as_str()?, rule["run"].as_str()?);
@@ -77,6 +77,16 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
             crate::automations::to_bot::ready(call, bot, None)
                 .and_then(|()| crate::bots::asks::prompt::text(call, rule, &run["trigger"])),
         ),
+        // A schedule asks, not the person, and what a monitor read already is not read again. One
+        // that waited was looked at when it came.
+        (None, Some(bot))
+            if run["trigger"]["kind"] == "cron"
+                && run["trigger"].get("excerpt").is_none()
+                && !approved
+                && run.get("reason").is_none() =>
+        {
+            wake::affords(call, bot).err().map(Err)
+        }
         _ => None,
     };
     let (text, refused) = match built {

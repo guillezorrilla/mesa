@@ -162,6 +162,82 @@ fn a_rules_weekly_cost_goes_by_its_last_wake() {
 }
 
 #[test]
+fn past_its_budget_a_bots_monitor_stops_and_runs_when_asked() {
+    let live = with_claude();
+    scheduled(&live);
+    let rule = "{name: watch, bot: scout, when: cron, cron: '* * * * *', run: ask, prompt: Compare logs, monitor: {source: Jenkins, response: report}}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    live.session("home0001", json!({"bot": "scout", "endedAt": OLD}));
+    used(&live, &[row("home0001", &now(), SONNET)]);
+    set(&live, &["budgetUsdPerWeek", "1.5"]);
+    for _ in 0..2 {
+        let skipped = tick(&live)[0].clone();
+        later(&live);
+        assert_eq!(
+            (&skipped["status"], &skipped["reason"]),
+            (&json!("skipped"), &json!("budget"))
+        );
+    }
+    let inbox = live.json(&["notifications", "--json"], &[])["data"].to_string();
+    let said = "scout has spent its weekly budget";
+    assert_eq!(inbox.matches(said).count(), 1, "{inbox}");
+    let plan = live.json(&["automations", "plan", "watch", "--json"], &[])["data"].clone();
+    let revision = plan["revision"].as_str().unwrap();
+    let run = [
+        "automations",
+        "run",
+        "watch",
+        "--revision",
+        revision,
+        "--yes",
+    ];
+    live.json(&[&run[..], &["--json"]].concat(), &[]);
+    let since = std::time::Instant::now();
+    while common::bots::runs(&live)
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()["status"]
+        != "done"
+    {
+        assert!(
+            since.elapsed().as_secs() < 20,
+            "{}",
+            common::bots::runs(&live)
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A change read while the bot cannot act on it would be old once it can.
+#[test]
+fn past_its_budget_a_monitor_reads_no_status() {
+    let live = with_claude();
+    scheduled(&live);
+    let rule = "{name: watch, bot: scout, when: cron, cron: '* * * * *', run: ask, prompt: Check, monitor: {source: Jenkins, scope: mobile/main, check: status, response: report}}";
+    live.json(&["automations", "add", rule, "--json"], &[]);
+    live.session("home0001", json!({"bot": "scout", "endedAt": OLD}));
+    used(&live, &[row("home0001", &now(), SONNET)]);
+    let read = || {
+        let rules = live.json(&["automations", "list", "--json"], &[])["data"].clone();
+        rules[0]["monitorStats"]["sourceChecks"]
+            .as_u64()
+            .unwrap_or_default()
+    };
+    set(&live, &["budgetUsdPerWeek", "1.5"]);
+    let skipped = tick(&live)[0].clone();
+    assert_eq!(
+        (&skipped["reason"], read()),
+        (&json!("budget"), 0),
+        "{skipped}"
+    );
+    later(&live);
+    set(&live, &["budgetUsdPerWeek", "0"]);
+    tick(&live);
+    assert_eq!(read(), 1);
+}
+
+#[test]
 fn past_its_budget_a_bot_wakes_for_the_person_only() {
     let live = with_claude();
     goal(&live);
