@@ -261,6 +261,7 @@ const offers = () =>
 const OFFERS = [
   'Open chat',
   'New chat',
+  'Pin to top',
   'Pause',
   'Mute notifications',
   'Mark unread',

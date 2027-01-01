@@ -1,5 +1,5 @@
 import type { Shortcuts } from '@mesa/core';
-import { shortcutFromKeys } from '@mesa/core/browser';
+import { bindingFor, boundKeys, shortcutFromKeys } from '@mesa/core/browser';
 import { type KeyboardEvent, useState } from 'react';
 import { warningOf } from '@/components/status/Toast';
 import { useAct } from '@/lib/calls/useAct';
@@ -22,11 +22,17 @@ export function useRecordShortcut(props: {
     event.preventDefault();
     event.stopPropagation();
     if (['Meta', 'Control', 'Shift', 'Alt'].includes(event.key)) return;
-    const value = shortcutFromKeys(event);
-    if (!value) return setError('Use Mod plus a letter or digit; common window keys are reserved.');
+    const keys = shortcutFromKeys(event);
+    if (!keys) return setError('Use Mod plus a letter or digit; common window keys are reserved.');
+    const value = bindingFor(props.name, keys);
+    if (!value) return setError('Use Mod plus any digit from 1 to 9; it then works with each.');
+    const takes = boundKeys(props.name, value);
     const taken =
-      CUSTOM.find(({ key }) => key !== props.name && props.shortcuts[key] === value)?.label ??
-      FIXED.find(([, shortcut]) => shortcut === value)?.[0];
+      CUSTOM.find(
+        ({ key }) =>
+          key !== props.name &&
+          boundKeys(key, props.shortcuts[key]).some((each) => takes.includes(each)),
+      )?.label ?? FIXED.find(([, shortcut]) => takes.includes(shortcut))?.[0];
     if (taken) return setError(`Already used by ${taken}.`);
     props.onRecording(false);
     setError('');

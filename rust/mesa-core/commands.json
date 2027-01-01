@@ -1319,6 +1319,20 @@
       "example": "mesa bots chats close 3f9a1c2e"
     },
     {
+      "name": "bots pins",
+      "summary": "The pinned bots, which come first in every list of them. With names, pin these in this order and no others",
+      "args": [
+        "names..."
+      ],
+      "flags": {
+        "none": {
+          "type": "boolean",
+          "description": "Unpin every bot"
+        }
+      },
+      "example": "mesa bots pins scout daily-standup"
+    },
+    {
       "name": "bots pause",
       "summary": "Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed",
       "args": [

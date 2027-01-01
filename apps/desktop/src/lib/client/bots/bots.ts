@@ -170,6 +170,12 @@ export const botsCommands = {
     { name: string },
     Recorded<SessionRecord & { home: 'open' | 'woke' | 'started' }>
   >(({ name }) => ['bots', 'chat', '--', name]),
+  /** Pins these bots, in this order, and no others. */
+  'bots.pins': commandWith<{ names: readonly string[] }, { pinned: string[] }>(({ names }) => [
+    'bots',
+    'pins',
+    ...(names.length ? ['--', ...names] : ['--none']),
+  ]),
   /** Each of several bots on its own: what it did, or why not. */
   'bots.pause': commandWith<{ names: readonly string[]; stopWorkers?: boolean }, BotEach>(
     ({ names, stopWorkers }) => [
