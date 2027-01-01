@@ -30,6 +30,8 @@ import { ChatToolsPanel } from './tools/ChatToolsPanel';
 import { useChatTools, type WorkspaceTools } from './tools/useChatTools';
 import { type ChatRead, useChat } from './useChat';
 import { useFollowedChat } from './useFollowedChat';
+import { HandsFreeBar } from './voice/HandsFreeBar';
+import { useChatVoice, VoiceContext } from './voice/useChatVoice';
 import { PlanProgress } from './work/PlanProgress';
 import { TurnProgress } from './work/TurnProgress';
 
@@ -145,6 +147,18 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
     tools,
   );
   const blocked = read.prompt === undefined ? awaitsAnswer(props.row) : Boolean(read.prompt);
+  const { row } = props;
+  const voice = useChatVoice({
+    sessionId: props.sessionId,
+    available: Boolean(row?.managed && (row.home || row.botChat) && !row.endedAt && !props.run),
+    chat: read.chat,
+    working,
+    sending: Boolean(sending),
+    blocked,
+    draftKey: actions.key,
+    insert: actions.insert,
+    field: composer,
+  });
   const panel = (
     <section
       data-chat-panel
@@ -254,6 +268,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
         <CrewStrip onOpen={props.workspaceTools?.crew} />
         {!props.run && <PlanProgress messages={messages} />}
         <MessageTools />
+        <HandsFreeBar />
         <SessionComposer
           {...props}
           fieldRef={composer}
@@ -266,7 +281,7 @@ function ChatView({ read, ...props }: ChatPanelProps & { read: ChatRead }) {
   );
   return (
     <MessageContext value={actions}>
-      {panel}
+      <VoiceContext value={voice}>{panel}</VoiceContext>
       {tools.guard && <GuardrailDialog action="send" {...tools.guard} />}
       {props.workspaceTools?.host && (
         <ChatToolsPanel

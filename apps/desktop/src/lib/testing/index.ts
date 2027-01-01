@@ -1,4 +1,4 @@
-export { itemGroups, NO_RUNS, testBot, testBotDetail, testItem } from './bots';
+export { itemGroups, NO_RUNS, testBot, testBotDetail, testItem, testLook } from './bots';
 export {
   attached,
   authType,
@@ -37,6 +37,7 @@ export {
   fakeStudioWindow,
   fakeTerminals,
   fakeUpdates,
+  fakeVoice,
 } from './fakePlatform';
 export { fileListing, filesFound, shownAsText, textFound } from './files';
 export {

@@ -9,6 +9,7 @@ import type {
   TerminalHost,
   UpdateHost,
   UpdateStatus,
+  VoiceHost,
 } from '../bridge/platform';
 
 /** The updater in memory: `push` plays a status, and every action is recorded. */
@@ -265,6 +266,58 @@ export function fakeMachines(first: MachineStatus = { state: 'connecting', versi
   };
 }
 
+/**
+ * Speech in memory: `said` is what was read aloud and `calls` each listen and stop. `hear` plays what
+ * the microphone heard so far, `finish` ends what is read, and `lock` locks the Mac.
+ */
+export function fakeVoice({ refuse }: { refuse?: string } = {}) {
+  const calls: string[] = [];
+  const said: string[][] = [];
+  const locks = new Set<() => void>();
+  let ears: Parameters<VoiceHost['listen']>[0] | undefined;
+  let finish: (() => void) | undefined;
+  const host: VoiceHost = {
+    speak: (parts, onEnd) => {
+      said.push([...parts]);
+      finish = onEnd;
+      return () => {
+        calls.push('silence');
+        finish = undefined;
+      };
+    },
+    listen: async (on) => {
+      calls.push('listen');
+      if (refuse) throw new Error(refuse);
+      ears = on;
+      return () => {
+        calls.push('deaf');
+        ears = undefined;
+      };
+    },
+    onLocked: async (handler) => {
+      locks.add(handler);
+      return () => locks.delete(handler);
+    },
+  };
+  return {
+    host,
+    calls,
+    said,
+    listening: () => ears !== undefined,
+    speaking: () => finish !== undefined,
+    hear: (text: string) => ears?.heard(text),
+    fail: (why: string) => ears?.ended(why),
+    finish: () => {
+      const end = finish;
+      finish = undefined;
+      end?.();
+    },
+    lock: () => {
+      for (const handler of locks) handler();
+    },
+  };
+}
+
 /** A platform whose pickers return `folder` and `file` (none: the user cancelled), recording
  * the pasteboard, each file saved, each Dock badge count, and each profile switched to. */
 export const fakePlatform = ({
@@ -319,6 +372,7 @@ export const fakePlatform = ({
   files = fakeFileWatch().host,
   machines = fakeMachines().host,
   studioWindow = fakeStudioWindow().host,
+  voice = fakeVoice().host,
 }: {
   folder?: string | null;
   file?: string | null;
@@ -335,6 +389,7 @@ export const fakePlatform = ({
   files?: Platform['files'];
   machines?: MachineHost;
   studioWindow?: StudioWindowHost;
+  voice?: VoiceHost;
 } = {}): Platform & {
   pasteboard: string[];
   /** Each file saved to Downloads: its name and text. */
@@ -379,6 +434,7 @@ export const fakePlatform = ({
       release: async () => void awake.push('release'),
       calls: awake,
     },
+    voice,
     updates,
     menu,
     profiles: { switch: async (name) => void switched.push(name) },

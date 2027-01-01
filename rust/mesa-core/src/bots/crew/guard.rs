@@ -55,6 +55,10 @@ const PERSONS: &[(&str, &str)] = &[
     ("bots items check", ""),
     ("bots items seen", ""),
     ("bots items snooze", ""),
+    ("bots look dismiss", ""),
+    ("bots look now", ""),
+    ("bots look schedule", ""),
+    ("bots look start", ""),
     ("bots memory tidy", ""),
     ("bots memory undo", ""),
     ("bots memory upkeep", ""),
@@ -105,6 +109,7 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
             | "bots proposals"
             | "bots items"
             | "bots items add"
+            | "bots look"
             | "bots memory"
             | "bots reports"
             | "bots show"

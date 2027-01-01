@@ -382,7 +382,7 @@
   {
     "title": "Chat and Terminal / Composer and side pane",
     "href": "/docs/chat#composer-and-side-pane",
-    "text": "Composer and side pane Use Optimize prompt to review a rewrite before replacing a draft. Dictation lets you review text from Mac Dictation before inserting it. Type $ to look up a skill, @ for a bot or file and / for commands. Set a goal schedules reminders while this chat is open and idle. Leaving pauses the goal. Review the queue and resume it explicitly when you return. Open More tools for project sessions, memory, configured MCP servers and recent tool calls, a summary, side questions, artifacts and pins. A summary uses the last 24,000 characters of loaded prompts and replies. Side questions use the selected passage and side conversation. These requests and rewrites use a separate agent call. Memory settings apply to the note and vault search in this panel only. See all opens the files and recorded previews for that reply. Compare current checkout opens the live Git comparison, which may have changed. Right-click the side pane tabs to switch between horizontal and vertical layouts."
+    "text": "Composer and side pane Use Optimize prompt to review a rewrite before replacing a draft. Dictation lets you review text from Mac Dictation before inserting it. Type $ to look up a skill, @ for a bot or file and / for commands. Set a goal schedules reminders while this chat is open and idle. Leaving pauses the goal. Review the queue and resume it explicitly when you return. In a bot's chat, Read aloud beside a reply reads it with a voice of macOS, and Speak replies in the tools menu reads each new one in that chat. Code blocks, tables and links are named. Hands-free in the same menu listens, sends after a pause, reads the reply and listens again. The bar over the message box says what it does now. Escape ends either. A prompt of the agent, and a yes or a short answer to its question, still need a click. Speech is turned into text on this Mac, for a language whose Dictation is downloaded (ADR-0067). Open More tools for project sessions, memory, configured MCP servers and recent tool calls, a summary, side questions, artifacts and pins. A summary uses the last 24,000 characters of loaded prompts and replies. Side questions use the selected passage and side conversation. These requests and rewrites use a separate agent call. Memory settings apply to the note and vault search in this panel only. See all opens the files and recorded previews for that reply. Compare current checkout opens the live Git comparison, which may have changed. Right-click the side pane tabs to switch between horizontal and vertical layouts."
   },
   {
     "title": "Workers, tasks and gates",
@@ -1918,6 +1918,31 @@
     "title": "CLI reference / mesa bots memory tidy",
     "href": "/docs/cli#mesa-bots-memory-tidy",
     "text": "mesa bots memory tidy <name> Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/<name>/memory-archive.md Example: mesa bots memory tidy scout"
+  },
+  {
+    "title": "CLI reference / mesa bots look",
+    "href": "/docs/cli#mesa-bots-look",
+    "text": "mesa bots look <name> What a bot suggests the person does next, each with why and a link, when it looks around, how the last look went and what it costs a week. A look only reads: the bot's agent gets no tools, and nothing starts by itself Example: mesa bots look scout"
+  },
+  {
+    "title": "CLI reference / mesa bots look schedule",
+    "href": "/docs/cli#mesa-bots-look-schedule",
+    "text": "mesa bots look schedule <name> <every> [--weekdays <string>] [--focus <string>] Have a bot look around by itself for what waits on you: 4h (every 4 hours from 8:00 to 20:00), twice (8:00 and 13:00), morning (8:00), or off, the default. Each look uses the bot's agent and counts as its usage; one is skipped while the bot is paused, past its weekly budget, or while 5 suggestions wait --weekdays <string>: on: Monday to Friday only, the default; off: every day --focus <string>: What to look for, in your words; empty for anything that waits on you Example: mesa bots look schedule scout morning --focus \"reviews first\""
+  },
+  {
+    "title": "CLI reference / mesa bots look now",
+    "href": "/docs/cli#mesa-bots-look-now",
+    "text": "mesa bots look now <name> Have a bot look around now: Mesa reads your tickets, pull requests, sessions and the bot's items, and its agent, with no tools, picks up to 5 next steps Example: mesa bots look now scout"
+  },
+  {
+    "title": "CLI reference / mesa bots look start",
+    "href": "/docs/cli#mesa-bots-look-start",
+    "text": "mesa bots look start <name> <id> Take up a suggestion: print what to ask the bot and take it off the list. Nothing is sent Example: mesa bots look start scout s2"
+  },
+  {
+    "title": "CLI reference / mesa bots look dismiss",
+    "href": "/docs/cli#mesa-bots-look-dismiss",
+    "text": "mesa bots look dismiss <name> <id> Dismiss a suggestion; the bot suggests nothing about the same thing again Example: mesa bots look dismiss scout s2"
   },
   {
     "title": "CLI reference / mesa bots forget",

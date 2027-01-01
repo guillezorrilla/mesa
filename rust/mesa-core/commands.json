@@ -2089,6 +2089,59 @@
       "example": "mesa bots memory tidy scout"
     },
     {
+      "name": "bots look",
+      "summary": "What a bot suggests the person does next, each with why and a link, when it looks around, how the last look went and what it costs a week. A look only reads: the bot's agent gets no tools, and nothing starts by itself",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots look scout"
+    },
+    {
+      "name": "bots look schedule",
+      "summary": "Have a bot look around by itself for what waits on you: 4h (every 4 hours from 8:00 to 20:00), twice (8:00 and 13:00), morning (8:00), or off, the default. Each look uses the bot's agent and counts as its usage; one is skipped while the bot is paused, past its weekly budget, or while 5 suggestions wait",
+      "args": [
+        "name",
+        "every"
+      ],
+      "flags": {
+        "weekdays": {
+          "type": "string",
+          "description": "on: Monday to Friday only, the default; off: every day"
+        },
+        "focus": {
+          "type": "string",
+          "description": "What to look for, in your words; empty for anything that waits on you"
+        }
+      },
+      "example": "mesa bots look schedule scout morning --focus \"reviews first\""
+    },
+    {
+      "name": "bots look now",
+      "summary": "Have a bot look around now: Mesa reads your tickets, pull requests, sessions and the bot's items, and its agent, with no tools, picks up to 5 next steps",
+      "args": [
+        "name"
+      ],
+      "example": "mesa bots look now scout"
+    },
+    {
+      "name": "bots look start",
+      "summary": "Take up a suggestion: print what to ask the bot and take it off the list. Nothing is sent",
+      "args": [
+        "name",
+        "id"
+      ],
+      "example": "mesa bots look start scout s2"
+    },
+    {
+      "name": "bots look dismiss",
+      "summary": "Dismiss a suggestion; the bot suggests nothing about the same thing again",
+      "args": [
+        "name",
+        "id"
+      ],
+      "example": "mesa bots look dismiss scout s2"
+    },
+    {
       "name": "bots forget",
       "summary": "Take one line out of a bot's memory, by its number in mesa bots show",
       "args": [

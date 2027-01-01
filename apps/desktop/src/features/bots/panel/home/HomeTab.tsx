@@ -9,13 +9,16 @@ import { useNow } from '@/lib/time/useNow';
 import { BotScheduler } from '../../BotScheduler';
 import { atWork, botActivity, saysNow } from '../../botActivity';
 import type { OpenRun } from '../ChatsTab';
+import type { Suggest } from '../DashboardTab';
 import { settledProposals } from '../openWaits';
+import { useBotLook } from '../useBotLook';
 import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
 import { AutomationLines } from './AutomationLines';
 import { ClosedItems } from './ClosedItems';
 import { ItemRow } from './ItemRow';
 import { NeedsYou } from './needs/NeedsYou';
+import { SuggestionRows } from './SuggestionRows';
 import { UsageLine } from './UsageLine';
 import { WaitingRows } from './WaitingRows';
 import { WorkingRow } from './WorkingRow';
@@ -32,12 +35,14 @@ export function HomeTab(props: {
   work: BotWork;
   only: readonly ItemGroup[];
   onRun?: OpenRun;
+  suggest?: Suggest;
   onSchedule: () => void;
 }) {
   const { work, only, onRun } = props;
   const now = useNow();
   const { detail, items, refresh } = work;
   const scheduler = useScheduler();
+  const look = useBotLook(work.bot.name);
   const shows = (group: ItemGroup) => !only.length || only.includes(group);
   const paused = Boolean(work.bot.paused);
   const asking = work.advice.filter(({ state }) => state === 'waiting');
@@ -72,6 +77,17 @@ export function HomeTab(props: {
   const groups: [string, ReactNode][] = [];
   if (items && shows('needsYou') && asks)
     groups.push(['Needs you', <NeedsYou key="n" work={work} />]);
+  if (items && !only.length && look.data?.suggestions.length)
+    groups.push([
+      'Suggestions',
+      <SuggestionRows
+        key="s"
+        name={work.bot.name}
+        suggestions={look.data.suggestions}
+        suggest={props.suggest}
+        onChanged={look.refresh}
+      />,
+    ]);
   if (items && !only.length && asking.length)
     groups.push(['Waiting for its answer', <AdviceRows key="a" entries={asking} work={work} />]);
   if (items && !only.length && decided.length)

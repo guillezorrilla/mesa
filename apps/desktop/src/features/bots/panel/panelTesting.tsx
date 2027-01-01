@@ -37,6 +37,8 @@ export async function showPanel(
     items?: BotItem[];
     sessions?: TreeRow[];
     selected?: string;
+    /** Takes a text for the chat's message box. */
+    suggest?: (text: string) => boolean;
   } = {},
   answers: Parameters<typeof fakeBridge>[0] = {},
   platform: Parameters<typeof renderWithMesa>[2] = undefined,
@@ -77,6 +79,7 @@ export async function showPanel(
         side={side}
         selectedSession={selected}
         crew={NO_CREW}
+        suggest={of.suggest}
         openRun={(...run) => runs.push(run)}
       />
     );

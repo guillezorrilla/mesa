@@ -12,6 +12,8 @@ import {
   PinOff,
   Quote,
   RefreshCw,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { type ReactNode, use, useLayoutEffect, useRef } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -26,6 +28,7 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { cn } from '@/lib/utils';
 import { MessageTime } from '../messages/MessageTime';
 import { useRowChoice } from '../reading/reading';
+import { VoiceContext } from '../voice/useChatVoice';
 import { ReplyFooter } from './ReplyFooter';
 import { MessageContext } from './useMessageActions';
 
@@ -37,6 +40,8 @@ export function MessageActions({
   children: ReactNode;
 }) {
   const a = use(MessageContext);
+  const reader = use(VoiceContext)?.reader;
+  const reading = reader?.reading === message.id;
   const { clipboard } = usePlatform();
   const toast = useToast();
   const [raw, setRaw] = useRowChoice(`raw:${message.id}`, false);
@@ -86,6 +91,12 @@ export function MessageActions({
       hidden: raw || typeof ClipboardItem === 'undefined',
     },
     { label: raw ? 'Show formatted message' : 'Raw Markdown', icon: FileCode, run: toggle },
+    {
+      label: reading ? 'Stop reading' : 'Read aloud',
+      icon: reading ? VolumeX : Volume2,
+      run: () => (reading ? reader?.stop() : reader?.read(message)),
+      hidden: !reader || message.from !== 'agent' || message.streaming,
+    },
     {
       label: selected ? 'Quote selection' : 'Quote message',
       icon: Quote,
@@ -162,7 +173,7 @@ export function MessageActions({
               aria-label="Message actions"
               className={cn(
                 'flex items-center rounded-lg text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100',
-                (selected || pinned) && 'opacity-100',
+                (selected || pinned || reading) && 'opacity-100',
               )}
             >
               {actions.map(({ icon, label, run }) => (

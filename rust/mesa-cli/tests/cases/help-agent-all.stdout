@@ -1167,6 +1167,39 @@ Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge
 
 Example: `mesa bots memory tidy scout`
 
+### `mesa bots look <name>`
+
+What a bot suggests the person does next, each with why and a link, when it looks around, how the last look went and what it costs a week. A look only reads: the bot's agent gets no tools, and nothing starts by itself
+
+Example: `mesa bots look scout`
+
+### `mesa bots look schedule <name> <every> [--weekdays <string>] [--focus <string>]`
+
+Have a bot look around by itself for what waits on you: 4h (every 4 hours from 8:00 to 20:00), twice (8:00 and 13:00), morning (8:00), or off, the default. Each look uses the bot's agent and counts as its usage; one is skipped while the bot is paused, past its weekly budget, or while 5 suggestions wait
+
+- `--weekdays <string>`: on: Monday to Friday only, the default; off: every day
+- `--focus <string>`: What to look for, in your words; empty for anything that waits on you
+
+Example: `mesa bots look schedule scout morning --focus "reviews first"`
+
+### `mesa bots look now <name>`
+
+Have a bot look around now: Mesa reads your tickets, pull requests, sessions and the bot's items, and its agent, with no tools, picks up to 5 next steps
+
+Example: `mesa bots look now scout`
+
+### `mesa bots look start <name> <id>`
+
+Take up a suggestion: print what to ask the bot and take it off the list. Nothing is sent
+
+Example: `mesa bots look start scout s2`
+
+### `mesa bots look dismiss <name> <id>`
+
+Dismiss a suggestion; the bot suggests nothing about the same thing again
+
+Example: `mesa bots look dismiss scout s2`
+
 ### `mesa bots forget <name> <line> [--was <string>]`
 
 Take one line out of a bot's memory, by its number in mesa bots show

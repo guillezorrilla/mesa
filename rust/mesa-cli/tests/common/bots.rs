@@ -239,3 +239,24 @@ pub fn used(live: &Live, rows: &[Value]) {
 }
 
 pub const SONNET: &str = "claude-sonnet-5-5";
+
+/// A claude whose headless run keeps what it was asked, does what `during` says, and answers with
+/// `answer.json`.
+pub const HEADLESS: &str = r#"case "$1" in
+  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
+  agents) echo '[]'; exit 0 ;;
+  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
+  -p) cat > "$HOME/asked"; printf '%s\n' "$@" > "$HOME/argv"
+    echo "$MESA_SESSION_ID" >> "$HOME/ran"
+    [ -f "$HOME/during" ] && . "$HOME/during"
+    cat "$HOME/answer.json"; exit 0 ;;
+esac
+exec cat
+"#;
+
+/// What the next headless run of `HEADLESS` answers.
+pub fn answers(live: &Live, answer: &Value) {
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "result": answer.to_string(), "session_id": "s", "total_cost_usd": 0.01, "duration_ms": 5});
+    live.write("answer.json", &result.to_string());
+}

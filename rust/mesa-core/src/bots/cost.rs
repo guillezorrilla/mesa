@@ -124,18 +124,23 @@ impl Costs {
                 own.filter(recent).count() as f64
             }
         };
-        let totals = crate::usage::summary::totals(&wake, &[]);
-        let tokens = ["input", "output", "cacheRead", "cacheWrite"]
-            .iter()
-            .filter_map(|key| totals[key].as_f64())
-            .sum::<f64>();
-        let cost = totals["estimatedCostUsd"].as_f64().map(|usd| usd * times);
-        json!({
-            "wakes": crate::shared::formats::js_json::number((times * 100.0).round() / 100.0),
-            "tokens": (tokens * times).round() as i64,
-            "estimatedCostUsd": cost.map(crate::shared::formats::js_json::number),
-        })
+        week(&wake, times)
     }
+}
+
+/// What `times` wakes a week come to, each as the one whose usage is `wake`.
+pub(crate) fn week(wake: &[&Row], times: f64) -> Value {
+    let totals = crate::usage::summary::totals(wake, &[]);
+    let tokens = ["input", "output", "cacheRead", "cacheWrite"]
+        .iter()
+        .filter_map(|key| totals[key].as_f64())
+        .sum::<f64>();
+    let cost = totals["estimatedCostUsd"].as_f64().map(|usd| usd * times);
+    json!({
+        "wakes": crate::shared::formats::js_json::number((times * 100.0).round() / 100.0),
+        "tokens": (tokens * times).round() as i64,
+        "estimatedCostUsd": cost.map(crate::shared::formats::js_json::number),
+    })
 }
 
 /// A week's cost in words.
