@@ -6,6 +6,7 @@ import {
   CirclePlay,
   Mail,
   MailOpen,
+  MessageCirclePlus,
   MessageSquare,
   Pencil,
   RotateCcw,
@@ -41,14 +42,19 @@ export function BotMenuItems({
   const { resume } = usePauses(bots);
   const { change } = useChange(bots.refresh);
   const marks = useUnreadContext();
-  const { home, workers, threads } = activity;
-  const unread = [home, ...workers, ...threads].filter((row) => row && marks?.unread(row));
+  const { home, chats, workers, threads } = activity;
+  const unread = [home, ...chats, ...workers, ...threads].filter(
+    (row) => row && marks?.unread(row),
+  );
   const mark = unread.length ? unread : [home];
   const ids = mark.flatMap((row) => (row ? [row.id] : []));
   return (
     <>
       <Item onSelect={() => void bots.openChat(name)}>
         <MessageSquare aria-hidden /> Open chat
+      </Item>
+      <Item onSelect={() => bots.openDialog({ kind: 'chat', name })}>
+        <MessageCirclePlus aria-hidden /> New chat
       </Item>
       <Separator />
       {bot.paused ? (

@@ -152,6 +152,9 @@ impl View {
                 row[key] = value.clone();
             }
         }
+        if let Some(chat) = items::findings::chat(&self.crew, item) {
+            row["chat"] = chat;
+        }
         if group == "closed" {
             row["closedAt"] = closed_at(item);
             let of = self.tasks.iter().find(|t| t["id"] == item["duplicateOf"]);
@@ -219,6 +222,9 @@ fn line(row: &Value) -> String {
     }
     if let Some(why) = row["waiting"]["reason"].as_str() {
         line.push_str(&format!("  ({why})"));
+    }
+    if let Some(title) = row["chat"]["title"].as_str() {
+        line.push_str(&format!("  (from the chat {title})"));
     }
     if row["fix"].is_object() {
         line.push_str(&format!("  ({})", items::fix::line(&row["fix"])));

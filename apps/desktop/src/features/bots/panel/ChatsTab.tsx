@@ -1,18 +1,17 @@
 import type { AutomationRun } from '@mesa/core';
 import { crewTitle, upperFirst } from '@mesa/core/browser';
 import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { AgoTime } from '@/components/figures/AgoTime';
 import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { TRIGGERS } from '@/features/automations/rules/triggers';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
-import { cn } from '@/lib/utils';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
+import { ChatLine } from '../chats/ChatLine';
+import { SeparateChats } from '../chats/SeparateChats';
 import { checkWords, inTrouble } from '../checkResult';
 import { type BotSession, type Bots, threadsOf } from '../useBots';
 import { ENDS } from './runWords';
@@ -21,40 +20,14 @@ import type { BotWork } from './useBotWork';
 /** Opens a run beside the chat of `session`, or with none that chat itself. */
 export type OpenRun = (session: string, run?: RunTab) => void;
 
-function ChatLine(props: {
-  icon: ReactNode;
-  title: string;
-  said: string;
-  at?: string;
-  className?: string;
-  onOpen?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={!props.onOpen}
-      className={cn(
-        'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:hover:bg-transparent',
-        props.className,
-      )}
-      onClick={props.onOpen}
-    >
-      {props.icon}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{props.title}</span>
-        <span className="block truncate text-muted-foreground text-xs">{props.said}</span>
-      </span>
-      {props.at && <AgoTime at={props.at} />}
-    </button>
-  );
-}
-
-/** The bot's conversations: its Home chat, the Slack threads it was asked in, and its rules' runs. */
+/** The bot's conversations: its Home chat, its separate chats, the Slack threads it was asked in, and its rules' runs. */
 export function ChatsTab(props: {
   bots: Bots;
   work: BotWork;
   onRun?: OpenRun;
-  /** The run shown now, by its id; none shows the chat itself. */
+  /** The session shown now. */
+  shown: string;
+  /** The run shown beside it, by its id; none shows the chat itself. */
   shownRun?: string;
 }) {
   const { bots, work, onRun } = props;
@@ -98,7 +71,7 @@ export function ChatsTab(props: {
     return (
       <li key={run.id}>
         <ChatLine
-          className={run.id === props.shownRun ? 'bg-picked hover:bg-picked' : undefined}
+          current={run.id === props.shownRun}
           icon={
             <Icon
               aria-hidden
@@ -127,12 +100,21 @@ export function ChatsTab(props: {
   return (
     <div className="space-y-3 px-2 py-3">
       <ChatLine
-        className={props.shownRun ? undefined : 'bg-picked hover:bg-picked'}
+        current={!props.shownRun && props.shown === home?.id}
         icon={<BotAvatar avatar={bot.avatar} size={24} />}
         title="Home chat"
         said={lastWords(home)}
         at={home?.lastState.at}
         onOpen={openChat}
+      />
+      <SeparateChats
+        bots={bots}
+        bot={bot}
+        shown={props.shownRun ? undefined : props.shown}
+        onOpen={(id) => {
+          onRun?.(id);
+          bots.openView({ kind: 'session', id });
+        }}
       />
       {threads.length > 0 && (
         <FoldGroup name="Slack threads" count={threads.length} className="px-2">
@@ -144,6 +126,7 @@ export function ChatsTab(props: {
             render={(row) => (
               <li key={row.id}>
                 <ChatLine
+                  current={!props.shownRun && props.shown === row.id}
                   icon={
                     <Hash aria-hidden className="mx-0.5 size-4 shrink-0 text-muted-foreground" />
                   }

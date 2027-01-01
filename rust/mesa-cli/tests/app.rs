@@ -30,6 +30,7 @@ mod app_bot_advice;
 mod app_bot_advises;
 mod app_bot_advisor;
 mod app_bot_asks;
+mod app_bot_chats;
 mod app_bot_dashboard;
 mod app_bot_goals;
 mod app_bot_items;

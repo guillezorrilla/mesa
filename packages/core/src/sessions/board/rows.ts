@@ -30,6 +30,8 @@ export type ManagedRow = { hasOutputLog?: boolean } & SessionRecord &
     home?: true;
     /** The Slack thread its bot answers in it (ADR-0040); none on the bot's Home. */
     slack?: { channel: string; thread: string };
+    /** A chat the person started with the bot for one job, beside its Home (CONTEXT.md, Separate chat). */
+    botChat?: true;
     alive: boolean;
     runningSeconds: number;
     /** The agent listing's status (`idle`, `busy`, `waiting`), while it lists the session. */

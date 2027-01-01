@@ -6,14 +6,14 @@ import { mentioned } from './mentions';
 
 /**
  * Asks each bot a prompt sent to session `id` mentions, as `mesa bots ask` does, and says which;
- * a bot whose own Home chat it was sent to has it already.
+ * a bot whose own Home or separate chat it was sent to has it already.
  */
 export function useAskMentioned() {
   const call = useCall();
   const context = useBotsContext();
   return async (id: string, prompt: string): Promise<Message | undefined> => {
     const at = context?.sessions.find((row) => row.id === id);
-    const own = at?.managed && at.home ? at.bot : undefined;
+    const own = at?.managed && (at.home || at.botChat) ? at.bot : undefined;
     const others = mentioned(prompt, context?.bots ?? []).filter(({ name }) => name !== own);
     if (!others.length) return undefined;
     const said = await Promise.all(

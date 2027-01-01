@@ -60,10 +60,14 @@ pub(crate) fn asker_of(call: &Call, task: &Value, by: &Value) -> Result<Option<S
     Ok(asker.and_then(|r| r["id"].as_str().map(str::to_owned)))
 }
 
-fn home(call: &Call, bot: &Value) -> Result<Option<String>, Failure> {
+/// The session an item added now is coordinated by: the separate chat it is added in, else the Home.
+fn coordinator(call: &Call, bot: &Value) -> Result<Option<String>, Failure> {
     let crew = Crew::load(call)?;
-    let home = crew.home(bot["name"].as_str().unwrap_or_default());
-    Ok(home.and_then(|h| h["id"].as_str().map(str::to_owned)))
+    let caller = crate::profile::context::window_id();
+    let chat = caller.as_deref().and_then(|id| crew.chat_of(id));
+    let chat = chat.filter(|r| crate::bots::crew::is_separate(r) && r["bot"] == bot["name"]);
+    let session = chat.or_else(|| crew.home(bot["name"].as_str().unwrap_or_default()));
+    Ok(session.and_then(|r| r["id"].as_str().map(str::to_owned)))
 }
 
 /// Where the item `id` is in `tasks`: by its number, with or without #, or its task's id.
@@ -196,8 +200,8 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
         findings::next(&mut item, step)?;
     }
     item["spec"] = spec(&item);
-    if let Some(home) = home(call, &bot)? {
-        item["coordinator"] = json!(home);
+    if let Some(session) = coordinator(call, &bot)? {
+        item["coordinator"] = json!(session);
     }
     change(call, &file(call), |mut tasks, gates| {
         let mut deps: Vec<Value> = Vec::new();

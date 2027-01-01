@@ -144,6 +144,8 @@ fn fields() -> Vec<(&'static str, S)> {
             "slack",
             o(obj(vec![("channel", text()), ("thread", text())])),
         ),
+        // A separate chat with its bot, beside the Home.
+        ("botChat", only(true.into())),
         (
             "permissionMode",
             o(Enum(crate::agents::permission_modes::RECORD_MODE_NAMES)),
@@ -285,7 +287,11 @@ fn fields() -> Vec<(&'static str, S)> {
         ("stoppedBy", o(Matches(is_session_id))),
         ("resumedFrom", o(text())),
         ("resumedBy", o(text())),
-        ("sleeping", o(obj(vec![("at", text())]))),
+        // `closed` when the person closed it (mesa bots chats close), until its next wake.
+        (
+            "sleeping",
+            o(obj(vec![("at", text()), ("closed", only(true.into()))])),
+        ),
         (
             "limited",
             o(obj(vec![("at", text()), ("resets", o(text()))])),

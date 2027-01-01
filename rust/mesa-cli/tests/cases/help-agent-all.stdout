@@ -796,9 +796,31 @@ Send a prompt to the bot's Home as mesa send does, opening it first when there i
 
 Example: `mesa bots ask scout "what changed in the tide tables this week?"`
 
+### `mesa bots chats <name>`
+
+The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended
+
+Example: `mesa bots chats scout`
+
+### `mesa bots chats start <name> <text> [--title <string>] [--yes] [--force]`
+
+Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused
+
+- `--title <string>`: What the chat is called; the first line of the message without it
+- `--yes`: Send it when the guardrail would ask first
+- `--force`: Send it past a guardrail block
+
+Example: `mesa bots chats start scout "Compare the two tide sources" --title "Tide sources"`
+
+### `mesa bots chats close <session>`
+
+Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command
+
+Example: `mesa bots chats close 3f9a1c2e`
+
 ### `mesa bots pause <name> [more...] [--stop-workers]`
 
-Stop what bots are doing and let them start nothing new: each one's Home turn ends, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
+Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed
 
 - `--stop-workers`: Stop its workers too and make their tasks ready again; one waiting on you is left as it is
 

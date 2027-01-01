@@ -224,6 +224,22 @@ fn a_wait_comes_back_to_the_session_that_made_it() {
     let ran = tick(&live);
     assert_eq!(ran[0]["result"]["session"], worker.as_str(), "{ran}");
     once(&live, &format!("typed-{worker}"), "Count again");
+
+    // A separate chat hears of its own too, and once the person closed it the Home does.
+    let begun = done(&live, &["chats", "start", "scout", "Read the log"]);
+    let chat = begun["session"].as_str().unwrap();
+    hook(&live, chat, "Stop");
+    for (note, hears) in [("Read it again", chat), ("Read it at last", &home)] {
+        add(&live, chat, note, &["--at", "2999-01-04 09:00"]);
+        if hears != chat {
+            mesa(&live, &["bots", "chats", "close", chat], &[]);
+        }
+        all_past(&live, "at");
+        let ran = tick(&live);
+        assert_eq!(ran[0]["result"]["session"], *hears, "{ran}");
+        once(&live, &format!("typed-{hears}"), note);
+        hook(&live, hears, "Stop");
+    }
 }
 
 #[test]

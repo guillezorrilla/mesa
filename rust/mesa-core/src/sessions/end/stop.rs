@@ -569,6 +569,18 @@ pub(crate) fn put_to_sleep(
     may: impl Fn(&Value) -> bool,
 ) -> Result<bool, String> {
     let at = crate::shared::state::now_iso();
+    sleep_marked(call, dir, id, json!({"at": at}), may)
+}
+
+/// `put_to_sleep` with `mark` as the record's `sleeping`, whole from the first write: the app wakes
+/// a shown session it sees asleep, unless the mark says it was closed.
+pub(crate) fn sleep_marked(
+    call: &Call,
+    dir: &Path,
+    id: &str,
+    mark: Value,
+    may: impl Fn(&Value) -> bool,
+) -> Result<bool, String> {
     let mut marked = false;
     let inbox = queue::terminal(call);
     let Some(Some(record)) = crate::shared::state::locked(&inbox, || {
@@ -584,7 +596,7 @@ pub(crate) fn put_to_sleep(
                 return Vec::new();
             }
             marked = true;
-            vec![("sleeping", Some(json!({"at": at})))]
+            vec![("sleeping", Some(mark.clone()))]
         }))
     }) else {
         return Ok(false);
@@ -607,7 +619,7 @@ pub(crate) fn put_to_sleep(
         let _ = crate::sessions::record::store::update(dir, id, |current| {
             if current
                 .get("sleeping")
-                .is_some_and(|s| s["at"] == at.as_str())
+                .is_some_and(|s| s["at"] == mark["at"])
             {
                 vec![("sleeping", None)]
             } else {

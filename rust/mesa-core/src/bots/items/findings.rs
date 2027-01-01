@@ -38,12 +38,25 @@ pub(crate) fn ready(call: &Call, mut tasks: Vec<Value>) -> Result<Vec<Value>, Fa
     Ok(tasks)
 }
 
-fn author<'a>(crew: &'a Crew, item: &Value) -> Option<&'a Value> {
-    activity::entries(item)
+fn added_by(item: &Value) -> Option<&str> {
+    let added = activity::entries(item)
         .iter()
-        .find(|e| e["kind"] == "added")
-        .and_then(|e| e["by"].as_str())
-        .and_then(|id| crew.record(id))
+        .find(|e| e["kind"] == "added")?;
+    added["by"].as_str()
+}
+
+fn author<'a>(crew: &'a Crew, item: &Value) -> Option<&'a Value> {
+    added_by(item).and_then(|id| crew.record(id))
+}
+
+/// The separate chat `item` came from, itself or a worker of it adding it: the session it goes on
+/// in now, and its title.
+pub(super) fn chat(crew: &Crew, item: &Value) -> Option<Value> {
+    let chat = crew
+        .chat_of(added_by(item)?)
+        .filter(|r| crew::is_separate(r))?;
+    let now = crew.record(crew.heir(chat["id"].as_str()?)).unwrap_or(chat);
+    Some(json!({"session": now["id"], "title": now["name"]}))
 }
 
 /// The project a finding not yet closed is likely fixed in: its reporting session may have worked in a
