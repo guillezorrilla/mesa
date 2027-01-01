@@ -98,7 +98,7 @@ export function CommandPalette(props: {
     act();
   };
   const choose = (hit: SearchHit) =>
-    hit.id === ('switch-session' satisfies CommandId)
+    hit.kind === 'action' && hit.id === ('switch-session' satisfies CommandId)
       ? props.onMode('sessions')
       : closeFor(() => props.onSelect(hit));
   const empty = switcher

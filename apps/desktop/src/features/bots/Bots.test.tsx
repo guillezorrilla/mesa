@@ -2,9 +2,18 @@
 
 import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
-import { click, fill, itemGroups, managedRow, press, testBot, testItem } from '@/lib/testing';
+import {
+  click,
+  fill,
+  itemGroups,
+  managedRow,
+  press,
+  testBot,
+  testBotDetail,
+  testItem,
+} from '@/lib/testing';
 import { envelope, failure } from '@/lib/testing/replies';
-import { button, named, show } from './botsFixture';
+import { button, named, settled, show } from './botsFixture';
 
 beforeEach(() => localStorage.clear());
 
@@ -291,6 +300,28 @@ test('Settings of a bot never started open in a dialog, and start nothing', asyn
   expect(byTestId('bot-settings-dialog')[0]?.textContent).toContain('Agent and model');
   expect(asked('bots chat')).toEqual([]);
   expect(views).toEqual([]);
+});
+
+test('renamed in that dialog, a bot keeps it open, and closing it asks nothing of what is saved', async () => {
+  let bot = standup;
+  const { byTestId } = await show([standup], [], {
+    'bots list': () => envelope([bot]),
+    'bots show': () => envelope(testBotDetail(bot)),
+    'bots set': (args) => {
+      if (!args.includes('--check')) bot = { ...bot, name: 'tide' };
+      return envelope({ ...bot, changes: [], widens: [], receipt: null });
+    },
+  });
+  await press(named('More actions for Daily standup'), 'Enter');
+  await click(button('Settings'));
+  await click(byTestId('bot-settings')[0]?.querySelector('button') ?? undefined);
+  await act(async () => document.getElementById('bot-name')?.focus());
+  await fill('bot-name', 'Tide');
+  await press(document.getElementById('bot-name'), 'Enter');
+  await settled();
+  expect(byTestId('bot-settings-dialog')[0]?.textContent).toContain("Tide's settings");
+  await click(byTestId('close-bot-settings')[0]);
+  expect(byTestId('bot-settings-dialog')).toHaveLength(0);
 });
 
 test('with the keyboard on a row, its card says what the bot is for and what needs the person', async () => {

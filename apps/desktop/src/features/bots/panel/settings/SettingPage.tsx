@@ -111,7 +111,7 @@ function BudgetPage({ work, draft }: PageProps) {
           className="w-28"
           saved={String(work.detail.budgetUsdPerWeek)}
           onSave={(budgetUsdPerWeek) => draft.edit({ budgetUsdPerWeek })}
-          onRevert={draft.drop}
+          onRevert={draft.forgive}
         />
       }
     />
@@ -132,7 +132,7 @@ function BranchPage({ work, draft }: PageProps) {
           className="w-36"
           saved={branchPrefix}
           onSave={(next) => draft.edit({ branchPrefix: next })}
-          onRevert={draft.drop}
+          onRevert={draft.forgive}
         />
       }
     />

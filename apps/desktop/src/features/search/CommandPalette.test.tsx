@@ -207,19 +207,25 @@ test('the switcher shows each session agent icon', async () => {
   ]);
 });
 
-test('a bot is found by its name and opens its chat, also one named like a screen', async () => {
-  const { bridge, calls } = fakeBridge({
-    projects: () => envelope(PROJECTS),
-    'bots list': () => envelope([testBot('grid', { project: 'lantern-cove' })]),
-    'bots chat': () => envelope({ id: 'cccccccc', started: false }),
-  });
-  await renderWithMesa(<App />, bridge);
-  await pressKey({ key: 'k', metaKey: true });
-  await searchFor('bot');
-  expect(row('bot:grid')?.textContent).toContain('GridBot in lantern-cove');
-  await click(row('bot:grid'));
-  expect(palette()).toBeNull();
-  expect(calls.filter((call) => call.includes('chat') && call.includes('bots'))).toEqual([
-    ['--json', 'bots', 'chat', '--', 'grid'],
-  ]);
-});
+test.each([
+  ['a screen', 'grid', 'Grid'],
+  ['a command', 'switch-session', 'Switch session'],
+])(
+  'a bot is found by its name and opens its chat, also one named like %s',
+  async (_, name, label) => {
+    const { bridge, calls } = fakeBridge({
+      projects: () => envelope(PROJECTS),
+      'bots list': () => envelope([testBot(name, { project: 'lantern-cove' })]),
+      'bots chat': () => envelope({ id: 'cccccccc', started: false }),
+    });
+    await renderWithMesa(<App />, bridge);
+    await pressKey({ key: 'k', metaKey: true });
+    await searchFor('bot');
+    expect(row(`bot:${name}`)?.textContent).toContain(`${label}Bot in lantern-cove`);
+    await click(row(`bot:${name}`));
+    expect(palette()).toBeNull();
+    expect(calls.filter((call) => call.includes('chat') && call.includes('bots'))).toEqual([
+      ['--json', 'bots', 'chat', '--', name],
+    ]);
+  },
+);

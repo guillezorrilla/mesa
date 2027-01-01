@@ -30,7 +30,11 @@ export function BotDialogs(props: {
       />
     );
   if (open.kind === 'import') return <ImportBotDialog bots={bots} projects={props.projects} />;
-  if (!('name' in open)) return <PauseSeveralDialog bots={bots} />;
+  if (open.kind === 'pause-several') return <PauseSeveralDialog bots={bots} />;
+  if (open.kind === 'settings') {
+    const bot = bots.bots?.find(({ id }) => id === open.id);
+    return bot ? <BotSettingsDialog bots={bots} bot={bot} page={open.page} /> : null;
+  }
   const bot = bots.named(open.name);
   if (!bot) return null;
   if (open.kind === 'remove') return <RemoveBotDialog bots={bots} bot={bot} />;
@@ -38,6 +42,5 @@ export function BotDialogs(props: {
   if (open.kind === 'fresh') return <FreshBotDialog bots={bots} bot={bot} />;
   if (open.kind === 'export') return <ExportBotDialog bots={bots} bot={bot} />;
   if (open.kind === 'propose') return <ProposeBotDialog bots={bots} bot={bot} />;
-  if (open.kind === 'settings') return <BotSettingsDialog bots={bots} bot={bot} page={open.page} />;
   return <RenameBotDialog bots={bots} bot={bot} />;
 }

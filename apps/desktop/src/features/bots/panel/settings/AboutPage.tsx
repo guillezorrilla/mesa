@@ -13,7 +13,7 @@ export function AboutPage({ work, draft }: PageProps) {
     value: purpose,
     multiline: true,
     onSave: (text) => draft.edit({ purpose: String(text) }),
-    onRevert: draft.drop,
+    onRevert: draft.forgive,
   });
   return (
     <>
@@ -28,8 +28,9 @@ export function AboutPage({ work, draft }: PageProps) {
           <SavedInput
             id="bot-name"
             saved={name}
+            needed="A bot needs a name."
             onSave={(next) => draft.edit({ name: next })}
-            onRevert={draft.drop}
+            onRevert={draft.forgive}
           />
         </div>
       </div>

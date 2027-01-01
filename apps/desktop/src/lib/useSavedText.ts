@@ -1,5 +1,4 @@
-import type { FocusEvent, KeyboardEvent } from 'react';
-import { useResetState } from './useResetState';
+import { type FocusEvent, type KeyboardEvent, useState } from 'react';
 
 /**
  * Text that is saved when it changed and its field is left or Enter is pressed, and put back by
@@ -15,13 +14,26 @@ export function useSavedText(props: {
   /** Escape put the text back. */
   onRevert?: () => void;
 }) {
-  const [draft, setDraft] = useResetState(props.value, props.value);
-  const [error, setError] = useResetState('', props.value);
+  const { value } = props;
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState('');
+  const [shown, setShown] = useState(value);
+  const [sent, setSent] = useState<string>();
+  if (shown !== value) {
+    setShown(value);
+    // What was typed since it was sent is not saved yet, so it stays.
+    if (draft === shown || draft === sent) {
+      setDraft(value);
+      setError('');
+    }
+  }
+  const changed = draft !== value;
   const commit = () => {
-    if (draft === props.value) return;
+    if (!changed) return;
     const parsed = props.parse ? props.parse(draft) : { value: draft };
-    if ('error' in parsed) setError(parsed.error);
-    else props.onSave(parsed.value);
+    if ('error' in parsed) return setError(parsed.error);
+    setSent(draft);
+    props.onSave(parsed.value);
   };
   return {
     error,
@@ -29,15 +41,17 @@ export function useSavedText(props: {
       value: draft,
       'aria-invalid': Boolean(error),
       onBlur: (_event: FocusEvent) => commit(),
-      // The window around it stays on this Escape, which puts the text back.
-      'data-changed': draft !== props.value || undefined,
+      // The dialog around it stays on this Escape, which puts the text back (ActionDialog).
+      'data-changed': changed || undefined,
       onChange: (event: { currentTarget: { value: string } }) => {
         setDraft(event.currentTarget.value);
         setError('');
       },
       onKeyDown: (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
-          setDraft(props.value);
+          // The pane around it stays too (paneEscape).
+          if (changed) event.preventDefault();
+          setDraft(value);
           setError('');
           props.onRevert?.();
         } else if (event.key === 'Enter' && !props.multiline) commit();

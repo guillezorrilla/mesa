@@ -75,9 +75,10 @@ export function ActionDialog(
         className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0"
         setup={props.setup}
         {...(props.kept ? {} : guard.watch)}
-        // The first Escape in a search field empties it, as it does everywhere.
+        // The first Escape in a search field empties it, and in a saved one puts its text back.
         onEscapeKeyDown={(event) => {
           const at = event.target;
+          if (at instanceof HTMLElement && at.dataset.changed) event.preventDefault();
           if (at instanceof HTMLInputElement && at.type === 'search' && at.value)
             event.preventDefault();
         }}

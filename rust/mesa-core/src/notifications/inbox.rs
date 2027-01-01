@@ -1003,6 +1003,7 @@ fn write(
             let from = Sources {
                 records: &records,
                 projected: &gates,
+                muted: &Muted::load(call, &records),
                 ..*from
             };
             match run(op, current, &from, config) {

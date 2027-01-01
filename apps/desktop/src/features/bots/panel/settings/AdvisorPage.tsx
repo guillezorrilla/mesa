@@ -64,7 +64,7 @@ function Advising({ work, draft }: PageProps) {
               bot={botLabel(work.bot.name)}
               title="Team lead can assign work"
               onAgree={draft.agree}
-              onCancel={draft.drop}
+              onCancel={draft.cancel}
             >
               The advisor can direct workers on authorized tasks in the projects it advises.
             </WidenWarning>
@@ -84,8 +84,9 @@ function Advising({ work, draft }: PageProps) {
               min={1}
               className="w-28"
               saved={String(work.detail.advisorLines)}
+              needed="Enter a number of lines, 1 or more."
               onSave={(advisorLines) => edit({ advisorLines })}
-              onRevert={draft.drop}
+              onRevert={draft.forgive}
             />
           }
         />

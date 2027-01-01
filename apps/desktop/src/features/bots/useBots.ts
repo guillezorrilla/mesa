@@ -13,9 +13,11 @@ import type { SettingsPage } from './panel/settings/pages';
 /** The bot dialog that is open: a new bot, on a template when one was picked, an imported one, several paused, or what one bot, by its name, is asked. */
 type BotDialogView =
   | { kind: 'new'; template?: string; project?: string }
-  | { kind: 'import' | 'pause-several' }
+  | { kind: 'import' }
+  | { kind: 'pause-several' }
   | { kind: 'rename' | 'remove' | 'pause' | 'fresh' | 'export' | 'propose'; name: string }
-  | { kind: 'settings'; name: string; page?: SettingsPage };
+  /** By its id, as it can be renamed there. */
+  | { kind: 'settings'; id: string; page?: SettingsPage };
 
 /** A Mesa session, as the board has it. */
 export type BotSession = Extract<TreeRow, { managed: true }>;
@@ -139,7 +141,8 @@ export function useBots(props: {
        */
       openSettings: (name: string, page?: SettingsPage) => {
         const home = homeOf(name, sessions);
-        if (!home) return setDialog({ kind: 'settings', name, page });
+        const id = named(name)?.id;
+        if (!home) return id && setDialog({ kind: 'settings', id, page });
         askSettings({ name, page });
         navigateLatest({ kind: 'session', id: home.id });
       },

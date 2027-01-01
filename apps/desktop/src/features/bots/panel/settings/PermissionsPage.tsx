@@ -32,7 +32,7 @@ export function PermissionsPage({ work, draft }: PageProps) {
           bot={label}
           title={title}
           onAgree={draft.agree}
-          onCancel={draft.drop}
+          onCancel={draft.cancel}
         >
           {text}
         </WidenWarning>

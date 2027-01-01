@@ -1,6 +1,6 @@
 import type { Bot } from '@mesa/core';
 import { ArrowLeft } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { RetryState } from '@/components/status/RetryState';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { WorkingState } from '@/components/status/WorkingState';
@@ -34,6 +34,14 @@ export function BotSettings(props: {
   const leaves = view === 'all' || (props.direct && onLeave);
   const back = leaves ? onLeave : () => onView('all');
   const to = leaves ? botLabel(bot.name) : 'settings';
+  // The title takes the keyboard from the row or the button that is gone, once: a pane that is
+  // shown again attaches its refs again.
+  const focused = useRef<SettingsView>(undefined);
+  const takeFocus = (title: HTMLElement | null) => {
+    if (!title || focused.current === view) return;
+    focused.current = view;
+    title.focus();
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {back && (
@@ -57,7 +65,13 @@ export function BotSettings(props: {
         className={cn('min-h-0 flex-1 overflow-y-auto pb-6', !back && 'pt-2', ABOVE_TOAST)}
         data-testid="bot-settings"
       >
-        <PageTitle>{view === 'all' ? 'Settings' : PAGE_TITLES[view]}</PageTitle>
+        <h2
+          ref={takeFocus}
+          tabIndex={-1}
+          className="px-4 pt-1 pb-2 font-semibold text-base outline-none"
+        >
+          {view === 'all' ? 'Settings' : PAGE_TITLES[view]}
+        </h2>
         {detail ? (
           view === 'all' ? (
             <SettingsList bots={bots} detail={detail} onPage={onView} />
@@ -73,17 +87,6 @@ export function BotSettings(props: {
     </div>
   );
 }
-
-const takeFocus = (title: HTMLElement | null) => {
-  title?.focus();
-};
-
-/** What shows now, which takes the keyboard from the row or the button that is gone. */
-const PageTitle = ({ children }: { children: string }) => (
-  <h2 ref={takeFocus} tabIndex={-1} className="px-4 pt-1 pb-2 font-semibold text-base outline-none">
-    {children}
-  </h2>
-);
 
 /** What a page of settings is given: the bot as it was read, and how to read it again. */
 export type SettingsWork = Pick<BotWork, 'bot' | 'refresh'> & {

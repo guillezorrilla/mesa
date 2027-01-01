@@ -10,7 +10,7 @@ import type { SettingsPage, SettingsView } from './pages';
 /** A bot's settings with no Home to show them beside: one that was never started. */
 export function BotSettingsDialog(props: { bots: Bots; bot: Bot; page?: SettingsPage }) {
   const { bots, bot } = props;
-  const { detail, refresh } = useBotSchedule(bot.name, () => void bots.refresh());
+  const { detail, refresh } = useBotSchedule(bot, () => void bots.refresh());
   const [view, setView] = useState<SettingsView>(props.page ?? 'all');
   return (
     <ActionDialog
@@ -19,6 +19,7 @@ export function BotSettingsDialog(props: { bots: Bots; bot: Bot; page?: Settings
       title={`${botLabel(bot.name)}'s settings`}
       description="Each change is saved as you make it."
       finished
+      kept
       submit={{ label: 'Close', testId: 'close-bot-settings', disabled: false }}
       onCancel={() => bots.closeDialog()}
     >

@@ -64,7 +64,7 @@ export function WorkersPage({ work, draft }: PageProps) {
             bot={label}
             title={`${label} may run more workers at once`}
             onAgree={draft.agree}
-            onCancel={draft.drop}
+            onCancel={draft.cancel}
           >
             Each is an agent of its own, at work in any of your projects and counted in your usage.
           </WidenWarning>

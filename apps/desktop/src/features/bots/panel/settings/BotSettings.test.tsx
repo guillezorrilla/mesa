@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { Bot, BotDetail } from '@mesa/core';
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
   choose,
@@ -207,4 +208,73 @@ test('a bot without a project is offered one where its connectors are', async ()
   await openPage('Connectors');
   await click(button('Choose a project'));
   expect(title()).toBe('Project');
+});
+
+test('a change that waits for a yes holds back no other, and Cancel takes only that one back', async () => {
+  const { saved, byTestId } = await show(
+    scout,
+    {},
+    {
+      'bots set': (args) => {
+        const widens =
+          args.includes('--check') && args.includes('maxWorkers') ? ['maxWorkers'] : [];
+        return envelope({ ...scout, changes: [], widens, receipt: null });
+      },
+    },
+  );
+  await openPage('Workers');
+  await click(named('More workers'));
+  await settled();
+  expect(byTestId('bot-widens')).toHaveLength(1);
+  await pick(document.getElementById('bot-worker-model'), 'Sonnet 9.1');
+  await settled();
+  expect(saved()).toEqual([['--', 'scout', 'workerModel', 'sonnet']]);
+  await click(button('Cancel', byTestId('bot-widens')[0]));
+  expect(byTestId('bot-widens')).toHaveLength(0);
+  expect(saved()).toHaveLength(1);
+});
+
+test('with its projects not chosen yet, an advisor saves its other settings, and never an empty limit', async () => {
+  const advisor = { ...testBot('scout'), advisorMode: 'questions' as const, advisorLines: 400 };
+  const { saved } = await show(advisor);
+  await openPage('Advisor');
+  await choose(document.getElementById('bot-advises') ?? undefined, 'chosen');
+  await click(button('Plan review'));
+  await settled();
+  expect(saved()).toEqual([['--', 'scout', 'advisorMode', 'plans']]);
+  await fill('bot-advisor-lines', '');
+  await blur('bot-advisor-lines');
+  expect(panel()?.textContent).toContain('Enter a number of lines, 1 or more.');
+  expect(saved()).toHaveLength(1);
+});
+
+test('text typed while the one before it is being saved stays, and its Escape stays in the field', async () => {
+  const first = deferred();
+  let purpose = 'Keeps CI on main green.';
+  await show(
+    scout,
+    {},
+    {
+      'bots show': () => envelope({ ...testBotDetail(scout), purpose }),
+      'bots set': async (args) => {
+        if (args.includes('--check')) return envelope({ changes: [], widens: [] });
+        await first.promise;
+        purpose = String(args.at(-1));
+        return envelope({ ...scout, changes: [], widens: [], receipt: null });
+      },
+    },
+  );
+  await openPage('Scout');
+  const field = () => document.getElementById('bot-purpose') as HTMLTextAreaElement;
+  await act(async () => field().focus());
+  await fill('bot-purpose', 'Watches the tide.');
+  await act(async () => field().blur());
+  await act(async () => field().focus());
+  await fill('bot-purpose', 'Watches the tide and the');
+  first.resolve(envelope({}));
+  await settled();
+  expect(field().value).toBe('Watches the tide and the');
+  await press(field(), 'Escape');
+  expect(field().value).toBe('Watches the tide.');
+  expect(document.activeElement).toBe(field());
 });

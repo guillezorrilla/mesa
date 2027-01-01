@@ -44,20 +44,28 @@ const changeOf = (base: SavedWords, draft: Draft): BotChange =>
     .filter(([key, word]) => word !== base[key].trim());
 
 /**
- * The settings of `bot`, each saved as it is changed: what they are with the change on its way,
- * why the last one cannot be, which one waits for the person's yes because it lets the bot do more
- * unasked, and which wait for its next session. `mesa bots set --check` owns these rules.
+ * The settings of `bot`, each saved by itself as it is changed: what they are with the changes on
+ * their way, why the last one cannot be, which one waits for the person's yes because it lets the
+ * bot do more unasked, and which wait for its next session. `mesa bots set --check` owns these rules.
  */
 export function useBotChange(bot: BotDetail, onSaved: (name: string) => Promise<unknown>) {
   const call = useCall();
   const run = useRun();
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>({});
-  const [widens, setWidens] = useState<readonly string[]>([]);
+  /** The change that waits for a yes. */
+  const [held, setHeld] = useState<{ draft: Draft; widens: readonly string[] }>();
   const [refused, setRefused] = useState<string>();
   const [waiting, setWaiting] = useState<readonly string[]>([]);
   /** Saves run one after the other, each from what the one before it left saved. */
-  const line = useRef({ last: 0, running: 0, base: wordsOf(bot), tail: Promise.resolve() });
+  const line = useRef({
+    turn: 0,
+    /** The last change of each setting, by its turn. */
+    newest: new Map<string, number>(),
+    running: 0,
+    base: wordsOf(bot),
+    tail: Promise.resolve(),
+  });
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -65,31 +73,42 @@ export function useBotChange(bot: BotDetail, onSaved: (name: string) => Promise<
       gone.current = true;
     };
   }, []);
+  /** Shows what is saved for the settings of `next` again, but for one changed since `turn`. */
+  const settle = (next: Draft, turn: number) =>
+    setDraft((all) => {
+      const { newest } = line.current;
+      const done = (key: string) => key in next && newest.get(key) === turn;
+      return Object.fromEntries(Object.entries(all).filter(([key]) => !done(key)));
+    });
   const send = async (next: Draft, agreed: boolean, turn: number) => {
     const queue = line.current;
-    const newest = () => turn === queue.last;
-    // The change after it holds this one too.
-    if (!newest()) return;
+    const passed = () => Object.keys(next).every((key) => queue.newest.get(key) !== turn);
+    if (passed()) return;
     const change = changeOf(queue.base, next);
-    if (!change.length) return setDraft({});
+    if (!change.length) return settle(next, turn);
     const { name } = queue.base;
     if (!agreed) {
       const check = await call('bots.check', { name, change });
-      if (!newest()) return;
+      if (passed()) return;
       if (!check.ok) {
-        setDraft({});
+        settle(next, turn);
         setRefused(check.error.message);
         // Its page was left meanwhile, so nobody would see why.
         if (gone.current) toast(`${botLabel(name)}: ${check.error.message}`);
         return;
       }
-      if (check.data.widens.length) return setWidens(check.data.widens);
+      const { widens } = check.data;
+      if (widens.length)
+        return setHeld((other) => ({
+          draft: { ...other?.draft, ...next },
+          widens: [...(other?.widens ?? []), ...widens],
+        }));
     }
     const saved = await run('bots.set', { name, change, widen: agreed || undefined });
     if (saved) {
       queue.base = { ...queue.base, ...Object.fromEntries(change) };
-      const next = saved.changes.filter(({ applies }) => applies === 'next-session');
-      setWaiting((all) => [...all, ...next.map(({ key }) => key)]);
+      const later = saved.changes.filter(({ applies }) => applies === 'next-session');
+      setWaiting((all) => [...all, ...later.map(({ key }) => key)]);
       const warning = warningOf(saved);
       if (warning) toast(warning.text, warning.tone);
       const kept = saved.changes.find(({ unchanged }) => unchanged?.length)?.unchanged?.length;
@@ -99,16 +118,17 @@ export function useBotChange(bot: BotDetail, onSaved: (name: string) => Promise<
         );
       await onSaved(queue.base.name);
     }
-    if (newest()) setDraft({});
+    settle(next, turn);
   };
   const save = (next: Draft, agreed = false) => {
     const queue = line.current;
     // With none on its way, what is saved is what was read last.
     if (!queue.running) queue.base = wordsOf(bot);
-    const turn = ++queue.last;
-    setDraft(next);
+    const turn = ++queue.turn;
+    for (const key of Object.keys(next)) queue.newest.set(key, turn);
+    setDraft((all) => ({ ...all, ...next }));
     setRefused(undefined);
-    setWidens([]);
+    // Nothing is chosen yet, so there is nothing to save.
     if (next.advises === null) return;
     queue.running++;
     queue.tail = queue.tail
@@ -121,17 +141,28 @@ export function useBotChange(bot: BotDetail, onSaved: (name: string) => Promise<
   return {
     words,
     /** Saves `next`, once the person agreed when it widens the bot. */
-    edit: (next: Draft) =>
+    edit: (next: Draft) => {
+      if (held && Object.keys(next).some((key) => key in held.draft)) setHeld(undefined);
       save({
-        ...draft,
         ...next,
         ...(next.project === '' && words.advises === 'this' ? { advises: words.project } : {}),
-      }),
-    agree: () => save(draft, true),
-    /** Lets go of a change that was refused or not agreed to. */
-    drop: () => save({}),
-    widens: (key: string) => widens.includes(key),
+      });
+    },
+    agree: () => {
+      if (held) save(held.draft, true);
+      setHeld(undefined);
+    },
+    /** Lets go of the change that was not agreed to. */
+    cancel: () => {
+      setDraft((all) =>
+        Object.fromEntries(Object.entries(all).filter(([key]) => !(key in (held?.draft ?? {})))),
+      );
+      setHeld(undefined);
+    },
+    widens: (key: string) => held?.widens.includes(key) ?? false,
     refused,
+    /** The text that was refused was put back. */
+    forgive: () => setRefused(undefined),
     waits: (...keys: string[]) => keys.some((key) => waiting.includes(key)),
   };
 }

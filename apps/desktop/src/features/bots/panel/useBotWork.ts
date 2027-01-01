@@ -4,6 +4,7 @@ import { useCommand, useOptional } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { type BotSession, homeOf } from '../useBots';
 import { openWaits } from './openWaits';
+import { useBotDetail } from './useBotDetail';
 import { useFixes } from './useFixes';
 
 /**
@@ -13,7 +14,7 @@ import { useFixes } from './useFixes';
 export function useBotWork(bot: Bot, sessions: readonly BotSession[]) {
   const { name } = bot;
   const home = homeOf(name, sessions);
-  const detail = useCommand('bots.show', { name });
+  const detail = useBotDetail(bot);
   const items = useCommand('bots.items', { name });
   const proposals = useCommand('bots.proposals', { name });
   const reports = useCommand('reports.list');

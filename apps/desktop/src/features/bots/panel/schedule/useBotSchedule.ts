@@ -1,7 +1,8 @@
-import { useCommand } from '@/lib/calls/useCommand';
+import type { Bot } from '@mesa/core';
+import { useBotDetail } from '../useBotDetail';
 
-export function useBotSchedule(name: string, onChanged: () => void) {
-  const detail = useCommand('bots.show', { name });
+export function useBotSchedule(bot: Bot, onChanged: () => void) {
+  const detail = useBotDetail(bot);
   const refresh = async () => {
     onChanged();
     await detail.refresh();
