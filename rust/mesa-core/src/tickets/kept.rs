@@ -1,5 +1,5 @@
-//! A bot kept to its projects changes only their tickets: those of a project's own repository, those it
-//! imported, and those its followed views list.
+//! A bot kept to its projects changes only their tickets: those of a project's own repository and
+//! those its followed views list. An import does not count, as the bot can make one itself.
 
 use std::path::Path;
 
@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sources::fetch::Sources;
-use crate::tickets::service::{finished, item_id, provider_page};
+use crate::tickets::service::{finished, provider_page};
 use crate::tickets::{clickup, jira, views};
 
 /// The most pages read of one view before its ticket counts as not in it.
@@ -27,7 +27,7 @@ pub(super) fn check(
         return Ok(());
     };
     let projects = crate::bots::projects::of(&bot);
-    if is_known(call, provider, key, &projects)?
+    if is_own(call, provider, key, &projects)?
         || is_listed(call, src, provider, key, at, &projects)?
     {
         return Ok(());
@@ -37,31 +37,19 @@ pub(super) fn check(
     Err(crate::bots::projects::outside(&bot, &what))
 }
 
-/// Whether one of `projects` has the ticket with no tracker to ask: in its own GitHub repository, or
-/// imported.
-fn is_known(call: &Call, provider: &str, key: &str, projects: &[&str]) -> Result<bool, Failure> {
-    let config = crate::profile::config::opened(call)?;
+/// Whether the ticket is in the GitHub repository of one of `projects`.
+fn is_own(call: &Call, provider: &str, key: &str, projects: &[&str]) -> Result<bool, Failure> {
+    if provider != "github" {
+        return Ok(false);
+    }
     let registry = crate::profile::context::path_of(call, "registry");
     let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
-    let item = item_id(provider, key);
+    let of = key.split('#').next().unwrap_or_default();
     Ok(projects.iter().any(|project| {
         let entry = registry.iter().find(|e| e["name"] == *project);
-        let own = || {
-            let path = entry.and_then(|e| e["path"].as_str());
-            crate::automations::triggers::forges::forge_of(path).is_some_and(|(forge, repo)| {
-                let of = key.split('#').next().unwrap_or_default();
-                forge == "github" && of.eq_ignore_ascii_case(&repo)
-            })
-        };
-        let imported = || {
-            let vault = config["vault"].as_str().unwrap_or_default();
-            let rows = crate::sources::imports::snapshots::rows(vault, project);
-            rows.into_iter().flatten().any(|row| {
-                let text = |key: &str| row[key].as_str().unwrap_or_default();
-                format!("{}:{}", text("source"), text("id")).eq_ignore_ascii_case(&item)
-            })
-        };
-        provider == "github" && own() || imported()
+        let path = entry.and_then(|e| e["path"].as_str());
+        crate::automations::triggers::forges::forge_of(path)
+            .is_some_and(|(forge, repo)| forge == "github" && of.eq_ignore_ascii_case(&repo))
     }))
 }
 

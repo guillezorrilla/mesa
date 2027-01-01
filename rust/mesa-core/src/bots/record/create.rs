@@ -158,10 +158,8 @@ pub(crate) fn made(
 pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     let config = crate::profile::config::opened(call)?;
     crew::refuse_from_a_bot(&Crew::load(call)?, "making a bot")?;
-    if let Some(like) = call.values.value("like") {
-        return crate::bots::record::like::create(call, &config, like);
-    }
-    if let Some(id) = call.values.value("template") {
+    let like = call.values.value("like");
+    if let Some(id) = call.values.value("template").filter(|_| like.is_none()) {
         return crate::bots::templates::command::create(call, &config, id);
     }
     if let Some(flag) = [
@@ -181,6 +179,9 @@ pub(crate) fn create(call: &Call) -> Result<ExitCode, Failure> {
     {
         let message = format!("--{flag} goes with --template");
         return Err(Failure::usage(message));
+    }
+    if let Some(like) = like {
+        return crate::bots::record::like::create(call, &config, like);
     }
     let new = New::given(call, call.one("name"));
     let (bot, kept, recorded) = made(call, &config, &new, |_, _| {})?;

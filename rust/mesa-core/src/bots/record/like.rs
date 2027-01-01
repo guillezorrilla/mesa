@@ -158,6 +158,8 @@ pub(crate) fn create(call: &Call, config: &Value, like: &str) -> Result<ExitCode
     let name = call.one("name");
     let name = name.ok_or_else(|| Failure::usage("give the new bot a name"))?;
     let was = store::get(call, like)?;
+    // A note there already has the memory of another bot.
+    note::refuse_taken(config, name)?;
     let body = note::body(config, was["name"].as_str().unwrap_or_default())?;
     let given = New::given(call, Some(name));
     let settings = settings(&was, &given);

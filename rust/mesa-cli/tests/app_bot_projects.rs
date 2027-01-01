@@ -183,15 +183,19 @@ fn only_the_person_sets_the_projects_and_one_project_stays_as_it_was() {
     assert!(message.contains("--widen"), "{message}");
     let unknown = ["bots", "set", "scout", "otherProjects", "no-such"];
     refused(&live, &unknown, &[]);
+    // One unregistered since stops no other change.
+    mesa(&live, &["unregister", "tide-pool"], &[]);
+    set(&live, &["muted", "true"]);
+    project(&live, "harbour-lights");
 
     // Made with several, it is kept to them unless the person says not.
     let many = [
         "create",
         "wren",
         "--project",
-        "tide-pool",
+        "harbour-lights",
         "--other-projects",
-        "lark-nest,tide-pool",
+        "lark-nest,harbour-lights",
     ];
     let wren = done(&live, &many);
     assert_eq!(wren["otherProjects"], json!(["lark-nest"]));
@@ -200,7 +204,7 @@ fn only_the_person_sets_the_projects_and_one_project_stays_as_it_was() {
         "create",
         "tern",
         "--project",
-        "tide-pool",
+        "harbour-lights",
         "--other-projects",
         "lark-nest",
         "--only-projects",
@@ -280,6 +284,17 @@ fn a_bot_made_like_another_gets_its_purpose_settings_and_rules_off() {
             .contains("Watch the tide tables.")
     );
     assert!(!live.home.join("vault/bots/wren").exists());
+    for (name, flag) in [("gull", "--dry-run"), ("scout", "--connect-later")] {
+        refused(
+            &live,
+            &["bots", "create", name, "--like", "scout", flag],
+            &[],
+        );
+    }
+    // The note of a bot that was removed has its memory.
+    done(&live, &["remove", "wren"]);
+    let (_, message) = refused(&live, &["bots", "create", "wren", "--like", "scout"], &[]);
+    assert!(message.contains("bots/wren.md already"), "{message}");
     // The one it was made from is as it was.
     let rules = mesa(&live, &["automations", "list"], &[]);
     assert!(rules.to_string().contains("scout daily"), "{rules}");

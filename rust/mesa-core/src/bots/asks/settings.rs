@@ -6,6 +6,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::bots::asks::seen::Keys;
+use crate::bots::projects;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::js_trim;
@@ -138,7 +139,7 @@ pub(crate) fn may_ask(bot: &Value, place: &str, by: Option<&Person>) -> bool {
 /// rules file: none for a bot with no project, or whose asks are off.
 pub(crate) fn rules(bot: &Value) -> Vec<Value> {
     let name = bot["name"].as_str().unwrap_or_default();
-    let projects = crate::bots::projects::of(bot).into_iter();
+    let projects = projects::of(bot).into_iter();
     projects
         .filter(|_| is_on(bot, "all"))
         .map(|project| {
@@ -148,9 +149,14 @@ pub(crate) fn rules(bot: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// What was said while `bot` could not be asked is not for it: after `changed`, the fields set, each
-/// place that turned on or moved starts again from now.
-pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<(), Failure> {
+/// What was said while `bot` could not be asked is not for it: after `changed`, the fields set on what
+/// it `was`, each place that turned on or moved, and each other project it got, starts again from now.
+pub(crate) fn start_again(
+    call: &Call,
+    was: &Value,
+    bot: &Value,
+    changed: &[&str],
+) -> Result<(), Failure> {
     let again = |place: &str| {
         changed.contains(&"project")
             || changed
@@ -161,10 +167,10 @@ pub(crate) fn start_again(call: &Call, bot: &Value, changed: &[&str]) -> Result<
     let places = PLACES.iter().filter(|(place, _)| again(place));
     let keys = places.map(|(place, _)| Keys::of(bot, place, None).prefix().to_owned());
     let mut keys: Vec<String> = keys.collect();
-    // A project it got again is looked at from now; its main one is not touched.
-    if changed.contains(&"otherProjects") {
-        let others = PLACES.iter().map(|(place, _)| Keys::others(bot, place));
-        keys.extend(others);
+    let (had, has) = (projects::others(was), projects::others(bot));
+    for project in has.iter().filter(|project| !had.contains(project)) {
+        let own = |(place, _): &(&str, &str)| Keys::of(bot, place, Some(project)).own().to_owned();
+        keys.extend(PLACES.iter().map(own));
     }
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);

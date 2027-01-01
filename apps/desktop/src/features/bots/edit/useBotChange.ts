@@ -118,6 +118,8 @@ export function useBotChange(bot: BotDetail, onSaved: (name: string) => Promise<
         toast(
           `${kept} running ${kept === 1 ? 'session keeps its' : 'sessions keep their'} permission mode until stopped.`,
         );
+      if (saved.stopped?.length)
+        toast(`For another project, so no longer run: ${saved.stopped.join(', ')}.`);
       await onSaved(queue.base.name);
     }
     settle(next, turn);

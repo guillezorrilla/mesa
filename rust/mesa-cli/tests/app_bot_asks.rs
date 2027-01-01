@@ -709,6 +709,7 @@ fn a_bot_kept_to_its_projects_changes_only_a_ticket_its_views_list() {
         json!({"bot": "scout", "project": "lantern-cove"}),
     );
     let env = common::bots::inside("home0001");
+    // LC-12 is imported, which the bot can do itself: only what a view lists counts.
     let listed = json!({"issues": [{"key": "LC-13", "fields": {"summary": "Tides", "labels": [], "updated": "a"}}]});
     serve(
         &live,
@@ -718,13 +719,15 @@ fn a_bot_kept_to_its_projects_changes_only_a_ticket_its_views_list() {
             ("/field", json!([])),
         ],
     );
-    // One imported, and one only its view lists.
-    for own in ["LC-12", "LC-13"] {
-        let key = format!("jira:{own}");
-        let said = live.json(&["tickets", "comment", &key, "Seen", "--json"], &env);
-        assert!(!said["data"]["receipt"].is_null(), "{said}");
+    let own = ["tickets", "comment", "jira:LC-13", "Seen", "--json"];
+    let said = live.json(&own, &env);
+    assert!(!said["data"]["receipt"].is_null(), "{said}");
+    for other in [
+        vec!["tickets", "comment", "jira:LC-12", "Seen"],
+        vec!["tickets", "comment", "jira:HBR-1", "Seen"],
+        vec!["tickets", "follow", "lantern-cove", "Sprint"],
+    ] {
+        let (_, message) = refused(&live, &other, &env);
+        assert!(message.contains("kept to its projects"), "{message}");
     }
-    let other = ["tickets", "comment", "jira:HBR-1", "Seen"];
-    let (_, message) = refused(&live, &other, &env);
-    assert!(message.contains("kept to its projects"), "{message}");
 }

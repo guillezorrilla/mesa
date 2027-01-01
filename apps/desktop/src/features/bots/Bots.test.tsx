@@ -292,7 +292,7 @@ test('a paused, muted and unread bot is offered the way back from each', async (
   });
   expect(byTestId('sidebar-bot')[0]?.querySelector('[aria-label="Muted"]')).not.toBeNull();
   await press(named('More actions for Scout'), 'Enter');
-  expect(offers().slice(2, 5)).toEqual(['Resume', 'Unmute notifications', 'Mark read']);
+  expect(offers().slice(3, 6)).toEqual(['Resume', 'Unmute notifications', 'Mark read']);
   await click(button('Unmute notifications'));
   expect(asked('bots set')).toEqual([['--json', 'bots', 'set', '--', 'scout', 'muted', 'false']]);
 });

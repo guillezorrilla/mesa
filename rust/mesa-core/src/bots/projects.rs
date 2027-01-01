@@ -46,8 +46,8 @@ pub(crate) fn settle(bot: &mut Value) {
     }
 }
 
-/// Refused when `bot` has other projects or is kept to its projects with no main one, when one of
-/// them is not registered, and when it is kept to them and advises one that is not its own.
+/// Refused when `bot` has other projects or is kept to its projects with no main one, when its main
+/// one or an other it did not have yet is not registered, and when it is kept to them and advises one that is not its own.
 pub(crate) fn checked(call: &Call, bot: &Value) -> Result<(), Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     if bot["project"].is_null() && (only(bot) || !others(bot).is_empty()) {
@@ -55,8 +55,14 @@ pub(crate) fn checked(call: &Call, bot: &Value) -> Result<(), Failure> {
             "{name} has no project: give it a main one first, where its chat runs"
         )));
     }
+    // One unregistered since must not stop a change of something else.
+    let bots = store::list(call)?;
+    let was = bots.iter().find(|was| was["id"] == bot["id"]);
+    let had = was.map(others).unwrap_or_default();
     for project in of(bot) {
-        crate::projects::registry::registered_failure(call, project)?;
+        if bot["project"] == project || !had.contains(&project) {
+            crate::projects::registry::registered_failure(call, project)?;
+        }
     }
     let mut advised = bot["advises"].as_array().into_iter().flatten();
     let advised = advised.find(|p| *p != "this" && !p.as_str().is_some_and(|p| has(bot, p)));

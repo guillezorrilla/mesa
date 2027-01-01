@@ -200,7 +200,8 @@ fn of_tickets(place: &mut Place, look: &Look, views: &[View], now: i64) -> Vec<V
         }
         let Some(since) = since else {
             if has_label {
-                place.seen.insert(label, json!("before"));
+                // Another of its projects may have seen it, and asked.
+                place.seen.entry(label).or_insert(json!("before"));
             }
             place.seen.insert(stamped, json!(stamp(ticket, now)));
             continue;
@@ -313,6 +314,40 @@ mod tests {
         // Out of the view and back: the same comment asks nothing more.
         triggers(&mut seen, &after, Some(&views(&[])), None, DAY + 11);
         assert!(triggers(&mut seen, &after, Some(&changed), None, DAY + 12).is_empty());
+    }
+
+    #[test]
+    fn a_ticket_two_of_its_projects_follow_asks_once() {
+        let mut seen = Map::new();
+        let of = |project: &str, remarks| Look {
+            bot: json!({"id": "b1", "name": "scout", "project": "lantern-cove", "otherProjects": ["tide-pool"]}),
+            project: project.into(),
+            ..look(remarks)
+        };
+        let said = |comments| {
+            let labels = vec![Label {
+                name: "bot:scout".into(),
+                at: Some(DAY + 1),
+                by: Some(by(true)),
+            }];
+            vec![("jira:LC-1", Ok(Remarks { comments, labels }))]
+        };
+        let listed = |updated, labels| views(&[("jira:LC-1", updated, labels)]);
+        let mut look_at = |project, updated, labels, remarks, now| {
+            let listed = listed(updated, labels);
+            triggers(&mut seen, &of(project, remarks), Some(&listed), None, now).len()
+        };
+        let on: &[&str] = &["bot:scout"];
+        assert_eq!(look_at("lantern-cove", "a", &[], vec![], DAY), 0);
+        assert_eq!(look_at("lantern-cove", "b", on, said(vec![]), DAY + 2), 1);
+        // tide-pool, added later, starts from now and takes no ask from the other.
+        assert_eq!(look_at("tide-pool", "b", on, vec![], DAY + 3), 0);
+        let comment = || vec![comment("c1", DAY + 4, "@mesa scout look")];
+        assert_eq!(
+            look_at("lantern-cove", "c", on, said(comment()), DAY + 5),
+            1
+        );
+        assert_eq!(look_at("tide-pool", "c", on, said(comment()), DAY + 5), 0);
     }
 
     #[test]

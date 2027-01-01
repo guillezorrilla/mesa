@@ -168,7 +168,7 @@ export const botsCommands = {
   /** `widen` is the person's yes to a change that lets the bot do more unasked. */
   'bots.set': commandWith<
     { name: string; change: BotChange; widen?: boolean },
-    Recorded<BotDetail & Pick<BotCheck, 'changes'>>
+    Recorded<BotDetail & Pick<BotCheck, 'changes' | 'stopped'>>
   >(({ name, change, widen }) => [
     'bots',
     'set',

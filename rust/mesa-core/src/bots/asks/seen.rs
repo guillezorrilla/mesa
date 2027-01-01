@@ -22,14 +22,14 @@ impl Keys {
         Keys { all, own }
     }
 
-    /// The start of every key that is of another project than the main one alone.
-    pub fn others(bot: &Value, place: &str) -> String {
-        format!("{}@", Keys::of(bot, place, None).all)
-    }
-
     /// What each of them starts with.
     pub fn prefix(&self) -> &str {
         &self.all
+    }
+
+    /// What those of its project alone start with.
+    pub fn own(&self) -> &str {
+        &self.own
     }
 
     /// Since when the view `name` is watched.

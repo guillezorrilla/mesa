@@ -209,6 +209,8 @@ export type BotGoal = {
 /** What `mesa bots set --check` says of a change: when each field applies, and which need a yes. */
 export type BotCheck = {
   changes: { key: string; applies: 'now' | 'next-session'; unchanged?: string[] }[];
+  /** Its rules for another project, which no longer run as it is kept to its own; once set. */
+  stopped?: string[];
   widens: string[];
 };
 

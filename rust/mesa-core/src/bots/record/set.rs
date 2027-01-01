@@ -118,7 +118,7 @@ pub(crate) fn changed_to(
         .transpose()?;
     // shortcut: a full disk between the note and bots.yaml keeps the note's half, put it back
     // when that is ever seen.
-    let (was, bot, recorded) = store::update(call, |bots| {
+    let (before, bot, recorded) = store::update(call, |bots| {
         let (at, next) = changed(call, bots, name, pairs)?;
         let (was, now) = (words(&bots[at]["name"]), words(&next["name"]));
         let widened = fields::widened(&bots[at], &next);
@@ -148,12 +148,13 @@ pub(crate) fn changed_to(
                 Ok(())
             })?;
         }
-        bots[at] = next.clone();
+        let before = std::mem::replace(&mut bots[at], next.clone());
         for advised in bots.iter_mut().filter(|bot| bot["advisor"] == was.as_str()) {
             advised["advisor"] = next["name"].clone();
         }
-        Ok((was, next, recorded))
+        Ok((before, next, recorded))
     })?;
+    let was = words(&before["name"]);
     let name = words(&bot["name"]);
     if name != was {
         crew::rename(&crew::sessions(call), &crew, &was, &name)?;
@@ -169,7 +170,7 @@ pub(crate) fn changed_to(
         crate::bots::advisor::review::hold::let_go_of_bot(call, &name)?;
     }
     let keys: Vec<&str> = pairs.iter().map(|(key, _)| *key).collect();
-    crate::bots::asks::settings::start_again(call, &bot, &keys)?;
+    crate::bots::asks::settings::start_again(call, &before, &bot, &keys)?;
     let stopped = match ["project", "otherProjects", "onlyProjects"]
         .iter()
         .any(|key| keys.contains(key))

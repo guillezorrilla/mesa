@@ -14,7 +14,14 @@ async function show(bot: Bot, widens: string[] = []) {
     {
       projects: () => envelope(PROJECTS),
       'bots show': () => envelope(testBotDetail(bot)),
-      'bots set': () => envelope({ ...testBotDetail(bot), changes: [], widens, receipt: null }),
+      'bots set': (args) =>
+        envelope({
+          ...testBotDetail(bot),
+          changes: [],
+          widens,
+          receipt: null,
+          stopped: args.includes('onlyProjects') ? ['scout early'] : undefined,
+        }),
     },
   );
   await openPage('Project');
@@ -39,6 +46,7 @@ test('a bot gets other projects, and the page says what its switch does not do',
     ['--', 'scout', 'otherProjects', other],
     ['--', 'scout', 'onlyProjects', 'true'],
   ]);
+  expect(document.body.textContent).toContain('no longer run: scout early');
 });
 
 test('letting it out of its projects takes a yes', async () => {
