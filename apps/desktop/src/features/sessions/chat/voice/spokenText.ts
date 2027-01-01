@@ -24,7 +24,6 @@ const words = (line: string) =>
     .replace(/`+([^`]*)`+/g, '$1')
     .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
     .replace(/(^|[^\w*])[*_]([^\s*_](?:.*?[^\s*_])?)[*_](?![\w*])/g, '$1$2')
-    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
