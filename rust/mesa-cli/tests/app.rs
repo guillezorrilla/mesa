@@ -29,6 +29,7 @@ mod app_backup;
 mod app_bot_advice;
 mod app_bot_advises;
 mod app_bot_advisor;
+mod app_bot_apps;
 mod app_bot_asks;
 mod app_bot_chats;
 mod app_bot_dashboard;

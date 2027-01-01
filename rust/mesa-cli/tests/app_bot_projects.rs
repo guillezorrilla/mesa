@@ -60,6 +60,8 @@ fn a_bot_kept_to_its_projects_starts_no_worker_in_another() {
             "lark-nest",
         ],
         vec!["open", "--general", "--goal", "count the boats"],
+        // Where one that does code work itself would do it.
+        vec!["worktrees", "create", "lark-nest", "boats"],
     ] {
         let (code, message) = refused(&live, &args, &env);
         assert_eq!(code, "usage", "{args:?}: {message}");

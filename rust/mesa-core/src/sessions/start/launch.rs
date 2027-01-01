@@ -152,6 +152,13 @@ pub fn command_refusal(command: &str) -> Option<String> {
     ))
 }
 
+/// `command_refusal` of a command that has the bot's apps that are off in it.
+fn apps_refusal(command: &str) -> Option<Refusal> {
+    let why = command_refusal(command)?;
+    let message = format!("{why}. The apps turned off for the bot are part of it");
+    Some(("usage", message))
+}
+
 /// This launch's own `--settings` after `claude`, when it has any.
 fn with_settings(command: &str, settings: &Map<String, Value>) -> String {
     if settings.is_empty() {
@@ -481,6 +488,7 @@ fn start_session(
             ctx,
             &given(&record, setup_session),
             &cwd,
+            start.project,
         )? {
             Ok(id) => id,
             Err(refusal) => return Some(Err(refusal)),
@@ -554,6 +562,12 @@ fn open_started(
     let (id, agent, kind) = (text("id")?, text("agent")?, text("kind")?);
     let given = given(&record, setup_session);
     let structured = text("view") == Some("structured");
+    // A Chat's host and a background job are given theirs where they start; what refuses them is said here.
+    let folders: Vec<&str> = [Some(cwd), start.project].into_iter().flatten().collect();
+    let denied = match crate::agents::apps::denied(agent, &folders, record.get("appsOff")) {
+        Ok(denied) => denied,
+        Err(refused) => return Some(Err((refused.code, refused.message))),
+    };
     let command = if structured {
         // Without exec some shells stay the window's command, and a prompt is refused as for a shell.
         format!("exec {} host {id}", words(&ctx.me))
@@ -579,9 +593,24 @@ fn open_started(
         if hooks.is_object() {
             settings.insert("hooks".into(), hooks);
         }
-        with_settings(&(start.command)(&given)?, &settings)
+        let command = (start.command)(&given)?;
+        if let Some(apps) = denied.claude {
+            let apps = Map::from_iter([("deniedMcpServers".to_owned(), apps)]);
+            if let Some(refusal) = apps_refusal(&with_settings(&command, &apps)) {
+                return Some(Err(refusal));
+            }
+            settings.extend(apps);
+        }
+        with_settings(&command, &settings)
     } else {
-        (start.command)(&given)?
+        let refusal = |command: &String| apps_refusal(command).filter(|_| !denied.codex.is_empty());
+        match denied.on_codex((start.command)(&given)?, "codex ") {
+            Ok(command) => match refusal(&command) {
+                Some(refusal) => return Some(Err(refusal)),
+                None => command,
+            },
+            Err(refused) => return Some(Err((refused.code, refused.message))),
+        }
     };
     let path = mesa_on_path(ctx)?;
     let env = vec![

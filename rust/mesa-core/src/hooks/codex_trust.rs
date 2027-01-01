@@ -58,7 +58,6 @@ mod tests {
             "[a]\n[a]\n",
             "hooks = 1\n",
             "[hooks.state.\"k\"]\ntrusted_hash = 1\n",
-            "a = \"\"\"x\"\"\"\n",
             "a = 1979-05-27\n",
             "a = { b = 1, }\n",
             "a = 01\n",

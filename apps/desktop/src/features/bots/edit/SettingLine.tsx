@@ -33,9 +33,9 @@ export function SettingLine(props: {
 }
 
 /** The mark of a change that the bot's running session does not have yet. */
-export const Waits = () => (
+export const Waits = ({ children = 'Waits for its next session' }: { children?: ReactNode }) => (
   <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
-    <Clock3 aria-hidden className="size-3.5" /> Waits for its next session
+    <Clock3 aria-hidden className="size-3.5 shrink-0" /> {children}
   </p>
 );
 

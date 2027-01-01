@@ -28,11 +28,15 @@ export type Bot = {
   model?: string;
   effort?: string;
   permissionMode: BotMode;
+  /** It leaves code work to workers; else it does it itself, in a worktree of its own. */
+  usesWorkers: boolean;
   workerModel?: string;
   workerEffort?: string;
   /** How many workers at once; 0 is no limit. */
   maxWorkers: number;
   skills: string[];
+  /** The apps its sessions start without, as their agents name them; `mesa bots apps` has them all. */
+  appsOff?: { name: string }[];
   branchPrefix: string;
   /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;

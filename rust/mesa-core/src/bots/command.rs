@@ -24,6 +24,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         "bots set" => crate::bots::home::alone(call, call.arg("name"), |_| {
             crate::bots::record::set::set(call)
         }),
+        "bots apps" => crate::bots::apps::answer(call),
         "bots chat" => crate::bots::home::chat(call),
         "bots ask" => crate::bots::home::ask(call),
         name if name.starts_with("bots chats") => crate::bots::home::chats::answer(call),

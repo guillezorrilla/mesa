@@ -96,7 +96,8 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
     let persons = PERSONS.iter().find(|(person, _)| *person == name);
     let to_bot = matches!(
         name,
-        "bots ask"
+        "bots apps"
+            | "bots ask"
             | "bots chat"
             | "bots chats"
             | "bots dashboard"
