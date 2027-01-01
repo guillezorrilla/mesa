@@ -20,6 +20,15 @@
   <img src="https://img.shields.io/badge/macOS-14%2B-lightgrey?logo=apple" alt="macOS 14 or later">
 </p>
 
+## New in 1.9
+
+- **[API Studio](https://mesaai.dev/features/api)** (beta): import your Postman collections, test a request and start the fix in the project that holds the code.
+- **[A board like your tracker](https://mesaai.dev/docs/tickets)**: Tasks shows the columns your team set up in Jira, Linear or ClickUp, and keeps them when you group by epic.
+- **[Chat as it happens](https://mesaai.dev/docs/chat)**: read what an agent says and does while it works, and open the files it touches beside the chat.
+- **[Fix a bot's finding](https://mesaai.dev/docs/bot-work)** in a session of your own, in a new worktree.
+
+[Every release](https://mesaai.dev/changelog)
+
 ## Bots and Slack
 
 <a href="https://mesaai.dev/bots"><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/img/bots.webp"><img src="site/demo/scout.gif" alt="Scout opens the commands behind a reply, checks goals and looks up a forecast in Chat."></picture></a>

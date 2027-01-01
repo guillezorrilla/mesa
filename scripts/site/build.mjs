@@ -80,6 +80,25 @@ ${tour.map((f, i) => `<figure id="tour-${f.id}" ${i ? 'hidden' : ''}>${['bots', 
 <a href="/docs/bots#connect-slack">Connect a bot to Slack</a></div>
 ${thread}</section>
 <section class="demo"><h2>From a failed request to a fix.</h2><p class="lede">Compare the error groups, inspect the stack trace and send the evidence to Claude Code, Codex or Antigravity in the right project.</p>${walkthrough('logs')}<a href="/features/logs">Explore Cloud logs</a></section>
+<section id="new" class="demo"><h2>New in Mesa 1.9.</h2><p class="lede">API Studio arrives, and the Tasks board follows your tracker. Mesa also shows what an agent says and does in Chat while it works, and lets you fix a bot's finding in a session of your own. <a href="/changelog">Read the changelog</a></p><div class="gallery">${[
+    [
+      'api',
+      'api',
+      'API Studio',
+      'Import your Postman collections, test a request and start the fix where the code lives. In beta.',
+    ],
+    [
+      'taskboard',
+      'tickets',
+      'A board like your tracker',
+      'Tasks shows the columns your team set up in Jira, Linear or ClickUp. Group by epic and keep them.',
+    ],
+  ]
+    .map(
+      ([shot, id, name, text]) =>
+        `<article>${screen(shot)}<h3><a href="${url(id)}">${icon(icons[id], 22)}${name}</a></h3><p>${text}</p></article>`,
+    )
+    .join('')}</div></section>
 <section id="memory" class="story reverse"><div><h2>Every agent remembers your project.</h2>
 <p>Your team saved the reason station IDs must stay stable. Claude Code can use it today. Codex can pick it up tomorrow. The notes are Markdown files you own.</p><a href="/features/vault">Explore project memory</a></div>${screen('vault')}</section>
 <section id="iphone" class="story"><div><h2>Your turn, wherever you are.</h2><p>Check the patch on your iPhone. Answer a permission request, leave a note on a line or see how much of your plan remains. The work stays on your Mac.</p><a href="/features/iphone">Meet Mesa for iPhone</a></div>${phones}</section>

@@ -128,7 +128,7 @@ A failed upload leaves a draft that the rerun can refill. Published assets stay 
 
 If a failed stable tag needs a code fix, merge the fix and wait for verified main. After confirming the old run is abandoned, use `pnpm release patch --after=v2.0.0 --dry-run` with that exact tag. This example previews v2.0.1. For an abandoned beta, use `pnpm release beta --after=v2.0.1-beta.2 --dry-run` to preview beta.3. Only the highest reservation qualifies. It must be unpublished, on the matching channel and on an earlier commit. The preview names the skipped SHA. Notes still start at the last published stable for a stable release and the last publication for a beta. Review it, then repeat without `--dry-run`. Leave the old tag in place.
 
-After publication, refresh a full clone and run `pnpm site:releases` with dependencies installed and GitHub CLI read access. Review `site/changelog.html` and `site/changelog/` for the next website update. This command makes no deployment. A regular `pnpm site` leaves the changelog alone.
+After publication, refresh a full clone and run `pnpm site:releases` with dependencies installed and GitHub CLI read access. Review `site/changelog.html` and `site/changelog/` for the next website update. This command makes no deployment. A regular `pnpm site` leaves the changelog alone. When a release introduces a feature built over several pull requests, add it to `scripts/site/launches.mjs` first: the changelog then shows one new feature and folds its notes beneath it, instead of counting each as new.
 
 ### Mac runner waits
 

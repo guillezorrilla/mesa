@@ -1,5 +1,6 @@
 import { changelog } from '../release/notes.mjs';
 import { catalog } from '../release/remote.mjs';
+import { launches } from './launches.mjs';
 import { htmlEscape, md, page } from './layout.mjs';
 import { icon } from './media.mjs';
 
@@ -12,7 +13,24 @@ const symbols = {
   Performance: 'Gauge',
   Breaking: 'TriangleAlert',
 };
-const categories = new Set();
+const categories = new Set(['New feature']);
+const linked = (text) =>
+  md.render(
+    text.replace(/ \(#(\d+)\)$/gm, ' [#$1](https://github.com/guillezorrilla/mesa/pull/$1)'),
+  );
+/** A release's new features, each with its own notes, and the notes left over. */
+function split(version, notes) {
+  const taken = (launches[version] ?? []).map((launch) => ({ ...launch, lines: [] }));
+  const rest = notes.split('\n').filter((line) => {
+    const note = line.match(/^- (.*)/)?.[1];
+    const launch = note && taken.find((f) => f.notes.test(note) && !f.except?.test(note));
+    launch?.lines.push(line);
+    return !launch;
+  });
+  for (const { name, lines } of taken)
+    if (!lines.length) throw Error(`No notes for ${name} in ${version}`);
+  return { taken, rest: rest.join('\n').replace(/^### .*\n\s*(?=### |$(?![\s\S]))/gm, '') };
+}
 const feed = changelog(catalog())
   .split(/^## /m)
   .slice(1)
@@ -26,19 +44,32 @@ const feed = changelog(catalog())
       .join('\n')
       .replace(/ See \[Mesa 0\.1\.0\].*$/m, '')
       .trim();
-    const totals = [];
-    const groups = notes
+    const { taken, rest } = split(version, notes);
+    const totals = taken.length
+      ? [
+          `<span data-count="New feature">${taken.length} new feature${taken.length > 1 ? 's' : ''}</span>`,
+        ]
+      : [];
+    const label = taken.length > 1 ? 'New features' : 'New feature';
+    const features = taken.length
+      ? `<section data-kind="New feature"><h3>${icon('Sparkles', 15)}${label}</h3>${taken
+          .map(
+            ({ name, beta, summary, href, lines }) =>
+              `<div class="launch"><b>${name}${beta ? '<small>Beta</small>' : ''}</b><p>${summary}</p><a href="${href}">${name.length > 20 ? 'See how it works' : `See ${name}`}</a><details><summary>${lines.length > 1 ? `All ${lines.length} notes` : 'The full note'}${icon('ChevronDown', 15)}</summary>${linked(lines.join('\n'))}</details></div>`,
+          )
+          .join('')}</section>`
+      : '';
+    const groups = rest
       .split(/^(?=### )/m)
+      .filter((text) => text.trim())
       .map((text) => {
         const [, raw] = text.match(/^### (.+)/) ?? [];
         const label = htmlEscape(labels[raw] ?? raw ?? 'Other');
         categories.add(label);
         const count = text.match(/^- /gm)?.length ?? 1;
         totals.push(`<span data-count="${label}">${count} ${label.toLowerCase()}</span>`);
-        const body = text
-          .replace(/^### .*\n/, '')
-          .replace(/ \(#(\d+)\)$/gm, ' [#$1](https://github.com/guillezorrilla/mesa/pull/$1)');
-        return `<section data-kind="${label}"><h3>${icon(symbols[label] ?? 'Layers', 15)}${label}</h3>${md.render(body)}</section>`;
+        const body = text.replace(/^### .*\n/, '');
+        return `<section data-kind="${label}"><h3>${icon(symbols[label] ?? 'Layers', 15)}${label}</h3>${linked(body)}</section>`;
       })
       .join('');
     const published = `<time datetime="${date}">${new Date(date).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' })}</time>`;
@@ -46,9 +77,9 @@ const feed = changelog(catalog())
       path,
       'Mesa ' + version,
       'Release notes for Mesa ' + version,
-      `<article class="wrap release"><a href="/changelog">All releases</a><h1>Mesa ${version}</h1>${published}<div class="changes">${groups.replaceAll('<h3>', '<h2>').replaceAll('</h3>', '</h2>')}</div></article>`,
+      `<article class="wrap release"><a href="/changelog">All releases</a><h1>Mesa ${version}</h1>${published}<div class="changes">${(features + groups).replaceAll('<h3>', '<h2>').replaceAll('</h3>', '</h2>')}</div></article>`,
     );
-    return `<article id="v${version}"><div><h2><a href="${path}">Mesa ${version}</a></h2>${published}</div><details class="changes" ${i === 0 ? 'open' : ''}><summary>${totals.join('')}${icon('ChevronDown')}</summary>${groups}<a href="${path}">Full release notes</a></details></article>`;
+    return `<article id="v${version}"><div><h2><a href="${path}">Mesa ${version}</a></h2>${published}</div><details class="changes" ${i === 0 ? 'open' : ''}><summary>${totals.join('')}${icon('ChevronDown')}</summary>${features}${groups}<a href="${path}">Full release notes</a></details></article>`;
   });
 page(
   '/changelog',
