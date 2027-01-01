@@ -1,5 +1,6 @@
 import type { BotDetail, BotPreset, BotRuns } from '@mesa/core';
 import { money, shortAgo } from '@mesa/core/browser';
+import { checkWords } from '../checkResult';
 import { nextAt } from '../when';
 
 /** The intervals of a Heartbeat (rust/mesa-core/src/bots/goals/proactive.rs). */
@@ -49,7 +50,7 @@ export const runWords = ({ next, last }: BotRuns, now: number) =>
   [
     next && `Next ${nextAt(next, now)}.`,
     last
-      ? `Last ${shortAgo(last.at, now)}: ${[ENDS[last.status], last.reason].filter(Boolean).join(', ')}`
+      ? `Last ${shortAgo(last.at, now)}: ${checkWords(last.checked) ?? [ENDS[last.status], last.reason].filter(Boolean).join(', ')}`
       : 'Not run yet',
   ]
     .filter(Boolean)

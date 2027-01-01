@@ -241,7 +241,7 @@ pub fn pushed(call_: &Call) -> Option<Result<Value, (&'static str, String)>> {
         let body = format!("{label}: {}", item["title"].as_str()?);
         let notice =
             crate::phone::protocol::seal::seal_notice(&seal, id, title, &body, Some(session))?;
-        let kind = if item["kind"] == "finished" {
+        let kind = if item["kind"] == "finished" || item["kind"] == "automation" {
             "finished"
         } else {
             "input"

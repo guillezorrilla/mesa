@@ -114,7 +114,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
         Some(bot) if from.contains_key("automation") => {
             match crate::bots::home::brief::check(&ctx.config, bot) {
                 Ok(brief) => {
-                    format!("{brief}\n\nContinue the monitor check using the handoff note.")
+                    format!(
+                        "{brief}\n\nContinue the monitor check using the handoff note.\n\n{}",
+                        crate::bots::checks::TOLD
+                    )
                 }
                 Err(failure) => return Some(failure.answer(json)),
             }

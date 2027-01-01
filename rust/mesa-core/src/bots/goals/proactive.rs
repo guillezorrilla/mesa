@@ -261,12 +261,18 @@ impl Runs {
 
     /// How the last run of the rule `of` finds went, one still to run left out.
     pub(crate) fn last(&self, of: impl Fn(&Value) -> bool) -> Option<Value> {
+        self.last_run(of).map(Self::went)
+    }
+
+    pub(crate) fn last_run(&self, of: impl Fn(&Value) -> bool) -> Option<&Value> {
         let mut runs = self.ledger["runs"].as_array().into_iter().flatten().rev();
-        let run =
-            runs.find(|r| of(&r["rule"]) && r["status"] != "queued" && r["status"] != "pending")?;
+        runs.find(|r| of(&r["rule"]) && r["status"] != "queued" && r["status"] != "pending")
+    }
+
+    pub(crate) fn went(run: &Value) -> Value {
         let at = run.get("endedAt").or(run.get("startedAt"));
         let at = at.unwrap_or(&run["trigger"]["at"]);
-        Some(json!({"status": run["status"], "at": at, "reason": run.get("reason")}))
+        json!({"status": run["status"], "at": at, "reason": run.get("reason")})
     }
 
     /// When `rule` comes next: none for one that is off or waits for an event.

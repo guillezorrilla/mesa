@@ -1,6 +1,7 @@
 import type { Agent } from '../agents/names.js';
 import type { AutomationRule, ListedAutomation } from '../automations/schema.js';
 import type { AutomationRun } from '../automations/state.js';
+import type { SessionRecord } from '../sessions/record/record.js';
 import type { SourceId } from '../sources/sources.js';
 import type { AdvisorCheck } from './advice.js';
 
@@ -29,7 +30,7 @@ export type Bot = {
   maxWorkers: number;
   skills: string[];
   branchPrefix: string;
-  /** What it may cost a week, estimated, before its presets stop; 0 is no budget. */
+  /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;
   showInSessions: boolean;
   /** Its notices stay unread in the Inbox with no banner, sound or phone push. */
@@ -56,6 +57,8 @@ export type Bot = {
   paused?: { at: string };
   /** What it cost over the last 7 days, estimated; `mesa bots list` only. */
   cost7dUsd?: number | null;
+  /** Its monitors that are on, by their rules' names; `mesa bots list` only. */
+  monitors?: string[];
   /**
    * What of it waits on the person beside a prompt its sessions show, and the sessions that those
    * are about; `mesa bots list` only.
@@ -87,7 +90,13 @@ export type BotPreset = NonNullable<AutomationRule['preset']>;
 /** When a rule of a bot runs next, how its last run went and what it costs a week, estimated. */
 export type BotRuns = {
   next: string | null;
-  last: { status: AutomationRun['status']; at: string; reason: string | null } | null;
+  last: {
+    status: AutomationRun['status'];
+    at: string;
+    reason: string | null;
+    /** What a monitor's check recorded. */
+    checked?: SessionRecord['checked'] | null;
+  } | null;
   weeklyCost: { wakes: number; tokens: number; estimatedCostUsd: number | null } | null;
 };
 export type BotProactive = BotRuns & {

@@ -766,7 +766,7 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat and check-ins are skipped; 0 is none), showInSessions, asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project, agent, model, effort, permissionMode (ask, read, edits, trust), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
 - `--widen`: Agree to a change that lets the bot do more without asking: Team lead, more workers, or a permissionMode nearer trust than the one chosen
@@ -1054,6 +1054,15 @@ What a bot used, estimated from the usage ledger: its Home sessions, its workers
 
 Example: `mesa bots usage scout --days 30`
 
+### `mesa bots checked <text> [--found] [--blocked <string>]`
+
+Record how a bot's monitor check went, from inside the check; the person is told of what it found and what it could not read
+
+- `--found`: It added or changed a finding
+- `--blocked <string>`: A source it could not read, and the setup step
+
+Example: `mesa bots checked "Read 4 builds on main, all passed"`
+
 ### `mesa bots remember [words...]`
 
 Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out
@@ -1096,19 +1105,72 @@ Change an item's title, done (what done means), next (suggested step), kind (fin
 
 Example: `mesa bots items set 41 done "The chart and the table are in metres"`
 
-### `mesa bots items link <id> <url>`
+### `mesa bots items link <id> <url> [--fix]`
 
 Link a pull request, a ticket or another page to an item, by its https URL
 
+- `--fix`: This pull request fixes the finding, which then waits for a passing check once it merges
+
 Example: `mesa bots items link 41 https://github.com/acme/web/pull/1287`
 
-### `mesa bots items close <id> [--reason <string>]`
+### `mesa bots items fix <id> <session>`
 
-Close an item as done, or with --reason as not done (cancelled)
+Note that a session works on the fix of an open finding, so its pull request is found by its branch
 
-- `--reason <string>`: Why it is closed without being done
+Example: `mesa bots items fix 41 a1b2c3d4`
+
+### `mesa bots items fixes <name>`
+
+Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, and say which merged and wait for a passing check
+
+Example: `mesa bots items fixes scout`
+
+### `mesa bots items close <id> [--reason <string>] [--as <string>] [--of <string>]`
+
+Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended
+
+- `--reason <string>`: Why it is closed without being done, or what shows it recovered
+- `--as <string>`: recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate
+- `--of <string>`: With --as duplicate: the finding that covers it, which takes over its links and fixes
 
 Example: `mesa bots items close 41 --reason "the chart was removed"`
+
+### `mesa bots items reopen <id> [--reason <string>]`
+
+Open a closed item again with its history, when what it reported came back; a session says why
+
+- `--reason <string>`: What came back, with its evidence
+
+Example: `mesa bots items reopen 41 --reason "Build 912 fails the same way"`
+
+### `mesa bots items confirm <id> --reason <string>`
+
+Note that an open finding was seen again, with what was seen
+
+- `--reason <string>` (required): What was seen, with its evidence
+
+Example: `mesa bots items confirm 41 --reason "Build 913 fails the same way"`
+
+### `mesa bots items unseen <id>`
+
+Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone
+
+Example: `mesa bots items unseen 41`
+
+### `mesa bots items check <id>`
+
+Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command
+
+Example: `mesa bots items check 41`
+
+### `mesa bots items snooze <id> [--days <string>] [--off]`
+
+Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command
+
+- `--days <string>`: For how many days, 1 to 90
+- `--off`: Bring it back now
+
+Example: `mesa bots items snooze 41 --days 7`
 
 ### `mesa bots items seen <id>`
 
@@ -3656,7 +3718,7 @@ Example: `mesa run session-summary --session a1b2c3d4`
 
 ### `mesa search [words...] [--sessions]`
 
-Find places, actions, settings, projects, and sessions, best match first
+Find places, actions, settings, projects, bots, and sessions, best match first
 
 - `--sessions`: Only sessions, open ones waiting on you first: the app session switcher
 

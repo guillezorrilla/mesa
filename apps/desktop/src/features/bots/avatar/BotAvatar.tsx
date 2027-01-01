@@ -22,8 +22,8 @@ export const BOT_STATE_LABEL: Record<Exclude<BotState, 'idle'>, string> = {
  */
 export const BotAvatar = memo(function BotAvatar(props: {
   avatar: string;
-  /** 16 beside a title, 24 in the folded group, 32 in a row, 48 in a header, 64 in the picker, 96 in Edit bot. */
-  size: 16 | 24 | 32 | 48 | 64 | 96;
+  /** 16 beside a title, 24 in the folded group, 32 in a row, 48 in a header and 64 in the picker. */
+  size: 16 | 24 | 32 | 48 | 64;
   state?: BotState;
   unread?: boolean;
 }) {

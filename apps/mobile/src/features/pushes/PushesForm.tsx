@@ -53,7 +53,9 @@ export function PushesForm({ initial }: { initial: PhonePushes }) {
         <View className="flex-row items-center gap-3 p-4">
           <View className="flex-1 gap-0.5">
             <Text className="font-medium">Finished turns</Text>
-            <Text variant="muted">A push when a session finishes a turn, too.</Text>
+            <Text variant="muted">
+              A push when a session finishes a turn or a bot's check has news, too.
+            </Text>
           </View>
           <Switch
             value={pushes.finished}

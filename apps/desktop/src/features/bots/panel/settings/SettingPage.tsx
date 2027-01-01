@@ -96,7 +96,7 @@ function BudgetPage({ work, draft }: PageProps) {
     <SettingLine
       label="Dollars a week, estimated"
       htmlFor="bot-budget"
-      hint="Past it, its Heartbeat and check-ins stop. 0 is no budget."
+      hint="Past it, its Heartbeat, check-ins, monitors and other scheduled rules stop. 0 is no budget."
       waits={draft.waits('budgetUsdPerWeek')}
       control={
         <SavedInput

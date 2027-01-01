@@ -30,6 +30,22 @@ test('resuming an older investigation does not displace the latest run', () => {
   expect(botActivity(bot, [newest, older], NOW).checks).toEqual([newest]);
 });
 
+test('a check that could not do its work is said until the chat or the next check answers', () => {
+  const check = (id: string, run: string, checked: object) =>
+    worker(id, {
+      ...in_('idle', 20),
+      sleeping: { at: ago(5) },
+      automation: { rule: 'build', run },
+      checked: { at: ago(20), text: 'Read 4 builds', ...checked },
+    });
+  const blocked = check('bbbbbbbb', '01', { blocked: 'Jenkins: sign in' });
+  expect(of([home(), blocked])).toEqual(['failed', 'build: Could not read Jenkins: sign in', 0]);
+  const reply = { text: 'Signed in.', at: ago(10) };
+  expect(of([home({ lastReply: reply }), blocked])[0]).toBe('idle');
+  expect(of([home(), blocked, check('cccccccc', '02', {})])[0]).toBe('idle');
+  expect(of([home(), blocked], { monitors: [] })[0]).toBe('idle');
+});
+
 test('what rests stays listed past the hour, without what waits to start, asks or was resumed', () => {
   const rows = [
     home(),

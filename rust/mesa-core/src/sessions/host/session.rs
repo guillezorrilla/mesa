@@ -371,7 +371,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         let Some(signal) = signal else { return };
         let ended = signal.turn_ended;
-        apply(&mut s, &on_session, signal);
+        apply(&chat_call, &mut s, &on_session, signal);
         if ended {
             crate::sessions::input::chat::advance(&chat_call, &on_session.id);
         }
@@ -504,7 +504,7 @@ fn lock(s: &Mutex<Status>) -> std::sync::MutexGuard<'_, Status> {
 
 /// What one event's signal changes: the status, and the record's conversation id when the
 /// agent picked its own (kept for resume and for Terminal view).
-fn apply(s: &mut Status, session: &Session, signal: Signal) {
+fn apply(call: &Call, s: &mut Status, session: &Session, signal: Signal) {
     if let Some(model) = signal.model.filter(|m| !m.is_empty()) {
         s.model = model;
     }
@@ -513,24 +513,31 @@ fn apply(s: &mut Status, session: &Session, signal: Signal) {
     }
     if signal.turn_ended {
         s.busy = false;
-        // Claude's turn ends reach the record through its hooks; Codex's limit is in its stream.
+        // Claude's turn ends reach the record through its hooks; Codex's limit is in its stream, as is
+        // a failed turn of an agent without a hook for one.
         let limit = s.limits.ended(&s.model);
-        let _ =
-            crate::sessions::record::store::update(
-                &session.sessions,
-                &session.id,
-                |r| match limit {
-                    Some(resets) => {
-                        vec![("limited", Some(crate::usage::limits::message::mark(resets)))]
-                    }
-                    None if r.contains_key("limited")
-                        && r.get("agent").and_then(Value::as_str) == Some("codex") =>
-                    {
-                        vec![("limited", None)]
-                    }
-                    None => Vec::new(),
-                },
-            );
+        let failed = match limit {
+            Some(_) => Some("It hit a usage limit.".to_owned()),
+            None => signal.failed,
+        };
+        let _ = crate::sessions::record::store::update(&session.sessions, &session.id, |r| {
+            let agent = r.get("agent").and_then(Value::as_str);
+            let mut patch = match limit {
+                Some(resets) => {
+                    vec![("limited", Some(crate::usage::limits::message::mark(resets)))]
+                }
+                None if r.contains_key("limited") && agent == Some("codex") => {
+                    vec![("limited", None)]
+                }
+                None => Vec::new(),
+            };
+            if let Some(said) = failed.as_deref().filter(|_| agent != Some("claude")) {
+                let record = Value::Object(r.clone());
+                let checked = crate::bots::checks::failed(call, &record, Some(said));
+                patch.extend(checked.map(|checked| ("checked", Some(checked))));
+            }
+            patch
+        });
     }
     if let Some(cost) = signal.cost {
         s.cost = cost;
