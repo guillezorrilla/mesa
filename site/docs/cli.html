@@ -736,8 +736,29 @@
 <h3 id="mesa-bots-remember"><code>mesa bots remember [words...]</code></h3>
 <p>Add one dated fact to a bot's memory in its vault note, at most 500 characters; inside the bot's own sessions its name may be left out</p>
 <p>Example: <code>mesa bots remember scout &quot;tide heights are in metres&quot;</code></p>
-<h3 id="mesa-bots-forget"><code>mesa bots forget &lt;name&gt; &lt;line&gt;</code></h3>
+<h3 id="mesa-bots-memory"><code>mesa bots memory &lt;name&gt;</code></h3>
+<p>A bot's memory, line by line: which of the oldest lines no longer fit what its next session starts with, what tidying archived, its newest changes, each of which can be undone, and how its upkeep is set</p>
+<p>Example: <code>mesa bots memory scout</code></p>
+<h3 id="mesa-bots-memory-edit"><code>mesa bots memory edit &lt;name&gt; &lt;line&gt; &lt;text&gt; [--was &lt;string&gt;]</code></h3>
+<p>Change what one line of a bot's memory says, by its number in mesa bots memory; its date stays</p>
+<ul>
+<li><code>--was &lt;string&gt;</code>: The whole line as it was read: refused when another stands there now</li>
+</ul>
+<p>Example: <code>mesa bots memory edit scout 2 &quot;tide heights are in metres&quot;</code></p>
+<h3 id="mesa-bots-memory-undo"><code>mesa bots memory undo &lt;name&gt; [id]</code></h3>
+<p>Undo one of the last 20 changes of a bot's memory, a tidy-up whole; default: the newest. A line changed since then stays</p>
+<p>Example: <code>mesa bots memory undo scout m4</code></p>
+<h3 id="mesa-bots-memory-upkeep"><code>mesa bots memory upkeep &lt;name&gt; &lt;every&gt;</code></h3>
+<p>Tidy a bot's memory by itself: nightly, weekly, or off, the default. Each run uses the bot's agent and counts as its usage; one is skipped while the bot is paused or busy, past its weekly budget, or when nothing was added since the last</p>
+<p>Example: <code>mesa bots memory upkeep scout weekly</code></p>
+<h3 id="mesa-bots-memory-tidy"><code>mesa bots memory tidy &lt;name&gt;</code></h3>
+<p>Tidy a bot's memory now: its agent, with no tools, proposes which lines to merge, drop as replaced or archive, and Mesa checks that every line is accounted for and saves it. What leaves the memory stays in the vault note bots/&lt;name&gt;/memory-archive.md</p>
+<p>Example: <code>mesa bots memory tidy scout</code></p>
+<h3 id="mesa-bots-forget"><code>mesa bots forget &lt;name&gt; &lt;line&gt; [--was &lt;string&gt;]</code></h3>
 <p>Take one line out of a bot's memory, by its number in mesa bots show</p>
+<ul>
+<li><code>--was &lt;string&gt;</code>: The whole line as it was read: refused when another stands there now</li>
+</ul>
 <p>Example: <code>mesa bots forget scout 2</code></p>
 <h3 id="mesa-bots-items"><code>mesa bots items &lt;name&gt; [--all]</code></h3>
 <p>The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)</p>

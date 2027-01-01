@@ -9,6 +9,7 @@ import { SkillsField } from '../../edit/SkillsField';
 import { type BotDraft, useBotChange } from '../../edit/useBotChange';
 import type { Bots } from '../../useBots';
 import { ConnectorsTab } from '../connectors/ConnectorsTab';
+import { MemoryPage } from '../memory/MemoryPage';
 import { ScheduleTab } from '../schedule/ScheduleTab';
 import { AboutPage } from './AboutPage';
 import { AdvisorPage } from './AdvisorPage';
@@ -34,13 +35,14 @@ export function SettingPage(props: {
   if (page === 'schedule') return <ScheduleTab work={work} />;
   if (page === 'connectors')
     return <ConnectorsTab work={work} onProject={() => props.onPage('project')} />;
+  if (page === 'memory') return <MemoryPage bot={work.bot} onChanged={work.refresh} />;
   if (page === 'askers')
     return <AskersPage work={work} onConnectors={() => props.onPage('connectors')} />;
   return <SavedPage bots={bots} work={work} page={page} />;
 }
 
 const PAGES: Record<
-  Exclude<SettingsPage, 'schedule' | 'connectors' | 'askers'>,
+  Exclude<SettingsPage, 'schedule' | 'connectors' | 'askers' | 'memory'>,
   (props: PageProps) => ReactNode
 > = {
   about: AboutPage,

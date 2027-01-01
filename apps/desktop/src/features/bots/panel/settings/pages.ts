@@ -11,6 +11,7 @@ export const PAGE_TITLES = {
   workers: 'Workers',
   budget: 'Weekly budget',
   advisor: 'Advisor',
+  memory: 'Memory',
   branch: 'Branch prefix',
   sessions: 'Sessions list',
   schedule: 'Schedule',

@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   Bot as BotIcon,
+  Brain,
   CalendarClock,
   ChevronRight,
   CircleDollarSign,
@@ -102,6 +103,11 @@ export function SettingsList({
           ? row('advisor', GraduationCap, bot.advisorMode ? modeLabels[bot.advisorMode] : 'Advises')
           : (bot.advisor || advisorsOf(bots.bots).length > 0) &&
             row('advisor', GraduationCap, bot.advisor ? botLabel(bot.advisor) : 'Nobody')}
+        {row(
+          'memory',
+          Brain,
+          bot.memory.length === 1 ? '1 line' : `${bot.memory.length || 'No'} lines`,
+        )}
         {row('branch', GitBranch, bot.branchPrefix || 'None')}
         {row('sessions', List, bot.showInSessions ? 'Shown' : 'Not shown')}
       </Group>
