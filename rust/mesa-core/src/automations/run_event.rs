@@ -1,5 +1,5 @@
 //! A `pr`, `ticket` or `asked` run's event: its id, and the rule's text with the event after it as PR
-//! event delivery writes it.
+//! event delivery writes it. A bot's wait says how it ended before its note.
 
 use serde_json::{Value, json};
 
@@ -26,6 +26,7 @@ pub fn with_event(text: &str, trigger: &Value) -> String {
 {block}"
             )
         }
+        Some("once") => crate::bots::waits::wake::text(text, trigger),
         Some("ticket") if trigger["excerpt"].is_string() => {
             let block = crate::git::recipes::data_fence(
                 "ticket-changes",

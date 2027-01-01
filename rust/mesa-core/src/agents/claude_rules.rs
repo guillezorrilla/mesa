@@ -17,13 +17,14 @@ const MESA_COMMANDS: [&str; 7] = [
 
 /// What a session says to Mesa as its work, unasked too: what it reports to its parent, what it asks
 /// its advisor, what a bot keeps of its own, and the task it was given. None starts anything or acts outside Mesa.
-const WORK_COMMANDS: [&str; 7] = [
+const WORK_COMMANDS: [&str; 8] = [
     "mesa report",
     "mesa advisor ask",
     "mesa advisor plan",
     "mesa bots remember",
     "mesa bots items",
     "mesa bots checked",
+    "mesa bots waits",
     "mesa tasks show",
 ];
 

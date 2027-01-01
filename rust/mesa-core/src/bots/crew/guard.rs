@@ -97,6 +97,9 @@ pub(crate) fn check(call: &Call) -> Result<(), Failure> {
             | "bots reports"
             | "bots show"
             | "bots usage"
+            | "bots waits"
+            | "bots waits add"
+            | "bots waits cancel"
     );
     let target = if to_bot {
         call.one("name")

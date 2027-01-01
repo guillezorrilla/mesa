@@ -3,6 +3,7 @@
 pub(super) mod changes;
 pub mod forges;
 pub mod observations;
+pub(crate) mod one_pull;
 pub mod pr;
 pub mod project_read;
 pub mod ticket;

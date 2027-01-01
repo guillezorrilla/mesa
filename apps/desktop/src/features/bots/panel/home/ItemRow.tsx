@@ -22,7 +22,7 @@ export function ItemRow({ item, doing }: { item: BotItem; doing?: string }) {
         mark={<Icon role="img" aria-label={label} className={ink} />}
         number={item.number}
         title={item.title}
-        note={doing ?? findingNote(item, now)}
+        note={doing ?? item.waiting?.reason ?? findingNote(item, now)}
         quiet={item.group === 'closed'}
         onClick={() => openItem?.(item.id)}
       >

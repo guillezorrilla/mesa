@@ -47,6 +47,18 @@ export function runMark(run: AutomationRun, bots: Bots | undefined) {
     : RUN_MARKS[run.status];
 }
 
+/** How a bot's wait ended, by its trigger's `value`. */
+const WAIT_ENDS: Record<string, string> = {
+  time: 'The time it waited for came',
+  checks: 'The checks finished on',
+  review: 'A review came on',
+  comment: 'A comment came on',
+  merged: 'Merged:',
+  closed: 'Closed without a merge:',
+  expired: 'Its wait expired on',
+  cancelled: 'Its wait was cancelled',
+};
+
 /** What started a run, in words: who did what, and `on`, the pull request or ticket it is about. */
 export function startedBy({ rule, trigger, via }: AutomationRun): { what: string; on?: string } {
   const { author, event } = trigger;
@@ -65,6 +77,8 @@ export function startedBy({ rule, trigger, via }: AutomationRun): { what: string
     }
     case 'ticket':
       return { what: rule.changes ? 'Changed tickets' : 'New ticket', on: trigger.value };
+    case 'once':
+      return { what: WAIT_ENDS[trigger.value] ?? 'Its wait ended', on };
     case 'asked':
       return { what: `${author ?? 'Someone'} asked ${rule.bot ?? 'the bot'} on`, on };
     case 'pr':

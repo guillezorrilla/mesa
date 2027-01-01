@@ -22,6 +22,7 @@ const MESA_WORK = [
   'mesa bots remember',
   'mesa bots items',
   'mesa bots checked',
+  'mesa bots waits',
   'mesa tasks show',
 ];
 /** Every Mesa command a session's agent runs unasked, as the app's Session details lists them. */
