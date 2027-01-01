@@ -1,6 +1,7 @@
 import type {
   Advice,
   BotDashboard,
+  BotFixes,
   BotGoal,
   BotItem,
   BotItemDetail,
@@ -8,9 +9,12 @@ import type {
   BotMilestone,
   BotProposal,
   BotReport,
+  FindingOutcome,
 } from '@mesa/core';
 import { commandWith, type Recorded } from '../spec';
 
+/** A message to a bot's Home as it was sent. */
+export type Asked = { warning?: string /** Why it is not typed yet. */; waiting?: string };
 /** What a goal or a milestone can be moved to: the command's word. */
 export type GoalMove = 'pause' | 'resume' | 'done' | 'reopen' | 'remove';
 export type MilestoneFields = { text: string; measure: string; target: string };
@@ -47,6 +51,54 @@ export const botWorkCommands = {
     id,
     'state',
     state,
+  ]),
+  /** `of` is the finding a duplicate repeats, which takes over its links and fixes. */
+  'bots.itemClose': commandWith<
+    { id: string; as: FindingOutcome; reason?: string; of?: string },
+    BotItem
+  >(({ id, as, reason, of }) => [
+    'bots',
+    'items',
+    'close',
+    `--as=${as}`,
+    ...(reason ? [`--reason=${reason}`] : []),
+    ...(of ? [`--of=${of}`] : []),
+    '--',
+    id,
+  ]),
+  /** Asks the bot to check one finding now. */
+  'bots.itemCheck': commandWith<{ id: string }, Asked>(({ id }) => [
+    'bots',
+    'items',
+    'check',
+    '--',
+    id,
+  ]),
+  /** Put aside for `days`, or back now with none. */
+  'bots.itemSnooze': commandWith<{ id: string; days?: number }, BotItem>(({ id, days }) => [
+    'bots',
+    'items',
+    'snooze',
+    days ? `--days=${days}` : '--off',
+    '--',
+    id,
+  ]),
+  /** `session` works on the finding's fix. */
+  'bots.itemFix': commandWith<{ id: string; session: string }, BotItem>(({ id, session }) => [
+    'bots',
+    'items',
+    'fix',
+    '--',
+    id,
+    session,
+  ]),
+  /** Asks the forge what became of the pull requests that fix its findings. */
+  'bots.itemFixes': commandWith<{ name: string }, BotFixes>(({ name }) => [
+    'bots',
+    'items',
+    'fixes',
+    '--',
+    name,
   ]),
   /** The person has seen what happened to it. */
   'bots.itemSeen': commandWith<{ id: string }, BotItem>(({ id }) => [

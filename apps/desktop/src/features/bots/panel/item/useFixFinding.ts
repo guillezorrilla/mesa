@@ -42,8 +42,14 @@ export function useFixFinding(item: BotItemDetail, onClose: () => void) {
         setFailed(opened.error.message);
         return undefined;
       }
+      const noted = await call('bots.itemFix', { id: item.id, session: opened.data.id });
       onClose();
       navigate?.({ kind: 'session', id: opened.data.id });
+      if (!noted.ok)
+        return {
+          text: `The session started, but finding #${item.number} will not show its fix: ${noted.error.message}`,
+          tone: 'alert',
+        };
       return warningOf(opened.data);
     });
   return {

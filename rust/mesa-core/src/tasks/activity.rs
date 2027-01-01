@@ -44,7 +44,7 @@ pub(crate) fn actor() -> String {
 }
 
 /// The first line of `text`, as an entry keeps it.
-fn line(text: &Value) -> String {
+pub(crate) fn line(text: &Value) -> String {
     let first = crate::agents::reading::turns::first_line_of(text.as_str().unwrap_or_default());
     short(&first, LINE_CHARS).unwrap_or_default()
 }

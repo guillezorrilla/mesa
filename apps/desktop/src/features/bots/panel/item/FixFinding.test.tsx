@@ -33,6 +33,7 @@ async function open(
         envelope({ bot: 'scout', dependencies: [], gates: [], activity: [], ...finding, ...over }),
       projects: () => envelope(CHOICES),
       open: () => envelope({ id: 'cccccccc' }),
+      'bots items fix': () => envelope(finding),
       ...answers,
     },
   );
@@ -63,6 +64,7 @@ test('a finding is fixed only once confirmed, in an independent session in its o
     expect(goal).not.toContain(said);
   expect(views.at(-1)).toEqual({ kind: 'session', id: 'cccccccc' });
   expect(dialog()).toBeNull();
+  expect(asked('bots items fix')[0]?.slice(-2)).toEqual(['t-45', 'cccccccc']);
   for (const command of ['bots items set', 'bots items close', 'bots ask', 'bots edit', 'worker'])
     expect(asked(command)).toHaveLength(0);
 });
@@ -127,7 +129,6 @@ test.each<[string, Partial<BotItemDetail>, boolean]>([
     { group: 'planned', itemKind: 'planned', nextStep: 'Look' },
     false,
   ],
-  ['a closed finding', { group: 'closed', state: 'succeeded', nextStep: 'Look' }, false],
 ])('%s: whether it offers the fix', async (_, over, offered) => {
   await open(over);
   expect(panel()?.querySelector('h2')?.textContent).toContain('#45');

@@ -5,9 +5,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { itemMark, MARKS } from './itemState';
+import type { ItemActions } from './useItemActions';
 
 /** The states a person moves an item to; `pending` is planned again. */
 const TO = [
@@ -18,13 +23,24 @@ const TO = [
   ['cancelled', MARKS.cancelled],
 ] as const;
 
-/** An item's state, and where it can be moved. */
+const SNOOZES = [
+  [1, '1 day'],
+  [3, '3 days'],
+  [7, '1 week'],
+  [30, '30 days'],
+] as const;
+
+/** An item's state, where it can be moved, and what else a person does with a finding. */
 export function StateMenu(props: {
   item: BotItem;
-  disabled: boolean;
-  onMove: (state: string) => void;
-  onKind: (kind: 'finding' | 'planned') => void;
+  actions: ItemActions;
+  /** Asks why a finding needs no fix. */
+  onDiscard: () => void;
 }) {
+  const { actions } = props;
+  const finding = props.item.itemKind === 'finding';
+  // A finding is not work that fails, and one is discarded with a reason.
+  const states = TO.filter(([state]) => !finding || (state !== 'failed' && state !== 'cancelled'));
   const { icon: Icon, ink, label } = itemMark(props.item);
   return (
     <DropdownMenu>
@@ -32,7 +48,7 @@ export function StateMenu(props: {
         <Button
           size="xs"
           variant="outline"
-          disabled={props.disabled}
+          disabled={actions.acting}
           aria-label={`State: ${label}`}
         >
           <Icon aria-hidden className={ink} /> {label} <ChevronDown aria-hidden />
@@ -40,20 +56,20 @@ export function StateMenu(props: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {props.item.group === 'planned' && (
-          <DropdownMenuItem onSelect={() => props.onKind('finding')}>
+          <DropdownMenuItem onSelect={() => actions.kind('finding')}>
             Move to Findings
           </DropdownMenuItem>
         )}
-        {TO.map(([state, mark]) =>
+        {states.map(([state, mark]) =>
           state === 'pending' && props.item.group === 'findings' ? (
-            <DropdownMenuItem key={state} onSelect={() => props.onKind('planned')}>
+            <DropdownMenuItem key={state} onSelect={() => actions.kind('planned')}>
               Move to Planned
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem
               key={state}
               disabled={mark.label === label}
-              onSelect={() => props.onMove(state)}
+              onSelect={() => actions.move(state)}
             >
               <mark.icon aria-hidden className={mark.ink} />{' '}
               {state === 'pending' && props.item.itemKind === 'finding'
@@ -61,6 +77,29 @@ export function StateMenu(props: {
                 : mark.label}
             </DropdownMenuItem>
           ),
+        )}
+        {finding && props.item.group !== 'closed' && (
+          <>
+            <DropdownMenuItem onSelect={props.onDiscard}>
+              <MARKS.cancelled.icon aria-hidden className={MARKS.cancelled.ink} /> Discard...
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={actions.check}>Check again now</DropdownMenuItem>
+            {props.item.snoozedUntil ? (
+              <DropdownMenuItem onSelect={() => actions.snooze()}>End snooze</DropdownMenuItem>
+            ) : (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>Snooze</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {SNOOZES.map(([days, label]) => (
+                    <DropdownMenuItem key={days} onSelect={() => actions.snooze(days)}>
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            )}
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

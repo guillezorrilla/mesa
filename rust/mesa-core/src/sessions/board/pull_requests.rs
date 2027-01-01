@@ -10,7 +10,7 @@ use crate::sessions::start::launch::GENERAL;
 use crate::shared::state::{self, Change};
 
 /// sessionBranch: the branch a Mesa session works on.
-pub(super) fn branch_of(row: &Value) -> Option<&str> {
+pub(crate) fn branch_of(row: &Value) -> Option<&str> {
     [
         &row["gitBranch"],
         &row["worktree"]["branch"],

@@ -15,6 +15,7 @@ import type {
 } from '@mesa/core';
 import type { MonitorSource } from '@mesa/core/browser';
 import { command, commandWith, type Recorded } from '../spec';
+import type { Asked } from './botWork';
 
 /** A bot's fields as `mesa bots set` takes them: its words, an empty one clearing the field. */
 export type BotChange = readonly (readonly [key: string, value: string])[];
@@ -191,10 +192,13 @@ export const botsCommands = {
     { session: string; warning?: string }
   >(({ name, stop }) => ['bots', 'fresh', ...(stop ? ['--stop'] : []), '--', name]),
   /** A message to its Home as a person sends one, the Home opened first when it is not. */
-  'bots.ask': commandWith<
-    { name: string; text: string },
-    { warning?: string /** Why it is not typed yet. */; waiting?: string }
-  >(({ name, text }) => ['bots', 'ask', '--', name, text]),
+  'bots.ask': commandWith<{ name: string; text: string }, Asked>(({ name, text }) => [
+    'bots',
+    'ask',
+    '--',
+    name,
+    text,
+  ]),
   // Reads the transcripts first, as `usage.list` does.
   'bots.usage': {
     ...commandWith<{ name: string; days: 1 | 7 | 30 }, BotUsage>(({ name, days }) => [
