@@ -38,4 +38,4 @@ Save a response as an example, then open **More API tools > Mock server** to hav
 
 ## Share a request or a collection
 
-**Share** makes an encrypted link to one request. Read the preview first: anyone with the link can open it until you revoke it in **Settings > Sharing**. To hand over whole collections, create a handoff file in a Git checkout. Values, hosts and credentials stay out of it.
+**Share** makes an encrypted link to one request. Read the preview first: anyone with the link can open it until it expires or you revoke it. To hand over whole collections, choose **More API tools > Handoff** and create the file in a Git checkout. Values, hosts and credentials stay out of it.

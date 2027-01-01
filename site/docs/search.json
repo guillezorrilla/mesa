@@ -547,7 +547,7 @@
   {
     "title": "API Studio / Share a request or a collection",
     "href": "/docs/api#share-a-request-or-a-collection",
-    "text": "Share a request or a collection Share makes an encrypted link to one request. Read the preview first: anyone with the link can open it until you revoke it in Settings > Sharing. To hand over whole collections, create a handoff file in a Git checkout. Values, hosts and credentials stay out of it."
+    "text": "Share a request or a collection Share makes an encrypted link to one request. Read the preview first: anyone with the link can open it until it expires or you revoke it. To hand over whole collections, choose More API tools > Handoff and create the file in a Git checkout. Values, hosts and credentials stay out of it."
   },
   {
     "title": "Diffs and review notes",
