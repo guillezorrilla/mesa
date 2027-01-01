@@ -1373,6 +1373,9 @@ time {
 .launch details[open] svg {
   transform: rotate(180deg);
 }
+.lede a {
+  color: var(--accent);
+}
 .launch {
   margin-top: 12px;
   padding: 20px;
