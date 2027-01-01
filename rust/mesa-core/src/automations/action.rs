@@ -80,7 +80,7 @@ pub fn automation(call: &Call, run: &Value) -> Option<Result<Value, (&'static st
         // A schedule asks, not the person, and what a monitor read already is not read again. One
         // that waited was looked at when it came.
         (None, Some(bot))
-            if run["trigger"]["kind"] == "cron"
+            if (run["trigger"]["kind"] == "cron" || run["trigger"].get("look").is_some())
                 && run["trigger"].get("excerpt").is_none()
                 && !approved
                 && run.get("reason").is_none() =>

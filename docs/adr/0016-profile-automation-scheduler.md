@@ -48,3 +48,9 @@ A rule may also say `when: ticket`, with an optional `view` naming one Ticket vi
 ## Amendment 2026-12-15: checks passed and a review asked of you (#1440)
 
 Two more `pr` events, for the bot templates. `checks-passed` is one event per head commit (`checks-passed:<number>:<sha>`), so a new push is a new event and a re-run is not; a pull request with no checks counts once it has been still for five minutes, as checks take a moment to appear. `review-asked` is a pull request `mesa prs` says needs your review, so one rule decides it in both places. Only a rule that names `review-asked` makes that second read.
+
+## Amendment 2027-01-01: what lands, and looking at it again
+
+Two more `pr` events, for the Release watcher and the Release assistant. `merged` is a pull request merged in the last seven days (`merged:<number>`), read with the same `gh` and `twg`. Both list by last change, so an old merge somebody comments on comes back into the list: a merge before the rule's first look is old by its own time, and the ids of recent ones are kept while they are out of the list. `released` is a tag (`released:<tag>`), read with `git ls-remote --tags origin`: `twg` lists no tags, a tag's own date says nothing of when it was pushed, and a GitHub release always has one. The whole list is the baseline, so it is never partial. Tags that come together are one trigger, as a repository can tag each of its packages.
+
+What a release breaks shows with time, so a rule on either may say `again: "2,8,24"`. A schedule in its place would ask the agent all day when nothing was released. Only the newest event is followed, which bounds the turns, and the looks end with the last hour.

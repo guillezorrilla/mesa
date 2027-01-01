@@ -28,7 +28,7 @@ pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("cron", &["cron"], &["cron"]),
     ("file", &["file"], &["file"]),
     ("state", &["state"], &["state"]),
-    ("pr", &["pr"], &["pr"]),
+    ("pr", &["pr", "again"], &["pr"]),
     ("ticket", &["view", "savedView", "changes"], &[]),
     // A bot asked on a ticket or a pull request (bots/asks), never in this file.
     ("asked", &[], &[]),
@@ -419,7 +419,26 @@ pub const PR_EVENTS: &[&str] = &[
     "review-asked",
     "review",
     "comment",
+    "merged",
+    "released",
 ];
+/// Those of them a rule can look at `again`, hours after: what they started shows only with time.
+const LANDED: &[&str] = &["merged", "released"];
+
+/// The hours after its event at which `rule` looks again, as `2,8,24`, the soonest first.
+pub(crate) fn again_hours(rule: &Value) -> Vec<i64> {
+    let hours = rule["again"].as_str().unwrap_or_default().split(',');
+    hours.filter_map(|hour| hour.parse().ok()).collect()
+}
+
+fn hours(text: &str) -> bool {
+    let all: Option<Vec<i64>> = text.split(',').map(|hour| hour.parse().ok()).collect();
+    all.is_some_and(|all| {
+        all.len() <= 6
+            && all.iter().all(|hour| (1..=72).contains(hour))
+            && all.windows(2).all(|two| two[0] < two[1])
+    })
+}
 
 /// AutomationRuleSchema.
 pub(crate) fn rule_schema() -> S {
@@ -445,6 +464,13 @@ pub(crate) fn rule_schema() -> S {
         ),
         ("state", opt(Enum(AGENT_STATES))),
         ("pr", opt(Enum(PR_EVENTS))),
+        (
+            "again",
+            opt(Pattern(
+                hours,
+                "again takes up to six hours after the event, 1 to 72, the soonest first: 2,8,24",
+            )),
+        ),
         ("view", opt(trimmed(60))),
         ("savedView", opt(trimmed(60))),
         ("changes", opt(trimmed(200))),
@@ -514,6 +540,9 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
         if rule.get(*key).is_none() {
             issues.push((*key, format!("{key} is required")));
         }
+    }
+    if rule.get("again").is_some() && !LANDED.iter().any(|event| rule["pr"] == *event) {
+        issues.push(("again", "again goes with pr: merged or released".into()));
     }
     if rule.get("savedView").is_some() && rule.get("view").is_some() {
         issues.push((

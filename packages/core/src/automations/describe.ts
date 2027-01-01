@@ -44,7 +44,18 @@ function prWords(event: AutomationRule['pr'], project: string) {
   if (event === 'checks-passed') return `When the checks of a pull request in ${project} pass`;
   if (event === 'review-asked') return `When a pull request in ${project} asks for your review`;
   if (event === 'review') return `When a pull request in ${project} gets a review`;
+  if (event === 'merged') return `When a pull request merges in ${project}`;
+  if (event === 'released') return `When ${project} has a new release or tag`;
   return `When a pull request in ${project} gets a comment`;
+}
+
+/** The later looks of a rule, in words. */
+function againWords(hours = '') {
+  if (!hours) return '';
+  const all = hours.split(',');
+  const last = all.pop();
+  const said = all.length ? `${all.join(', ')} and ${last}` : last;
+  return `, and again ${said} ${hours === '1' ? 'hour' : 'hours'} later`;
 }
 
 /** A new ticket in a project's followed views, or in one of them, in words. */
@@ -77,7 +88,7 @@ export function describeAutomation(rule: AutomationRule): string {
       : rule.when === 'file'
         ? `When ${rule.file} changes`
         : rule.when === 'pr'
-          ? prWords(rule.pr, rule.project)
+          ? prWords(rule.pr, rule.project) + againWords(rule.again)
           : rule.when === 'ticket'
             ? ticketWords(rule)
             : rule.when === 'asked'

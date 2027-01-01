@@ -3,12 +3,16 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::automations::triggers::landed::recent;
 use crate::automations::triggers::observations::take_seen;
+use crate::shared::formats::schema::{iso_ms, iso_offset_ms};
 
 /// A `pr` rule's triggers: with no baseline under `key` yet, the events of its kind are only
 /// recorded; after that each new one triggers once. Kept as `<key>:<id>`, the ids of pull
 /// requests no longer open dropped. shortcut: an open pull request past gh's 100 or twg's 50 drops
 /// out of the read and its events fire again if it comes back; page the reads if a project gets there.
+/// An event that says `when` it was is old when that is before the rule's first look, and its id is kept
+/// while it is news, as the read lists only what changed last.
 pub fn triggers(
     observations: &mut Map<String, Value>,
     rule: &Value,
@@ -16,24 +20,94 @@ pub fn triggers(
     events: &[Value],
     at: &str,
 ) -> Vec<Value> {
-    let baseline = observations.contains_key(key);
+    let since = observations.get(key).cloned();
+    let baseline = since.is_some();
+    let since = since.as_ref().and_then(Value::as_str).and_then(iso_ms);
+    let prefix = format!("{key}:");
+    let dated = observations.iter();
+    let dated = dated.filter(|(k, at)| k.starts_with(&prefix) && at.as_str().is_some_and(recent));
+    let dated: Vec<(String, Value)> = dated.map(|(k, at)| (k.clone(), at.clone())).collect();
     let seen = take_seen(observations, key);
-    observations.insert(key.to_owned(), json!("pr"));
+    observations.extend(dated);
+    if !baseline {
+        observations.insert(key.to_owned(), json!(at));
+    }
     let mut triggers = Vec::new();
     for e in events.iter().filter(|e| e["event"] == rule["pr"]) {
         let id = e["id"].as_str().unwrap_or_default();
-        observations.insert(format!("{key}:{id}"), json!("seen"));
-        if baseline && !seen.contains(id) {
+        let when = e.get("when").cloned().unwrap_or(json!("seen"));
+        let old = when.as_str().and_then(iso_offset_ms) < since && e.get("when").is_some();
+        observations.insert(format!("{key}:{id}"), when);
+        if baseline && !old && !seen.contains(id) {
             let mut t = json!({"kind": "pr", "at": at, "value": id});
             for (k, v) in e.as_object().into_iter().flatten() {
-                if k != "id" {
+                if k != "id" && k != "when" {
                     t[k] = v.clone();
                 }
             }
             triggers.push(t);
         }
     }
+    let mut triggers = one_release(triggers);
+    let look = again(observations, rule, key, triggers.last(), at);
+    triggers.extend(look);
     triggers
+}
+
+/// Tags that came together are one release: a repository can tag each of its packages.
+fn one_release(mut triggers: Vec<Value>) -> Vec<Value> {
+    const NAMED: usize = 10;
+    if triggers.len() < 2 || triggers[0]["event"] != "released" {
+        return triggers;
+    }
+    let tags: Vec<&str> = triggers.iter().filter_map(|t| t["tag"].as_str()).collect();
+    let mut names = tags[..tags.len().min(NAMED)].join(", ");
+    if tags.len() > NAMED {
+        names.push_str(&format!(" and {} more", tags.len() - NAMED));
+    }
+    let mut first = triggers.swap_remove(0);
+    first["tag"] = json!(names);
+    vec![first]
+}
+
+/// The rule's next look at the newest event it ran for, once one is due: `again` has the hours after
+/// the event, and the looks end with the last. Looks the Mac slept through are one. A `new` event takes
+/// the place of the one before it.
+fn again(
+    observations: &mut Map<String, Value>,
+    rule: &Value,
+    key: &str,
+    new: Option<&Value>,
+    at: &str,
+) -> Option<Value> {
+    let hours = crate::automations::rules::again_hours(rule);
+    if hours.is_empty() {
+        return None;
+    }
+    // Not under `<key>:`, where the ids are.
+    let kept = format!("{key} again");
+    if let Some(new) = new {
+        let first = json!({"trigger": new, "done": 0});
+        observations.insert(kept, json!(first.to_string()));
+        return None;
+    }
+    let was = observations.get(&kept)?.as_str()?;
+    let mut was: Value = serde_json::from_str(was).ok()?;
+    let after = iso_ms(at)? - iso_ms(was["trigger"]["at"].as_str()?)?;
+    let due = hours.iter().filter(|h| after >= **h * 3_600_000).count();
+    if due as u64 <= was["done"].as_u64()? {
+        return None;
+    }
+    let mut look = was["trigger"].clone();
+    look["at"] = json!(at);
+    look["look"] = json!(format!("{} of {}", due + 1, hours.len() + 1));
+    if due == hours.len() {
+        observations.shift_remove(&kept);
+    } else {
+        was["done"] = json!(due);
+        observations.insert(kept, json!(was.to_string()));
+    }
+    Some(look)
 }
 
 #[cfg(test)]

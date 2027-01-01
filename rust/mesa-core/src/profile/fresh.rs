@@ -223,7 +223,7 @@ pub(crate) fn when_words(rule: &Value) -> String {
         "cron" => cron_words(s("cron")),
         "file" => format!("When {} changes", s("file")),
         "asked" => format!("When someone asks {}", s("bot")),
-        "pr" => pr_words(s("pr"), s("project")),
+        "pr" => pr_words(s("pr"), s("project")) + &again_words(s("again")),
         "ticket" if rule.get("changes").is_some() => {
             format!("{} if tickets changed", cron_words(s("changes")))
         }
@@ -243,7 +243,22 @@ fn pr_words(event: &str, project: &str) -> String {
         "checks-passed" => format!("When the checks of a pull request in {project} pass"),
         "review-asked" => format!("When a pull request in {project} asks for your review"),
         "review" => format!("When a pull request in {project} gets a review"),
+        "merged" => format!("When a pull request merges in {project}"),
+        "released" => format!("When {project} has a new release or tag"),
         _ => format!("When a pull request in {project} gets a comment"),
+    }
+}
+
+/// describe.ts `againWords`: the later looks of a rule, `2,8,24`, in words.
+fn again_words(hours: &str) -> String {
+    match hours.rsplit_once(',') {
+        _ if hours.is_empty() => String::new(),
+        Some((first, last)) => {
+            let first = first.replace(',', ", ");
+            format!(", and again {first} and {last} hours later")
+        }
+        None if hours == "1" => ", and again 1 hour later".to_owned(),
+        None => format!(", and again {hours} hours later"),
     }
 }
 

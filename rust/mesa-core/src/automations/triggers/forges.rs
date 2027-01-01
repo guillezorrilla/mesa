@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::automations::triggers::landed;
 use crate::automations::triggers::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
@@ -54,7 +55,7 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
                     let mut rules = enabled.iter();
                     rules.any(|r| r[key] == value && r["project"] == project)
                 };
-                let (state, read) = read(path, has("when", "asked"), has("pr", "review-asked"));
+                let (state, read) = read(path, has("when", "asked"), &|event| has("pr", event));
                 Forge {
                     project,
                     state,
@@ -72,9 +73,13 @@ pub(crate) fn forge_of(path: Option<&str>) -> Option<(&'static str, String)> {
 }
 
 /// One project's forge state and, when its CLI is ready and answers, its pull requests: with the
-/// comments of those `asked` about, and the events of the `reviews` asked of me, which take a read of
-/// their own.
-fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(String, Pulls)>) {
+/// comments of those `asked` about, and the events that take a read of their own when a rule `waits` for
+/// them: the reviews asked of me, the merges and the releases.
+fn read(
+    path: Option<&str>,
+    asked: bool,
+    waits: &dyn Fn(&str) -> bool,
+) -> (Value, Option<(String, Pulls)>) {
     let Some((provider, repo)) = forge_of(path) else {
         return (json!({"provider": null, "state": "no-forge"}), None);
     };
@@ -90,9 +95,18 @@ fn read(path: Option<&str>, asked: bool, reviews: bool) -> (Value, Option<(Strin
         bitbucket(&repo, asked)
     };
     let read = read.and_then(|mut pulls| {
-        if reviews {
+        if waits("review-asked") {
             let asked = review_asked(provider, &repo, &pulls.events)?;
             pulls.events.extend(asked);
+        }
+        if waits("merged") {
+            pulls.events.extend(landed::merged(provider, &repo)?);
+        }
+        if waits("released") {
+            let path = path.unwrap_or_default();
+            pulls
+                .events
+                .extend(landed::released(provider, &repo, path)?);
         }
         Ok(pulls)
     });

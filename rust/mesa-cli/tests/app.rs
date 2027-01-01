@@ -24,6 +24,7 @@ mod app_audit_events;
 mod app_audit_sink;
 mod app_audit_verify;
 mod app_automations;
+mod app_landed_rules;
 mod app_awake;
 mod app_backup;
 mod app_bot_advice;

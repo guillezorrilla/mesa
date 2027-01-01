@@ -18,6 +18,10 @@ const TriggerSchema = z.strictObject({
   // A pr event's pull request, branch, check, review state and author.
   prUrl: z.string().optional(),
   branch: z.string().optional(),
+  // What it merged into, the tags of a release, and which look at it this is.
+  into: z.string().optional(),
+  tag: z.string().optional(),
+  look: z.string().optional(),
   check: z.string().optional(),
   state: z.string().optional(),
   author: z.string().optional(),

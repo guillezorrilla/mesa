@@ -236,7 +236,7 @@ mod tests {
         let (_, good) = SHIPPED[0];
         for (from, to, why) in [
             ("id: pr-review", "id: PR review", "slug"),
-            ("pr: review-asked", "pr: merged", "pr"),
+            ("pr: review-asked", "pr: closed", "pr"),
             (
                 "group: Code",
                 "group: Code\ncheckIns:\n  yearly: 0 9 * * 1",

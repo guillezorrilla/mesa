@@ -50,7 +50,7 @@ export function runMark(run: AutomationRun, bots: Bots | undefined) {
 /** What started a run, in words: who did what, and `on`, the pull request or ticket it is about. */
 export function startedBy({ rule, trigger, via }: AutomationRun): { what: string; on?: string } {
   const { author, event } = trigger;
-  const on = trigger.pr ? `pull request #${trigger.pr}` : trigger.ticket;
+  const on = trigger.pr ? `pull request #${trigger.pr}` : (trigger.tag ?? trigger.ticket);
   switch (trigger.kind) {
     case 'manual':
       return { what: via === 'phone' ? 'Run from the phone' : 'Run manually' };
@@ -71,6 +71,9 @@ export function startedBy({ rule, trigger, via }: AutomationRun): { what: string
       if (event === 'opened') return { what: 'Opened:', on };
       if (event === 'check-failed') return { what: `${trigger.check ?? 'A check'} failed on`, on };
       if (event === 'checks-passed') return { what: 'Checks passed on', on };
+      if (trigger.look) return { what: `Look ${trigger.look} at`, on };
+      if (event === 'merged') return { what: 'Merged:', on };
+      if (event === 'released') return { what: 'Released:', on };
       if (event === 'review-asked') return { what: 'Your review is asked on', on };
       if (event === 'review') return { what: `${author ?? 'Someone'} reviewed`, on };
       return { what: `${author ?? 'Someone'} commented on`, on };
