@@ -159,8 +159,16 @@ fn dropped(call: &Call, id: &str, mut failure: Failure) -> Failure {
 
 /// `mesa bots chats close`: the chat put to sleep and marked closed, so its agent quits and its
 /// history stays. Whatever wakes it (a message, `mesa wake`, in Chat view a worker's report) opens it again.
+/// Several are closed each on its own, so one that must stay open holds up no other.
 fn close(call: &Call) -> Result<ExitCode, Failure> {
-    let id = call.arg("session");
+    if !call.rest("more").is_empty() {
+        return super::pause::each(call, "session", |id| closed(call, id));
+    }
+    let (data, text) = closed(call, call.arg("session"))?;
+    Ok(say_data(call.json, &data, &text))
+}
+
+fn closed(call: &Call, id: &str) -> Result<(Value, String), Failure> {
     let crew = Crew::load(call)?;
     let chat = crew
         .record(id)
@@ -172,7 +180,7 @@ fn close(call: &Call) -> Result<ExitCode, Failure> {
     let said = || {
         let data = json!({"session": id, "bot": chat["bot"], "chat": "closed"});
         let text = format!("closed {id}; mesa wake {id} opens it again");
-        Ok(say_data(call.json, &data, &text))
+        Ok((data, text))
     };
     match standing(chat) {
         "closed" => return said(),

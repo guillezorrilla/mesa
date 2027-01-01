@@ -567,8 +567,8 @@
 <li><code>--force</code>: Send it past a guardrail block</li>
 </ul>
 <p>Example: <code>mesa bots chats start scout &quot;Compare the two tide sources&quot; --title &quot;Tide sources&quot;</code></p>
-<h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt;</code></h3>
-<p>Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command</p>
+<h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt; [more...]</code></h3>
+<p>Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command</p>
 <p>Example: <code>mesa bots chats close 3f9a1c2e</code></p>
 <h3 id="mesa-bots-pause"><code>mesa bots pause &lt;name&gt; [more...] [--stop-workers]</code></h3>
 <p>Stop what bots are doing and let them start nothing new: the turns of each one's Home and other chats end, and messages to it and runs of its rules wait for mesa bots resume. Its workers carry on; mesa bots show lists what waits. Exits 2 when any failed</p>

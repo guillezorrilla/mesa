@@ -9,7 +9,7 @@ import { usePlace } from '@/lib/place/usePlace';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { BotActivity } from '../botActivity';
-import { useCloseChat } from '../chats/useCloseChat';
+import { useCloseChats } from '../chats/useCloseChat';
 import { UnreadDot } from '../unread/UnreadDot';
 import type { BotSession, Bots } from '../useBots';
 
@@ -35,7 +35,7 @@ export function BotThreads(props: {
 }) {
   const { bot, bots, activity, shown } = props;
   const { home, chats, workers, threads } = activity;
-  const close = useCloseChat();
+  const close = useCloseChats();
   const marks = useUnreadContext();
   const now = useNow();
   const { live } = usePlace();
@@ -121,7 +121,7 @@ export function BotThreads(props: {
           current: shown === row.id,
           unread: marks?.unread(row),
           onOpen: () => props.onSession(row.id),
-          ends: { label: 'Close', run: () => void close(row.id) },
+          ends: { label: 'Close', run: () => void close([row.id]) },
         }),
       )}
       {workers.map((row) =>

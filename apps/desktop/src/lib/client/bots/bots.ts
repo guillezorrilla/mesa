@@ -11,6 +11,7 @@ import type {
   BotSuggestions,
   BotTemplates,
   BotUsage,
+  ChatsClosed,
   SessionRecord,
 } from '@mesa/core';
 import type { MonitorSource } from '@mesa/core/browser';
@@ -220,6 +221,14 @@ export const botsCommands = {
     'close',
     '--',
     id,
+  ]),
+  /** Several at once, each on its own: closed, or why it stays open. */
+  'bots.chatsClose': commandWith<{ ids: readonly string[] }, ChatsClosed>(({ ids }) => [
+    'bots',
+    'chats',
+    'close',
+    '--',
+    ...ids,
   ]),
   // Reads the transcripts first, as `usage.list` does.
   'bots.usage': {

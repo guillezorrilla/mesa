@@ -58,6 +58,7 @@ export type {
   BotImportPlan,
   BotReport,
   BotUsage,
+  ChatsClosed,
   DashboardVersion,
 } from './bots/records.js';
 export type {

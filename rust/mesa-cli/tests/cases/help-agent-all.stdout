@@ -812,9 +812,9 @@ Start another chat with the bot for one job, with its first message: it has the 
 
 Example: `mesa bots chats start scout "Compare the two tide sources" --title "Tide sources"`
 
-### `mesa bots chats close <session>`
+### `mesa bots chats close <session> [more...]`
 
-Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command
+Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command
 
 Example: `mesa bots chats close 3f9a1c2e`
 

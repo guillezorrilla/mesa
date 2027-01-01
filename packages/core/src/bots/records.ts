@@ -33,6 +33,14 @@ export type BotEach = {
   )[];
 };
 
+/** What closing several separate chats did, each by its session. */
+export type ChatsClosed = {
+  items: (
+    | { session: string; ok: true }
+    | { session: string; ok: false; error: { code: string; message: string } }
+  )[];
+};
+
 /** What a bot's file holds (rust/mesa-core/src/bots/bot_file.rs); one written by hand can leave out what it has none of. */
 export type BotFile = {
   name: string;

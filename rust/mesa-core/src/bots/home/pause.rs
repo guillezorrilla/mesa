@@ -12,14 +12,16 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, add_warning, say_data};
 use crate::sessions::input::send;
 
-/// `of` done for every bot `call` names, each with its own result; exits 2 when one failed.
-fn each(
+/// `of` done for every `key` (a bot's name, a chat's session) `call` names, each with its own result;
+/// exits 2 when one failed.
+pub(super) fn each(
     call: &Call,
+    key: &str,
     of: impl Fn(&str) -> Result<(Value, String), Failure>,
 ) -> Result<ExitCode, Failure> {
     let mut names: Vec<&str> = Vec::new();
     let more = call.rest("more").iter().map(String::as_str);
-    for name in std::iter::once(call.arg("name")).chain(more) {
+    for name in std::iter::once(call.arg(key)).chain(more) {
         if !names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
             names.push(name);
         }
@@ -30,12 +32,12 @@ fn each(
         match of(name) {
             Ok((result, said)) => {
                 lines.push(format!("{name}: {said}"));
-                items.push(json!({"name": name, "ok": true, "result": result}));
+                items.push(json!({key: name, "ok": true, "result": result}));
             }
             Err(failure) => {
                 lines.push(format!("{name}: {}", failure.message));
                 let error = json!({"code": failure.code, "message": failure.message});
-                items.push(json!({"name": name, "ok": false, "error": error}));
+                items.push(json!({key: name, "ok": false, "error": error}));
             }
         }
     }
@@ -54,7 +56,7 @@ pub(crate) fn alone<T>(
 }
 
 pub(crate) fn pause(call: &Call) -> Result<ExitCode, Failure> {
-    let done = each(call, |name| {
+    let done = each(call, "name", |name| {
         alone(call, name, |bot| {
             paused(call, bot, call.values.given("stop-workers"))
         })
@@ -196,7 +198,7 @@ fn paused(call: &Call, bot: &Value, workers: bool) -> Result<(Value, String), Fa
 }
 
 pub(crate) fn resume(call: &Call) -> Result<ExitCode, Failure> {
-    each(call, |name| {
+    each(call, "name", |name| {
         alone(call, name, |bot| {
             resumed(call, bot["name"].as_str().unwrap_or_default())
         })

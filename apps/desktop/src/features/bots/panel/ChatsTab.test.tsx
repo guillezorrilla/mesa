@@ -108,6 +108,43 @@ test('a separate chat is started, opened, closed and found again in the Chats ta
   expect(views.at(-1)).toEqual({ kind: 'session', id: 'cccccccc' });
 });
 
+test('several separate chats are picked and closed at once, and one that stays open stays picked', async () => {
+  const chat = (id: string, name: string) => managedRow(id, { bot: 'scout', botChat: true, name });
+  const { asked } = await show(
+    {
+      sessions: [
+        home,
+        chat('dddddddd', 'Log'),
+        chat('eeeeeeee', 'Tides'),
+        chat('ffffffff', 'Boats'),
+      ],
+    },
+    {
+      'bots chats close': () =>
+        envelope({
+          items: [
+            { session: 'eeeeeeee', ok: true },
+            {
+              session: 'ffffffff',
+              ok: false,
+              error: { code: 'usage', message: 'it is in a turn' },
+            },
+          ],
+        }),
+    },
+  );
+  await openTab('Chats');
+  await click(button('Select'));
+  await click(named('Pick Tides'));
+  await click(named('Pick Boats'));
+  await click(button('Close 2'));
+  const [[, , , ...ids] = []] = asked('bots chats close');
+  expect(ids).toEqual(['--', 'eeeeeeee', 'ffffffff']);
+  expect(document.body.textContent).toContain('it is in a turn');
+  expect(named('Pick Boats')?.getAttribute('aria-checked')).toBe('true');
+  expect(named('Pick Tides')?.getAttribute('aria-checked')).toBe('false');
+});
+
 test('a chat that started without its message is opened and not started twice', async () => {
   const { asked, byTestId, views } = await show(
     { sessions: [home] },
