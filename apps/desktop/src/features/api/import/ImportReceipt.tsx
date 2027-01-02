@@ -21,6 +21,7 @@ export function CopyReport({
       size="sm"
       type="button"
       variant="ghost"
+      className={preview ? 'text-muted-foreground text-xs' : undefined}
       onClick={() =>
         void copy(
           JSON.stringify(
