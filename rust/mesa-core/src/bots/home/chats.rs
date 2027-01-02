@@ -280,6 +280,30 @@ fn closed(call: &Call, id: &str) -> Result<(Value, String), Failure> {
     said()
 }
 
+/// The separate chat `id`, whose job is done, put to sleep when nothing goes on in it: its agent quits,
+/// and whatever is said to it, or the person looking at it, wakes it. One that stays up is no failure.
+pub(crate) fn rest(call: &Call, crew: &Crew, id: &str) -> Result<(), Failure> {
+    let rows = crew::board(call)?;
+    let Some(row) = rows.iter().find(|row| row["id"] == id) else {
+        return Ok(());
+    };
+    let Some(chat) = crew.record(id).filter(|r| !crew::is_over(r)) else {
+        return Ok(());
+    };
+    let state = &row["lastState"];
+    let busy = state["state"] == "working" || send::waiting(row) || crew.at_work_under(id, &rows);
+    let known = chat["agentSessionId"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty());
+    if busy || !known || chat.get("sleeping").is_some() || !is_up(call, chat)? {
+        return Ok(());
+    }
+    let may = |now: &Value| to_bot::unused(now, &state["at"]);
+    crate::sessions::end::stop::put_to_sleep(call, &crew::sessions(call), id, may)
+        .map(drop)
+        .map_err(Failure::internal)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

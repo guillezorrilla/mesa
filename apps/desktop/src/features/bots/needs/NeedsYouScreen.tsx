@@ -1,5 +1,6 @@
 import type { PersonNeed } from '@mesa/core';
 import { CircleCheck } from 'lucide-react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { CenteredState } from '@/components/status/CenteredState';
 import { RetryState } from '@/components/status/RetryState';
@@ -14,6 +15,7 @@ import { AdviceCard } from '../panel/home/needs/AdviceCard';
 import { ImprovementCard } from '../panel/home/needs/ImprovementCard';
 import { ProposalCard } from '../panel/home/needs/ProposalCard';
 import { ItemNeedCard, PromptNeedCard, QuestionNeedCard } from '../panel/home/needs/SessionNeeds';
+import { BotItemView } from '../panel/item/BotItemView';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
 import { useListKeys } from './useListKeys';
 
@@ -24,6 +26,27 @@ export function NeedsYouScreen() {
   useSessionEvents(() => void refresh());
   const needs = data?.needs ?? [];
   const keys = useListKeys(needs.map(keyOf).join('\n'));
+  // The item read whole, in the place of the list.
+  const [item, setItem] = useState<{ bot: string; id: string }>();
+  const shown = item && bots?.named(item.bot);
+  const onDone = async () => {
+    await Promise.all([refresh(), bots?.refresh()]);
+  };
+  if (bots && item && shown)
+    return (
+      <div className="mx-auto flex h-full min-h-0 max-w-3xl flex-col">
+        <BotItemView
+          bots={bots}
+          bot={shown}
+          id={item.id}
+          back="Needs you"
+          onBack={() => {
+            setItem(undefined);
+            void onDone();
+          }}
+        />
+      </div>
+    );
   if (!bots || (!data && !error)) return <WorkingState>Loading what needs you</WorkingState>;
   if (!data) return <RetryState message={error?.message ?? ''} onRetry={() => void refresh()} />;
   if (!needs.length)
@@ -34,9 +57,6 @@ export function NeedsYouScreen() {
         message="When a bot asks you something, it shows here."
       />
     );
-  const onDone = async () => {
-    await Promise.all([refresh(), bots.refresh()]);
-  };
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Needs you" description="From every bot, the oldest first" />
@@ -51,7 +71,7 @@ export function NeedsYouScreen() {
           >
             <Asker need={need} bots={bots} />
             <div className="min-w-0 flex-1">
-              <Card need={need} bots={bots} onDone={onDone} />
+              <Card need={need} bots={bots} onItem={setItem} onDone={onDone} />
             </div>
           </li>
         ))}
@@ -85,7 +105,12 @@ const open = (need: PersonNeed, bots: Bots) =>
     ? bots.openView({ kind: 'session', id: need.session })
     : void bots.openChat(need.bot);
 
-function Card(props: { need: PersonNeed; bots: Bots; onDone: () => Promise<void> }) {
+function Card(props: {
+  need: PersonNeed;
+  bots: Bots;
+  onItem: (item: { bot: string; id: string }) => void;
+  onDone: () => Promise<void>;
+}) {
   const { need, bots, onDone } = props;
   const sessions = bots.sessions.filter((row): row is BotSession => row.managed);
   switch (need.kind) {
@@ -94,7 +119,7 @@ function Card(props: { need: PersonNeed; bots: Bots; onDone: () => Promise<void>
         <ItemNeedCard
           item={need.item}
           sessions={sessions}
-          onOpen={() => open(need, bots)}
+          onOpen={() => props.onItem({ bot: need.bot, id: need.item.id })}
           onDone={onDone}
         />
       );

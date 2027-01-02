@@ -64,6 +64,18 @@ pub(crate) fn is_brief(prompt: &str) -> bool {
     prompt.starts_with("[mesa] You are ")
 }
 
+/// Whether the turn that ends the hook events `logged` was the brief's own, which only says that the bot
+/// is ready: a prompt that waited is given by the hook that ends it, and is no prompt of its own.
+pub(crate) fn only_briefed(logged: &[serde_json::Map<String, Value>]) -> bool {
+    let last = logged
+        .iter()
+        .rposition(|e| e["event"] == "UserPromptSubmit");
+    last.is_some_and(|at| {
+        let prompt = logged[at]["payload"]["prompt"].as_str();
+        prompt.is_some_and(is_brief) && logged[at..].iter().all(|e| e["event"] != "StopContinued")
+    })
+}
+
 /// Permissions and connector constraints apply to every conversation of the bot.
 fn tool_instructions(bot: &Value) -> String {
     let mode = crate::bots::crew::workers::permission(bot);
@@ -416,6 +428,22 @@ fn shortened(goals: &str, name: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_prompt_that_waited_for_the_brief_ends_the_turn_as_its_own() {
+        let event = |event: &str, prompt: &str| {
+            let logged = json!({"event": event, "payload": {"prompt": prompt}});
+            logged.as_object().cloned().unwrap()
+        };
+        let brief = event("UserPromptSubmit", "[mesa] You are scout, a bot");
+        let given = event("StopContinued", "");
+        assert!(only_briefed(std::slice::from_ref(&brief)));
+        assert!(!only_briefed(&[brief.clone(), given]));
+        assert!(!only_briefed(&[
+            brief,
+            event("UserPromptSubmit", "[mesa] Group turn")
+        ]));
+    }
 
     #[test]
     fn says_who_the_bot_is_and_what_it_remembers() {

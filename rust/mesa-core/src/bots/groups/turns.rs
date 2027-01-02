@@ -18,7 +18,7 @@ use crate::shared::state::{now_iso, now_ms};
 
 /// A turn whose agent did not start by then never will.
 pub(crate) const STARTING_MS: i64 = 180_000;
-/// An agent that is idle this long after its turn was typed was stopped: no hook says so.
+/// An agent seen idle this long in its turn was stopped: no hook says so.
 const IDLE_MS: i64 = 15_000;
 
 /// Starts what waits in `group`, beside this process; one that does not start is found by `settled`.
@@ -132,8 +132,7 @@ fn answer(
     let asked = logged.iter().rfind(|e| e["event"] == "UserPromptSubmit");
     let prompt = asked.and_then(|e| e["payload"]["prompt"].as_str());
     let prompt = prompt.unwrap_or_default();
-    // Its brief: it only says that it is ready.
-    if crate::bots::home::brief::is_brief(prompt) {
+    if crate::bots::home::brief::only_briefed(&logged) {
         return Ok(());
     }
     let text = js_trim(
@@ -167,14 +166,18 @@ fn answer(
             .or_else(|| turns.iter().filter(open).find(through));
         match turn.and_then(|turn| turn["id"].as_str()) {
             Some(turn) if failed || text.is_empty() => {
-                let why = match text {
-                    "" => "its turn ended without an answer",
-                    text => text,
+                // Its words stay in its chat: the others read the reason as Mesa's.
+                let why = match failed {
+                    true => "its turn failed, as its chat says",
+                    false => "its turn ended without an answer",
                 };
                 round::failed(state, &team, turn, why);
             }
             Some(turn) => {
-                let took = asked.map_or(0, |e| since(&e["at"]));
+                let began = |e: &&Map<String, Value>| {
+                    e["event"] == "UserPromptSubmit" || e["event"] == "StopContinued"
+                };
+                let took = logged.iter().rfind(began).map_or(0, |e| since(&e["at"]));
                 round::answered(state, &team, turn, text, took);
             }
             None if failed || text.is_empty() => {}
@@ -199,7 +202,12 @@ pub(crate) fn settled(call: &Call, group: &Value) -> Result<Value, Failure> {
     }
     let all = bots::list(call)?;
     let (crew, rows) = (Crew::load(call)?, crew::board(call)?);
-    let age = |turn: &Value| now_ms() - turn["at"].as_str().and_then(iso_ms).unwrap_or_default();
+    let age = |at: &Value| now_ms() - at.as_str().and_then(iso_ms).unwrap_or_else(now_ms);
+    let busy = |turn: &Value| {
+        let session = crew.heir(turn["session"].as_str().unwrap_or_default());
+        let row = rows.iter().find(|row| row["id"] == session);
+        row.is_some_and(|row| row["lastState"]["state"] == "working" || send::waiting(row))
+    };
     let why = |turn: &Value| {
         if turn["state"] == "waiting" {
             return None;
@@ -208,24 +216,33 @@ pub(crate) fn settled(call: &Call, group: &Value) -> Result<Value, Failure> {
             return Some("it was paused");
         }
         if turn["state"] == "starting" {
-            return (age(turn) > STARTING_MS).then_some("its agent did not start");
+            return (age(&turn["at"]) > STARTING_MS).then_some("its agent did not start");
         }
         let session = crew.heir(turn["session"].as_str().unwrap_or_default());
         let row = rows.iter().find(|row| row["id"] == session);
-        let Some(row) = row.filter(|row| !crew::is_over(row)) else {
+        if row.is_none_or(crew::is_over) {
             return Some("its chat ended");
-        };
-        let busy = row["lastState"]["state"] == "working" || send::waiting(row);
-        (!busy && age(turn) > IDLE_MS).then_some("its turn was stopped")
+        }
+        (!busy(turn) && age(&turn["idleAt"]) > IDLE_MS).then_some("its turn was stopped")
     };
+    // Since when each is idle, kept: its agent can still be at its brief when a turn is typed.
+    let turned: Vec<(&str, bool)> = (open.iter())
+        .filter(|turn| turn["state"] == "running" && busy(turn) == turn["idleAt"].is_string())
+        .filter_map(|turn| Some((turn["id"].as_str()?, !busy(turn))))
+        .collect();
     let over: Vec<(&str, &str)> = open
         .iter()
         .filter_map(|turn| Some((turn["id"].as_str()?, why(turn)?)))
         .collect();
     let team = store::team(group, &all);
-    let state = match over.is_empty() {
+    let state = match over.is_empty() && turned.is_empty() {
         true => state,
         false => log::change(call, group, |state| {
+            for (id, idle) in &turned {
+                if let Some(turn) = round::turn_mut(state, id) {
+                    turn["idleAt"] = if *idle { json!(now_iso()) } else { Value::Null };
+                }
+            }
             for (id, why) in &over {
                 round::failed(state, &team, id, why);
             }

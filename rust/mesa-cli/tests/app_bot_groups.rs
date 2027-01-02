@@ -224,6 +224,9 @@ fn a_new_chat_starts_with_nothing_said_and_one_bot_can_be_stopped_alone() {
     assert_eq!(row["last"]["chat"], *id);
     done(&live, &["groups", "remove", "Launch crew"]);
     refused(&live, &["bots", "groups", "show", id], &[]);
+    // What its sessions did never shows in a later group.
+    let next = ["groups", "create", "Night crew", "--members", "scout,reef"];
+    assert_eq!(done(&live, &next)["id"], "g2");
 }
 
 #[test]

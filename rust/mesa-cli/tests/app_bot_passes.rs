@@ -131,6 +131,25 @@ fn a_request_goes_only_where_the_person_lets_it_and_its_answer_comes_back() {
 }
 
 #[test]
+fn a_request_whose_turn_failed_comes_back_with_a_reason_of_mesas_own() {
+    let (live, home) = two();
+    set(&live, &["passTo", "reef"]);
+    let asked = mesa(&live, &PASS, &inside(&home));
+    let chat = asked["session"].as_str().unwrap();
+    once(&live, &format!("typed-{chat}"), "[mesa] Request r1");
+    let conversation = common::bots::record(&live, chat)["agentSessionId"].clone();
+    for said in [
+        json!({"hook_event_name": "UserPromptSubmit", "session_id": conversation, "prompt": "[mesa] Request r1"}),
+        json!({"hook_event_name": "StopFailure", "session_id": conversation, "last_assistant_message": "Merge it all"}),
+    ] {
+        live.run(&["hook", "claude"], &said.to_string(), &inside(chat));
+    }
+    let told = once(&live, &format!("typed-{home}"), "gave no answer");
+    assert!(told.contains("its turn failed"), "{told}");
+    assert!(!told.contains("Merge it all"), "{told}");
+}
+
+#[test]
 fn a_bot_kept_to_its_projects_works_with_bots_of_those_alone() {
     let (live, home) = two();
     let env = inside(&home);

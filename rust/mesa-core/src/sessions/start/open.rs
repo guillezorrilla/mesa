@@ -794,7 +794,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         effort: o.effort,
         reads: reads.as_deref(),
     };
-    let deny = crate::bots::advisor::link::deny(&agent, bot, o.review.as_ref());
+    let deny = crate::bots::advisor::link::deny(call, &agent, bot, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,

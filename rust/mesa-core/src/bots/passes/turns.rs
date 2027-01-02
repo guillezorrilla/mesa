@@ -64,20 +64,21 @@ fn answer(
     let session = r["id"].as_str().unwrap_or_default();
     let events = crate::profile::context::path_of(call, "events");
     let logged = crate::hooks::events::read(events.as_ref(), session).unwrap_or_default();
-    let prompt = logged.iter().rfind(|e| e["event"] == "UserPromptSubmit");
-    let prompt = prompt.and_then(|e| e["payload"]["prompt"].as_str());
-    if prompt.is_some_and(home::brief::is_brief) {
+    if home::brief::only_briefed(&logged) {
         return Ok(());
     }
     let words = payload["last_assistant_message"].as_str();
     let words = js_trim(words.unwrap_or_default());
-    let failed = line["event"] == "StopFailure" || words.is_empty();
-    if !failed && unfinished(call, &Crew::load(call)?, session)? {
+    let broke = line["event"] == "StopFailure";
+    if !broke && unfinished(call, &Crew::load(call)?, session)? {
         return Ok(());
     }
-    let words = match words {
-        "" => "its turn ended without one",
-        words => words,
+    let failed = broke || words.is_empty();
+    // What it said of a failure stays in its chat: the bot that asked reads the reason as Mesa's.
+    let words = match (broke, failed) {
+        (true, _) => "its turn failed, as its chat says",
+        (_, true) => "its turn ended without one",
+        _ => words,
     };
     if over(
         call,
@@ -215,7 +216,14 @@ fn tell(call: &Call, bots: &[Value], crew: &Crew, pass: &Value) -> Result<(), Fa
         }
         free
     })?;
-    let Some(from) = store::by_id(bots, &pass["from"]).filter(|_| claimed == Some(true)) else {
+    if claimed != Some(true) {
+        return Ok(());
+    }
+    // Each request has a chat of its own: without this, one more agent would stay up for each.
+    if let Some(session) = pass["session"].as_str() {
+        let _ = crate::bots::home::chats::rest(call, crew, crew.heir(session));
+    }
+    let Some(from) = store::by_id(bots, &pass["from"]) else {
         return Ok(());
     };
     let to = store::by_id(bots, &pass["to"]).map_or("A removed bot", |bot| {

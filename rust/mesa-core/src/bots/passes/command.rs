@@ -75,7 +75,10 @@ pub(crate) fn pass(call: &Call) -> Result<ExitCode, Failure> {
 
 /// `mesa bots passes`: what bots asked each other, the newest first; a bot sees its own.
 pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
-    turns::settle(call)?;
+    // What gives an answer is Mesa, never the bot that looks: it would go in that one's name.
+    if crate::profile::context::window_id().is_none() {
+        turns::settle(call)?;
+    }
     let bots = store::list(call)?;
     let crew = Crew::load(call)?;
     let own = crew.caller_bot();

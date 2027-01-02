@@ -1055,7 +1055,7 @@ Not: Separate chat (one Bot), Team (a Group made in one step with its Bots), a S
 
 ## Team
 
-A Group made in one step with its Bots (ADR-0068): `mesa bots team create`, or A team in New bot. A Dev team has a lead, a developer, a reviewer, a tester and a designer, a Small team the first three, each with its role kept on the Group and on any agent, for one project or, in General, for any. The developer changes code through Workers; the lead, the reviewer and the designer are told to change none; the tester is the Acceptance tester template's Bot. Work moves by handing an Item over, at most three times to the same Bot before the lead brings it to the person. Its weekly budget is shared, kept on the Group, or split over the Bots. Mesa refuses a merge from a team's sessions (`leavesMerge`). `mesa bots team remove` removes the Group and the Bots it was made with, and keeps their notes.
+A Group made in one step with its Bots (ADR-0068): `mesa bots team create`, or A team in New bot. A Dev team has a lead, a developer, a reviewer, a tester and a designer, a Small team the first three, each with its role kept on the Group and on any agent, for one project or, in General, for any. The developer changes code through Workers; the lead, the reviewer and the designer are told to change none; the tester is the Acceptance tester template's Bot. Work moves by handing an Item over, at most three times to the same Bot before the lead brings it to the person. Its weekly budget is shared, kept on the Group, or split over the Bots. Mesa refuses a merge from the sessions of every Bot in it, for as long as it is in one. `mesa bots team remove` removes the Group and the Bots it was made with, and keeps their notes.
 Not: Group (made of Bots there are).
 
 ## Needs you

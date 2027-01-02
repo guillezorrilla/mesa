@@ -61,7 +61,9 @@ export function GroupComposer(props: {
   const send = async () => {
     if (!text.trim() || off || acting) return;
     const to = namedIn(text, group);
-    if (await change('bots.groupPost', { id: group.chat, text, to })) setText('');
+    const sent = await change('bots.groupPost', { id: group.chat, text, to });
+    // What was typed meanwhile is the next message.
+    if (sent && field.current?.value === text) setText('');
   };
   const attach = async () => {
     const path = await pickFile();

@@ -102,9 +102,6 @@ fn create(call: &Call) -> Result<ExitCode, Failure> {
                 bot["id"].as_str().unwrap_or_default().to_owned(),
                 json!(role),
             );
-            store::edit(call, &bot["id"], |bot| {
-                bot.insert("leavesMerge".into(), json!(true));
-            })?;
             names.push(name);
             warnings.extend(warning);
         }

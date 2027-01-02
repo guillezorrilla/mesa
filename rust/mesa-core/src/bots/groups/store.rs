@@ -155,6 +155,12 @@ pub(crate) fn update<T>(
     crate::shared::formats::yaml_list::update(&file(call), &schema(), HEADER, change)
 }
 
+/// Whether the bot `id` is in a team of `groups`.
+pub(crate) fn in_team(groups: &[Value], id: &Value) -> bool {
+    let has = |g: &Value| g["members"].as_array().is_some_and(|m| m.contains(id));
+    groups.iter().any(|g| g.get("team").is_some() && has(g))
+}
+
 /// Whether one group of `groups` has both the bots `a` and `b`, by id.
 pub(crate) fn share(groups: &[Value], a: &Value, b: &Value) -> bool {
     let has = |g: &Value, id: &Value| g["members"].as_array().is_some_and(|m| m.contains(id));
@@ -276,8 +282,12 @@ pub(crate) fn create(
     more: &Value,
 ) -> Result<Value, Failure> {
     let bots = crate::bots::store::list(call)?;
+    let crew = crate::bots::crew::Crew::load(call)?;
     update(call, |groups| {
-        let n = crate::shared::formats::yaml_list::next_number(groups, 'g');
+        // A removed group's sessions keep its id, and its work would show in another under it.
+        let gone = crew.group_chats().map(|id| json!({"id": group_of(id)}));
+        let ever: Vec<Value> = groups.iter().cloned().chain(gone).collect();
+        let n = crate::shared::formats::yaml_list::next_number(&ever, 'g');
         let mut group = json!({"id": format!("g{n}"), "name": named(groups, &Value::Null, name)?,
             "members": members(&bots, names)?});
         group["lead"] = group["members"][0].clone();

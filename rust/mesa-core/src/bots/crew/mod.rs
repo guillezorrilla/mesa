@@ -79,6 +79,11 @@ impl Crew {
         up.take(self.records.len()).skip(1).any(|at| at == above)
     }
 
+    /// The groups its sessions were ever started for, each by the id of its chat.
+    pub(crate) fn group_chats(&self) -> impl Iterator<Item = &str> {
+        self.records.values().filter_map(|r| r["botGroup"].as_str())
+    }
+
     /// The sessions under `id` not over yet.
     fn under<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Value> {
         self.records.values().filter(move |r| {

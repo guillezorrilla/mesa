@@ -18,7 +18,8 @@ export function CommentBox({ work, id }: { work: BotWork; id: string }) {
       if (!text.trim()) return undefined;
       const said = await run('bots.itemComment', { id, text });
       if (!said) return undefined;
-      setText('');
+      // What was typed meanwhile is the next comment.
+      setText((now) => (now === text ? '' : now));
       await work.refresh();
       if (said.warning) return { text: said.warning, tone: 'alert' };
       if (said.comment.waiting === 'paused')

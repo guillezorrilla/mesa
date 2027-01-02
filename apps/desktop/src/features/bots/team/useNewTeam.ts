@@ -81,6 +81,7 @@ export function useNewTeam(props: {
     setKind: (next: NewTeam['kind']) => {
       setKind(next);
       setWithout([]);
+      setNames({});
       setAgents({});
     },
     runOn: (role: string, runsWith: RunsWith) => setAgents({ ...agents, [role]: runsWith }),

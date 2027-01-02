@@ -6,6 +6,7 @@ import {
   click,
   envelope,
   fakeBridge,
+  itemGroups,
   managedRow,
   press,
   renderWithMesa,
@@ -70,6 +71,12 @@ async function open() {
   const { bridge, calls } = fakeBridge({
     'bots list': () => envelope([testBot('scout'), testBot('reef')]),
     'bots needs': () => envelope({ needs }),
+    'bots items': ([, , , verb]) =>
+      envelope(
+        verb === 'show'
+          ? { ...NEEDS[0]?.item, bot: 'scout', dependencies: [], gates: [gate], activity: [] }
+          : itemGroups('scout', []),
+      ),
     'bots apply': () => {
       needs = needs.slice(0, 1);
       return envelope({});
@@ -106,6 +113,17 @@ test('every bot is in one list, moved through and answered with the keys alone',
   expect(calls.filter(([, , verb]) => verb === 'apply')).toHaveLength(1);
   expect(rows()).toHaveLength(1);
   expect(document.activeElement).toBe(rows()[0]);
+});
+
+test('an item opens whole in the place of the list, which Back shows again', async () => {
+  const { rows } = await open();
+  const named = (name: string) =>
+    [...document.querySelectorAll('button')].find((each) => each.textContent?.includes(name));
+  await click(named('Pick a tide table'));
+  expect(rows()).toHaveLength(0);
+  await expect.poll(() => named('Back to Needs you')).toBeTruthy();
+  await click(named('Back to Needs you'));
+  expect(rows()).toHaveLength(2);
 });
 
 test('the bot of a row opens the chat it asked in', async () => {

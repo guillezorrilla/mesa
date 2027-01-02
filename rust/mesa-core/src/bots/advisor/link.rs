@@ -30,9 +30,10 @@ pub(crate) fn is_advisor(bot: &Value) -> bool {
     bot.get("advisorMode").is_some() || bot.get("advisorLines").is_some()
 }
 
-/// A bot of a team, whose work only the person merges (bots/team).
-fn leaves_merge(bot: &Value) -> bool {
-    bot["leavesMerge"] == true
+/// A bot of a team, whose work only the person merges (bots/team); any, while the groups do not read.
+fn leaves_merge(call: &Call, bot: &Value) -> bool {
+    use crate::bots::groups::store;
+    store::list(call).map_or(true, |groups| store::in_team(&groups, &bot["id"]))
 }
 
 /// What an advisor can hold a session to; both when a link does not say.
@@ -298,9 +299,9 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
     let own = crew
         .caller_bot()
         .and_then(|own| store::position(&bots, own));
-    if let Some(own) = own.map(|at| &bots[at]).filter(|own| leaves_merge(own))
-        && matches!(call.name.as_str(), "merge" | "prs merge")
-    {
+    if let Some(own) = own.map(|at| &bots[at]).filter(|own| {
+        matches!(call.name.as_str(), "merge" | "prs merge") && leaves_merge(call, own)
+    }) {
         let name = own["name"].as_str().unwrap_or_default();
         return Err(Failure::usage(format!(
             "{name} is in a team, where only the person merges: hand them the item (mesa bots items hand <item> --person)"
@@ -322,10 +323,15 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
 }
 
 /// What Claude Code refuses in a session of `bot`, or of none, with the `review` on its record.
-pub(crate) fn deny(agent: &str, bot: Option<&Value>, review: Option<&Value>) -> Vec<String> {
+pub(crate) fn deny(
+    call: &Call,
+    agent: &str,
+    bot: Option<&Value>,
+    review: Option<&Value>,
+) -> Vec<String> {
     match bot.is_some_and(is_advisor) {
         true => advisor_deny(agent),
-        false if bot.is_some_and(leaves_merge) => {
+        false if bot.is_some_and(|bot| leaves_merge(call, bot)) => {
             let mut rules = review_deny(agent, review);
             rules.extend(merge_deny(agent));
             rules
@@ -342,5 +348,5 @@ pub(crate) fn deny_again(call: &Call, agent: &str, record: &Map<String, Value>) 
         let crew = Crew::load(call).ok()?;
         store::get(call, crew.bot_of(record.get("id")?.as_str()?)?).ok()
     };
-    deny(agent, bot().as_ref(), record.get("review"))
+    deny(call, agent, bot().as_ref(), record.get("review"))
 }

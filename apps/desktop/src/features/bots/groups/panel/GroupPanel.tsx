@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
+import { BotItemView } from '../../panel/item/BotItemView';
 import type { Bots } from '../../useBots';
 import { groupActivity } from '../groupActivity';
 import { GroupItems } from './GroupItems';
-import { GroupItemView } from './GroupItemView';
 import { GroupSettings } from './GroupSettings';
 import { MemberRow } from './MemberRow';
 
@@ -34,7 +34,8 @@ export function GroupPanel(props: {
   if (item && owner)
     return (
       <PanelBody label={`${group.name}'s panel`} className="@container">
-        <GroupItemView
+        <BotItemView
+          back="the group"
           key={item.id}
           bots={bots}
           bot={owner}

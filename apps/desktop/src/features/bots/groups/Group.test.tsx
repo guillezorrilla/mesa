@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import {
   click,
+  deferred,
   envelope,
   fakeBridge,
   fill,
@@ -59,12 +61,13 @@ const DETAIL = {
   ],
 };
 
-async function show(group: object = DETAIL) {
+async function show(group: object = DETAIL, posted?: Promise<unknown>) {
   const views: WorkspaceView[] = [];
   const { bridge, calls } = fakeBridge({
     'bots list': () => envelope([testBot('scout'), testBot('reef'), testBot('gull')]),
     'bots items': () => envelope(ITEM),
-    'bots groups': ([, , , verb]) => {
+    'bots groups': async ([, , , verb]) => {
+      if (verb === 'post') await posted;
       if (verb === 'show') return envelope(group);
       if (verb === 'create') return envelope({ ...GROUP, id: 'g2' });
       if (verb === 'chat') return envelope({ ...GROUP, chat: 'g1~2' });
@@ -139,6 +142,16 @@ test('each bot answers under its name, what it did on an item is between, and a 
   ]);
   await click(byTestId('sidebar-bot-group')[0]);
   expect(views).toEqual([{ kind: 'bot-group', id: 'g1' }]);
+});
+
+test('what is typed while a post is sent stays', async () => {
+  const sent = deferred();
+  await show(DETAIL, sent.promise);
+  await fill(box(), 'Ship it');
+  await click(submit());
+  await fill(box(), 'And then');
+  await act(async () => sent.resolve(undefined));
+  expect(box().value).toBe('And then');
 });
 
 test('what a bot hands the person is ended from the chat', async () => {

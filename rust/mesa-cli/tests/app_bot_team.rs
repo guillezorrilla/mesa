@@ -57,12 +57,8 @@ fn a_team_is_shown_first_then_made_whole_with_its_group() {
     let bot = |name: &str| done(&live, &["show", name]);
     let developer = bot("reef");
     assert_eq!(
-        (
-            &developer["permissionMode"],
-            &developer["maxWorkers"],
-            &developer["leavesMerge"]
-        ),
-        (&json!("trust"), &json!(2), &json!(true))
+        (&developer["permissionMode"], &developer["maxWorkers"],),
+        (&json!("trust"), &json!(2))
     );
     let group = done(&live, &["groups", "show", "Tide team"]);
     assert_eq!(
@@ -221,13 +217,15 @@ fn work_goes_round_three_times_and_then_the_lead_has_it() {
     let note = ["--person", "--note", "Still open"];
     mesa(&live, &[&hand("")[..4], &note].concat(), &inside(&lead));
 
-    // Nobody in a team merges.
-    let (_, why) = refused(
-        &live,
-        &["prs", "merge", "lantern-cove", "7"],
-        &inside(&developer),
-    );
-    assert!(why.contains("only the person merges"), "{why}");
+    // Nobody in a team merges, for as long as it is in one.
+    let merge = || {
+        let merge = ["prs", "merge", "lantern-cove", "7"];
+        refused(&live, &merge, &inside(&developer)).1
+    };
+    assert!(merge().contains("only the person merges"), "{}", merge());
+    let left = ["groups", "set", "Tide team", "members", "lead,reviewer"];
+    done(&live, &left);
+    assert!(!merge().contains("only the person merges"), "{}", merge());
 }
 
 #[test]
