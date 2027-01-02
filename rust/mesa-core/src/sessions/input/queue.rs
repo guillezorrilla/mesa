@@ -73,11 +73,10 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     json!(m["person"].as_bool().ok_or_else(invalid)?),
                 );
             }
-            if let Some(flag) = m.get("uncertain") {
-                out.insert(
-                    "uncertain".into(),
-                    json!(flag.as_bool().ok_or_else(invalid)?),
-                );
+            for k in ["uncertain", "given", "refused"] {
+                if let Some(flag) = m.get(k) {
+                    out.insert(k.into(), json!(flag.as_bool().ok_or_else(invalid)?));
+                }
             }
             match &m["error"] {
                 Value::Null if m.get("error").is_none() => {}
@@ -169,20 +168,26 @@ pub(crate) fn add(
         held.push(message);
 
         if let Some(thread) = native {
-            let (status, mut attempted) =
-                batch(file, &mut held, session, CONTEXT_CHARS, false, |text| {
+            let (status, mut attempted) = batch(
+                file,
+                &mut held,
+                session,
+                CONTEXT_CHARS,
+                Whose::Any,
+                |text| {
                     if thread.accepted(text) {
                         Outcome::Accepted
                     } else {
                         Outcome::Uncertain
                     }
-                });
+                },
+            );
             if attempted.last().is_some_and(|m| m["id"] == id) {
                 outcome = status;
                 attempted.pop();
             }
             if status == Outcome::Accepted {
-                record(call, session, &mut held, attempted);
+                record(call, session, &mut held, attempted, false);
             }
         }
         (held, true)
@@ -255,10 +260,24 @@ pub fn fail(file: &Path, id: &str, error: &str) -> Result<(), String> {
     })
 }
 
+/// A reply Claude got as not the person's, kept for the phone to say so. It is never sent again, and
+/// holds no other reply.
+pub(crate) fn keep_labelled(file: &Path, message: &Value) -> Result<(), String> {
+    let mut message = message.clone();
+    message["uncertain"] = json!(true);
+    message["error"] = json!(crate::phone::answer::LABELLED);
+    change(file, |mut held| {
+        held.push(message);
+        (held, ())
+    })
+}
+
 /// Claude Code replaces longer hook context with a preview. Never split a prompt.
 pub const CONTEXT_CHARS: usize = 10_000;
 
 pub(crate) const TERMINAL: &str = "session-queue.json";
+
+const GIVEN: &str = "Claude Code has this message and reads it at its next step.";
 
 pub fn terminal(call: &Call) -> PathBuf {
     Path::new(&context::path_of(call, "root")).join(TERMINAL)
@@ -300,12 +319,12 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
                 ));
                 m.as_object_mut().unwrap().remove("photoRevisions");
             }
-            m.as_object_mut().unwrap().remove("person");
-            m.as_object_mut().unwrap().remove("task");
-            m.as_object_mut().unwrap().remove("yes");
-            m.as_object_mut().unwrap().remove("sender");
-            if m["uncertain"] == true {
-                m["error"] = json!(handoff::UNCERTAIN);
+            let given = m["given"] == true;
+            for k in ["person", "task", "yes", "sender", "given", "refused"] {
+                m.as_object_mut().unwrap().remove(k);
+            }
+            if m["uncertain"] == true && m.get("error").is_none() {
+                m["error"] = json!(if given { GIVEN } else { handoff::UNCERTAIN });
             }
             m["from"] = json!(source);
             entries.push(m);
@@ -371,7 +390,7 @@ pub fn deliver(
     call: &Call,
     session: &str,
     budget: usize,
-    person_only: bool,
+    whose: Whose,
     write: impl FnOnce(&str) -> bool,
 ) -> bool {
     let file = terminal(call);
@@ -382,10 +401,10 @@ pub fn deliver(
         return false;
     }
     change(&file, |mut held| {
-        if !held.iter().any(|m| eligible(m, session, person_only)) {
+        if !held.iter().any(|m| eligible(m, session, whose)) {
             return (held, true);
         }
-        let (outcome, messages) = batch(&file, &mut held, session, budget, person_only, |text| {
+        let (outcome, messages) = batch(&file, &mut held, session, budget, whose, |text| {
             if write(text) {
                 Outcome::Accepted
             } else {
@@ -393,15 +412,78 @@ pub fn deliver(
             }
         });
         if outcome == Outcome::Accepted {
-            record(call, session, &mut held, messages);
+            record(call, session, &mut held, messages, true);
         }
         (held, false)
     })
     .unwrap_or(false)
 }
 
-// Publish the receipt before releasing the inbox lock or removing the checkpoint.
-fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Value>) {
+/// The person's oldest words, for hooks/person.rs to have Claude Code submit, and their ids. They
+/// stay here as given until `given` says what became of them. None when the next are not for it.
+pub(crate) fn take(call: &Call, session: &str) -> Option<(Vec<String>, String)> {
+    let file = terminal(call);
+    if matches!(file.try_exists(), Ok(false)) || crate::signin::may_work().is_err() {
+        return None;
+    }
+    change(&file, |mut held| {
+        let next = held.iter().find(|m| eligible(m, session, Whose::Person));
+        if !next.is_some_and(submittable) {
+            return (held, None);
+        }
+        let mut said = String::new();
+        let (_, messages) = batch(
+            &file,
+            &mut held,
+            session,
+            CONTEXT_CHARS,
+            Whose::Person,
+            |text| {
+                text.clone_into(&mut said);
+                Outcome::Uncertain
+            },
+        );
+        let ids: Vec<String> = messages
+            .iter()
+            .filter_map(|m| m["id"].as_str().map(str::to_owned))
+            .collect();
+        for m in &mut held {
+            if ids.iter().any(|id| m["id"] == *id) {
+                m["given"] = json!(true);
+            }
+        }
+        (held, (!ids.is_empty()).then_some((ids, said)))
+    })
+    .ok()
+    .flatten()
+}
+
+/// Claude Code took the words `take` gave, or refused them: then any hook may deliver them.
+pub(crate) fn given(call: &Call, session: &str, ids: &[&str], sent: bool) -> Result<(), String> {
+    change(&terminal(call), |mut held| {
+        let ours = |m: &Value| {
+            m["session"] == session
+                && m["uncertain"] == true
+                && m["id"].as_str().is_some_and(|id| ids.contains(&id))
+        };
+        if sent {
+            let (taken, mut kept): (Vec<_>, Vec<_>) = held.into_iter().partition(ours);
+            record(call, session, &mut kept, taken, false);
+            return (kept, ());
+        }
+        for m in held.iter_mut().filter(|m| ours(m)) {
+            m["refused"] = json!(true);
+            for k in ["given", "uncertain"] {
+                m.as_object_mut().unwrap().remove(k);
+            }
+        }
+        (held, ())
+    })
+}
+
+// Publish the receipt before releasing the inbox lock or removing the checkpoint. What the person
+// wrote reads to the agent as a hook's when `by_hook`.
+fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Value>, by_hook: bool) {
     let dir = context::path_of(call, "sessions");
     for mut message in delivered {
         let sender = message["sender"].as_str();
@@ -416,6 +498,7 @@ fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Valu
             sender,
             body.chars().count(),
             message["task"].as_str(),
+            by_hook && message["person"] == true,
         );
         if !received {
             message["uncertain"] = json!(true);
@@ -424,8 +507,51 @@ fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Valu
     }
 }
 
-fn eligible(m: &Value, session: &str, person_only: bool) -> bool {
-    m["session"] == session && m["uncertain"] != true && (!person_only || m["person"] == true)
+/// What `deliver` may take.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    Any,
+    Person,
+    /// Not what the person sent just now, which hooks/person.rs submits as theirs.
+    Settled,
+}
+
+/// How long the hooks leave the person's words to the mod.
+const SETTLED_MS: i64 = 3_000;
+
+fn eligible(m: &Value, session: &str, whose: Whose) -> bool {
+    let mine = m["session"] == session && m["uncertain"] != true;
+    mine && match whose {
+        Whose::Any => true,
+        Whose::Person => m["person"] == true,
+        Whose::Settled => !for_mod(m),
+    }
+}
+
+fn for_mod(m: &Value) -> bool {
+    std::env::var_os(crate::hooks::person::LOADED).is_some()
+        && m["person"] == true
+        && submittable(m)
+        && m["at"]
+            .as_str()
+            .and_then(crate::shared::formats::schema::iso_ms)
+            .is_some_and(|at| (0..SETTLED_MS).contains(&(crate::shared::state::now_ms() - at)))
+}
+
+/// Whether words for `session` still wait for the mod.
+pub(crate) fn settling(call: &Call, session: &str) -> bool {
+    all(&terminal(call)).is_ok_and(|held| {
+        held.iter()
+            .any(|m| eligible(m, session, Whose::Any) && for_mod(m))
+    })
+}
+
+/// Claude Code takes no plugin's text that starts a command as the person's.
+fn submittable(m: &Value) -> bool {
+    m["refused"] != true
+        && !m["text"]
+            .as_str()
+            .is_some_and(|t| t.trim_start().starts_with('/'))
 }
 
 /// The native queue and the hook take the same oldest whole messages under the same lock.
@@ -434,12 +560,12 @@ fn batch(
     held: &mut Vec<Value>,
     session: &str,
     mut left: usize,
-    person_only: bool,
+    whose: Whose,
     write: impl FnOnce(&str) -> Outcome,
 ) -> (Outcome, Vec<Value>) {
     let mut text = String::new();
     let mut messages = Vec::new();
-    for message in held.iter().filter(|m| eligible(m, session, person_only)) {
+    for message in held.iter().filter(|m| eligible(m, session, whose)) {
         // One native user turn must not mix a person's input with a session relay.
         if messages.first().is_some_and(|first: &Value| {
             first.get("sender") != message.get("sender")
@@ -550,7 +676,7 @@ fn a_relay_and_a_person_get_separate_turns() {
         json!({"session":"a1b2c3d4","id":"c","sender":"b2c3d4e5","text":"reply"}),
     ];
     for expected in ["report", "instruction", "reply"] {
-        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, false, |text| {
+        let (_, sent) = batch(&file, &mut held, "a1b2c3d4", 1024, Whose::Any, |text| {
             assert_eq!(text, expected);
             Outcome::Accepted
         });

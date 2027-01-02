@@ -77,6 +77,10 @@ pub(super) fn deliver(
     {
         return ExitCode::SUCCESS;
     }
+    // Nobody waits for this hook, so the mod has its time first.
+    while queue::settling(call, id) {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     let mut code = ExitCode::SUCCESS;
     let events = crate::profile::context::path_of(call, "events");
     let person_only = crate::reports::delivery::asked(Path::new(&events), id).is_some();
@@ -92,7 +96,12 @@ pub(super) fn deliver(
         };
         ok
     };
-    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, &mut write);
+    let whose = if person_only {
+        queue::Whose::Person
+    } else {
+        queue::Whose::Any
+    };
+    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, whose, &mut write);
     if empty
         && !person_only
         && let Some(turn) = idle_reports(call, dir, id, r, Path::new(&events))

@@ -551,16 +551,28 @@ fn deliver(call: &Call) {
         {
             continue;
         }
+        let since = crate::shared::state::now_iso();
+        let mut chars = Value::Null;
         let _ = crate::sessions::input::queue::forward(&file, id, |item| {
             let text = item["text"].as_str().unwrap();
             let yes = item["yes"] == true;
             let photos = crate::sessions::input::queue::photos(item);
             if photos.is_empty() {
-                crate::phone::answer::send(call, session, text, yes)
+                let sent = crate::phone::answer::send(call, session, text, yes)?;
+                if sent["waiting"] == "hook" && row["agent"] == "claude" {
+                    chars = sent["chars"].clone();
+                }
+                Ok(sent)
             } else {
                 crate::phone::answer::photos::send(call, row, text, yes, &photos, id)
             }
         });
+        // Nobody waits for this answer on the phone, so the reply stays listed there with why.
+        if !chars.is_null()
+            && crate::phone::answer::taken(call, session, &chars, &since) == Some(true)
+        {
+            let _ = crate::sessions::input::queue::keep_labelled(&file, message);
+        }
     }
 }
 

@@ -252,9 +252,12 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         Ok(result)
             if result["waiting"] == "hook"
                 && row["agent"] == "claude"
-                && taken(call, id, &result["chars"], &since) =>
+                && let Some(labelled) = taken(call, id, &result["chars"], &since) =>
         {
-            Ok(json!({"status": "sent"}))
+            Ok(match labelled {
+                true => json!({"status": "uncertain", "reason": LABELLED}),
+                false => json!({"status": "sent"}),
+            })
         }
         Ok(result) if result["waiting"] == "hook" => {
             Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
@@ -280,26 +283,31 @@ fn stopped(e: &Value) -> Result<Value, String> {
 }
 
 /// How long a reply waits for an idle Claude Terminal's wake hook, well inside the phone's 10 s.
-const WAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+const WAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Whether the hook took the `chars` a person queued for `id` at `since` or later: its record says
-/// so (sessions/input/send.rs `recorded`), and a message cancelled meanwhile leaves none there.
-fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> bool {
+/// What the phone says of words that reached Claude as a hook's.
+pub(crate) const LABELLED: &str = "Claude has this message, but marked as not from you, because Claude Code did not take it as typed. If it approves something, answer in the Terminal.";
+
+/// Whether Claude took the `chars` a person queued for `id` at `since` or later, and if so, whether
+/// labelled as not the person's: its record says so (sessions/input/send.rs `recorded`), and a
+/// message cancelled meanwhile leaves none there.
+pub(crate) fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> Option<bool> {
     let started = std::time::Instant::now();
     let dir = crate::profile::context::path_of(call, "sessions");
     loop {
         let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id);
         let events = record.as_ref().and_then(|r| r.get("events")?.as_array());
-        if events.into_iter().flatten().any(|e| {
+        let took = events.into_iter().flatten().find(|e| {
             e["type"] == "send"
                 && e["from"].is_null()
                 && e["chars"] == *chars
                 && e["at"].as_str().is_some_and(|at| at >= since)
-        }) {
-            return true;
+        });
+        if let Some(event) = took {
+            return Some(event["labelled"] == true);
         }
         if started.elapsed() >= WAKE_WAIT {
-            return false;
+            return None;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }

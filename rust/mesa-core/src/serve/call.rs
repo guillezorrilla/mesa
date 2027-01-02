@@ -45,6 +45,8 @@ pub struct Caller {
     pub env: Vec<(String, String)>,
     pub cwd: String,
     pub started_at: f64,
+    /// The process at the other end of its socket, when the system says.
+    pub peer: Option<u32>,
 }
 
 static CALLS: AtomicU64 = AtomicU64::new(0);
@@ -96,6 +98,10 @@ pub fn run(
         command.env(
             crate::serve::served::STARTED,
             crate::shared::formats::js_json::number_text(caller.started_at),
+        );
+        command.env(
+            crate::serve::served::PEER,
+            caller.peer.unwrap_or(0).to_string(),
         );
     }
     command

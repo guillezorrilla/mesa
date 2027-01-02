@@ -137,6 +137,42 @@ impl Listening {
     }
 }
 
+/// The process that connected, which it cannot say itself.
+fn peer(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    #[cfg(target_os = "macos")]
+    let (level, name, mut found) = (libc::SOL_LOCAL, libc::LOCAL_PEERPID, 0 as libc::pid_t);
+    #[cfg(not(target_os = "macos"))]
+    let (level, name, mut found) = (
+        libc::SOL_SOCKET,
+        libc::SO_PEERCRED,
+        libc::ucred {
+            pid: 0,
+            uid: 0,
+            gid: 0,
+        },
+    );
+    let mut size = std::mem::size_of_val(&found) as libc::socklen_t;
+    // SAFETY: the option writes at most `size` bytes into `found`, which lives past the call.
+    let got = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            level,
+            name,
+            (&raw mut found).cast(),
+            &mut size,
+        )
+    };
+    #[cfg(target_os = "macos")]
+    let pid = found;
+    #[cfg(not(target_os = "macos"))]
+    let pid = found.pid;
+    (got == 0)
+        .then(|| u32::try_from(pid).ok())
+        .flatten()
+        .filter(|pid| *pid > 0)
+}
+
 fn send(mut stream: &UnixStream, message: &Value) {
     let _ = stream
         .write_all(format!("{}\n", crate::shared::formats::js_json::compact(message)).as_bytes());
@@ -180,7 +216,8 @@ fn answer(stream: &UnixStream, identity: &(String, String), running: &Mutex<Hash
     if call.0 != identity.0 || call.1 != identity.1 {
         return send(stream, &here);
     }
-    let (argv, caller) = (call.2, call.3);
+    let (argv, mut caller) = (call.2, call.3);
+    caller.peer = peer(stream);
     // What a process of its own cannot be given (a NUL), or a home not this server's (whose
     // profile core would read here): its caller runs it, as it would with no server.
     let nul = |s: &str| s.contains('\0');
@@ -299,6 +336,7 @@ fn forwarded(v: &Map<String, Value>) -> Option<(String, String, Vec<String>, Cal
             env,
             cwd: text("cwd")?,
             started_at,
+            peer: None,
         },
     ))
 }

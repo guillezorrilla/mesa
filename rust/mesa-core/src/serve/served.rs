@@ -1,9 +1,9 @@
 //! A call `mesa serve` runs (serve/server.rs, serve/socket.rs) in a process of its own, this binary
 //! again: how it answers as runCli does under the Command server (cli.ts `served`, `forwarded`).
-//! The server says so in three variables this process takes and drops before anything else runs,
+//! The server says so in four variables this process takes and drops before anything else runs,
 //! so nothing it starts sees them: the mode (`stdio`, or `socket` for a call a `mesa` start
 //! forwarded), a file for what is not output (the call handed back, or the argv its caller
-//! becomes), and a forwarded caller's start. Its stdin is a socket the server answers on: one
+//! becomes), and a forwarded caller's start and process. Its stdin is a socket the server answers on: one
 //! line asks for the caller's stdin (ADR-0032's `{"stdin":true}`), which comes back as a line with its
 //! length in bytes, then whole.
 
@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 pub const MODE: &str = "MESA_SERVED";
 pub const REPLY: &str = "MESA_SERVED_REPLY";
 pub const STARTED: &str = "MESA_SERVED_STARTED";
+pub const PEER: &str = "MESA_SERVED_PEER";
 /// What a call writes to its stdin socket to ask for its stdin.
 pub const ASK: &[u8] = b"stdin\n";
 /// The reply file's word for a call handed back to its caller (Command.serves, .ownProcess, or
@@ -27,6 +28,7 @@ struct Served {
     forwarded: bool,
     reply: PathBuf,
     started: Option<f64>,
+    peer: Option<u32>,
 }
 
 static SERVED: OnceLock<Option<Served>> = OnceLock::new();
@@ -38,9 +40,10 @@ pub fn take() {
             forwarded: mode == "socket",
             reply: PathBuf::from(std::env::var_os(REPLY)?),
             started: std::env::var(STARTED).ok().and_then(|s| s.parse().ok()),
+            peer: std::env::var(PEER).ok().and_then(|s| s.parse().ok()),
         })
     });
-    for name in [MODE, REPLY, STARTED] {
+    for name in [MODE, REPLY, STARTED, PEER] {
         // SAFETY: main calls this first, while this process has one thread.
         unsafe { std::env::remove_var(name) };
     }
@@ -59,6 +62,13 @@ pub fn active() -> bool {
 /// A forwarded call's `processStartedAt`: its caller's start, as `new Date(startedAt)` keeps it.
 pub fn started_iso() -> Option<String> {
     Some(crate::shared::state::iso(served()?.started?.trunc() as i64))
+}
+
+/// The process that forwarded this call, 0 when its server could not tell; `None` when none did.
+pub fn peer() -> Option<u32> {
+    served()
+        .filter(|s| s.forwarded)
+        .map(|s| s.peer.unwrap_or(0))
 }
 
 /// Under the server, the call handed back (`{"here":true}`): the original's, or its caller's.

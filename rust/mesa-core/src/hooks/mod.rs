@@ -9,6 +9,7 @@ pub mod due;
 pub mod events;
 pub mod file;
 pub mod install;
+pub(crate) mod person;
 pub mod plan;
 pub mod pointer;
 pub(crate) mod rewake;

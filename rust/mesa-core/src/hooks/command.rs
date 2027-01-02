@@ -108,6 +108,18 @@ fn agent_hook(
     };
     if agent == "claude"
         && call.values.given("continues")
+        && matches!(event.as_str(), "PersonTake" | "PersonGiven")
+    {
+        return Ok(super::person::answer(
+            call,
+            dir,
+            record.as_ref(),
+            &payload,
+            out,
+        ));
+    }
+    if agent == "claude"
+        && call.values.given("continues")
         && matches!(event.as_str(), "FileChanged" | "SessionStart")
     {
         return Ok(super::rewake::deliver(
@@ -372,7 +384,7 @@ fn agent_hook(
                 call,
                 &id,
                 queue::CONTEXT_CHARS.saturating_sub(used),
-                false,
+                queue::Whose::Settled,
                 write,
             );
         }
