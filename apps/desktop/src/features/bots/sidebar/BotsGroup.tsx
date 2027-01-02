@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   Plus,
   Search,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -29,6 +30,8 @@ import { UnreadDot } from '../unread/UnreadDot';
 import { useBotUnread } from '../unread/useBotUnread';
 import { useBotsContext } from '../useBots';
 import { BotList } from './BotList';
+import { GroupRows } from './GroupRows';
+import { NeedsYouRow } from './NeedsYouRow';
 import { NoBotsYet } from './NoBotsYet';
 
 /** How many avatars the folded group shows; the rest are a number. */
@@ -139,6 +142,11 @@ export function BotsGroup(props: {
                   </DropdownMenuTrigger>
                 </LiveActions>
                 <DropdownMenuContent align="end">
+                  {all.length > 1 && !bots.off && (
+                    <DropdownMenuItem onSelect={() => bots.openDialog({ kind: 'group' })}>
+                      <Users aria-hidden /> New group
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuCheckboxItem
                     checked={bots.places.byProject}
                     onCheckedChange={(on) => void bots.places.setByProject(on)}
@@ -174,6 +182,11 @@ export function BotsGroup(props: {
               {bots.off}
             </Muted>
           )}
+          <NeedsYouRow
+            count={all.reduce((sum, { activity }) => sum + activity.needs, 0)}
+            view={view}
+            onView={props.onView}
+          />
           {search !== undefined && (
             <Input
               autoFocus
@@ -205,6 +218,16 @@ export function BotsGroup(props: {
             <Muted size="xs" className="px-2 py-1">
               No bot matches
             </Muted>
+          )}
+          {!words && !only.length && (
+            <GroupRows
+              bots={bots}
+              view={view}
+              onView={props.onView}
+              shown={shown}
+              open={open}
+              onArchive={props.onArchiveSession}
+            />
           )}
         </div>
       )}

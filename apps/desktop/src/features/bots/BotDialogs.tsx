@@ -1,6 +1,8 @@
 import type { ProjectRow } from '@mesa/core';
 import { NewChatDialog } from './chats/NewChatDialog';
 import { FreshBotDialog } from './FreshBotDialog';
+import { GroupDialog } from './groups/GroupDialog';
+import { RemoveGroupDialog } from './groups/RemoveGroupDialog';
 import { LikeBotDialog } from './new/LikeBotDialog';
 import { NewBotDialog } from './new/NewBotDialog';
 import { BotSettingsDialog } from './panel/settings/BotSettingsDialog';
@@ -11,6 +13,7 @@ import { RenameBotDialog } from './RenameBotDialog';
 import { ExportBotDialog } from './share/ExportBotDialog';
 import { ImportBotDialog } from './share/ImportBotDialog';
 import { ProposeBotDialog } from './share/ProposeBotDialog';
+import { TeamDialog } from './team/TeamDialog';
 import { useBotsContext } from './useBots';
 
 /** The open bot dialog, wherever it was asked for (`openDialog`). */
@@ -33,6 +36,12 @@ export function BotDialogs(props: {
     );
   if (open.kind === 'import') return <ImportBotDialog bots={bots} projects={props.projects} />;
   if (open.kind === 'pause-several') return <PauseSeveralDialog bots={bots} />;
+  if (open.kind === 'group') return <GroupDialog bots={bots} />;
+  if (open.kind === 'group-remove') return <RemoveGroupDialog bots={bots} id={open.id} />;
+  if (open.kind === 'team')
+    return (
+      <TeamDialog bots={bots} projects={props.projects} project={open.project ?? props.project} />
+    );
   if (open.kind === 'settings') {
     const bot = bots.bots?.find(({ id }) => id === open.id);
     return bot ? <BotSettingsDialog bots={bots} bot={bot} page={open.page} /> : null;

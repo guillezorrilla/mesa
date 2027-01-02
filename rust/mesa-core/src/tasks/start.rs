@@ -248,6 +248,14 @@ pub(crate) fn claimable<'a>(
             format!("no task {id}; see mesa tasks"),
         ));
     };
+    if crate::bots::items::hand::is_persons(found)
+        && crate::tasks::activity::actor() != crate::tasks::activity::PERSON
+    {
+        return Err(Failure::usage(format!(
+            "item #{} is the person's now: only they start work on it",
+            found["number"]
+        )));
+    }
     let reads = with_gates(std::slice::from_ref(found), gates)[0]["state"].clone();
     let reads = reads.as_str().unwrap_or_default();
     if reads != "ready" {

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::sources::fetch::Sources;
+use crate::sources::fetch::{Got, Sources};
 use crate::tickets::service::{or_code, or_fail};
 use crate::tickets::{clickup, github, jira, linear};
 
@@ -20,17 +20,14 @@ pub(super) fn show(
     at: Option<&str>,
 ) -> Option<ExitCode> {
     let json = call.json;
-    let mut data = match provider {
+    let fields = match provider {
         "jira" => {
-            let site = or_fail!(json, jira::site_of(src, at));
             let file = or_code!(crate::tickets::views::read(call));
-            let fields = file["fields"].as_array().cloned().unwrap_or_default();
-            or_fail!(json, jira::show(src, &site, key, &fields))
+            file["fields"].as_array().cloned().unwrap_or_default()
         }
-        "github" => or_fail!(json, github::show(src, key)),
-        "linear" => or_fail!(json, linear::show(src, key)),
-        _ => or_fail!(json, clickup::show(src, key, at)),
+        _ => Vec::new(),
     };
+    let mut data = or_fail!(json, read(src, provider, key, at, &fields));
     let dir = crate::profile::context::path_of(call, "sessions");
     let Some(live) = crate::tickets::service::live_sessions(call) else {
         return Some(crate::profile::fresh::unlisted(std::path::Path::new(&dir)).answer(json));
@@ -40,6 +37,25 @@ pub(super) fn show(
     data["provider"] = json!(provider);
     data["sessions"] = json!(sessions);
     Some(say_data(json, &data, &text(&data)))
+}
+
+/// The ticket as its provider gives it, a Jira one with `fields` too.
+pub(super) fn read(
+    src: &Sources,
+    provider: &str,
+    key: &str,
+    at: Option<&str>,
+    fields: &[Value],
+) -> Got<Value> {
+    match provider {
+        "jira" => match jira::site_of(src, at)? {
+            Ok(site) => jira::show(src, &site, key, fields),
+            Err(failure) => Some(Err(failure)),
+        },
+        "github" => github::show(src, key),
+        "linear" => linear::show(src, key),
+        _ => clickup::show(src, key, at),
+    }
 }
 
 fn s(v: &Value) -> &str {

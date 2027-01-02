@@ -87,6 +87,16 @@ test('a session whose Chat reads the transcript shows it at once, mid-turn too, 
   expect(calls.some((c) => c[1] === 'sessions' && c[2] === 'view')).toBe(false);
 });
 
+test('a closed chat goes on showing its conversation', async () => {
+  const row = managedRow('c105ed12', {
+    view: 'structured',
+    sleeping: { at: '2026-09-25T12:00:00.000Z', closed: true },
+  });
+  await renderWithMesa(<ViewControl row={row} />, fakeBridge({}).bridge);
+  const shown = document.querySelector('button[role="radio"][aria-checked="true"]');
+  expect(shown?.textContent).toBe('Chat');
+});
+
 test('a session resumed from one shown as Chat shows Chat, and so does the next', async () => {
   localStorage.setItem('mesa.sessionView.c0de0001', 'chat');
   const row = managedRow('c0de0002', { chat: 'transcript', resumedFrom: 'c0de0001' });

@@ -14,6 +14,7 @@ const LINE_CHARS: usize = 200;
 pub(crate) fn schema() -> S {
     let kinds = &[
         "added", "state", "started", "finished", "link", "question", "answered", "gate", "decided",
+        "comment", "handed",
     ];
     list(obj(vec![
         ("at", Time),
@@ -29,6 +30,9 @@ pub(crate) fn schema() -> S {
         ("recommend", opt(text())),
         ("url", opt(text())),
         ("link", opt(text())),
+        // Of `handed`: the bot that had it, and the one that has it now; none for the person.
+        ("fromBot", opt(text())),
+        ("bot", opt(text())),
         ("text", opt(text())),
     ]))
 }

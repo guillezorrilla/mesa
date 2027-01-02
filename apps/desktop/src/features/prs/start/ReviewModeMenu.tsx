@@ -1,7 +1,7 @@
 import type { ReviewMode } from '@mesa/core';
 import { REVIEW_WAYS } from '@mesa/core/browser';
 import { type LucideIcon, Send, SquarePen } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
@@ -21,6 +21,8 @@ export function ReviewModeMenu(props: {
   /** Why posting is off; none when it is offered. */
   noPost?: string;
   onPick: (mode: ReviewMode, always: boolean) => void;
+  /** What else the menu offers, last. */
+  more?: ReactNode;
 }) {
   const [always, setAlways] = useState(false);
   const way = (mode: ReviewMode) => ({
@@ -50,6 +52,8 @@ export function ReviewModeMenu(props: {
       >
         Do this every time in this project
       </DropdownMenuCheckboxItem>
+      {props.more && <DropdownMenuSeparator />}
+      {props.more}
     </div>
   );
 }

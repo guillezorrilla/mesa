@@ -49,6 +49,8 @@ export type BotTemplate = {
   permissionMode: BotMode;
   advisorMode?: Bot['advisorMode'];
   avatar?: string;
+  /** It is for seeing how the other bots stand, which the person lets it or not. */
+  overview?: true;
   source: 'shipped' | 'profile' | 'sessions';
   /** Whether the project has everything it needs. */
   available: boolean;

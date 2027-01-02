@@ -32,6 +32,7 @@ export type WorkspaceView =
         | 'onboarding'
         | 'company'
         | 'office'
+        | 'needs-you'
         | 'usage'
         | 'inbox';
     }
@@ -51,6 +52,8 @@ export type WorkspaceView =
       git?: GitPlace;
     }
   | { kind: 'session'; id: string }
+  /** A chat of a group of bots, with its settings beside it when asked for. */
+  | { kind: 'bot-group'; id: string; settings?: true }
   /** Connecting a project's PR provider (gh or twg), in the place of the Reviews list. */
   | { kind: 'prs-setup'; project: string }
   /** Cloud Logs in a mode, picked by `query`; Ask showing conversation `ask` when given. */

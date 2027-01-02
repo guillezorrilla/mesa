@@ -208,6 +208,30 @@ fn link(name: &str) -> String {
     format!("[[bots/{name}]]")
 }
 
+/// The note of `name` as it `was`, gone with its index line when there was none: of a bot that was
+/// never whole (bots/team/undo.rs).
+pub(crate) fn put_back(config: &Value, name: &str, was: Option<&str>) -> Result<(), Failure> {
+    let vault = vault(config);
+    crate::vault::lock::with_vault_lock(vault, || {
+        let file = vault.join(path(name));
+        if let Some(was) = was {
+            return crate::shared::state::write_atomic(&file, was.as_bytes(), 0o666)
+                .ok_or_else(|| unwritten(vault, &path(name)));
+        }
+        let _ = std::fs::remove_file(file);
+        let index = vault.join("index.md");
+        let Ok(text) = std::fs::read_to_string(&index) else {
+            return Ok(());
+        };
+        let next = text.replace(&format!("- {}: bot {name}\n", link(name)), "");
+        match next == text {
+            true => Ok(()),
+            false => crate::shared::state::write_atomic(&index, next.as_bytes(), 0o666)
+                .ok_or_else(|| unwritten(vault, "index.md")),
+        }
+    })?
+}
+
 /// index.md's line of the note, under its new name.
 fn relink(vault: &Path, old: &str, new: &str) -> Option<()> {
     let index = vault.join("index.md");

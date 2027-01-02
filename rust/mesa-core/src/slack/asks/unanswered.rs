@@ -43,6 +43,8 @@ pub(crate) fn look(call: &Call, file: &Path) -> Result<bool, Failure> {
         let id = ask["id"].as_str().unwrap_or_default();
         // Serialize this notice and its retries with the reply. A busy ask gets another look.
         if over(row, sent, now_ms())
+            // A bot it passed the ask on to answers first.
+            && !session.is_some_and(|id| crate::bots::passes::awaited(call, id))
             && let Some(_lock) = reply::lock_ask(file, id, 0)
             && asks::fail(file, id, &[asks::SENT], "no-answer") == Some(true)
         {

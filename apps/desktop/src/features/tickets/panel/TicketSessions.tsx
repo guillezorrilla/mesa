@@ -23,7 +23,7 @@ export function TicketSessions(props: {
             className="ml-auto"
             onClick={() => props.onSession(session.id)}
           >
-            Open session
+            {session.bot ? 'Open chat' : 'Open session'}
           </Button>
         </li>
       ))}

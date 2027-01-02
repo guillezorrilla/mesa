@@ -78,6 +78,8 @@ export const HEALTHY: Record<string, (args: string[]) => unknown> = {
   ports: () => envelope({ ports: [] }),
   'api draft': () => envelope({ unchanged: true }),
   'bots list': () => envelope([]),
+  'bots groups': () => envelope({ groups: [] }),
+  'bots needs': () => envelope({ needs: [] }),
   'bots look': (args) => envelope(testLook(args.at(-1) ?? '')),
   'bots templates': () => envelope({ templates: [], broken: [] }),
   'bots suggest': () =>

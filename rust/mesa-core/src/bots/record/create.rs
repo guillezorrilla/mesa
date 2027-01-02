@@ -35,6 +35,7 @@ const FLAGS: &[(&str, &str)] = &[
     ("model", "model"),
     ("effort", "effort"),
     ("advises", "advises"),
+    ("overview", "overview"),
 ];
 
 impl<'a> New<'a> {

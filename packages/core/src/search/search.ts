@@ -25,6 +25,7 @@ export type SearchHit = (
 /** The fixed hits' ids: the app picks their icons and actions by these. */
 export type CommandId =
   | 'sessions'
+  | 'needs-you'
   | 'reviews'
   | 'logs'
   | 'api'
@@ -61,6 +62,12 @@ function commands(
       label: 'Sessions',
       detail: 'Open session workspace',
       shortcut: shortcuts.board,
+    },
+    {
+      kind: 'navigation',
+      id: 'needs-you',
+      label: 'Needs you',
+      detail: 'What every bot waits on you for',
     },
     {
       kind: 'navigation',

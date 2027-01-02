@@ -34,6 +34,7 @@ const SHIPPED: &[(&str, &str)] = shipped![
     "release-watcher",
     "ticket-triage",
     "docs-upkeep",
+    "chief-of-staff",
     "daily-standup",
     "work-coach",
     "e2e-guardian",
@@ -96,6 +97,8 @@ fn schema() -> S {
         ("connectors", opt(list(line()))),
         ("skills", def(list(line()), json!([]))),
         ("avatar", opt(line())),
+        // Asks in New bot whether it may see how the other bots stand; it never says yes itself.
+        ("overview", opt(Only(true.into()))),
         ("advisorMode", opt(Enum(crate::bots::advisor::mode::MODES))),
         ("advisorLines", opt(PosInt)),
     ])

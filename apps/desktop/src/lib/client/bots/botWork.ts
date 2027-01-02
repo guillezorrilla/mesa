@@ -10,6 +10,8 @@ import type {
   BotProposal,
   BotReport,
   FindingOutcome,
+  ItemCommented,
+  ItemHanded,
 } from '@mesa/core';
 import { commandWith, type Recorded } from '../spec';
 
@@ -26,13 +28,37 @@ const milestoneFlags = ({ text, measure, target }: MilestoneFields) => [
 
 /** What a bot works on and toward: its items, goals, proposals, reports and dashboard. */
 export const botWorkCommands = {
-  'bots.items': commandWith<{ name: string; all?: boolean }, BotItems>(({ name, all }) => [
+  /** `search` leaves those with each of its words, every closed one included. */
+  'bots.items': commandWith<{ name: string; all?: boolean; search?: string }, BotItems>(
+    ({ name, all, search }) => [
+      'bots',
+      'items',
+      ...(all ? ['--all'] : []),
+      ...(search ? [`--search=${search}`] : []),
+      '--',
+      name,
+    ],
+  ),
+  'bots.itemComment': commandWith<{ id: string; text: string }, ItemCommented>(({ id, text }) => [
     'bots',
     'items',
-    ...(all ? ['--all'] : []),
+    'comment',
     '--',
-    name,
+    id,
+    text,
   ]),
+  /** To the bot `to`, or with none to the person. */
+  'bots.itemHand': commandWith<{ id: string; to?: string; note?: string }, ItemHanded>(
+    ({ id, to, note }) => [
+      'bots',
+      'items',
+      'hand',
+      to ? `--to=${to}` : '--person',
+      ...(note ? [`--note=${note}`] : []),
+      '--',
+      id,
+    ],
+  ),
   'bots.item': commandWith<{ id: string }, BotItemDetail>(({ id }) => [
     'bots',
     'items',

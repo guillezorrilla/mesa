@@ -23,18 +23,34 @@ pub(super) fn check(
     key: &str,
     at: Option<&str>,
 ) -> Result<(), Failure> {
-    let Some(bot) = crate::bots::projects::kept_caller(call)? else {
+    match crate::bots::projects::kept_caller(call)? {
+        Some(bot) => keep(call, src, &bot, "change", provider, key, at),
+        None => Ok(()),
+    }
+}
+
+/// Refuses `bot` to do `what` with ticket `key` when it is kept to its projects and that is of none.
+pub(super) fn keep(
+    call: &Call,
+    src: &Sources,
+    bot: &Value,
+    what: &str,
+    provider: &str,
+    key: &str,
+    at: Option<&str>,
+) -> Result<(), Failure> {
+    if !crate::bots::projects::only(bot) {
         return Ok(());
-    };
-    let projects = crate::bots::projects::of(&bot);
+    }
+    let projects = crate::bots::projects::of(bot);
     if is_own(call, provider, key, &projects)?
         || is_listed(call, src, provider, key, at, &projects)?
     {
         return Ok(());
     }
     let what =
-        format!("change {key}, which is of none of them: no ticket view they follow lists it");
-    Err(crate::bots::projects::outside(&bot, &what))
+        format!("{what} {key}, which is of none of them: no ticket view they follow lists it");
+    Err(crate::bots::projects::outside(bot, &what))
 }
 
 /// Whether the ticket is in the GitHub repository of one of `projects`.

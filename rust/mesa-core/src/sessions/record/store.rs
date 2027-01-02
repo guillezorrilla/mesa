@@ -146,6 +146,10 @@ fn fields() -> Vec<(&'static str, S)> {
         ),
         // A separate chat with its bot, beside the Home.
         ("botChat", only(true.into())),
+        // The group of bots it has its bot's turns of (ADR-0068).
+        ("botGroup", o(text())),
+        // The request of another bot it works on (bots/passes).
+        ("botPass", o(text())),
         (
             "permissionMode",
             o(Enum(crate::agents::permission_modes::RECORD_MODE_NAMES)),
@@ -275,6 +279,11 @@ fn fields() -> Vec<(&'static str, S)> {
                 ("id", text()),
                 ("title", o(text())),
             ])),
+        ),
+        // The pull request its bot was given in it (mesa bots send); a ticket is under `from`.
+        (
+            "pull",
+            o(obj(vec![("project", text()), ("number", int(1.0, SAFE))])),
         ),
         (
             "review",

@@ -313,6 +313,27 @@ test('timed work stays off while what it reads is not connected', async () => {
   expect(asked('bots create')[0]?.join()).not.toContain('--enable');
 });
 
+test('the chief of staff sees the other bots, and wakes each morning, only when the person says so', async () => {
+  const morning = { name: 'morning', says: 'Weekdays', note: 'Sums up', schedule: '0 8 * * 1-5' };
+  const chief = template('chief-of-staff', {
+    rules: [{ ...morning, when: 'cron', checkIn: false, optional: true }],
+    needs: [],
+    overview: true,
+  });
+  const { start, create, asked, dialog } = await opened({
+    'bots templates': () => envelope({ templates: [chief], broken: [] }),
+  });
+  await start('chief-of-staff');
+  expect(dialog()?.textContent).toContain('what it costs a week');
+  const on = [...(dialog()?.querySelectorAll('[role="switch"][aria-checked="true"]') ?? [])];
+  expect(on).toHaveLength(0);
+  await click(document.getElementById('new-bot-overview') as HTMLElement);
+  await click(create());
+  const [made] = asked('bots create');
+  expect(made).toContain('--overview=true');
+  expect(made?.join()).not.toContain('--enable');
+});
+
 test('the way to connect a missing need leaves New bot for it', async () => {
   const { byTestId, start, views, dialog } = await opened();
   await start('ticket-triage');

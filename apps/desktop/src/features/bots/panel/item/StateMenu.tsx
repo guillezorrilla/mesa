@@ -1,5 +1,5 @@
 import type { BotItem } from '@mesa/core';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -36,6 +36,8 @@ export function StateMenu(props: {
   actions: ItemActions;
   /** Asks why a finding needs no fix. */
   onDiscard: () => void;
+  /** Asks who takes it. */
+  onHand: () => void;
 }) {
   const { actions } = props;
   const finding = props.item.itemKind === 'finding';
@@ -77,6 +79,11 @@ export function StateMenu(props: {
                 : mark.label}
             </DropdownMenuItem>
           ),
+        )}
+        {props.item.group !== 'closed' && (
+          <DropdownMenuItem onSelect={props.onHand}>
+            <Send aria-hidden className="text-muted-foreground" /> Hand over...
+          </DropdownMenuItem>
         )}
         {finding && props.item.group !== 'closed' && (
           <>

@@ -21,6 +21,7 @@ export async function show(
   const archived: string[] = [];
   const { bridge, calls } = fakeBridge({
     'bots list': () => envelope(bots),
+    'bots groups': () => envelope({ groups: [] }),
     'bots avatars': () => envelope({ animals: [], colors: [], ids: [], pick: 'owl-teal' }),
     'bots show': (args) =>
       envelope(testBotDetail(bots.find(({ name }) => name === args.at(-1)) ?? (bots[0] as Bot))),

@@ -16,15 +16,15 @@ pub(crate) fn remove(call: &Call, bot: &Value) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &data, &text))
 }
 
-/// `bot` taken out, its sessions stopped first with `stop`: what that did, and the same in words.
-pub(crate) fn removed(
-    call: &Call,
+/// Refused when `bot` has sessions that have not ended and `stop_first` is not said, or advises others.
+pub(crate) fn refused(
+    crew: &Crew,
+    bots: &[Value],
     bot: &Value,
     stop_first: bool,
-) -> Result<(Value, String), Failure> {
-    let crew = Crew::load(call)?;
+) -> Result<(), Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
-    let live: Vec<Value> = crew.live(name).into_iter().cloned().collect();
+    let live = crew.live(name);
     let ids: Vec<&str> = live.iter().filter_map(|r| r["id"].as_str()).collect();
     if !ids.is_empty() && !stop_first {
         let message = format!(
@@ -33,13 +33,27 @@ pub(crate) fn removed(
         );
         return Err(Failure::usage(message).with(json!({"sessions": ids})));
     }
-    if let advised @ [first, ..] = &advisor::link::advised_by(&store::list(call)?, name)[..] {
+    if let advised @ [first, ..] = &advisor::link::advised_by(bots, name)[..] {
         let message = format!(
             "{name} is the advisor of {}: give each another advisor, or none (mesa bots set {first} advisor \"\"), then remove it",
             advised.join(", ")
         );
         return Err(Failure::usage(message));
     }
+    Ok(())
+}
+
+/// `bot` taken out, its sessions stopped first with `stop`: what that did, and the same in words.
+pub(crate) fn removed(
+    call: &Call,
+    bot: &Value,
+    stop_first: bool,
+) -> Result<(Value, String), Failure> {
+    let crew = Crew::load(call)?;
+    let name = bot["name"].as_str().unwrap_or_default();
+    refused(&crew, &store::list(call)?, bot, stop_first)?;
+    let live: Vec<Value> = crew.live(name).into_iter().cloned().collect();
+    let ids: Vec<&str> = live.iter().filter_map(|r| r["id"].as_str()).collect();
     for record in &live {
         stop(call, record)?;
     }

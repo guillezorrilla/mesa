@@ -29,14 +29,51 @@ pub(crate) fn week_usd(costs: &Costs, crew: &Crew, name: &str) -> Option<f64> {
     totals(&rows, &[])["estimatedCostUsd"].as_f64()
 }
 
-/// Whether `bot` has spent what its `budgetUsdPerWeek` allows over the last 7 days.
+/// Whether `bot` has spent what its `budgetUsdPerWeek` allows over the last 7 days, or its team all that
+/// it shares.
 pub(crate) fn over_budget(call: &Call, bot: &Value) -> Result<bool, Failure> {
-    let Some(budget) = bot["budgetUsdPerWeek"].as_f64().filter(|b| *b > 0.0) else {
+    let limit = |of: &Value| of["budgetUsdPerWeek"].as_f64().filter(|b| *b > 0.0);
+    let mut groups = crate::bots::groups::store::list(call)?;
+    groups.retain(|g| {
+        limit(g).is_some()
+            && g["members"]
+                .as_array()
+                .is_some_and(|m| m.contains(&bot["id"]))
+    });
+    if limit(bot).is_none() && groups.is_empty() {
         return Ok(false);
+    }
+    let (costs, crew) = (Costs::fresh(call)?, Crew::load(call)?);
+    let spent = |bot: &Value| {
+        let name = bot["name"].as_str().unwrap_or_default();
+        week_usd(&costs, &crew, name).unwrap_or_default()
     };
-    let name = bot["name"].as_str().unwrap_or_default();
-    let spent = week_usd(&Costs::fresh(call)?, &Crew::load(call)?, name);
-    Ok(spent.unwrap_or_default() >= budget)
+    if limit(bot).is_some_and(|budget| spent(bot) >= budget) {
+        return Ok(true);
+    }
+    let bots = store::list(call)?;
+    Ok(groups.iter().any(|group| {
+        let members = group["members"].as_array().into_iter().flatten();
+        let members = members.filter_map(|id| store::by_id(&bots, id));
+        limit(group).is_some_and(|budget| members.map(spent).sum::<f64>() >= budget)
+    }))
+}
+
+/// What a bot like `new` may cost in a week: what those of `bots` on the same agent and model did, on
+/// average. None when none of them has a known cost.
+pub(crate) fn like(costs: &Costs, crew: &Crew, bots: &[Value], new: &Value) -> Option<f64> {
+    let same = |b: &&Value| {
+        ["agent", "model"]
+            .iter()
+            .all(|key| b.get(*key) == new.get(*key))
+    };
+    let weeks: Vec<f64> = bots
+        .iter()
+        .filter(same)
+        .filter_map(|bot| week_usd(costs, crew, bot["name"].as_str()?))
+        .filter(|usd| *usd > 0.0)
+        .collect();
+    (!weeks.is_empty()).then(|| weeks.iter().sum::<f64>() / weeks.len() as f64)
 }
 
 pub(crate) fn usage(call: &Call) -> Result<ExitCode, Failure> {

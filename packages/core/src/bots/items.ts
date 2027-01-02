@@ -9,7 +9,9 @@ import type { BotWait } from './bots.js';
 export type ItemNeed =
   | { kind: 'gate'; gate: Gate }
   | { kind: 'question'; question: Question }
-  | { kind: 'prompt'; session: string; state: SessionState };
+  | { kind: 'prompt'; session: string; state: SessionState }
+  /** Its bot handed it to them, with what it said. */
+  | { kind: 'handed'; at: string; by: string | null; text: string | null };
 
 export type ItemGroup = 'needsYou' | 'inProgress' | 'findings' | 'planned' | 'closed';
 /** How a closed finding ended; the last three are discards. */
@@ -59,9 +61,23 @@ export type BotItem = {
   /** It was closed and is open again, with what was seen. */
   cameBack?: { at: string; text: string };
   follows?: string;
+  /** The person has it, not its bot. */
+  assignee?: Task['assignee'];
   /** The separate chat it came from, and that chat's title; none from the Home. */
   chat?: { session: string; title: string };
   closedAt?: string | null;
+};
+
+/** An item after a comment: whether that answers what it asks, woke its bot, or is only kept. */
+export type ItemCommented = BotItem & {
+  comment: { as: 'answer' | 'message' | 'note'; session?: string | null; waiting?: string };
+  warning?: string;
+};
+
+/** An item after it was handed over: to a bot, or with none the person, and the worker still on it. */
+export type ItemHanded = BotItem & {
+  handed: { from: string; to: string | null; worker: string | null };
+  warning?: string;
 };
 
 /** A bot's items by group; `closed` is the newest 12 unless all were asked for, of `closedCount`. */

@@ -37,6 +37,8 @@ export type BotActivity = {
   rested: BotSession[];
   /** How many of its workers, separate chats and Slack threads work now. */
   working: number;
+  /** How many things of it wait on the person. */
+  needs: number;
   /** When anything of it last happened; none for a bot never started. */
   lastAt?: string;
 };
@@ -89,12 +91,14 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
   ]
     .filter((row) => !queued(row) && !atWork(row) && !waitingForInput(row))
     .sort((a, b) => b.lastState.at.localeCompare(a.lastState.at));
-  const all = [...(home ? [home] : []), ...chats, ...workers, ...threads];
+  // Read in the group, and what it asks the person is the bot's need all the same.
+  const grouped = mine.filter((row) => row.botGroup && !row.endedAt);
+  const all = [...(home ? [home] : []), ...chats, ...workers, ...threads, ...grouped];
   // A session whose item waits already is one thing to settle, not two.
   const counted = bot.needsYou?.sessions ?? [];
   const asking = all.filter((row) => waitingForInput(row) && !counted.includes(row.id));
   const needs = (bot.needsYou?.count ?? 0) + asking.length;
-  const working = [...chats, ...workers, ...threads].filter(atWork).length;
+  const working = [...chats, ...workers, ...threads, ...grouped].filter(atWork).length;
   const times = all.flatMap((row) => [row.lastState.at, row.lastReply?.at ?? '']);
   const lastAt = times.sort().at(-1) || undefined;
   const of = {
@@ -105,6 +109,7 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
     chats,
     rested,
     working,
+    needs,
     lastAt: lastAt ?? checks[0]?.lastState.at,
   };
   if (needs) return { ...of, state: 'needs-you', line: needsYou(needs, bot) };

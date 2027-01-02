@@ -36,6 +36,7 @@ pub(crate) fn of(mention: &Value) -> Thread {
         key: "slack",
         at: at(mention),
         name: format!("Slack: {}", label(mention["name"].as_str(), user)),
+        also: Default::default(),
     }
 }
 

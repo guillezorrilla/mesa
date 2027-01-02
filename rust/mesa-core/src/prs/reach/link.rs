@@ -20,7 +20,7 @@ pub(crate) fn of_url(url: &str) -> Option<(&'static str, String, f64)> {
 }
 
 /// `targetOf` a URL: what `of_url` reads, then the project whose origin is its repo.
-pub(in crate::prs) fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
+pub(crate) fn url_target(call: &Call, url: &str) -> Result<(String, f64), ExitCode> {
     let Some((provider, repo, number)) = of_url(url) else {
         let message = format!("{url} is not a pull request URL of GitHub or Bitbucket");
         return Err(usage_error(call.json, &message));

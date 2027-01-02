@@ -1,17 +1,20 @@
 import type { Bot } from '@mesa/core';
 import { crewTitle, reportedState } from '@mesa/core/browser';
 import { MessageCircle, Plus, X } from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
+import { useAct } from '@/lib/calls/useAct';
 import { atWork, lastWords } from '../botActivity';
 import { botLabel } from '../botName';
 import { type BotSession, type Bots, chatsOf, closedChat } from '../useBots';
 import { ChatLine } from './ChatLine';
-import { useCloseChat } from './useCloseChat';
+import { useCloseChats } from './useCloseChat';
 
 /** The chats the person started with `bot` for one job each, and the closed ones folded under them. */
 export function SeparateChats(props: {
@@ -22,12 +25,33 @@ export function SeparateChats(props: {
   onOpen: (id: string) => void;
 }) {
   const { bots, bot } = props;
-  const close = useCloseChat();
+  const close = useCloseChats();
+  const { act, acting } = useAct();
+  // The chats ticked to be closed together; none while nothing is being picked.
+  const [picked, setPicked] = useState<readonly string[]>();
   const all = chatsOf(bot.name, bots.sessions);
   const open = all.filter((row) => !closedChat(row));
   const closed = all.filter(closedChat);
+  const ticked = open.filter((row) => picked?.includes(row.id)).map(({ id }) => id);
+  const closeTicked = () =>
+    void act(async () => {
+      const left = await close(ticked);
+      setPicked(left.length ? left : undefined);
+      return undefined;
+    });
   const line = (row: BotSession) => (
     <li key={row.id} className="flex items-center gap-1">
+      {picked && !closedChat(row) && (
+        <Checkbox
+          aria-label={`Pick ${crewTitle(row)}`}
+          className="ml-2"
+          disabled={acting}
+          checked={picked.includes(row.id)}
+          onCheckedChange={(on) =>
+            setPicked(on ? [...picked, row.id] : picked.filter((each) => each !== row.id))
+          }
+        />
+      )}
       <div className="min-w-0 flex-1">
         <ChatLine
           current={props.shown === row.id}
@@ -46,12 +70,12 @@ export function SeparateChats(props: {
           onOpen={() => props.onOpen(row.id)}
         />
       </div>
-      {!closedChat(row) && (
+      {!picked && !closedChat(row) && (
         <IconButton
           label={`Close ${crewTitle(row)}`}
           icon={X}
           size="icon-xs"
-          onClick={() => void close(row.id)}
+          onClick={() => void close([row.id])}
         />
       )}
     </li>
@@ -63,13 +87,36 @@ export function SeparateChats(props: {
         count={open.length || undefined}
         className="px-2"
         action={
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => bots.openDialog({ kind: 'chat', name: bot.name })}
-          >
-            <Plus aria-hidden /> New chat
-          </Button>
+          picked ? (
+            <span className="flex gap-1">
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={acting}
+                onClick={() => setPicked(undefined)}
+              >
+                Cancel
+              </Button>
+              <Button size="xs" disabled={acting || !ticked.length} onClick={closeTicked}>
+                {`Close ${ticked.length || ''}`.trim()}
+              </Button>
+            </span>
+          ) : (
+            <span className="flex gap-1">
+              {open.length > 1 && (
+                <Button size="xs" variant="ghost" onClick={() => setPicked([])}>
+                  Select
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => bots.openDialog({ kind: 'chat', name: bot.name })}
+              >
+                <Plus aria-hidden /> New chat
+              </Button>
+            </span>
+          )
         }
       >
         {open.length ? (

@@ -4,7 +4,7 @@
 
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{held, id_of, input, is_up, thread::Thread, typed};
 use crate::automations::to_bot;
@@ -19,7 +19,7 @@ use crate::shared::formats::schema::js_trim;
 use crate::shared::text::untrusted;
 
 /// A title taken from the first message is cut here; one the person gives has the same limit.
-const TITLE_CHARS: usize = 60;
+pub(super) const TITLE_CHARS: usize = 60;
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
     match call.name.as_str() {
@@ -47,7 +47,9 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     let own = |r: &&Value| {
         let id = r["id"].as_str().unwrap_or_default();
         let listed = r["bot"] == bot["name"] && r.get("archivedAt").is_none();
-        listed && crew::is_separate(r) && crew.heir(id) == id
+        // A group's chat is read in the group.
+        let grouped = r.get("botGroup").is_some();
+        listed && !grouped && crew::is_separate(r) && crew.heir(id) == id
     };
     let mut chats: Vec<&Value> = crew.records().filter(own).collect();
     chats.sort_by_key(|r| std::cmp::Reverse((r["startedAt"].as_str(), r["id"].as_str())));
@@ -91,8 +93,7 @@ fn title(given: Option<&str>, text: &str) -> Result<String, Failure> {
     }
 }
 
-/// `mesa bots chats start`: a new chat given its first message. One that could not take it is not
-/// kept, so the person starts it again with nothing left behind; a failure that leaves one names it.
+/// `mesa bots chats start`.
 fn start(call: &Call) -> Result<ExitCode, Failure> {
     crate::profile::managed::rules::on("bots.enabled")?;
     let text = call.arg("text");
@@ -100,12 +101,24 @@ fn start(call: &Call) -> Result<ExitCode, Failure> {
         return Err(Failure::usage("nothing to start with: the text is empty"));
     }
     let chat = Thread {
-        key: "botChat",
-        at: json!(true),
         name: title(call.values.value("title"), text)?,
+        ..Thread::separate()
     };
+    let (data, said) = begin(call, call.arg("name"), chat, text)?;
+    Ok(say_data(call.json, &data, &said))
+}
+
+/// A new separate chat `chat` of the bot `name`, given its first message: the command's data and words.
+/// One that could not take it is not kept, so the person starts it again with nothing left behind; a
+/// failure that leaves one names it.
+pub(super) fn begin(
+    call: &Call,
+    name: &str,
+    chat: Thread,
+    text: &str,
+) -> Result<(Value, String), Failure> {
     let config = crate::profile::config::opened(call)?;
-    let (name, opened) = super::alone(call, call.arg("name"), |bot| {
+    let (name, opened) = super::alone(call, name, |bot| {
         let name = bot["name"].as_str().unwrap_or_default();
         if store::is_paused(bot) {
             return Err(Failure::usage(held::refusal(name)));
@@ -145,7 +158,42 @@ fn start(call: &Call) -> Result<ExitCode, Failure> {
     let mut said = format!("started {id} with {name}: {}", chat.name);
     let mut data = data.into();
     add_warning(&mut data, &mut said, asked.sent.warning);
-    Ok(say_data(call.json, &data, &said))
+    Ok((data, said))
+}
+
+/// What `text` says typed into the separate chat `chat` of the bot `name`, woken when it sleeps, or into a
+/// new one with the title and record keys `new` when it cannot go on: the chat's session. `text` is told
+/// whether the chat is new.
+pub(crate) fn go_on(
+    call: &Call,
+    name: &str,
+    chat: Option<&str>,
+    new: (String, Map<String, Value>),
+    text: impl Fn(bool) -> String,
+) -> Result<String, Failure> {
+    let config = crate::profile::config::opened(call)?;
+    let open = match chat {
+        Some(chat) => super::alone(call, name, |bot| {
+            let crew = Crew::load(call)?;
+            match crew.record(crew.heir(chat)).filter(|r| !crew::is_over(r)) {
+                Some(found) => super::thread::again(call, &config, bot, &crew, found),
+                None => Ok(None),
+            }
+        })?,
+        None => None,
+    };
+    if let Some(open) = open {
+        let ready = input(call, open, false)?;
+        return Ok(typed(call, ready, &text(false), send::flags(call))?.session);
+    }
+    let (title, also) = new;
+    let thread = Thread {
+        name: title,
+        also,
+        ..Thread::separate()
+    };
+    let (data, _) = begin(call, name, thread, &text(true))?;
+    Ok(data["session"].as_str().unwrap_or_default().to_owned())
 }
 
 /// `failure`, the chat `id` it left empty archived.
@@ -159,8 +207,16 @@ fn dropped(call: &Call, id: &str, mut failure: Failure) -> Failure {
 
 /// `mesa bots chats close`: the chat put to sleep and marked closed, so its agent quits and its
 /// history stays. Whatever wakes it (a message, `mesa wake`, in Chat view a worker's report) opens it again.
+/// Several are closed each on its own, so one that must stay open holds up no other.
 fn close(call: &Call) -> Result<ExitCode, Failure> {
-    let id = call.arg("session");
+    if !call.rest("more").is_empty() {
+        return super::pause::each(call, "session", |id| closed(call, id));
+    }
+    let (data, text) = closed(call, call.arg("session"))?;
+    Ok(say_data(call.json, &data, &text))
+}
+
+fn closed(call: &Call, id: &str) -> Result<(Value, String), Failure> {
     let crew = Crew::load(call)?;
     let chat = crew
         .record(id)
@@ -172,7 +228,7 @@ fn close(call: &Call) -> Result<ExitCode, Failure> {
     let said = || {
         let data = json!({"session": id, "bot": chat["bot"], "chat": "closed"});
         let text = format!("closed {id}; mesa wake {id} opens it again");
-        Ok(say_data(call.json, &data, &text))
+        Ok((data, text))
     };
     match standing(chat) {
         "closed" => return said(),
@@ -222,6 +278,30 @@ fn close(call: &Call) -> Result<ExitCode, Failure> {
         return refuse("it was used just now");
     }
     said()
+}
+
+/// The separate chat `id`, whose job is done, put to sleep when nothing goes on in it: its agent quits,
+/// and whatever is said to it, or the person looking at it, wakes it. One that stays up is no failure.
+pub(crate) fn rest(call: &Call, crew: &Crew, id: &str) -> Result<(), Failure> {
+    let rows = crew::board(call)?;
+    let Some(row) = rows.iter().find(|row| row["id"] == id) else {
+        return Ok(());
+    };
+    let Some(chat) = crew.record(id).filter(|r| !crew::is_over(r)) else {
+        return Ok(());
+    };
+    let state = &row["lastState"];
+    let busy = state["state"] == "working" || send::waiting(row) || crew.at_work_under(id, &rows);
+    let known = chat["agentSessionId"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty());
+    if busy || !known || chat.get("sleeping").is_some() || !is_up(call, chat)? {
+        return Ok(());
+    }
+    let may = |now: &Value| to_bot::unused(now, &state["at"]);
+    crate::sessions::end::stop::put_to_sleep(call, &crew::sessions(call), id, may)
+        .map(drop)
+        .map_err(Failure::internal)
 }
 
 #[cfg(test)]

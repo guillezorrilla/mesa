@@ -160,6 +160,10 @@ fn reported(call: &Call) -> Result<ExitCode, Failure> {
             Report::Waits(said) => return Ok(say_data(call.json, &json!({"waits": said}), &said)),
         };
     }
+    // Before the report settles it: an item handed over meanwhile has news for who has it now.
+    if kind != "blocked" {
+        crate::bots::items::hand::pass_on(call, &id, kind, text);
+    }
     kept(call, &report, true)?;
     let outcome = report["outcome"]
         .as_str()

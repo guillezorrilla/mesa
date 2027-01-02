@@ -1,8 +1,8 @@
 Usage: mesa bots chats <name> [flags]
 
 Subcommands:
-  bots chats start <name> <text>  Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused
-  bots chats close <session>      Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command
+  bots chats start <name> <text>        Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused
+  bots chats close <session> [more...]  Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command
 
 The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended
 

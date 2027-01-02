@@ -1048,6 +1048,31 @@ Not: Ask (a label or comment on a ticket or a pull request), Slack mention.
 A chat the person starts with a Bot for one job, beside its Home and never in place of it (ADR-0039): `mesa bots chats start <name> "<text>" [--title <title>]` opens a session with the bot brief, a context of its own and that first message, titled by `--title` or the message's first line. Its record has the `bot` and `botChat`, kept through a handoff and a resume. Check-ins, Heartbeat, rules and news of proposals go to the Home alone. On a project it runs in the Bot's worktree without holding it, and its brief says to change nothing there and leave each change to a Worker, which reports to the chat that started it. An Item added in one names it (`chat`). It counts in the Bot's cost and weekly budget; a pause stops its turn and refuses messages to it until `mesa bots resume`. `mesa bots chats <name>` lists them, newest first, as `open`, `closed` or `ended`. `mesa bots chats close <session>` quits its agent and keeps its conversation, with `closed` on its `sleeping` mark: refused in a turn, while it waits on the person, or while a worker under it works; `mesa wake`, a message or, in Chat view, a worker's report opens it again, and what the person answers to what it asked goes to the Home meanwhile. Only the person starts or closes one.
 Not: Home, Thread session, fork (a copy of a conversation).
 
+## Group
+
+Two to five Bots and the person in one chat (ADR-0068): a record in the profile's `bot-groups.yaml` with its name, members, lead and a short page of shared rules, and a log of what was said. `mesa bots groups` lists them, `show`, `create`, `set`, `remove`, `chat`, `post` and `stop` act on one; in the app it is a row under the Bots, a Team's with its Bots in it. A post goes to everyone, to the Bots it names, or to who its `replies` says, the lead at first. A Group has several chats, each starting with nothing said (`g1~2` is the second of `g1`). Each member answers in a chat of its own, at its own cost, and may ask another by name; the turns one post can cause are limited, and the lead gives the final answer. Being in a Group is what lets Bots ask each other and hand each other Items; a Bot kept to its projects is only in one with Bots of those projects.
+Not: Separate chat (one Bot), Team (a Group made in one step with its Bots), a Slack channel.
+
+## Team
+
+A Group made in one step with its Bots (ADR-0068): `mesa bots team create`, or A team in New bot. A Dev team has a lead, a developer, a reviewer, a tester and a designer, a Small team the first three, each with its role kept on the Group and on any agent, for one project or, in General, for any. The developer changes code through Workers; the lead, the reviewer and the designer are told to change none; the tester is the Acceptance tester template's Bot. Work moves by handing an Item over, at most three times to the same Bot before the lead brings it to the person. Its weekly budget is shared, kept on the Group, or split over the Bots. Mesa refuses a merge from the sessions of every Bot in it, for as long as it is in one. `mesa bots team remove` removes the Group and the Bots it was made with, and keeps their notes.
+Not: Group (made of Bots there are).
+
+## Needs you
+
+What waits on the person from every Bot, in one list, the oldest first: what an Item asks, a worker's question, a permission prompt, a proposal, advice an Advisor left, and what a company improvement asks a yes for. `mesa bots needs` prints it, and the app opens it from the Bots section and the command palette. Each is answered where it is, as in the Bot's own panel, and the answer goes to the Bot that asked. The phone's bot Home counts the same things.
+Not: Inbox (news, with nothing to settle), a Bot's own Needs you group (the same things, of one Bot).
+
+## Pass
+
+A request one Bot gives another in its person's service (ADR-0068): `mesa bots pass`, from a Bot's session only, and only to the Bots the person picked in its settings (`passTo`, none at first). The other works on it in a Separate chat of its own, which has `botPass`, and what it says at the end comes back as the asker's next prompt, as a worker's report does. At most three Bots wait one for the other, none for itself, and a Bot passes 20 in 24 hours. `mesa bots passes` lists them.
+Not: Hand over (an Item changes owner), a Group's ask (read by all of the Group).
+
+## Chief of staff
+
+The Bot template that says each morning how the other Bots stand. It only reads, and sees the others through `mesa bots overview`: titles and states, never a chat or a memory. That needs the Bot's `overview` setting, which is off until the person turns it on.
+Not: Advisor (settles questions), a Group's lead.
+
 ## Thread session
 
 The session a Bot answers one Slack thread in (ADR-0040): one for each Bot, channel and thread, opened by the first Slack ask there and used by each later one. Its record has the `bot` and `slack` (`channel`, `thread`), kept through a handoff and a resume, and its name is `Slack: ` with who asked, never their words. It starts as the Home does, with a brief that says it is not the Home, and on a project it runs in the Bot's worktree without holding it. At most 3 of a Bot are awake at once: a thread that needs a place puts the one idle longest to sleep, or its ask waits. One not used for 3 days is closed, which is asleep: the next ask in the thread wakes it. The Slack connection's listener does both. One that cannot be reopened (its folder or transcript is gone, or its agent never took what it was last sent), or that is idle with no open worker and whose Bot has another project, agent, model, effort, permission mode, Skills or purpose since it started, is ended at the thread's next ask, which starts a new one; the answer to its proposal or gate then goes to the Home. In doubt it is kept. `mesa bots show` gives each session's `slack`, and `mesa slack asks --json` the `threadSession` of each ask. Pausing the Bot stops its turn, and removing the Bot ends it.

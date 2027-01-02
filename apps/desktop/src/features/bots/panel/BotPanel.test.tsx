@@ -47,6 +47,12 @@ test("a bot's chat opens with its panel, first in the switch by its name", async
   expect(first?.querySelector('[data-testid="bot-avatar"]')).not.toBeNull();
 });
 
+test('a separate chat opens with its panel too', async () => {
+  const chat = managedRow('eeeeeeee', { bot: 'scout', botChat: true, name: 'Tide sources' });
+  await show({ sessions: [home, chat], selected: 'eeeeeeee' });
+  expect(panel()).toBeDefined();
+});
+
 test("its worker's pane has the panel behind its key, and another session's has none", async () => {
   await show({ sessions: [home, worker], selected: 'bbbbbbbb' });
   expect(panel()).toBeUndefined();

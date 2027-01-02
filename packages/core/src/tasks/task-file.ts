@@ -31,6 +31,8 @@ const ItemActivitySchema = z.strictObject({
     'answered',
     'gate',
     'decided',
+    'comment',
+    'handed',
   ]),
   /** The session that did it, or `person`; none when Mesa found it out. */
   by: z.string().optional(),
@@ -44,6 +46,9 @@ const ItemActivitySchema = z.strictObject({
   recommend: z.string().optional(),
   url: z.string().optional(),
   link: z.string().optional(),
+  /** Of `handed`: the bot that had it, and the one that has it now; none for the person. */
+  fromBot: z.string().optional(),
+  bot: z.string().optional(),
   text: z.string().optional(),
 });
 export type ItemActivity = z.infer<typeof ItemActivitySchema>;
@@ -122,6 +127,8 @@ const TaskSchema = z.strictObject({
   confirmed: z.strictObject({ at: z.string(), text: z.string() }).optional(),
   unseen: z.strictObject({ count: z.number().int().positive(), run: z.string() }).optional(),
   snoozedUntil: z.string().optional(),
+  /** The person has it: none of its bot's sessions starts it. */
+  assignee: z.literal('person').optional(),
   fixes: z
     .array(
       z.strictObject({

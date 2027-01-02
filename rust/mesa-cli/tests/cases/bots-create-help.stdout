@@ -21,6 +21,7 @@ Flags:
   --sources <string>         Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel
   --channel <string>         Read a monitor template's alerts from this Slack channel through the agent
   --advisor-mode <string>    With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)
+  --overview <string>        true lets it see how your other bots stand, in titles and states (mesa bots overview); default: false
   --advises <string>         With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project
   --view <string>            With a ticket template, watch this saved view independently of the chat project
   --connect-later            With --template, make it though something it needs is not connected yet: its rules that are on start once it is

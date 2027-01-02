@@ -45,6 +45,10 @@ export type Bot = {
   pin?: number;
   /** Its notices stay unread in the Inbox with no banner, sound or phone push. */
   muted: boolean;
+  /** The person lets it see how their other bots stand, in titles and states. */
+  overview: boolean;
+  /** The bots it may pass a request to, by id. */
+  passTo: string[];
   /** The advisor it and its sessions ask and check with (CONTEXT.md, Advisor). */
   advisor?: string;
   /** What that advisor checks; both when it does not say. */

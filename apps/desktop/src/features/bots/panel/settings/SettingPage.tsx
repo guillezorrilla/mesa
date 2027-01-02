@@ -14,6 +14,7 @@ import { AppsPage } from './AppsPage';
 import { AskersPage } from './AskersPage';
 import type { SettingsWork } from './BotSettings';
 import { ModelPage } from './ModelPage';
+import { OthersPage } from './OthersPage';
 import { PermissionsPage } from './PermissionsPage';
 import { ProjectPage } from './ProjectPage';
 import type { SettingsPage } from './pages';
@@ -52,6 +53,7 @@ const PAGES: Record<
   workers: WorkersPage,
   budget: BudgetPage,
   advisor: AdvisorPage,
+  others: OthersPage,
   branch: BranchPage,
   sessions: SessionsPage,
   skills: SkillsPage,

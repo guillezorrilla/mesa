@@ -1,10 +1,12 @@
-//! `mesa bots items add|set|link|fix|fixes|close|reopen|confirm|unseen|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
+//! `mesa bots items add|set|link|fix|fixes|close|reopen|confirm|unseen|comment|hand|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
+mod comment;
 mod duplicate;
 pub(crate) mod findings;
 pub(crate) mod fix;
+pub(crate) mod hand;
 pub mod home_activity;
 pub(crate) mod outcome;
 mod recheck;
@@ -167,6 +169,8 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 recheck::unseen(&crew, item)
             })
         }
+        "bots items comment" => comment::comment(call),
+        "bots items hand" => hand::hand(call),
         // The rest is the person's only: bots/crew/guard.rs.
         "bots items check" => recheck::check(call),
         "bots items snooze" => edit(call, |item, _| {

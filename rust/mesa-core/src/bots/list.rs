@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bots::advisor::store as advice;
 use crate::bots::cost::Costs;
-use crate::bots::crew::Crew;
+use crate::bots::crew::{Crew, guard};
 use crate::bots::items::view::View;
 use crate::bots::proposals::store as proposals;
 use crate::bots::record::fields;
@@ -71,6 +71,14 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
             crate::bots::usage::week_usd(costs, crew, b["name"].as_str()?)
         })
         .collect();
+    // What another bot does is told to a bot only once the person lets it see that.
+    let crew = Crew::load(call).ok();
+    let sees = crew
+        .as_ref()
+        .is_none_or(|crew| guard::sees_others(crew, &bots));
+    let own = crew
+        .as_ref()
+        .and_then(|crew| crew.caller_bot().map(str::to_owned));
     let glances = match bots.is_empty() {
         true => None,
         false => glances(call, &bots),
@@ -147,7 +155,9 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
             if !advising[at].is_empty() {
                 bot["advising"] = json!(advising[at]);
             }
-            if let Some((needs, titles)) = glances.as_ref().and_then(|all| all.get(at)) {
+            let told = sees || own.as_deref() == bot["name"].as_str();
+            let glance = glances.as_ref().and_then(|all| all.get(at));
+            if let Some((needs, titles)) = glance.filter(|_| told) {
                 bot["needsYou"] = needs.clone();
                 bot["items"] = json!(titles);
             }

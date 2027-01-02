@@ -345,6 +345,13 @@ pub fn advisor_deny(agent: &str) -> Vec<String> {
     )
 }
 
+/// The deny rules of the sessions of a bot that leaves the merge to the person (bots/team).
+/// shortcut: what gets past an advisor's gets past these too.
+pub fn merge_deny(agent: &str) -> Vec<String> {
+    let mine = ["gh pr merge", "mesa merge", "mesa prs merge"];
+    deny(agent, &mine)
+}
+
 /// Claude Code's deny rules for the commands `prefixes` start and twg's writes to a pull request.
 fn deny(agent: &str, prefixes: &[&str]) -> Vec<String> {
     if agent != "claude" {

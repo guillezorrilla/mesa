@@ -464,7 +464,7 @@
 </ul>
 <p>Example: <code>mesa --profile restored backup restore --vault /tmp/restored-vault /tmp/backup.json</code></p>
 <h2 id="bots">bots</h2>
-<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--other-projects &lt;string&gt;] [--only-projects &lt;string&gt;] [--like &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
+<h3 id="mesa-bots-create"><code>mesa bots create [name] [--goal &lt;string&gt;] [--purpose &lt;string&gt;] [--project &lt;string&gt;] [--other-projects &lt;string&gt;] [--only-projects &lt;string&gt;] [--like &lt;string&gt;] [--avatar &lt;string&gt;] [--agent &lt;string&gt;] [--model &lt;string&gt;] [--effort &lt;string&gt;] [--template &lt;string&gt;] [--enable &lt;string&gt;] [--watch &lt;string&gt;] [--schedules &lt;string&gt;] [--update-tickets] [--sources &lt;string&gt;] [--channel &lt;string&gt;] [--advisor-mode &lt;string&gt;] [--overview &lt;string&gt;] [--advises &lt;string&gt;] [--view &lt;string&gt;] [--connect-later] [--dry-run]</code></h3>
 <p>Make a bot: a named agent with goals, a purpose and a memory of its own, kept in the vault note bots/&lt;name&gt;.md. Needs a name or a --goal, which then names it. With no --purpose its first chat sets it up: it asks for a goal, milestones and check-ins</p>
 <ul>
 <li><code>--goal &lt;string&gt;</code>: Its first standing goal, such as &quot;Keep the tests steady&quot;</li>
@@ -485,6 +485,7 @@
 <li><code>--sources &lt;string&gt;</code>: Replace the monitor sources with a JSON array of objects, each with source and optional scope, server or channel</li>
 <li><code>--channel &lt;string&gt;</code>: Read a monitor template's alerts from this Slack channel through the agent</li>
 <li><code>--advisor-mode &lt;string&gt;</code>: With --template advisor, choose questions (default), plans (also check plans), or lead (also coordinate workers and resolve conflicts)</li>
+<li><code>--overview &lt;string&gt;</code>: true lets it see how your other bots stand, in titles and states (mesa bots overview); default: false</li>
 <li><code>--advises &lt;string&gt;</code>: With --template advisor, advise this project (this), all projects (all), or a comma-separated list of projects. An empty value leaves assignment to each project</li>
 <li><code>--view &lt;string&gt;</code>: With a ticket template, watch this saved view independently of the chat project</li>
 <li><code>--connect-later</code>: With --template, make it though something it needs is not connected yet: its rules that are on start once it is</li>
@@ -577,9 +578,94 @@
 <li><code>--force</code>: Send it past a guardrail block</li>
 </ul>
 <p>Example: <code>mesa bots chats start scout &quot;Compare the two tide sources&quot; --title &quot;Tide sources&quot;</code></p>
-<h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt;</code></h3>
-<p>Close a separate chat: its agent quits and its history stays; mesa wake, or a message to it, opens it again. Refused in a turn or while a worker it started works. A person's command</p>
+<h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt; [more...]</code></h3>
+<p>Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command</p>
 <p>Example: <code>mesa bots chats close 3f9a1c2e</code></p>
+<h3 id="mesa-bots-send"><code>mesa bots send &lt;name&gt; &lt;task&gt; [--note &lt;string&gt;] [--site &lt;string&gt;] [--yes] [--force]</code></h3>
+<p>Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused</p>
+<ul>
+<li><code>--note &lt;string&gt;</code>: What you say about it</li>
+<li><code>--site &lt;string&gt;</code>: The Atlassian site, when the connection reaches several</li>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots send scout linear:ENG-123 --note &quot;Start with the tests&quot;</code></p>
+<h3 id="mesa-bots-groups"><code>mesa bots groups</code></h3>
+<p>The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its lead and whose turn runs. A person's command</p>
+<p>Example: <code>mesa bots groups</code></p>
+<h3 id="mesa-bots-groups-show"><code>mesa bots groups show &lt;group&gt; [--count &lt;string&gt;]</code></h3>
+<p>A group, by its name or id, or one of its chats by its id: its shared rules, the newest messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command</p>
+<ul>
+<li><code>--count &lt;string&gt;</code>: How many of the newest messages; default: 200</li>
+</ul>
+<p>Example: <code>mesa bots groups show &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-create"><code>mesa bots groups create &lt;name&gt; --members &lt;string&gt; [--lead &lt;string&gt;] [--rules &lt;string&gt;]</code></h3>
+<p>Put 2 to 5 bots in a group. They may ask each other there and hand each other their items, and nothing else of one opens to another. Nothing starts until you post. A person's command</p>
+<ul>
+<li><code>--members &lt;string&gt;</code> (required): The bots, a comma-separated list</li>
+<li><code>--lead &lt;string&gt;</code>: The bot that leads and gives the final answer; the first of them without it</li>
+<li><code>--rules &lt;string&gt;</code>: Rules every member gets at each turn, at most 2000 characters</li>
+</ul>
+<p>Example: <code>mesa bots groups create &quot;Launch crew&quot; --members scout,reef --lead scout</code></p>
+<h3 id="mesa-bots-groups-set"><code>mesa bots groups set &lt;group&gt; &lt;key&gt; &lt;value&gt;</code></h3>
+<p>Change a group's name, lead, members (a comma-separated list), rules (empty for none), budget (dollars a week all of them share, 0 for none) or replies (lead or everyone: who answers a post that names nobody). A person's command</p>
+<p>Example: <code>mesa bots groups set &quot;Launch crew&quot; lead reef</code></p>
+<h3 id="mesa-bots-needs"><code>mesa bots needs</code></h3>
+<p>List what waits on you from every bot, the oldest first: what its items ask, questions and permission prompts of its sessions, proposals and advice, each with what an answer needs (--json). A person's command</p>
+<p>Example: <code>mesa bots needs --json</code></p>
+<h3 id="mesa-bots-overview"><code>mesa bots overview [--since &lt;string&gt;]</code></h3>
+<p>Say how the bots stand: waiting on the person, stuck, working, paused or idle, with the titles of what waits, is stuck, is worked on and was done since a time. No chat and no memory of a bot is in it. From a bot's session it lists the others, once the person turned its overview setting on</p>
+<ul>
+<li><code>--since &lt;string&gt;</code>: What was done or failed since then: an ISO time or an age such as 24h, the default</li>
+</ul>
+<p>Example: <code>mesa bots overview --since 24h --json</code></p>
+<h3 id="mesa-bots-pass"><code>mesa bots pass &lt;name&gt; &lt;text&gt;</code></h3>
+<p>From a bot's session: pass a request to another bot that the person picked for it (mesa bots set &lt;name&gt; passTo &lt;bots&gt;). The other works on it in a separate chat, at its own cost, and its answer comes as the next prompt. At most 3 bots wait one for the other, and a bot passes 20 requests in 24 hours</p>
+<p>Example: <code>mesa bots pass reef &quot;Is the tide chart build fixed?&quot;</code></p>
+<h3 id="mesa-bots-passes"><code>mesa bots passes</code></h3>
+<p>List the requests bots passed to each other, the newest first, each with its state and its answer, and give each answer that waits to the bot that asked. A bot sees its own</p>
+<p>Example: <code>mesa bots passes --json</code></p>
+<h3 id="mesa-bots-groups-post"><code>mesa bots groups post &lt;group&gt; &lt;text&gt; [--to &lt;string&gt;]</code></h3>
+<p>Say something in a group: to its lead, to the bots you name or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command</p>
+<ul>
+<li><code>--to &lt;string&gt;</code>: Bots of the group, a comma-separated list, or everyone; without it who its replies setting says, the lead unless you changed it</li>
+</ul>
+<p>Example: <code>mesa bots groups post &quot;Launch crew&quot; &quot;Are we ready?&quot; --to everyone</code></p>
+<h3 id="mesa-bots-groups-stop"><code>mesa bots groups stop &lt;group&gt; [--bot &lt;string&gt;]</code></h3>
+<p>Stop every turn in a chat of a group, and what waits for one, or those of one bot, which the others go on without. A person's command</p>
+<ul>
+<li><code>--bot &lt;string&gt;</code>: Stop this bot alone</li>
+</ul>
+<p>Example: <code>mesa bots groups stop &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-chat"><code>mesa bots groups chat &lt;group&gt;</code></h3>
+<p>Start a new chat in a group: its bots begin there with nothing said before, and its other chats stay. Its id, such as g1~2, stands for the group in show, post and stop. A person's command</p>
+<p>Example: <code>mesa bots groups chat &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-go"><code>mesa bots groups go &lt;group&gt;</code></h3>
+<p>Start the turns that wait in a group; Mesa runs it by itself after a post and an answer</p>
+<p>Example: <code>mesa bots groups go &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-remove"><code>mesa bots groups remove &lt;group&gt;</code></h3>
+<p>Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command</p>
+<p>Example: <code>mesa bots groups remove &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-team-create"><code>mesa bots team create &lt;name&gt; [--project &lt;string&gt;] --budget &lt;string&gt; [--shared] [--kind &lt;string&gt;] [--without &lt;string&gt;] [--names &lt;string&gt;] [--agents &lt;string&gt;] [--dry-run]</code></h3>
+<p>Make a team of bots, on one project or any, and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer change no code, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command</p>
+<ul>
+<li><code>--project &lt;string&gt;</code>: The project the team works on; without it the team is in General and each item names its project</li>
+<li><code>--budget &lt;string&gt;</code> (required): Dollars the team may spend in a week, split evenly over its bots; 0 for no limit</li>
+<li><code>--shared</code>: Keep the budget as one that all of them share, not split</li>
+<li><code>--kind &lt;string&gt;</code>: dev (lead, developer, reviewer, tester, designer) or small (lead, developer, reviewer); default: dev</li>
+<li><code>--without &lt;string&gt;</code>: Roles to leave out, such as designer,tester; never the lead</li>
+<li><code>--names &lt;string&gt;</code>: Names other than the roles, such as developer=reef,reviewer=gull</li>
+<li><code>--agents &lt;string&gt;</code>: Agents other than your default one, with a model if you like, such as developer=codex,reviewer=claude:opus.</li>
+<li><code>--dry-run</code>: Print each bot with its agent, model, permission mode and limits, and make nothing</li>
+</ul>
+<p>Example: <code>mesa bots team create &quot;Tide team&quot; --project lantern-cove --budget 50 --kind small --dry-run</code></p>
+<h3 id="mesa-bots-team-remove"><code>mesa bots team remove &lt;group&gt; [--stop] [--dry-run]</code></h3>
+<p>Remove a team: its group and the bots it was made with that are still in it. Their vault notes stay. A person's command</p>
+<ul>
+<li><code>--stop</code>: Stop their sessions first; without it a team with one that has not ended stays whole</li>
+<li><code>--dry-run</code>: Print what would be removed, and the sessions that have not ended</li>
+</ul>
+<p>Example: <code>mesa bots team remove &quot;Tide team&quot; --stop</code></p>
 <h3 id="mesa-bots-pins"><code>mesa bots pins [names...] [--none]</code></h3>
 <p>The pinned bots, which come first in every list of them. With names, pin these in this order and no others</p>
 <ul>
@@ -825,10 +911,11 @@
 <li><code>--was &lt;string&gt;</code>: The whole line as it was read: refused when another stands there now</li>
 </ul>
 <p>Example: <code>mesa bots forget scout 2</code></p>
-<h3 id="mesa-bots-items"><code>mesa bots items &lt;name&gt; [--all]</code></h3>
+<h3 id="mesa-bots-items"><code>mesa bots items &lt;name&gt; [--all] [--search &lt;string&gt;]</code></h3>
 <p>The work a bot owns, as numbered items in five groups: needs you (an open gate or question, or a worker waiting on a prompt), in progress, findings, planned and closed (newest first, the last 12)</p>
 <ul>
 <li><code>--all</code>: Every closed item, not only the last 12</li>
+<li><code>--search &lt;string&gt;</code>: Only the items with each of these words in their number, title or texts, every closed one included</li>
 </ul>
 <p>Example: <code>mesa bots items scout</code></p>
 <h3 id="mesa-bots-items-add"><code>mesa bots items add &lt;name&gt; &lt;title&gt; --done &lt;string&gt; [--deps &lt;string&gt;] [--next &lt;string&gt;]</code></h3>
@@ -880,6 +967,23 @@
 <h3 id="mesa-bots-items-unseen"><code>mesa bots items unseen &lt;id&gt;</code></h3>
 <p>Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone</p>
 <p>Example: <code>mesa bots items unseen 41</code></p>
+<h3 id="mesa-bots-items-comment"><code>mesa bots items comment &lt;id&gt; &lt;text&gt; [--yes] [--force]</code></h3>
+<p>Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept</p>
+<ul>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots items comment 41 &quot;Use metres in the table too&quot;</code></p>
+<h3 id="mesa-bots-items-hand"><code>mesa bots items hand &lt;id&gt; [--to &lt;string&gt;] [--person] [--note &lt;string&gt;] [--yes] [--force]</code></h3>
+<p>Hand an open item over to another bot, which is woken, or to the person. Its links, comments and history stay; a worker on it goes on under the bot that started it, and its report settles the item and is passed on. A bot hands its items to the person</p>
+<ul>
+<li><code>--to &lt;string&gt;</code>: The bot that takes it</li>
+<li><code>--person</code>: The person takes it; no session of the bot starts it then</li>
+<li><code>--note &lt;string&gt;</code>: What whoever takes it should know</li>
+<li><code>--yes</code>: Send it when the guardrail would ask first</li>
+<li><code>--force</code>: Send it past a guardrail block</li>
+</ul>
+<p>Example: <code>mesa bots items hand 41 --to reef --note &quot;The chart is yours&quot;</code></p>
 <h3 id="mesa-bots-items-check"><code>mesa bots items check &lt;id&gt;</code></h3>
 <p>Ask the bot to check one open finding now, without waiting for its schedule; it answers in its Home and confirms or closes the finding. A person's command</p>
 <p>Example: <code>mesa bots items check 41</code></p>

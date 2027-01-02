@@ -18,6 +18,7 @@ export const PAGE_TITLES = {
   connectors: 'Connectors',
   apps: 'Apps',
   askers: 'Who can ask',
+  others: 'Other bots',
   skills: 'Skills',
   notifications: 'Notifications',
 } as const;

@@ -1,6 +1,7 @@
 //! `mesa bots items` and `mesa bots items show`: a bot's items as the person reads them, by what
 //! each needs, and one with everything that happened to it.
 
+pub(crate) mod group;
 pub(crate) mod home;
 
 use std::process::ExitCode;
@@ -93,6 +94,7 @@ impl View {
         let gates = self.gates.iter();
         let gates = gates.filter(|g| g["task"] == item["id"] && g.get("resolvedAt").is_none());
         let mut needs: Vec<Value> = gates.map(|g| json!({"kind": "gate", "gate": g})).collect();
+        needs.extend(items::hand::need(item));
         if !item["worker"].is_string() {
             return needs;
         }
@@ -146,7 +148,7 @@ impl View {
             "workers": self.workers(item), "needs": needs, "createdAt": item["createdAt"],
             "unread": activity::unread(item)});
         for key in [
-            "reason", "outcome", "follows", "worker", "nextStep", "itemKind",
+            "reason", "outcome", "follows", "worker", "nextStep", "itemKind", "assignee",
         ] {
             if let Some(value) = item.get(key) {
                 row[key] = value.clone();
@@ -220,6 +222,9 @@ fn line(row: &Value) -> String {
     if let Some(missed) = row["unconfirmed"].as_u64() {
         line.push_str(&format!("  (not seen by the last {missed} checks)"));
     }
+    if items::hand::is_persons(row) {
+        line.push_str("  (the person's)");
+    }
     if let Some(why) = row["waiting"]["reason"].as_str() {
         line.push_str(&format!("  ({why})"));
     }
@@ -292,7 +297,11 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
     let graph = items::graph(&bot);
     let view = View::load(call, |t| t["graph"] == graph)?;
-    let mut rows: Vec<Value> = view.items(&graph).map(|t| view.row(t)).collect();
+    let words = call.values.value("search").map(str::to_lowercase);
+    let words: Option<Vec<&str>> = words.as_deref().map(|w| w.split_whitespace().collect());
+    let found = |t: &&Value| words.as_deref().is_none_or(|words| matches(t, words));
+    let own = view.items(&graph).filter(found);
+    let mut rows: Vec<Value> = own.map(|t| view.row(t)).collect();
     let mut data = json!({"bot": bot["name"]});
     let mut lines = Vec::new();
     for (group, said) in GROUPS {
@@ -303,7 +312,7 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
                 let at = r["closedAt"].as_str().unwrap_or_default().to_owned();
                 std::cmp::Reverse((at, r["number"].as_u64()))
             });
-            if !call.values.given("all") {
+            if !call.values.given("all") && words.is_none() {
                 of.truncate(CLOSED);
             }
             data["closedCount"] = json!(count);
@@ -318,16 +327,50 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         data[group] = json!(of);
     }
     if lines.is_empty() {
-        lines.push("no items".to_owned());
+        lines.push(
+            if words.is_some() {
+                "no item has those words"
+            } else {
+                "no items"
+            }
+            .to_owned(),
+        );
     }
     Ok(say_data(call.json, &data, &lines.join("\n")))
 }
 
-/// The item `id` as a command that changed it answers.
-pub(crate) fn said(call: &Call, id: &str) -> Result<ExitCode, Failure> {
+/// Whether `item` has each of `words`, in small letters, in its number, its title or its texts.
+fn matches(item: &Value, words: &[&str]) -> bool {
+    let links = item["links"].as_array().into_iter().flatten();
+    let entries = activity::entries(item).iter();
+    let texts = ["title", "doneMeans", "nextStep", "reason"].map(|key| &item[key]);
+    let texts = texts.into_iter().chain(links.map(|l| &l["url"]));
+    let said = entries.flat_map(|e| [&e["text"], &e["option"]]);
+    let mut all = items::label(item);
+    for text in texts.chain(said).filter_map(Value::as_str) {
+        all.push('\n');
+        all.push_str(&text.to_lowercase());
+    }
+    words.iter().all(|word| all.contains(word))
+}
+
+/// The item `id` as a command that changed it answers, and its line.
+pub(super) fn row_of(call: &Call, id: &str) -> Result<(Value, String), Failure> {
     let view = View::load(call, |t| t["id"] == id)?;
     let row = view.row(&view.tasks[items::position(&view.tasks, id)?]);
-    Ok(say_data(call.json, &row, &line(&row)))
+    let line = line(&row);
+    Ok((row, line))
+}
+
+pub(crate) fn said(call: &Call, id: &str) -> Result<ExitCode, Failure> {
+    let (row, line) = row_of(call, id)?;
+    Ok(say_data(call.json, &row, &line))
+}
+
+/// What the item `id` waits on the person for.
+pub(super) fn needs_of(call: &Call, id: &str) -> Result<Vec<Value>, Failure> {
+    let view = View::load(call, |t| t["id"] == id)?;
+    Ok(view.needs(&view.tasks[items::position(&view.tasks, id)?]))
 }
 
 pub(crate) fn show(call: &Call) -> Result<ExitCode, Failure> {

@@ -120,6 +120,33 @@ fn a_closed_chat_opens_again_with_its_conversation() {
 }
 
 #[test]
+fn several_chats_close_at_once_each_on_its_own() {
+    let live = with_claude();
+    chat(&live);
+    let (boats, log) = (
+        begun(&live, "Count the boats"),
+        begun(&live, "Read the log"),
+    );
+    hook(&live, &log, "UserPromptSubmit");
+    let args = ["bots", "chats", "close", &boats, &log, "--json"];
+    let (status, out, _) = live.run(&args, "", &[]);
+    assert_eq!(status, Some(2), "{out}");
+    let items = serde_json::from_str::<Value>(&out).unwrap()["data"]["items"].clone();
+    assert_eq!(
+        (&items[0]["session"], &items[0]["ok"]),
+        (&json!(boats), &json!(true))
+    );
+    assert!(
+        items[1]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("in a turn")
+    );
+    assert_eq!(standing(&live, &boats), "closed");
+    assert_eq!(standing(&live, &log), "open");
+}
+
+#[test]
 fn a_chats_work_is_the_bots_and_comes_back_to_it() {
     let live = with_claude();
     let (home, _) = chat(&live);

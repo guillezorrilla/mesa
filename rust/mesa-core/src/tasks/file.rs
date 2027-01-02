@@ -529,6 +529,8 @@ fn schema() -> S {
             ])),
         ),
         ("snoozedUntil", opt(Time)),
+        // The person has it: none of its bot's sessions starts it (bots/items/hand.rs).
+        ("assignee", opt(Enum(&["person"]))),
         ("activity", opt(activity::schema())),
         ("seen", opt(int(0.0, 9_007_199_254_740_991.0))),
         (

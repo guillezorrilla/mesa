@@ -71,7 +71,7 @@ export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
                   </span>
                 ))}
               </p>
-              {said && <p className="break-words text-xs">{said}</p>}
+              {said && <p className="whitespace-pre-wrap break-words text-xs">{said}</p>}
             </div>
             <time
               dateTime={entry.at}

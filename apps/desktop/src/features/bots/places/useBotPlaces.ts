@@ -1,4 +1,4 @@
-import type { Bot, Config } from '@mesa/core';
+import type { Bot, Config, GroupRow } from '@mesa/core';
 import { DEFAULT_SHORTCUTS } from '@mesa/core/browser';
 import { useRef, useState } from 'react';
 import { type CommandState, useRun } from '@/lib/calls/useCommand';
@@ -23,6 +23,7 @@ const foldedOf = (kept: string | undefined): string[] => {
  */
 export function useBotPlaces(
   bots: readonly Bot[],
+  groups: readonly Pick<GroupRow, 'team' | 'members'>[],
   read: Pick<CommandState<Bot[]>, 'mutate' | 'refresh'>,
   config: Pick<CommandState<Config>, 'data' | 'refreshEverywhere'>,
 ) {
@@ -32,7 +33,10 @@ export function useBotPlaces(
   const saving = useRef({ last: Promise.resolve(), asked: 0 });
   const byProject = picked ?? config.data?.sidebar?.botsByProject ?? false;
   const folded = foldedOf(kept);
-  const order = botOrder(bots, byProject, folded);
+  // A team's bots are under it, but for one that is pinned.
+  const teamed = new Set(groups.flatMap(({ team, members }) => (team ? members : [])));
+  const own = bots.filter(({ name, pin }) => pin !== undefined || !teamed.has(name));
+  const order = botOrder(own, byProject, folded);
   return {
     byProject,
     order,

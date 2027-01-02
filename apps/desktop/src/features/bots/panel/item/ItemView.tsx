@@ -10,9 +10,11 @@ import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
 import type { OpenRun } from '../ChatsTab';
 import type { BotWork } from '../useBotWork';
+import { CommentBox } from './CommentBox';
 import { DiscardFinding } from './DiscardFinding';
 import { FindingNews } from './FindingNews';
 import { FindingStep } from './FindingStep';
+import { HandOver } from './HandOver';
 import { ItemAsk } from './ItemAsk';
 import { ItemHeader } from './ItemHeader';
 import { ItemLinks } from './ItemLinks';
@@ -30,12 +32,15 @@ export function ItemView(props: {
   work: BotWork;
   id: string;
   onRun?: OpenRun;
+  /** What Back goes to, when that is not the bot's panel. */
+  back?: string;
   onBack: () => void;
 }) {
   const { bots, work, id } = props;
   const { data: item, error, refresh } = useCommand('bots.item', { id });
   const call = useCall();
   const [discarding, setDiscarding] = useState(false);
+  const [handing, setHanding] = useState(false);
   useSessionEvents(() => void refresh());
   // Seen once shown, and again when something new happened while it shows.
   const see = useEffectEvent(async () => {
@@ -62,7 +67,7 @@ export function ItemView(props: {
           onClick={props.onBack}
         >
           <ArrowLeft aria-hidden />
-          <span className="truncate">Back to {botLabel(work.bot.name)}</span>
+          <span className="truncate">Back to {props.back ?? botLabel(work.bot.name)}</span>
         </Button>
         <Button
           size="sm"
@@ -92,7 +97,12 @@ export function ItemView(props: {
               item={item}
               work={work}
               state={
-                <StateMenu item={item} actions={actions} onDiscard={() => setDiscarding(true)} />
+                <StateMenu
+                  item={item}
+                  actions={actions}
+                  onDiscard={() => setDiscarding(true)}
+                  onHand={() => setHanding(true)}
+                />
               }
             />
             <FindingNews item={item} />
@@ -128,6 +138,15 @@ export function ItemView(props: {
               onDone={both.refresh}
             />
           )}
+          {handing && (
+            <HandOver
+              bots={bots}
+              work={work}
+              item={item}
+              onClose={() => setHanding(false)}
+              onDone={both.refresh}
+            />
+          )}
           {item.needs.length > 0 && (
             <section
               aria-label="Needs you"
@@ -138,6 +157,11 @@ export function ItemView(props: {
               ))}
             </section>
           )}
+          {/* A question and a gate have their own box, which answers them. */}
+          {item.group !== 'closed' &&
+            !item.needs.some(({ kind }) => kind === 'gate' || kind === 'question') && (
+              <CommentBox work={both} id={id} />
+            )}
         </>
       )}
     </div>

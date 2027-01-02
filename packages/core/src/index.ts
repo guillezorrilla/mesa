@@ -35,13 +35,25 @@ export type {
   BotWait,
 } from './bots/bots.js';
 export type {
+  BotGroup,
+  GroupChat,
+  GroupDetail,
+  GroupEntry,
+  GroupItem,
+  GroupMessage,
+  GroupRow,
+  GroupTurn,
+} from './bots/groups.js';
+export type {
   BotFixes,
   BotItem,
   BotItemDetail,
   BotItems,
   FindingFix,
   FindingOutcome,
+  ItemCommented,
   ItemGroup,
+  ItemHanded,
   ItemNeed,
 } from './bots/items.js';
 export type { BotLook, LookEvery, LookSuggestion } from './bots/look.js';
@@ -52,6 +64,7 @@ export type {
   MemoryLine,
   MemoryTook,
 } from './bots/memory.js';
+export type { PersonNeed } from './bots/needs.js';
 export type { BotProposal, ProposalKind } from './bots/proposals.js';
 export type {
   BotDashboard,
@@ -61,8 +74,10 @@ export type {
   BotImportPlan,
   BotReport,
   BotUsage,
+  ChatsClosed,
   DashboardVersion,
 } from './bots/records.js';
+export type { BotTeam, TeamMember } from './bots/team.js';
 export type {
   BotNeed,
   BotSuggestion,

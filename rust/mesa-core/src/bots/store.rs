@@ -51,8 +51,12 @@ fn schema() -> S {
         ("showInSessions", opt(Bool)),
         // Its place among the pinned ones (bots/pins.rs).
         ("pin", opt(PosInt)),
+        // One of a team, whose work only the person merges (bots/team).
         // Its notices make no banner, sound or phone push (notifications/muted.rs).
         ("muted", opt(Bool)),
+        // Whether it may see how the person's other bots stand, and by id those it may pass work to.
+        ("overview", opt(Bool)),
+        ("passTo", opt(List(Box::new(line())))),
         // Its advisor and what that checks, both when it does not say; and of an advisor, the most
         // lines it signs off without the person (bots/advisor/).
         ("advisor", opt(line())),
@@ -103,7 +107,13 @@ fn paused() -> S {
         ("what", Enum(&["turn", "worker"])),
         ("task", opt(text())),
     ]);
-    let message = obj(vec![("text", text()), ("from", opt(text())), ("at", Time)]);
+    let message = obj(vec![
+        ("text", text()),
+        ("from", opt(text())),
+        // The separate chat it is for; none for the Home.
+        ("to", opt(text())),
+        ("at", Time),
+    ]);
     obj(vec![
         ("at", Time),
         (

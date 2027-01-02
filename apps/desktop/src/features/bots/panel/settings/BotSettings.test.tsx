@@ -36,7 +36,9 @@ async function show(bot: Bot = scout, check: object = {}, answers: Answers = {})
           detail = {
             ...detail,
             [words[at] as keyof BotDetail]:
-              words[at] === 'advises' ? words[at + 1]?.split(',') : words[at + 1],
+              words[at] === 'advises' || words[at] === 'passTo'
+                ? words[at + 1]?.split(',')
+                : words[at + 1],
           };
         return envelope({ ...detail, changes: [], widens: [], receipt: null, ...check });
       },
@@ -308,4 +310,23 @@ test('text typed while the one before it is being saved stays, and its Escape st
   await press(field(), 'Escape');
   expect(field().value).toBe('Watches the tide.');
   expect(document.activeElement).toBe(field());
+});
+
+test('what it may do with the other bots is off until the person turns it on', async () => {
+  const { saved } = await show(
+    scout,
+    {},
+    { 'bots list': () => envelope([scout, testBot('reef'), testBot('gull')]) },
+  );
+  await click(named('Settings'));
+  expect(button('Other bots', panel())?.textContent).toBe('Other botsNothing');
+  await click(button('Other bots', panel()));
+  await click(document.getElementById('bot-overview') as HTMLElement);
+  await settled();
+  await click(document.getElementById('bot-pass-bot-reef') as HTMLElement);
+  await settled();
+  expect(saved()).toEqual([
+    ['--', 'scout', 'overview', 'true'],
+    ['--', 'scout', 'passTo', 'bot-reef'],
+  ]);
 });

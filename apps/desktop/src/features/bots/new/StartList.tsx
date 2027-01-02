@@ -1,4 +1,4 @@
-import { Building2, PencilLine, Sparkles } from 'lucide-react';
+import { Building2, PencilLine, Sparkles, Users } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
@@ -8,7 +8,7 @@ import { BotAvatar } from '../avatar/BotAvatar';
 import { type Choice, FIRST, type NewBot } from './useNewBot';
 
 /** New bot's left column: From scratch, From my sessions with what was found there, From the company, then the templates by group. */
-export function StartList({ bot }: { bot: NewBot }) {
+export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) {
   const { choice, templates, suggestions, broken, company } = bot;
   const entry = (to: Choice, icon: ReactNode, label: string, extra?: ReactNode) => {
     const id = 'id' in to ? to.id : undefined;
@@ -54,6 +54,14 @@ export function StartList({ bot }: { bot: NewBot }) {
           ))}
         </ul>
       )}
+      <button
+        type="button"
+        data-testid="new-bot-team"
+        onClick={onTeam}
+        className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80"
+      >
+        <Users aria-hidden className={glyph} /> A team
+      </button>
       {company.bots.length > 0 &&
         entry(
           { kind: 'company' },

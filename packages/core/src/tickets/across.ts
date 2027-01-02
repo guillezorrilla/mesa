@@ -40,8 +40,8 @@ export type ListedTicket = ProviderTicket & {
   epic: TicketGroup | null;
   /** GitHub's milestone, when in one. */
   milestone?: TicketGroup;
-  /** The live sessions started from it; a null state did not read. */
-  sessions: { id: string; project: string; state: SessionState | null }[];
+  /** The live sessions started from it, and a bot's chats it was given in; a null state did not read. */
+  sessions: { id: string; project: string; bot?: string; state: SessionState | null }[];
 };
 
 /** Why a tracker lists nothing, or not everything; the others still list. */

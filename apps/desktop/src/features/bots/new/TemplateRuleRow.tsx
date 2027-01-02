@@ -57,6 +57,9 @@ export function TemplateRuleRow({
         <label htmlFor={id} className="block">
           <Muted size="xs">{note}</Muted>
         </label>
+        {rule.optional && when === 'cron' && (
+          <Muted size="xs">Schedule shows what it costs a week once it has run.</Muted>
+        )}
         {rule.monitor && schedule && (
           <Muted size="xs">
             {turnEstimate(

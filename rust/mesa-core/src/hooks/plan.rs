@@ -203,6 +203,9 @@ pub(crate) fn plan(
                         &line["payload"]["last_assistant_message"],
                     );
                     if let Some(reply) = reply.filter(|r| claims_done(r))
+                        // Its words are posted already, and a second answer would be too.
+                        && turned.get("botGroup").is_none()
+                        && turned.get("botPass").is_none()
                         && model(&config) != "none"
                     {
                         plan.done = Some((turned.clone(), reply));

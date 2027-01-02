@@ -10,6 +10,8 @@ import { OpenSessionDraft, type SessionDraft } from '@/features/api/sessionDraft
 import type { StudioWindow } from '@/features/api/window/useStudioWindow';
 import { AutomationsScreen } from '@/features/automations/AutomationsScreen';
 import { BackupScreen } from '@/features/backup/BackupScreen';
+import { GroupScreen } from '@/features/bots/groups/GroupScreen';
+import { NeedsYouScreen } from '@/features/bots/needs/NeedsYouScreen';
 import { CompanyGuideScreen } from '@/features/company/guide/CompanyGuideScreen';
 import { DoctorScreen } from '@/features/doctor/DoctorScreen';
 import type { FileRequest } from '@/features/files/quick/useQuickOpen';
@@ -104,7 +106,11 @@ export function WorkspaceMain(props: {
   return (
     <main
       className={
-        sessionView || view.kind === 'api' || isReviews(view) || view.kind === 'tasks'
+        sessionView ||
+        view.kind === 'api' ||
+        isReviews(view) ||
+        view.kind === 'tasks' ||
+        view.kind === 'bot-group'
           ? 'min-w-0 flex-1 overflow-hidden'
           : logsView
             ? 'flex min-w-0 flex-1 overflow-hidden'
@@ -254,6 +260,14 @@ export function WorkspaceMain(props: {
           projects={projects.data ?? []}
           sessions={props.sessions}
           onSession={(id) => navigate({ kind: 'session', id })}
+        />
+      )}
+      {view.kind === 'needs-you' && <NeedsYouScreen />}
+      {view.kind === 'bot-group' && (
+        <GroupScreen
+          key={`${view.id} ${view.settings ?? ''}`}
+          id={view.id}
+          settings={view.settings}
         />
       )}
       {view.kind === 'office' && (

@@ -794,7 +794,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
         effort: o.effort,
         reads: reads.as_deref(),
     };
-    let deny = crate::bots::advisor::link::deny(&agent, bot, o.review.as_ref());
+    let deny = crate::bots::advisor::link::deny(call, &agent, bot, o.review.as_ref());
     let command = |id: &str, goal: Option<&str>, dirs: &[String]| {
         agents::start_command(
             &agent,
@@ -911,6 +911,7 @@ fn opened_for(call: &Call, config: Value, o: &Open, bot: Option<&Value>) -> Opti
     if let Some(thread) = o.slack {
         fields.insert(thread.key.into(), thread.at.clone());
         fields.insert("name".into(), json!(thread.name));
+        fields.extend(thread.also.clone());
     }
     if let Some(reads) = &reads {
         fields.insert("reads".into(), json!(reads));

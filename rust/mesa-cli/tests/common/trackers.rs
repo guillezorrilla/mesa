@@ -149,9 +149,11 @@ fn answer(path: &str, query: &str) -> Option<Value> {
         json!([{"id": "summary", "name": "Summary"}, {"id": "customfield_10020", "name": "Sprint",
             "schema": {"custom": "com.pyxis.greenhopper.jira:gh-sprint"}}])
     } else if has("/issue/HBR-1/comment") {
-        json!({"id": "1"})
+        json!({"id": "1", "comments": [], "total": 0})
     } else if has("/issue/HBR-1/transitions") {
         json!({})
+    } else if has("/issue/HBR-1?") && !has("/issue/HBR-1?fields=status") {
+        jira_issue("HBR-1", json!([]), Value::Null)
     } else if has("/issue/HBR-1?fields=status") {
         // A transition's id is not its status's.
         let to = |id: &str, name: &str, category: &str| {
