@@ -7,11 +7,27 @@ export function visibleBots(bots: OnMac<PhoneBot>[], filter: RowFilter) {
   return bots.filter((bot) => !filter.mac || filter.mac === bot.mac);
 }
 
-/** A gate id can be the same on two Macs. Keep the pairing on every hop, including Home chat. */
+/** An item's page, on what it asks: its gate `need`, where that is the one that was opened. */
+export const itemTarget = (mac: string, item: string, need?: string) =>
+  ({
+    pathname: '/agents/bots/items/[item]',
+    params: { mac, item, ...(need ? { need } : {}) },
+  }) as const;
+
+/**
+ * Where a row opens: an item's page, and from a Mac with no item pages its gate or its session. A gate
+ * id can be the same on two Macs. Keep the pairing on every hop, including Home chat.
+ */
 export function botTarget(
   mac: string,
-  { gate, session }: Pick<PhoneBot['needs'][number], 'gate' | 'session'>,
+  {
+    id,
+    number,
+    gate,
+    session,
+  }: Partial<Pick<PhoneBot['needs'][number], 'id' | 'number' | 'gate' | 'session'>>,
 ) {
+  if (id && number !== undefined) return itemTarget(mac, id);
   if (gate) return { pathname: '/agents/gates/[id]', params: { mac, id: gate } } as const;
   if (session) return { pathname: '/agents/[id]', params: { mac, id: session } } as const;
 }

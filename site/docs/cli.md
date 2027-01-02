@@ -1417,10 +1417,11 @@ Note that a check read an open finding's source and did not see it, with no proo
 
 Example: `mesa bots items unseen 41`
 
-### `mesa bots items comment <id> <text> [--yes] [--force]`
+### `mesa bots items comment <id> <text> [--answers <string>] [--yes] [--force]`
 
 Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept
 
+- `--answers <string>`: Only as the answer to this gate or question of the item, by its id, refused once it is settled; none for a comment that answers nothing, refused while the item asks something
 - `--yes`: Send it when the guardrail would ask first
 - `--force`: Send it past a guardrail block
 

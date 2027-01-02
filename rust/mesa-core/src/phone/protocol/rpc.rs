@@ -1,4 +1,4 @@
-//! packages/core/src/phone/protocol/rpc.ts `phoneCall` and the calls of changes.ts, crew.ts,
+//! packages/core/src/phone/protocol/rpc.ts `phoneCall` and the calls of bots.ts, changes.ts, crew.ts,
 //! inbox.ts, usage.ts, pushes.ts, steer.ts, prs.ts, terminal.ts, steps.ts and start.ts: which calls
 //! a phone's request may name, checked as zod's discriminated union checks them. A request whose
 //! call does not check is no message (openMessage's `unreadable`), so it is never answered.
@@ -30,6 +30,8 @@ const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 const REPLIES: F = F::Int(1.0, 20.0);
 const NUMBER: F = F::Int(1.0, MAX_SAFE);
 const TEXT_MAX: usize = 20_000;
+/// bots.ts `key`: names one send, so the same one asked again is not done again.
+const KEY: F = F::Str(16, 64);
 
 /// (field, schema, optional)
 type Fields = &'static [(&'static str, F, bool)];
@@ -111,6 +113,41 @@ const CALLS: &[(&str, Fields)] = &[
     ),
     ("crew", ID),
     ("bots", NONE),
+    ("bot-chats", &[("bot", ANY, false)]),
+    ("bot-item", ID),
+    (
+        "bot-start",
+        &[
+            ("bot", ANY, false),
+            ("text", F::Str(1, TEXT_MAX), false),
+            ("separate", F::Bool, false),
+            ("yes", F::Bool, true),
+            ("key", KEY, false),
+        ],
+    ),
+    (
+        "bot-answer",
+        &[
+            ("id", ANY, false),
+            ("need", SOME, false),
+            ("text", F::Str(1, 4000), false),
+            ("yes", F::Bool, true),
+            ("key", KEY, false),
+        ],
+    ),
+    (
+        "bot-comment",
+        &[
+            ("id", ANY, false),
+            ("text", F::Str(1, 4000), false),
+            ("yes", F::Bool, true),
+            ("key", KEY, false),
+        ],
+    ),
+    (
+        "bot-pause",
+        &[("bot", ANY, false), ("paused", F::Bool, false)],
+    ),
     ("gates", NONE),
     ("gate", ID),
     ("resolve", &[("id", ANY, false), ("option", ANY, false)]),
@@ -453,6 +490,51 @@ mod tests {
         assert_eq!(call(&turn).unwrap(), turn);
         turn["extraImages"] = json!(["b", "c", "d", "e"]);
         assert!(call(&turn).is_none());
+    }
+
+    #[test]
+    fn a_bot_call_is_only_what_its_name_allows() {
+        let key = "k".repeat(16);
+        let start = json!({"method": "bot-start", "bot": "b1", "text": "Hi", "separate": false, "key": key});
+        assert_eq!(call(&start).unwrap(), start);
+        let with = |of: &Value, field: &str, value: Value| {
+            let mut ask = of.clone();
+            ask[field] = value;
+            call(&ask)
+        };
+        // No way past a guardrail block, or to stop a bot's workers, is the phone's.
+        assert!(
+            with(&start, "force", json!(true))
+                .unwrap()
+                .get("force")
+                .is_none()
+        );
+        assert!(with(&start, "text", json!("")).is_none());
+        assert!(with(&start, "text", json!("x".repeat(20_001))).is_none());
+        assert!(with(&start, "key", json!("short")).is_none());
+        let comment = json!({"method": "bot-comment", "id": "t1", "text": "Hi", "key": key});
+        assert_eq!(call(&comment).unwrap(), comment);
+        assert!(with(&comment, "text", json!("x".repeat(4_001))).is_none());
+        let answer =
+            json!({"method": "bot-answer", "id": "t1", "need": "g1", "text": "Yes", "key": key});
+        assert_eq!(call(&answer).unwrap(), answer);
+        assert!(with(&answer, "need", json!("")).is_none());
+        let pause = json!({"method": "bot-pause", "bot": "b1", "paused": true});
+        let workers = with(&pause, "stopWorkers", json!(true)).unwrap();
+        assert_eq!(workers, pause);
+        for (of, field) in [
+            (&start, "key"),
+            (&comment, "key"),
+            (&answer, "key"),
+            (&pause, "paused"),
+        ] {
+            let mut ask = of.clone();
+            ask.as_object_mut().unwrap().remove(field);
+            assert!(call(&ask).is_none(), "{ask}");
+        }
+        for name in ["bot-remove", "bot-set", "bot-create", "bot-hand"] {
+            assert!(with(&start, "method", json!(name)).is_none());
+        }
     }
 
     #[test]

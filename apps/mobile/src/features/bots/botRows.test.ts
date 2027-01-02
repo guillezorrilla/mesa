@@ -39,5 +39,11 @@ test('a bot and every Home target keep their Mac even when two Macs reuse ids', 
     params: { mac, id: 'home0001' },
   });
   expect(botTarget(mac, { session: null })).toBeUndefined();
-  expect(tabBarHidden(['agents', 'bots', '[bot]'])).toBe(true);
+  // A Mac with item pages gives the item's number, which comes before its gate and its session.
+  expect(botTarget(mac, { ...bot.needs[0], number: 4 })).toEqual({
+    pathname: '/agents/bots/items/[item]',
+    params: { mac, item: 't1' },
+  });
+  for (const screen of ['[bot]', 'chat/[bot]', 'items/[item]'])
+    expect(tabBarHidden(`agents/bots/${screen}`.split('/'))).toBe(true);
 });

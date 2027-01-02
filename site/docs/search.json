@@ -807,7 +807,7 @@
   {
     "title": "Mesa for iPhone / Work away from your desk",
     "href": "/docs/iphone#work-away-from-your-desk",
-    "text": "Work away from your desk Open Agents and filter by project, Mac or unread status. Select a session under Needs you to read the question and answer it. Check the exact command before allowing it. Send a follow-up, add a note to a changed line or review checks in Work. Open Usage for estimated costs and plan limits. The connection is encrypted end to end. On the same network or over Tailscale the phone can connect directly. If updates stop, check that the paired Mac is awake and online."
+    "text": "Work away from your desk Open Agents and filter by project, Mac or unread status. Select a session under Needs you to read the question and answer it. Check the exact command before allowing it. Send a follow-up, add a note to a changed line or review checks in Work. Open Usage for estimated costs and plan limits. Open a bot under Agents to start or continue a chat with it, or to pause it. Open one of its items to read its history, answer its question or write a comment. What you type is kept until your Mac has it. The connection is encrypted end to end. On the same network or over Tailscale the phone can connect directly. If updates stop, check that the paired Mac is awake and online."
   },
   {
     "title": "Remote machines",
@@ -2087,7 +2087,7 @@
   {
     "title": "CLI reference / mesa bots items comment",
     "href": "/docs/cli#mesa-bots-items-comment",
-    "text": "mesa bots items comment <id> <text> [--yes] [--force] Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept --yes: Send it when the guardrail would ask first --force: Send it past a guardrail block Example: mesa bots items comment 41 \"Use metres in the table too\""
+    "text": "mesa bots items comment <id> <text> [--answers <string>] [--yes] [--force] Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept --answers <string>: Only as the answer to this gate or question of the item, by its id, refused once it is settled; none for a comment that answers nothing, refused while the item asks something --yes: Send it when the guardrail would ask first --force: Send it past a guardrail block Example: mesa bots items comment 41 \"Use metres in the table too\""
   },
   {
     "title": "CLI reference / mesa bots items hand",

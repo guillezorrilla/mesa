@@ -140,11 +140,17 @@ fn gates(call: &Call) -> Result<Value, String> {
     let gates: Vec<Value> = open_gates(call)?
         .iter()
         .map(|g| {
-            let named = tasks.iter().find(|t| t["id"] == g["task"]).map(title);
-            phone_gate(
+            let task = tasks.iter().find(|t| t["id"] == g["task"]);
+            let named = task.map(title);
+            let mut gate = phone_gate(
                 g,
                 &named.unwrap_or_else(|| g["task"].as_str().unwrap_or_default().to_owned()),
-            )
+            );
+            // A bot's item has a page of its own there.
+            if let Some(item) = task.filter(|t| crate::tasks::activity::is_item(t)) {
+                gate["item"] = item["id"].clone();
+            }
+            gate
         })
         .collect();
     Ok(json!({"gates": gates}))
