@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
+use crate::automations::triggers::limits::{self, LIMITS};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::sessions::record::store::GENERAL_PROJECT;
@@ -28,7 +29,7 @@ pub(crate) const TRIGGERS: &[(&str, &[&str], &[&str])] = &[
     ("cron", &["cron"], &["cron"]),
     ("file", &["file"], &["file"]),
     ("state", &["state"], &["state"]),
-    ("pr", &["pr", "again"], &["pr"]),
+    ("pr", &["pr", "again", "author", "label", "into"], &["pr"]),
     ("ticket", &["view", "savedView", "changes"], &[]),
     // A bot asked on a ticket or a pull request (bots/asks), never in this file.
     ("asked", &[], &[]),
@@ -154,6 +155,7 @@ pub(crate) fn valid(call: &Call, input: &Value) -> Result<Value, Failure> {
     if let Some(view) = rule["view"].as_str() {
         followed_view(call, project, view)?;
     }
+    limits::checked(call, &rule, project)?;
     Ok(rule)
 }
 
@@ -316,12 +318,12 @@ fn followed_view(call: &Call, project: &str, view: &str) -> Result<(), Failure> 
     Err(Failure::new("usage", message))
 }
 
-/// A rule on a merge or a release that was off looks first again: what landed meanwhile is no news.
+/// A rule on a merge, a release or a conflict that was off looks first again: what came meanwhile is no news.
 fn turned_on(call: &Call, was: &Value, rule: &Value) -> Result<(), Failure> {
-    let landed = LANDED.iter().any(|event| rule["pr"] == *event);
+    let again = rule["pr"] == "conflicted" || LANDED.iter().any(|event| rule["pr"] == *event);
     let file = crate::profile::context::path_of(call, "automationState");
     let file = Path::new(&file);
-    if !landed || was["enabled"] == true || rule["enabled"] != true || !file.exists() {
+    if !again || was["enabled"] == true || rule["enabled"] != true || !file.exists() {
         return Ok(());
     }
     let key = crate::automations::tick::observation_key(rule);
@@ -452,6 +454,7 @@ pub const PR_EVENTS: &[&str] = &[
     "review-asked",
     "review",
     "comment",
+    "conflicted",
     "merged",
     "released",
 ];
@@ -504,6 +507,9 @@ pub(crate) fn rule_schema() -> S {
                 "again takes up to six hours after the event, 1 to 72, the soonest first: 2,8,24",
             )),
         ),
+        ("author", opt(trimmed(255))),
+        ("label", opt(trimmed(255))),
+        ("into", opt(trimmed(255))),
         ("view", opt(trimmed(60))),
         ("savedView", opt(trimmed(60))),
         ("changes", opt(trimmed(200))),
@@ -576,6 +582,12 @@ fn details(rule: &Value) -> Vec<(&'static str, String)> {
     }
     if rule.get("again").is_some() && !LANDED.iter().any(|event| rule["pr"] == *event) {
         issues.push(("again", "again goes with pr: merged or released".into()));
+    }
+    for key in LIMITS {
+        if rule["pr"] == "released" && rule.get(key).is_some() {
+            let message = format!("{key} goes with a pull request, which a release or tag is not");
+            issues.push((key, message));
+        }
     }
     if rule.get("savedView").is_some() && rule.get("view").is_some() {
         issues.push((

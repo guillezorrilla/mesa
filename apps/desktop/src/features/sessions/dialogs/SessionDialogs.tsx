@@ -1,4 +1,7 @@
 import type { Agent, GuardrailCheck, ManagedRow, SessionImage, TreeRow } from '@mesa/core';
+import { sessionTitle } from '@mesa/core/browser';
+import { SendToBotDialog } from '@/features/bots/send/SendToBotDialog';
+import { useBotsContext } from '@/features/bots/useBots';
 import type { Company } from '@/features/organization/company';
 import type { ChatSubmission } from '../selected/prompt/useSessionPrompt';
 import { ShareDialog } from '../share/ShareDialog';
@@ -31,7 +34,8 @@ export type OpenDialog =
         | 'share'
         | 'stop-descendants'
         | 'remove-descendants'
-        | 'worker';
+        | 'worker'
+        | 'bot';
       row: ManagedRow;
     }
   /** Archive one session, or several confirmed together. */
@@ -82,8 +86,20 @@ export function SessionDialogs({
   ) => void;
   onClose: () => void;
 }) {
+  const bots = useBotsContext();
   return (
     <>
+      {dialog?.kind === 'bot' && bots && (
+        <SendToBotDialog
+          bots={bots}
+          given={{
+            task: `session:${dialog.row.id}`,
+            called: sessionTitle(dialog.row),
+            work: true,
+          }}
+          onClose={onClose}
+        />
+      )}
       {dialog?.kind === 'terminal-model' && dialog.row.agent !== 'terminal' && (
         <TerminalModelDialog
           agent={dialog.row.agent}

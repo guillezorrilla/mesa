@@ -241,6 +241,14 @@
 <h3 id="mesa-automations-add"><code>mesa automations add &lt;definition&gt;</code></h3>
 <p>Add one rule supplied as YAML or JSON; rule management does not install the scheduler</p>
 <p>Example: <code>mesa automations add &quot;{name: refresh-docs, project: lantern-cove, when: cron, cron: '*/2 * * * *', run: refresh, guardrail: ask}&quot;</code></p>
+<h3 id="mesa-automations-pulls"><code>mesa automations pulls &lt;project&gt; [--author &lt;string&gt;] [--label &lt;string&gt;] [--into &lt;string&gt;]</code></h3>
+<p>Count the open pull requests of a project that a rule limited by author, label or target branch would match, with the authors, labels and branches there are</p>
+<ul>
+<li><code>--author &lt;string&gt;</code>: Who opened it</li>
+<li><code>--label &lt;string&gt;</code>: A label on it; Bitbucket has none</li>
+<li><code>--into &lt;string&gt;</code>: The branch it goes into</li>
+</ul>
+<p>Example: <code>mesa automations pulls lantern-cove --label urgent</code></p>
 <h3 id="mesa-automations-edit"><code>mesa automations edit &lt;name&gt; &lt;definition&gt;</code></h3>
 <p>Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again</p>
 <p>Example: <code>mesa automations edit refresh-docs &quot;{name: refresh-docs, project: lantern-cove, when: cron, cron: '0 9 * * 1-5', run: refresh, guardrail: ask}&quot;</code></p>
@@ -581,11 +589,13 @@
 <h3 id="mesa-bots-chats-close"><code>mesa bots chats close &lt;session&gt; [more...]</code></h3>
 <p>Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command</p>
 <p>Example: <code>mesa bots chats close 3f9a1c2e</code></p>
-<h3 id="mesa-bots-send"><code>mesa bots send &lt;name&gt; &lt;task&gt; [--note &lt;string&gt;] [--site &lt;string&gt;] [--yes] [--force]</code></h3>
-<p>Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused</p>
+<h3 id="mesa-bots-send"><code>mesa bots send &lt;name&gt; &lt;task&gt; [--note &lt;string&gt;] [--site &lt;string&gt;] [--preview] [--stop &lt;string&gt;] [--yes] [--force]</code></h3>
+<p>Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. Or hand it work in progress, session:&lt;id&gt; or a worktree's full path: the chat takes over the folder with its uncommitted changes, and the session that had it is stopped. A person's command; refused while the bot is paused</p>
 <ul>
 <li><code>--note &lt;string&gt;</code>: What you say about it</li>
 <li><code>--site &lt;string&gt;</code>: The Atlassian site, when the connection reaches several</li>
+<li><code>--preview</code>: With a session or a worktree: only say what the bot would get, its branch, folder, uncommitted changes and conversation, and which sessions would stop</li>
+<li><code>--stop &lt;string&gt;</code>: The sessions to stop that work in that folder or wait for you, a comma-separated list; an idle one is stopped without it</li>
 <li><code>--yes</code>: Send it when the guardrail would ask first</li>
 <li><code>--force</code>: Send it past a guardrail block</li>
 </ul>

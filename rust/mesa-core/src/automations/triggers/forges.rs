@@ -8,6 +8,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::automations::triggers::landed;
+use crate::automations::triggers::limits;
 use crate::automations::triggers::project_read::ProjectRead;
 use crate::cli::dispatch::Call;
 use crate::pr_events::scan::{Check, FAILED, authored, link_or, view_of};
@@ -57,7 +58,8 @@ pub fn forges(call: &Call, enabled: &[&Value]) -> Option<Vec<Forge>> {
                     let mut rules = enabled.iter();
                     rules.any(|r| r[key] == value && r["project"] == project)
                 };
-                let (state, read) = read(path, has("when", "asked"), &|event| has("pr", event));
+                let (state, read) =
+                    read(call, path, has("when", "asked"), &|event| has("pr", event));
                 Forge {
                     project,
                     state,
@@ -76,8 +78,9 @@ pub(crate) fn forge_of(path: Option<&str>) -> Option<(&'static str, String)> {
 
 /// One project's forge state and, when its CLI is ready and answers, its pull requests: with the
 /// comments of those `asked` about, and the events that take a read of their own when a rule `waits` for
-/// them: the reviews asked of me, the merges and the releases.
+/// them: the reviews asked of me, Bitbucket's conflicts, the merges and the releases.
 fn read(
+    call: &Call,
     path: Option<&str>,
     asked: bool,
     waits: &dyn Fn(&str) -> bool,
@@ -101,8 +104,13 @@ fn read(
             let asked = review_asked(provider, &repo, &pulls.events)?;
             pulls.events.extend(asked);
         }
-        for what in ["merged", "released"].into_iter().filter(|e| waits(e)) {
+        for what in ["conflicted", "merged", "released"] {
+            // GitHub's list says itself which conflict.
+            if !waits(what) || (what == "conflicted" && provider == "github") {
+                continue;
+            }
             let read = match what {
+                "conflicted" => conflicted_on_bitbucket(call, &repo, &pulls.events),
                 "merged" => landed::merged(provider, &repo),
                 _ => landed::released(provider, &repo, path.unwrap_or_default()),
             };
@@ -146,13 +154,43 @@ fn review_asked(provider: &str, repo: &str, opened: &[Value]) -> Result<Vec<Valu
     Ok(opened
         .iter()
         .filter(|e| e["event"] == "opened" && waits(&e["pr"]))
-        .map(|e| {
-            let mut e = e.clone();
-            e["event"] = json!("review-asked");
-            let id = e["id"].as_str().unwrap_or_default();
-            e["id"] = json!(id.replacen("opened", "review-asked", 1));
-            e
-        })
+        .map(|e| renamed(e, "review-asked"))
+        .collect())
+}
+
+/// The event `kind` of the pull request that `opened` is of.
+fn renamed(opened: &Value, kind: &str) -> Value {
+    let mut e = opened.clone();
+    e["event"] = json!(kind);
+    let id = e["id"].as_str().unwrap_or_default();
+    e["id"] = json!(id.replacen("opened", kind, 1));
+    e
+}
+
+/// The event of the pull request that `opened` is of when it `conflicts`, or when its host does not know
+/// yet: that one is `unsure`, and starts nothing.
+fn conflicted(opened: &Value, conflicts: Option<bool>) -> Option<Value> {
+    if conflicts == Some(false) {
+        return None;
+    }
+    let mut e = renamed(opened, "conflicted");
+    if conflicts.is_none() {
+        e["unsure"] = json!(true);
+    }
+    Some(e)
+}
+
+/// The conflicts among the pull requests of `events`, each asked of Bitbucket by itself.
+fn conflicted_on_bitbucket(
+    call: &Call,
+    repo: &str,
+    events: &[Value],
+) -> Result<Vec<Value>, &'static str> {
+    let known = crate::prs::list::conflicts(call, repo)?;
+    let of = |e: &Value| known.iter().find(|(n, _)| e["pr"].as_f64() == Some(*n));
+    let opened = events.iter().filter(|e| e["event"] == "opened");
+    Ok(opened
+        .filter_map(|e| conflicted(e, of(e).map(|(_, conflicts)| *conflicts)))
         .collect())
 }
 
@@ -179,14 +217,25 @@ pub(super) const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isC
 
 /// gh's open pull requests with their checks, reviews and comments, in one call.
 fn github(repo: &str) -> Result<Pulls, &'static str> {
+    let fields = format!("{FIELDS},mergeable,author,labels,baseRefName");
     let args = [
-        "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS,
+        "pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", &fields,
     ];
     let ran = crate::code::programs::gh(repo, &args, 30).ok_or("timeout")?;
     let raw = crate::prs::reach::failure::json_of(ran).map_err(|(reason, _)| reason)?;
     let mut pulls = Pulls::default();
     for pr in raw.as_array().ok_or("invalid-data")? {
-        pulls.events.extend(github_events(pr)?);
+        let mut events = github_events(pr)?;
+        let conflicts = match pr["mergeable"].as_str() {
+            Some("CONFLICTING") => Some(true),
+            Some("MERGEABLE") => Some(false),
+            _ => None,
+        };
+        let conflict = events
+            .first()
+            .and_then(|opened| conflicted(opened, conflicts));
+        events.extend(conflict);
+        pulls.events.extend(limited(events, "github", pr));
         let comments = pr["comments"].as_array().into_iter().flatten();
         let said = comments.filter_map(github_comment);
         pulls
@@ -194,6 +243,15 @@ fn github(repo: &str) -> Result<Pulls, &'static str> {
             .extend(said.filter_map(|c| on_pr(pr, "number", pr["url"].as_str()?, c)));
     }
     Ok(pulls)
+}
+
+/// `events` of `pr`, each with what a rule can limit it by.
+fn limited(mut events: Vec<Value>, provider: &str, pr: &Value) -> Vec<Value> {
+    let pull = limits::facts(provider, pr);
+    for e in &mut events {
+        e["pull"] = pull.clone();
+    }
+    events
 }
 
 /// `comment` on the pull request `pr`, whose number is its `number`.
@@ -313,9 +371,8 @@ fn bitbucket(repo: &str, asked: bool) -> Result<Pulls, &'static str> {
             return Err("failed");
         }
         for pr in &prs {
-            pulls
-                .events
-                .extend(bitbucket_events(pr).ok_or("invalid-data")?);
+            let events = bitbucket_events(pr).ok_or("invalid-data")?;
+            pulls.events.extend(limited(events, "bitbucket", pr));
             let Some(me) = &me else { continue };
             let url = pr["links"]["html"]["href"].as_str().unwrap_or_default();
             let comments = pr["_comments"].as_array().into_iter().flatten();
@@ -352,12 +409,15 @@ fn bitbucket_comment(c: &Value, me: &str) -> Option<Comment> {
     })
 }
 
+/// Whether the Bitbucket pull request `pr` comes from a fork.
+pub(super) fn from_bitbucket_fork(pr: &Value) -> bool {
+    let repo = |side: &str| pr[side]["repository"]["full_name"].as_str();
+    matches!((repo("source"), repo("destination")), (Some(from), Some(to)) if from != to)
+}
+
 /// One Bitbucket pull request's events; none for a fork's.
 fn bitbucket_events(pr: &Value) -> Option<Vec<Value>> {
-    let repo = |side: &str| pr[side]["repository"]["full_name"].as_str();
-    if let (Some(from), Some(to)) = (repo("source"), repo("destination"))
-        && from != to
-    {
+    if from_bitbucket_fork(pr) {
         return Some(Vec::new());
     }
     events_on_bitbucket(pr)

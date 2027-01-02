@@ -12,7 +12,7 @@ export type { SessionModel } from './agents/launch-flags.js';
 export type { Agent, AgentCapabilityReport } from './agents/names.js';
 export type { AgentModels, AgentModelsReport } from './agents/offered-models.js';
 export type { AuditStatus } from './audit/status.js';
-export type { AutomationRule, ListedAutomation } from './automations/schema.js';
+export type { AutomationRule, ListedAutomation, OpenPulls } from './automations/schema.js';
 export type { AutomationStatus } from './automations/service.js';
 export type { AutomationRun } from './automations/state.js';
 export type { Advice, AdvisorCheck } from './bots/advice.js';
@@ -76,6 +76,7 @@ export type {
   BotUsage,
   ChatsClosed,
   DashboardVersion,
+  HandedWork,
 } from './bots/records.js';
 export type { BotTeam, TeamMember } from './bots/team.js';
 export type {
