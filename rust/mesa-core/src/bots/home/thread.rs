@@ -21,6 +21,14 @@ pub(crate) struct Thread {
     pub name: String,
     /// What else its record keeps, such as the ticket it is about.
     pub also: Map<String, Value>,
+    /// Where it runs, when not in the bot's own worktree: work the person handed over (work.rs).
+    pub folder: Option<Folder>,
+}
+
+/// A worktree a chat holds, and the project it is of.
+pub(crate) struct Folder {
+    pub project: String,
+    pub worktree: Value,
 }
 
 impl Thread {
@@ -31,6 +39,7 @@ impl Thread {
             at: json!(true),
             name: String::new(),
             also: Map::new(),
+            folder: None,
         }
     }
 }

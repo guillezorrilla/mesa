@@ -78,6 +78,18 @@ test('a pull request rule reads as its event in its project', () => {
   expect(rule('merged')).toBe(
     'When a pull request merges in lantern-cove, open a session, asks first',
   );
+  expect(rule('conflicted')).toBe(
+    'When a pull request in lantern-cove gets conflicts, open a session, asks first',
+  );
+  const limited = { author: 'rosa', label: 'urgent', into: 'main' };
+  const opened = { ...base, when: 'pr', pr: 'opened', run: 'refresh', guardrail: 'ask' } as const;
+  expect(describeAutomation({ ...opened, ...limited })).toBe(
+    'When a pull request opens in lantern-cove (by rosa, labelled urgent, into main), refresh sources, asks first',
+  );
+  expect(AutomationRuleSchema.safeParse({ ...opened, ...limited }).success).toBe(true);
+  expect(AutomationRuleSchema.safeParse({ ...opened, pr: 'released', into: 'main' }).success).toBe(
+    false,
+  );
   const again = { ...base, when: 'pr', run: 'open', goal: 'g', guardrail: 'ask' } as const;
   expect(describeAutomation({ ...again, pr: 'released', again: '2,8,24' })).toBe(
     'When lantern-cove has a new release or tag, and again 2, 8 and 24 hours later, open a session, asks first',

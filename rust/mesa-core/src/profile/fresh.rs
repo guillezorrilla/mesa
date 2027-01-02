@@ -227,7 +227,7 @@ pub(crate) fn when_words(rule: &Value) -> String {
         "file" => format!("When {} changes", s("file")),
         "asked" => format!("When someone asks {}", s("bot")),
         "once" => "Once".to_owned(),
-        "pr" => pr_words(s("pr"), s("project")) + &again_words(s("again")),
+        "pr" => pr_words(s("pr"), s("project")) + &limit_words(rule) + &again_words(s("again")),
         "ticket" if rule.get("changes").is_some() => {
             format!("{} if tickets changed", cron_words(s("changes")))
         }
@@ -247,9 +247,23 @@ fn pr_words(event: &str, project: &str) -> String {
         "checks-passed" => format!("When the checks of a pull request in {project} pass"),
         "review-asked" => format!("When a pull request in {project} asks for your review"),
         "review" => format!("When a pull request in {project} gets a review"),
+        "conflicted" => format!("When a pull request in {project} gets conflicts"),
         "merged" => format!("When a pull request merges in {project}"),
         "released" => format!("When {project} has a new release or tag"),
         _ => format!("When a pull request in {project} gets a comment"),
+    }
+}
+
+/// describe.ts `limitWords`: the pull requests a rule is limited to, in words.
+fn limit_words(rule: &Value) -> String {
+    let limits = [("author", "by"), ("label", "labelled"), ("into", "into")];
+    let limits = limits.iter().filter_map(|(key, word)| {
+        let limit = rule[key].as_str()?;
+        Some(format!("{word} {limit}"))
+    });
+    match limits.collect::<Vec<_>>().join(", ") {
+        none if none.is_empty() => none,
+        limits => format!(" ({limits})"),
     }
 }
 

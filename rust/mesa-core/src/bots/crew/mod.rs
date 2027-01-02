@@ -187,9 +187,10 @@ impl Crew {
                 && r["agent"] != "terminal"
                 // A review's worktree is on the branch of the pull request it reads.
                 && r.get("review").is_none()
-                // A Slack thread, a check or a separate chat only borrows its bot's branch.
+                // A Slack thread, a check or a separate chat only borrows its bot's branch, unless the
+                // person handed it a worktree.
                 && !is_check(r)
-                && !is_separate(r)
+                && !(is_separate(r) && r["worktree"].is_null())
                 && r.get("slack").is_none()
         };
         let mut found: Vec<&Value> = self.records().filter(on).collect();

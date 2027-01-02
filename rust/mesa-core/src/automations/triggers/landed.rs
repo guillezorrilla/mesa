@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::automations::triggers::forges::{PrRef, event};
+use crate::automations::triggers::limits;
 use crate::prs::reach::bitbucket::twg;
 use crate::prs::reach::github::{at, gh_graphql, nodes, repo_vars};
 use crate::shared::formats::https_url::https_url;
@@ -22,7 +23,7 @@ pub(super) fn recent(at: &str) -> bool {
 /// the project now. It names no branch, as that one is done with.
 /// shortcut: the 100 pull requests changed last; page the read if a project merges more between two ticks.
 pub(super) fn merged(provider: &str, repo: &str) -> Result<Vec<Value>, &'static str> {
-    const MERGED: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: MERGED, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number url mergedAt baseRefName } } } }";
+    const MERGED: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: MERGED, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number url mergedAt baseRefName author { login } labels(first: 50) { nodes { name } } } } } }";
     let why = |(reason, _)| reason;
     let (raw, [number, url, into, when]) = if provider == "github" {
         let (owner, name) = repo_vars(repo);
@@ -65,6 +66,7 @@ pub(super) fn merged(provider: &str, repo: &str) -> Result<Vec<Value>, &'static 
         };
         let mut e = event("merged", &on, String::new(), url.clone());
         e.insert("when".into(), json!(when));
+        e.insert("pull".into(), limits::facts(provider, pr));
         if let Some(into) = text(into).and_then(|b| crate::shared::text::untrusted::short(b, 160)) {
             e.insert("into".into(), json!(into));
         }
