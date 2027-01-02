@@ -1,4 +1,5 @@
 import type { HandedWork } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { FactList } from '@/components/lists/FactList';
 import { Notice } from '@/components/status/Notice';
 import { CutStartText } from '@/components/text/CutStartText';
@@ -15,7 +16,7 @@ export function HandedWorkFacts({ work }: { work: HandedWork }) {
   const more = work.changed - named.length;
   const changes = work.changed > 0 && (
     <>
-      {work.changed === 1 ? '1 file, not committed' : `${work.changed} files, not committed`}
+      {counted(work.changed, 'file')}, not committed
       {named.map((path) => (
         <CutStartText key={path} text={path} className="block text-muted-foreground" />
       ))}

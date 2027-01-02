@@ -1,5 +1,6 @@
 import type { ChatActivity, ChatItem } from '@mesa/core';
-import { type ChatEntry, type RunHeader, telling } from './entryWords';
+import { telling } from '@mesa/core/browser';
+import type { ChatEntry, RunHeader } from './entryWords';
 
 /** A row of a bot's Home chat. */
 export type HomeRow =

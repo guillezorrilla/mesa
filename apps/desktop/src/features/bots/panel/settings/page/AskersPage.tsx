@@ -5,7 +5,7 @@ import { useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../../../botName';
 import { AskersField } from '../../connectors/AskersField';
 import { SlackAskersField } from '../../connectors/slack/SlackAskersField';
-import type { SettingsWork } from '../BotSettings';
+import type { SettingsWork } from '../settingsWork';
 
 /** Who can ask the bot, in each place that it can be asked in. */
 export function AskersPage(props: { work: SettingsWork; onConnectors: () => void }) {

@@ -1,5 +1,5 @@
 import type { MachineMovePart, MachineMoveStep } from '@mesa/core';
-import { listed } from '@/features/profile/move/moveWords';
+import { andList } from '@mesa/core/browser';
 import type { MachineMoveChoice } from '@/lib/client/mesa/machineMoves';
 
 /** A key as an id of its own: a project's name may hold a space, and another an underscore there. */
@@ -65,5 +65,5 @@ export const projectsLine = ({ projects }: Pick<MachineMoveChoice, 'projects'>) 
 /** What to sign in to again there, in a sentence. */
 export const connectLine = (name: string, connect: readonly string[]) =>
   connect.length
-    ? `To connect again on ${name}: ${listed(connect)}.`
+    ? `To connect again on ${name}: ${andList(connect)}.`
     : `${name} has sign-ins of its own.`;

@@ -3,7 +3,6 @@ import { PRESETS, upperFirst } from '@mesa/core/browser';
 import { CalendarCheck, CalendarDays, CalendarRange, HeartPulse } from 'lucide-react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { describeTiming, timingOf } from '@/features/automations/rules/timing';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useAct } from '@/lib/calls/useAct';
@@ -11,8 +10,11 @@ import { useRun } from '@/lib/calls/useCommand';
 import type { CallArgs, CommandName } from '@/lib/client';
 import { EVERY } from '../runWords';
 import { WakeRow } from './WakeRow';
+import { WakeSelect } from './WakeSelect';
 
-const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map(
+  (day) => [day, `${upperFirst(day)}s`] as const,
+);
 
 /**
  * How the bot works on its goals by itself: its Heartbeat with its interval, and its daily, weekly
@@ -75,22 +77,13 @@ export function ProactiveRows({
           onSwitch={(on) => change('bots.heartbeat', { name, on })}
           control={
             wakes(heartbeat) && (
-              <NativeSelect
-                size="sm"
-                aria-label="Heartbeat interval"
-                className="h-7 py-0 text-xs"
+              <WakeSelect
+                label="Heartbeat interval"
+                options={EVERY}
                 value={heartbeat.every ?? '1h'}
                 disabled={disabled}
-                onChange={({ target }) =>
-                  change('bots.heartbeat', { name, on: true, every: target.value })
-                }
-              >
-                {EVERY.map(([every, label]) => (
-                  <NativeSelectOption key={every} value={every}>
-                    {label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onChange={(every) => change('bots.heartbeat', { name, on: true, every })}
+              />
             )
           }
         />
@@ -116,22 +109,13 @@ export function ProactiveRows({
           control={
             wakes(weekly) &&
             (!weeklyRule || /^0 9 \* \* [0-6]$/.test(weeklyRule.cron ?? '')) && (
-              <NativeSelect
-                size="sm"
-                aria-label="Weekly check-in day"
-                className="h-7 py-0 text-xs"
+              <WakeSelect
+                label="Weekly check-in day"
+                options={WEEKDAYS}
                 value={weekly.weekday ?? 'monday'}
                 disabled={disabled}
-                onChange={({ target }) =>
-                  change('bots.checkin', { name, preset: 'weekly', value: target.value })
-                }
-              >
-                {WEEKDAYS.map((day) => (
-                  <NativeSelectOption key={day} value={day}>
-                    {upperFirst(day)}s
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onChange={(value) => change('bots.checkin', { name, preset: 'weekly', value })}
+              />
             )
           }
         />

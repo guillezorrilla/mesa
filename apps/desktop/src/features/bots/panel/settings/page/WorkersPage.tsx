@@ -5,7 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { botLabel } from '../../../botName';
 import { ModelFields } from '../../../edit/ModelFields';
 import { SettingLine, WidenWarning } from '../../../edit/SettingLine';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** Whether the bot leaves code to workers, what those run on, and how many may run at once. */
 export function WorkersPage({ work, draft }: PageProps) {

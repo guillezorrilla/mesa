@@ -1,5 +1,6 @@
 import type { Advice, BotImprovements, BotItems, BotProposal, Question } from '@mesa/core';
 import type { BotSession } from '../useBots';
+import { openItems } from './home/homeGroups';
 
 /** How long a settled proposal stays, for its Undo or Ask again. */
 const SETTLED_MS = 24 * 60 * 60_000;
@@ -20,8 +21,7 @@ export function openWaits(of: {
 }) {
   const items = of.items?.needsYou ?? [];
   // What one put aside asks is its own too, and waits with it.
-  const open = of.items && [items, of.items.inProgress, of.items.findings ?? [], of.items.planned];
-  const needs = (open ?? []).flat().flatMap((item) => item.needs);
+  const needs = of.items ? openItems(of.items).flatMap((item) => item.needs) : [];
   const prompts = of.waiting.filter(
     (row) => !needs.some((need) => need.kind === 'prompt' && need.session === row.id),
   );

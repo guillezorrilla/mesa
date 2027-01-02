@@ -1,12 +1,10 @@
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
 import { ArrowLeft, House, Link } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { useCall, useCommand } from '@/lib/calls/useCommand';
-import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { cn } from '@/lib/utils';
 import { botLabel } from '../../botName';
@@ -30,6 +28,7 @@ import { CommentBox } from './talk/CommentBox';
 import { ItemAsk } from './talk/ItemAsk';
 import { Timeline } from './talk/Timeline';
 import { useCommentKept } from './talk/useItemComment';
+import { useItem } from './useItem';
 
 /** One item in the place of the panel's lists, with the way back and to the ones beside it. */
 export function ItemView(props: {
@@ -103,28 +102,14 @@ export function ItemView(props: {
  * pinned under that.
  */
 function ItemBody({ bots, work, id }: { bots: Bots; work: BotWork; id: string }) {
-  const { data: item, error, refresh } = useCommand('bots.item', { id });
-  const call = useCall();
+  const { item, error, refresh } = useItem(id, work.refresh);
   const [discarding, setDiscarding] = useState(false);
   const [handing, setHanding] = useState(false);
   /** The end that waits for a word on the open gate. */
   const [ending, setEnding] = useState<string>();
-  useSessionEvents(() => void refresh());
-  // Seen once shown, and again when something new happened while it shows.
-  const see = useEffectEvent(async () => {
-    const seen = await call('bots.itemSeen', { id });
-    if (seen.ok) await Promise.all([refresh(), work.refresh()]);
-  });
-  const unread = item?.unread;
-  useEffect(() => {
-    if (unread) void see();
-  }, [unread]);
-  const both = {
-    ...work,
-    refresh: async () => void (await Promise.all([refresh(), work.refresh()])),
-  };
+  const both = { ...work, refresh };
   const commentKept = useCommentKept(id);
-  const actions = useItemActions(work.bot, id, both.refresh);
+  const actions = useItemActions(work.bot, id, refresh);
   // A question and a gate have their own box, which answers them.
   const asks = item?.needs.some(({ kind }) => kind === 'gate' || kind === 'question');
   const findings = work.items?.findings?.filter((each) => each.id !== item?.id) ?? [];
@@ -195,7 +180,7 @@ function ItemBody({ bots, work, id }: { bots: Bots; work: BotWork; id: string })
           item={item}
           others={findings}
           onClose={() => setDiscarding(false)}
-          onDone={both.refresh}
+          onDone={refresh}
         />
       )}
       {handing && (
@@ -204,7 +189,7 @@ function ItemBody({ bots, work, id }: { bots: Bots; work: BotWork; id: string })
           work={work}
           item={item}
           onClose={() => setHanding(false)}
-          onDone={both.refresh}
+          onDone={refresh}
         />
       )}
       {item.needs.length > 0 && (

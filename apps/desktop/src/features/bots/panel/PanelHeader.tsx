@@ -1,9 +1,10 @@
 import type { ItemGroup } from '@mesa/core';
-import { ListFilter, MoreHorizontal, Search, Settings, SquareCheck } from 'lucide-react';
+import { nextAt } from '@mesa/core/browser';
+import { MoreHorizontal, Search, Settings, SquareCheck } from 'lucide-react';
+import { FilterMenu } from '@/components/controls/FilterMenu';
 import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -15,7 +16,6 @@ import { botActivity, needsYou } from '../botActivity';
 import { botLabel } from '../botName';
 import { BotMenuItems } from '../sidebar/BotMenuItems';
 import type { Bots } from '../useBots';
-import { nextAt } from '../when';
 import { HOME_GROUPS } from './home/homeGroups';
 import { nextRun } from './runWords';
 import type { BotWork } from './useBotWork';
@@ -56,24 +56,12 @@ export function PanelHeader(props: {
       <div className="flex shrink-0 items-center">
         <IconButton label="Find an item" icon={Search} onClick={props.onSearch} />
         {only && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton label="Filter groups" icon={ListFilter} active={only.length > 0} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {HOME_GROUPS.map(([group, name]) => (
-                <DropdownMenuCheckboxItem
-                  key={group}
-                  checked={only.includes(group)}
-                  onCheckedChange={(on) =>
-                    props.onOnly(on ? [...only, group] : only.filter((each) => each !== group))
-                  }
-                >
-                  {name}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FilterMenu
+            label="Filter groups"
+            options={HOME_GROUPS}
+            only={only}
+            onOnly={props.onOnly}
+          />
         )}
         {props.onSelect && (
           <IconButton label="Select items" icon={SquareCheck} onClick={props.onSelect} />

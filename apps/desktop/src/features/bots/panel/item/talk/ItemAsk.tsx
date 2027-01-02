@@ -1,6 +1,5 @@
 import type { ItemNeed } from '@mesa/core';
-import { crewTitle } from '@mesa/core/browser';
-import { clock } from '@/lib/time/clock';
+import { clock, crewTitle } from '@mesa/core/browser';
 import { BotAvatar } from '../../../avatar/BotAvatar';
 import { botLabel } from '../../../botName';
 import { NeedAnswer } from '../../home/needs/NeedAnswer';

@@ -7,7 +7,7 @@ import { useListening } from './useListening';
 /** How long a sent message may go without the agent at work before it listens again. */
 const NO_TURN_MS = 30_000;
 
-export type HandsFreePhase = 'blocked' | 'speaking' | 'waiting' | 'held' | 'listening';
+type HandsFreePhase = 'blocked' | 'speaking' | 'waiting' | 'held' | 'listening';
 
 /**
  * A conversation by voice: it listens, sends after a pause, and once the reply was read listens

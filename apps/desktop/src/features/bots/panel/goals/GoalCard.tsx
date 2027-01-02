@@ -1,12 +1,11 @@
 import type { BotGoal } from '@mesa/core';
-import { relativeAgo, upperFirst } from '@mesa/core/browser';
+import { longDay, relativeAgo, upperFirst } from '@mesa/core/browser';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import type { GoalMove } from '@/lib/client/bots/botWork';
 import { useNow } from '@/lib/time/useNow';
-import { longDay } from '../../when';
 import { GoalForm } from './GoalForm';
 import { MilestoneRow } from './MilestoneRow';
 import { MoveMenu } from './MoveMenu';

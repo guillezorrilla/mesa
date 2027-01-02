@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui/switch';
 import { BotAvatar } from '../../../avatar/BotAvatar';
 import { botLabel } from '../../../botName';
 import { SettingLine } from '../../../edit/SettingLine';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** What the bot may do with the person's other bots: see how they stand, and ask the picked ones. */
 export function OthersPage({ bots, work, draft }: PageProps) {

@@ -16,6 +16,7 @@ import { ChatsTab, type OpenRun } from './chats/ChatsTab';
 import { DashboardTab, type Suggest } from './DashboardTab';
 import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
+import { openItems } from './home/homeGroups';
 import { ItemSearch } from './ItemSearch';
 import { ItemView } from './item/ItemView';
 import { itemSteps } from './item/itemSteps';
@@ -93,7 +94,6 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const [picking, setPicking] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const { items } = work;
-  const open = items && [items.needsYou, items.inProgress, items.findings ?? [], items.planned];
   const atHome = tab === 'home' && words === undefined;
   const find = () => {
     setOver(undefined);
@@ -153,7 +153,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
               only={atHome ? only : undefined}
               onOnly={setOnly}
               onSelect={
-                atHome && !picking && (open?.flat().length ?? 0) > 1
+                atHome && !picking && items && openItems(items).length > 1
                   ? () => setPicking(true)
                   : undefined
               }

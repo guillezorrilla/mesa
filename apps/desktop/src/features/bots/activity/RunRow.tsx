@@ -1,6 +1,6 @@
+import { clock } from '@mesa/core/browser';
 import { Clock, HeartPulse, Zap } from 'lucide-react';
 import { useRowChoice } from '@/features/sessions/chat/reading/reading';
-import { clock } from '@/lib/time/clock';
 import type { RunHeader } from './entryWords';
 
 /** Where a rule's run starts in its bot's chat: from where, which rule, what happened and when. */

@@ -6,7 +6,7 @@ import { ProjectTicks } from '@/features/sessions/fields/ProjectTicks';
 import { useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../../../botName';
 import { SettingLine, Waits, WidenWarning } from '../../../edit/SettingLine';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** The projects the bot works on, and whether Mesa keeps it to them. */
 export function ProjectPage({ work, draft }: PageProps) {

@@ -7,7 +7,7 @@ import { advisorsOf, isAdvisor } from '../../../advisor/advisors';
 import { botLabel } from '../../../botName';
 import { SettingLine, Waits, WidenWarning } from '../../../edit/SettingLine';
 import { SavedInput } from '../SavedInput';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** Who advises the bot; for an advisor, which has none, how it advises and where. */
 export function AdvisorPage(props: PageProps) {

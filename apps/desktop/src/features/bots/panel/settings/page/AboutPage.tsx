@@ -4,7 +4,7 @@ import { useSavedText } from '@/lib/useSavedText';
 import { AvatarButton } from '../../../avatar/AvatarPicker';
 import { Waits } from '../../../edit/SettingLine';
 import { SavedInput } from '../SavedInput';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** Who the bot is: its picture, its name and what it is for. */
 export function AboutPage({ work, draft }: PageProps) {

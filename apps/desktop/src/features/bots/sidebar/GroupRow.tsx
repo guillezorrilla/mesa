@@ -1,8 +1,7 @@
 import type { Bot, GroupRow as Group } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Spinner } from '@/components/status/Spinner';
-import { useKept, useKeptLive } from '@/lib/keptValue';
+import { useKeptLive } from '@/lib/keptValue';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
@@ -14,6 +13,8 @@ import { UnreadDot } from '../unread/UnreadDot';
 import type { Bots } from '../useBots';
 import { BotRow } from './BotRow';
 import { GroupContextMenu } from './GroupMenu';
+import { RowFold } from './RowFold';
+import { useRowFold } from './useRowFold';
 
 /** How many pictures a group's own holds. */
 const FACES = 4;
@@ -33,16 +34,14 @@ export function GroupRow(props: {
 }) {
   const { group, bots, view, onView } = props;
   const now = useNow();
-  const [kept, keep] = useKept(`mesa.sidebar.group.${group.id}`);
   const seen = useKeptLive(seenKey(group.id)) ?? '';
   const { members, needs, working, line } = groupActivity(group, bots, now);
   const open = view.kind === 'bot-group' && groupOf(view.id) === group.id;
   const inside = members.some(({ bot }) => bot.id === props.open?.id);
-  const unfolded = inside ? kept !== 'folded' : kept === 'unfolded';
+  const [unfolded, toggle] = useRowFold(`mesa.sidebar.group.${group.id}`, inside);
   const unread = !open && group.last?.bot != null && group.last.at > seen;
   const said =
     group.last && `${group.last.bot ? botLabel(group.last.bot) : 'You'}: ${group.last.text}`;
-  const Chevron = unfolded ? ChevronDown : ChevronRight;
   return (
     <li>
       <GroupContextMenu group={group} bots={bots}>
@@ -94,18 +93,7 @@ export function GroupRow(props: {
             )}
           </span>
           {members.length > 0 && (
-            <button
-              type="button"
-              aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${group.name}`}
-              aria-expanded={unfolded}
-              className="absolute right-1 bottom-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              onClick={() => {
-                if (unfolded) keep(inside ? 'folded' : undefined);
-                else keep(inside ? undefined : 'unfolded');
-              }}
-            >
-              <Chevron aria-hidden className="size-3.5" />
-            </button>
+            <RowFold name={group.name} unfolded={unfolded} onToggle={toggle} />
           )}
         </div>
       </GroupContextMenu>

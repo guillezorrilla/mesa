@@ -1,15 +1,9 @@
+import { type ItemEntry, linkName, type Part, stamp, telling } from '@mesa/core/browser';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { FileChips } from '@/features/sessions/chat/composer/FileChips';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
-import {
-  entryWords,
-  type ItemEntry,
-  linkName,
-  type Part,
-  telling,
-} from '../../../activity/entryWords';
-import { stamp } from '../../../when';
+import { entryWords } from '../../../activity/entryWords';
 
 /** Links added in a row as one entry, at the last one's time: ItemLinks lists each with its own. */
 function linksAsOne(entries: readonly ItemEntry[]) {

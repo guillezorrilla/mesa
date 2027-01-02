@@ -2,10 +2,11 @@ import type { ProjectRow } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { useState } from 'react';
 import type { RunsWith } from '@/features/models/modelItems';
-import { useCommandWhen, useOptional } from '@/lib/calls/useCommand';
+import { useCommandWhen } from '@/lib/calls/useCommand';
 import type { NewTeam } from '@/lib/client/bots/team';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { botName, freeTitle } from '../botName';
+import type { Bots } from '../useBots';
 
 /** How a team's spending is held: not at all, as one budget, or as one of each bot's own. */
 export type Limit = 'none' | 'shared' | 'split';
@@ -14,6 +15,7 @@ const TITLES = { dev: 'Dev team', small: 'Small team' } as const;
 
 /** A new team as the person fills it in, and what Mesa would make of it. */
 export function useNewTeam(props: {
+  bots: Bots;
   projects: readonly ProjectRow[] | undefined;
   project?: string;
 }) {
@@ -25,7 +27,7 @@ export function useNewTeam(props: {
   const [agents, setAgents] = useState<Readonly<Record<string, RunsWith>>>({});
   const [dollars, setDollars] = useState('50');
   const [limit, setLimit] = useState<Limit>('shared');
-  const groups = (useOptional('bots.groups').data?.groups ?? []).map(({ name }) => name);
+  const groups = props.bots.groups.map(({ name }) => name);
   const there = props.projects?.filter((row) => row.exists) ?? [];
   const project = there.find((row) => row.name === picked)?.name ?? GENERAL_PROJECT;
   const name = typed ?? freeTitle(TITLES[kind], groups.map(botName));

@@ -1,10 +1,9 @@
-import { projectLabel } from '@mesa/core/browser';
+import { projectLabel, stamp } from '@mesa/core/browser';
 import { Bot, Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
-import { stamp } from '@/features/bots/when';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { attentionRun, runMark } from '../runs/runWords';

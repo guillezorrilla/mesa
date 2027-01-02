@@ -89,10 +89,7 @@ export function ChatsTab(props: {
           at={run.endedAt ?? run.trigger.at}
           onOpen={
             checkId
-              ? () => {
-                  onRun?.(checkId);
-                  bots.openView({ kind: 'session', id: checkId });
-                }
+              ? () => open(checkId)
               : chat && onRun
                 ? () => onRun(chat, { id: run.id, name: run.rule.name, note })
                 : undefined

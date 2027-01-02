@@ -15,7 +15,7 @@ export function SavedInput({
   /** Why it cannot be left empty. */
   needed?: string;
   onSave: (text: string) => void;
-  onRevert: () => void;
+  onRevert?: () => void;
 } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const { error, field } = useSavedText({
     value: saved,

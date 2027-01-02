@@ -1,5 +1,5 @@
 import type { BotSuggestion, BotSuggestions } from '@mesa/core';
-import { counted, money } from '@mesa/core/browser';
+import { counted, longDay, money } from '@mesa/core/browser';
 import { ChevronRight, Clock, History, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Spinner } from '@/components/status/Spinner';
@@ -7,7 +7,6 @@ import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
-import { longDay } from '../when';
 import type { NewBot } from './useNewBot';
 
 /**

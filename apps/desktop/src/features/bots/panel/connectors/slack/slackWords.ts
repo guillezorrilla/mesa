@@ -1,6 +1,5 @@
 import type { SlackAsk, SlackGap, SlackStatus } from '@mesa/core';
-import { clock } from '@/lib/time/clock';
-import { sameDay, stamp } from '../../../when';
+import { clock, sameDay, stamp } from '@mesa/core/browser';
 
 export type ConnectedSlack = Extract<SlackStatus, { connected: true }>;
 

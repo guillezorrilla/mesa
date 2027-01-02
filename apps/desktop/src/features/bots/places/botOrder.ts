@@ -2,7 +2,7 @@ import type { Bot } from '@mesa/core';
 
 /** The bots of one project, or of none, in the sidebar; one group of all when they are not grouped. */
 export type BotGroup = { project?: string; bots: Bot[]; folded: boolean };
-export type BotOrder = { pinned: Bot[]; groups: BotGroup[] };
+type BotOrder = { pinned: Bot[]; groups: BotGroup[] };
 
 /**
  * `bots` as the sidebar shows them: the pinned first, then the rest in their order or, `byProject`,

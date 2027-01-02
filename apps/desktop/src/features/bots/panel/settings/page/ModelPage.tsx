@@ -1,8 +1,9 @@
 import { AGENT_NAMES, DEFAULT_AGENT } from '@mesa/core/browser';
 import { useDefaultAgent } from '@/features/models/useDefaultAgent';
 import { ModelFields } from '../../../edit/ModelFields';
+import { modelChange } from '../../../edit/modelChange';
 import { SettingLine } from '../../../edit/SettingLine';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** The agent and the model that the bot's own sessions run on. */
 export function ModelPage({ draft }: PageProps) {
@@ -23,14 +24,7 @@ export function ModelPage({ draft }: PageProps) {
           defaultAgent={defaultAgent}
           model={words.model}
           effort={words.effort}
-          onModel={({ agent: picked, model }) =>
-            edit(
-              picked === agent
-                ? { model }
-                : // The models and efforts are the agent's own.
-                  { agent: picked, model, effort: '', workerModel: '', workerEffort: '' },
-            )
-          }
+          onModel={(picked) => edit(modelChange(agent, picked))}
           onEffort={(effort) => edit({ effort })}
         />
       }

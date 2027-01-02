@@ -1,6 +1,5 @@
 import type { BotItem } from '@mesa/core';
-import { linkName } from '../../../activity/entryWords';
-import { nextAt } from '../../../when';
+import { linkName, nextAt } from '@mesa/core/browser';
 
 /** What is new of an open finding, in one line: when it is back, its fix, a doubt, or its return. */
 export function findingNote(

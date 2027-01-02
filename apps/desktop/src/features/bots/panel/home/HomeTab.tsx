@@ -8,7 +8,7 @@ import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useNow } from '@/lib/time/useNow';
 import { ItemOrderContext } from '../../activity/openItem';
 import { BotScheduler } from '../../BotScheduler';
-import { atWork, botActivity, saysNow } from '../../botActivity';
+import { atWork, botActivity, saysNow, sessionsOf } from '../../botActivity';
 import type { OpenRun } from '../chats/ChatsTab';
 import type { Suggest } from '../DashboardTab';
 import { settledProposals } from '../openWaits';
@@ -17,6 +17,7 @@ import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
 import { AutomationLines } from './AutomationLines';
 import { ClosedItems } from './ClosedItems';
+import { groupShows, openItems, SNOOZED } from './homeGroups';
 import { homeItems, homeOrder } from './homeItems';
 import { ItemRow } from './ItemRow';
 import { NeedsYou } from './needs/NeedsYou';
@@ -27,8 +28,6 @@ import { WorkingRow } from './WorkingRow';
 
 /** How many recent sessions show before the rest is asked for. */
 const RECENT = 5;
-/** The items put aside, out of sight until they are asked for. */
-const SNOOZED = 'Snoozed';
 
 /**
  * The bot's work in folding groups, what waits on the person first, then what it costs and what it does by itself. `only` leaves the groups the person picked.
@@ -45,18 +44,15 @@ export function HomeTab(props: {
   const { detail, items, refresh } = work;
   const scheduler = useScheduler();
   const look = useBotLook(work.bot.name);
-  const shows = (group: ItemGroup) => !only.length || only.includes(group);
+  const shows = (group: ItemGroup) => groupShows(only, group);
   const paused = Boolean(work.bot.paused);
   const asking = work.advice.filter(({ state }) => state === 'waiting');
   const decided = work.advice.filter(
     (entry) => entry.state !== 'waiting' && !work.waits.advice.includes(entry),
   );
-  const { home, chats, workers, threads, checks, rested } = botActivity(
-    work.bot,
-    work.sessions,
-    now,
-  );
-  const active = [...(home ? [home] : []), ...chats, ...workers, ...threads].filter(atWork);
+  const activity = botActivity(work.bot, work.sessions, now);
+  const { home, checks, rested } = activity;
+  const active = sessionsOf(activity).filter(atWork);
   const shownItems = homeItems(work, only);
   const { inProgress, findings, planned, snoozed } = shownItems;
   // An item running with no worker is done in the chat it came from, the Home but for a separate one.
@@ -114,9 +110,10 @@ export function HomeTab(props: {
   // What finished or rests stays in sight, unless an item already stands for it.
   const onItem = new Set(
     items &&
-      [items.needsYou, items.inProgress, items.findings ?? [], items.planned, items.closed]
-        .flat()
-        .flatMap(({ worker, workers }) => [worker, ...workers.map(({ id }) => id)]),
+      [...openItems(items), ...items.closed].flatMap(({ worker, workers }) => [
+        worker,
+        ...workers.map(({ id }) => id),
+      ]),
   );
   const recentSessions = rested.filter(({ id }) => !onItem.has(id));
   if ((items || work.failed) && !only.length && recentSessions.length)

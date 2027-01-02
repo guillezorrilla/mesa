@@ -30,7 +30,7 @@ forbid 'a dialog built by hand: use ActionDialog' '<DialogContent|<DialogPrimiti
   "$f/files/quick/QuickOpen.tsx" "$f/search/CommandPalette.tsx" "$f/tickets/start/StartChooser.tsx" \
   "$f/logs/cloud/setup/CloudProjectSwitcher.tsx" "$f/projects/import/picker/SourcePickerDialog.tsx" \
   "$f/projects/discovery/DiscoveryDialog.tsx" "$f/worktrees/review/ReviewDialog.tsx" \
-  "$f/settings/SettingsDialog.tsx" "$f/bots/BotDialogFrame.tsx" "$f/machines/dialog/MachineDialog.tsx" \
+  "$f/settings/SettingsDialog.tsx" "$f/bots/dialogs/BotDialogFrame.tsx" "$f/machines/dialog/MachineDialog.tsx" \
   "$f/tasks/panel/TaskPanel.tsx" "$f/usage/UsageDialog.tsx" \
   "$f/bots/panel/connectors/slack/SlackOfferDialog.tsx" "$f/bots/tour/BotsTourDialog.tsx" \
   "$f/phone/PhoneBetaDialog.tsx" "$f/library/skill/HistoryDialog.tsx" \

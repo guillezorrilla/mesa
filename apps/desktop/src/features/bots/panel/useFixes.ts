@@ -1,6 +1,7 @@
 import type { BotItems } from '@mesa/core';
 import { useEffect, useEffectEvent } from 'react';
 import { useCall } from '@/lib/calls/useCommand';
+import { openItems } from './home/homeGroups';
 
 const EVERY = 5 * 60_000;
 
@@ -10,13 +11,7 @@ const EVERY = 5 * 60_000;
  */
 export function useFixes(name: string, items: BotItems | undefined, refresh: () => Promise<void>) {
   const call = useCall();
-  const open = items && [
-    ...items.needsYou,
-    ...items.inProgress,
-    ...(items.findings ?? []),
-    ...items.planned,
-  ];
-  const undecided = !!open?.some(({ fixPending }) => fixPending);
+  const undecided = !!items && openItems(items).some(({ fixPending }) => fixPending);
   const read = useEffectEvent(async () => {
     const answer = await call('bots.itemFixes', { name });
     if (answer.ok) await refresh();

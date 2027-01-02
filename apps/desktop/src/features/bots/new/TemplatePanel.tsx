@@ -1,5 +1,5 @@
 import type { BotSuggestion } from '@mesa/core';
-import { GENERAL_PROJECT } from '@mesa/core/browser';
+import { GENERAL_PROJECT, longDay } from '@mesa/core/browser';
 import { BookOpen, Check, History, Pencil, Plug } from 'lucide-react';
 import { Notice } from '@/components/status/Notice';
 import { Muted } from '@/components/text/Muted';
@@ -12,7 +12,6 @@ import { AdvisorModeField } from '../advisor/AdvisorModeField';
 import { AvatarButton } from '../avatar/AvatarPicker';
 import { SettingLine } from '../edit/SettingLine';
 import type { Bots } from '../useBots';
-import { longDay } from '../when';
 import { GoalField } from './GoalField';
 import { ConnectNeed, NeedRow } from './NeedRow';
 import { TemplateRuleRow } from './TemplateRuleRow';

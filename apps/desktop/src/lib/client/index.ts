@@ -7,6 +7,7 @@ import { botLookCommands } from './bots/botLook';
 import { botMemoryCommands } from './bots/botMemory';
 import { botsCommands } from './bots/bots';
 import { botWorkCommands } from './bots/botWork';
+import { botChatsCommands } from './bots/chats';
 import { botGroupCommands } from './bots/groups';
 import { slackCommands } from './bots/slack';
 import { botTeamCommands } from './bots/team';
@@ -79,6 +80,7 @@ const COMMANDS = {
   ...movesCommands,
   ...automationsCommands,
   ...botsCommands,
+  ...botChatsCommands,
   ...botGroupCommands,
   ...botTeamCommands,
   ...botLookCommands,

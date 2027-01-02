@@ -1,6 +1,6 @@
 import type { SessionChat, SessionImage } from '@mesa/core';
 import { botLabel, mentioned } from '@mesa/core/browser';
-import { ArrowUp, ChevronUp, Square, Target, X } from 'lucide-react';
+import { ChevronUp, Target, X } from 'lucide-react';
 import {
   type ReactNode,
   type Ref,
@@ -27,6 +27,7 @@ import { ComposerTools } from '../tools/ComposerTools';
 import type { useChatGoal } from '../tools/useChatGoal';
 import { DraftButtons, DraftChips, SavedDraft } from './DraftChips';
 import { midTurn, submitsPrompt } from './delivery';
+import { COMPOSER, SendButton } from './SendButton';
 import { useAttachments } from './useAttachments';
 import { useDraft } from './useDraft';
 
@@ -185,7 +186,7 @@ export function ChatComposer(props: {
             void attachments.add(Array.from(e.dataTransfer.files));
           }
         }}
-        className="relative min-w-0 rounded-2xl border border-input bg-card p-2.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15"
+        className={COMPOSER}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -290,28 +291,16 @@ export function ChatComposer(props: {
                   </Button>
                 )}
                 {stopping ? (
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    className="rounded-full bg-ring text-background hover:bg-ring/90"
+                  <SendButton
+                    stops
                     disabled={stopping.stopping}
                     aria-label={stopping.stopping ? 'Stopping' : 'Stop'}
                     title="Stop (Esc)"
                     // A double click's second press would cut the turn that starts next.
                     onClick={(event) => event.detail < 2 && stopping.onStop()}
-                  >
-                    <Square aria-hidden className="size-3 fill-current" />
-                  </Button>
+                  />
                 ) : (
-                  <Button
-                    type="submit"
-                    size="icon-sm"
-                    className="rounded-full bg-ring text-background hover:bg-ring/90"
-                    disabled={busy}
-                    aria-label={duringTurn?.label ?? 'Send'}
-                  >
-                    <ArrowUp aria-hidden />
-                  </Button>
+                  <SendButton disabled={busy} aria-label={duringTurn?.label ?? 'Send'} />
                 )}
               </>
             }

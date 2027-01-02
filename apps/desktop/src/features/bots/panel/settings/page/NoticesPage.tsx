@@ -2,7 +2,7 @@ import type { BotNotice } from '@mesa/core';
 import { Muted } from '@/components/text/Muted';
 import { Switch } from '@/components/ui/switch';
 import { SettingLine } from '../../../edit/SettingLine';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 import { NOTICES } from './noticeKinds';
 
 /** Whether the bot makes banners, sounds and phone pushes, and for what. */

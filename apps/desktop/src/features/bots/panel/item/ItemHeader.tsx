@@ -1,9 +1,8 @@
 import type { BotItemDetail } from '@mesa/core';
+import { clock, since } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { Muted } from '@/components/text/Muted';
-import { clock } from '@/lib/time/clock';
 import { useNow } from '@/lib/time/useNow';
-import { since } from '../../when';
 import type { BotWork } from '../useBotWork';
 import { titleParts } from './itemTitle';
 

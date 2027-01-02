@@ -2,13 +2,11 @@ import type { ReactNode } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { SettingLine } from '../../edit/SettingLine';
 import { SkillsField } from '../../edit/SkillsField';
-import type { BotDraft } from '../../edit/useBotChange';
 import type { Bots } from '../../useBots';
 import { ConnectorsTab } from '../connectors/ConnectorsTab';
 import { MemoryPage } from '../memory/MemoryPage';
 import { ScheduleTab } from '../schedule/ScheduleTab';
 import { AppsPage } from './apps/AppsPage';
-import type { SettingsWork } from './BotSettings';
 import { AboutPage } from './page/AboutPage';
 import { AdvisorPage } from './page/AdvisorPage';
 import { AskersPage } from './page/AskersPage';
@@ -19,10 +17,8 @@ import { PermissionsPage } from './page/PermissionsPage';
 import { ProjectPage } from './page/ProjectPage';
 import { WorkersPage } from './page/WorkersPage';
 import type { SettingsPage } from './pages';
+import type { PageProps, SettingsWork } from './settingsWork';
 import { useSettingsDraft } from './useSettingsDraft';
-
-/** What the page of a saved setting is given. */
-export type PageProps = { bots: Bots; work: SettingsWork; draft: BotDraft };
 
 /** One page of a bot's settings. What keeps a list of its own saves that itself. */
 export function SettingPage(props: {

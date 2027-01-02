@@ -1,10 +1,9 @@
 import type { BotImprovement, BotImprovements } from '@mesa/core';
-import { upperFirst } from '@mesa/core/browser';
+import { lowerFirst, upperFirst } from '@mesa/core/browser';
 
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 /** The rule, check-in or Skill a part is of, by name; else what the part is. */
 const nameOf = ({ part, title }: BotImprovement) =>
-  part.includes(':') ? part.slice(part.indexOf(':') + 1) : lower(title);
+  part.includes(':') ? part.slice(part.indexOf(':') + 1) : lowerFirst(title);
 
 /** What the company's change is, as the question to the person. */
 export const improvementTitle = (row: BotImprovement) =>

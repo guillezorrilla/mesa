@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import type { ItemPlace } from '@/lib/client/bots/botWork';
-import { HOME_GROUPS } from '../home/homeGroups';
+import { HOME_GROUPS, SNOOZED } from '../home/homeGroups';
 import { homeItems } from '../home/homeItems';
 import type { BotWork } from '../useBotWork';
 
@@ -37,7 +37,7 @@ export function usePickItems(work: BotWork, only: readonly ItemGroup[]) {
     ...HOME_GROUPS.flatMap(([group, name]) =>
       group === 'closed' ? [] : [{ name, items: shown[group] }],
     ),
-    { name: 'Snoozed', items: shown.snoozed },
+    { name: SNOOZED, items: shown.snoozed },
   ].filter(({ items }) => items.length > 0);
   const items = groups.flatMap((group) => group.items);
   // One that closed meanwhile is no longer picked.

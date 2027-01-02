@@ -6,7 +6,7 @@ import { botLabel } from '../../../botName';
 import { MODES, widened } from '../../../edit/modes';
 import { Waits, WidenWarning } from '../../../edit/SettingLine';
 import { useAgentBots } from '../../../useAgentBots';
-import type { PageProps } from '../SettingPage';
+import type { PageProps } from '../settingsWork';
 
 /** What the bot may do without asking: each mode with what it means. */
 export function PermissionsPage({ work, draft }: PageProps) {

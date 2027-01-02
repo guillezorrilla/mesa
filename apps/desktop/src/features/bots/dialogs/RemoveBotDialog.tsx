@@ -1,5 +1,5 @@
 import type { Bot } from '@mesa/core';
-import { activeSession } from '@mesa/core/browser';
+import { activeSession, counted } from '@mesa/core/browser';
 import { Archive, Square, Trash2 } from 'lucide-react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
 import { said } from '@/components/status/Toast';
@@ -23,9 +23,9 @@ export function RemoveBotDialog({ bots, bot }: { bots: Bots; bot: Bot }) {
   ).length;
   const stops = [
     running.length > workers + threads + chats && 'Its chat',
-    chats > 0 && `${chats} separate ${chats === 1 ? 'chat' : 'chats'}`,
-    threads > 0 && `${threads} Slack ${threads === 1 ? 'thread' : 'threads'}`,
-    workers > 0 && `${workers} ${workers === 1 ? 'worker' : 'workers'}`,
+    chats > 0 && counted(chats, 'separate chat'),
+    threads > 0 && counted(threads, 'Slack thread'),
+    workers > 0 && counted(workers, 'worker'),
   ].filter(Boolean);
   const close = () => bots.closeDialog();
   return (

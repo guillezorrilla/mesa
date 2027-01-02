@@ -1,5 +1,6 @@
 import type { TreeRow } from '@mesa/core';
 import {
+  clock,
   GENERAL_PROJECT,
   plainLine,
   projectLabel,
@@ -26,7 +27,6 @@ import { AutomationBanner } from '@/features/automations/AutomationBanner';
 import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
-import { clock } from '@/lib/time/clock';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import type { SessionLocation } from '../../start/useStartSession';
