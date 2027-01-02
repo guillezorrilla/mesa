@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::bots::{bot, error, key, result};
 use crate::common::bots::{
-    LEDGER, crew, done, goal, group, mesa, scheduled, turn, turned, with_claude,
+    LEDGER, crew, done, goal, group, inside, mesa, scheduled, turn, turned, with_claude,
 };
 use crate::common::phone::Phone;
 
@@ -175,6 +175,63 @@ fn a_group_is_read_written_to_once_and_stopped_from_the_phone() {
     let stopped = result(phone.slow(stop));
     assert!(stopped["stopped"].as_u64() > Some(0), "{stopped}");
     assert_eq!(show(&mut phone)["open"], 0);
+}
+
+#[test]
+fn a_member_that_asks_opens_its_item_and_one_that_could_not_be_stopped_is_named() {
+    let live = crew();
+    done(
+        &live,
+        &["groups", "post", "Launch crew", "Build it", "--to", "reef"],
+    );
+    let chat = turn(&live, "reef");
+    let env = inside(&chat);
+    let add = [
+        "bots",
+        "items",
+        "add",
+        "reef",
+        "Tide chart",
+        "--done",
+        "It is so",
+    ];
+    let item = mesa(&live, &add, &env);
+    let ask = [
+        "gates",
+        "create",
+        "--task",
+        item["id"].as_str().unwrap(),
+        "Which unit?",
+        "--options",
+        "metres,feet",
+    ];
+    mesa(&live, &ask, &env);
+    let mut phone = Phone::connect(&live);
+    let shown = phone.call(json!({"method": "bot-group", "id": "g1"}));
+    let reef = &shown["members"][1];
+    assert_eq!(
+        (&reef["state"], &reef["need"]["id"], &reef["need"]["number"]),
+        (&json!("needs-you"), &item["id"], &item["number"])
+    );
+
+    // Its host does not answer.
+    std::fs::remove_file(live.home.join(format!(".mesa/default/hosts/{chat}.sock"))).unwrap();
+    let stopped = result(phone.slow(json!({"method": "bot-group-stop", "id": "g1"})));
+    assert_eq!(stopped["stopped"], 1);
+    let warning = stopped["warning"].as_str().unwrap();
+    assert!(warning.starts_with("reef was not stopped: "), "{warning}");
+}
+
+#[test]
+fn a_group_whose_log_does_not_read_says_so_and_leaves_the_bots() {
+    let live = crew();
+    live.write(".mesa/default/bot-groups/g1.json", "{\"messages\": [");
+    let mut phone = Phone::connect(&live);
+    let listed = phone.call(json!({"method": "bots"}));
+    assert_eq!(listed["bots"].as_array().unwrap().len(), 2);
+    assert_eq!(listed["groups"], json!([]));
+    let shown = phone.response(json!({"method": "bot-group", "id": "g1"}));
+    assert!(error(shown).contains("does not read"));
 }
 
 #[test]

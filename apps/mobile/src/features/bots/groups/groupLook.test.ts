@@ -13,8 +13,12 @@ test('a group says who needs the person, then who works, then who leads', () => 
 
 test('a bot says what it is on, and one a newer Mac says something new of rests', () => {
   const item = { id: 't1', number: 4, title: 'Pay' };
-  expect(memberLook({ state: 'working', item }).words).toBe('Working · On #4 Pay');
-  expect(memberLook({ state: 'dreaming' }).words).toBe('Nothing under way');
+  expect(memberLook({ name: 'reef', state: 'working', item }).words).toBe('Working · On #4 Pay');
+  expect(memberLook({ name: 'reef', state: 'dreaming' }).words).toBe('Nothing under way');
+  expect(memberLook({ name: 'reef', role: 'developer', state: 'idle' }).name).toBe(
+    'Reef · developer',
+  );
+  expect(memberLook({ name: 'lead', role: 'lead', state: 'idle' }).name).toBe('Lead');
 });
 
 test('a post goes to whom the group answers by', () => {

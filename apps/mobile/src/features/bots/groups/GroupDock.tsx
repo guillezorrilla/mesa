@@ -50,7 +50,12 @@ export function GroupDock({
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <ChoiceChips label="Who answers" choices={choices} value={to} onChange={setPicked} />
+        <ChoiceChips
+          label="Who answers"
+          choices={choices}
+          value={whom(say.draft)}
+          onChange={setPicked}
+        />
       </ScrollView>
       <SayBar say={say} label={`Message ${group.name}`} max={8_000} />
     </View>

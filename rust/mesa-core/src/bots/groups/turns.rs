@@ -261,10 +261,10 @@ pub(crate) fn stop(
     group: &Value,
     bot: Option<&str>,
 ) -> Result<(usize, Vec<String>), Failure> {
+    let team = store::team(group, &bots::list(call)?);
     let ran = match bot {
         None => log::change(call, group, round::stop)?,
         Some(name) => {
-            let team = store::team(group, &bots::list(call)?);
             let id = (team.id(name))
                 .ok_or_else(|| Failure::usage(format!("{name} is not in {}", group["name"])))?;
             let (ran, waits) = log::change(call, group, |state| {
@@ -280,9 +280,13 @@ pub(crate) fn stop(
         }
     };
     let mut warnings = Vec::new();
-    for session in ran.iter().filter_map(|turn| turn["session"].as_str()) {
+    for turn in &ran {
+        let Some(session) = turn["session"].as_str() else {
+            continue;
+        };
         if let Err(failure) = interrupt(call, session) {
-            warnings.push(format!("{session} was not stopped: {}", failure.message));
+            let name = team.name(turn["bot"].as_str().unwrap_or_default());
+            warnings.push(format!("{name} was not stopped: {}", failure.message));
         }
     }
     Ok((ran.len(), warnings))

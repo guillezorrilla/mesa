@@ -1,4 +1,5 @@
 import {
+  botLabel,
   EVERYONE,
   leadWords,
   type PhoneBotGroup,
@@ -14,11 +15,21 @@ const STATES: Record<string, { words?: string; color: string }> = {
   next: { words: 'Is next', color: stateColor('queued') },
 };
 
-/** What a bot of a group does now: its words, with the item it is on, and its dot's colour. */
-export function memberLook({ state, item }: Pick<PhoneGroupMember, 'state' | 'item'>) {
+/** A bot of a group: its name, with its role where that says more, what it does now and its dot's colour. */
+export function memberLook({
+  name,
+  role,
+  state,
+  item,
+}: Pick<PhoneGroupMember, 'name' | 'role' | 'state' | 'item'>) {
   const { words, color } = STATES[state] ?? { color: 'bg-muted-foreground/40' };
   const on = item && `On #${item.number} ${item.title}`;
-  return { words: [words, on].filter(Boolean).join(' · ') || 'Nothing under way', color };
+  const own = role !== name && role;
+  return {
+    name: [botLabel(name), own].filter(Boolean).join(' · '),
+    words: [words, on].filter(Boolean).join(' · ') || 'Nothing under way',
+    color,
+  };
 }
 
 /** A group in one line: who works, else who leads it. */

@@ -1,7 +1,7 @@
 import { callResults } from '@mesa/core/phone';
 import { expect, test } from 'vitest';
 import { tabBarHidden } from '../../lib/tabBarHidden';
-import { botTarget, visibleBots } from './botRows';
+import { botTarget, itemTarget, memberTarget, visibleBots } from './botRows';
 
 test('a bot and every Home target keep their Mac even when two Macs reuse ids', () => {
   const {
@@ -44,6 +44,11 @@ test('a bot and every Home target keep their Mac even when two Macs reuse ids', 
     pathname: '/agents/bots/items/[item]',
     params: { mac, item: 't1' },
   });
+  // A bot of a group opens what it asks, before its chat.
+  expect(memberTarget(mac, { need: { ...bot.needs[0], number: 4 }, session: 'home0001' })).toEqual(
+    itemTarget(mac, 't1'),
+  );
+  expect(memberTarget(mac, { session: 'home0001' })?.pathname).toBe('/agents/[id]');
   for (const screen of ['[bot]', 'chat/[bot]', 'groups/[group]', 'items/[item]'])
     expect(tabBarHidden(`agents/bots/${screen}`.split('/'))).toBe(true);
 });

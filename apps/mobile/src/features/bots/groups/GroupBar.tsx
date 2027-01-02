@@ -1,14 +1,14 @@
-import { botLabel, type PhoneGroup } from '@mesa/core/phone';
+import type { PhoneGroup } from '@mesa/core/phone';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { StateMarks } from '@/components/StateMarks';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { botTarget } from '../botRows';
+import { memberTarget } from '../botRows';
 import { TargetRow } from '../TargetRow';
 import { crewLine, memberLook } from './groupLook';
 import { useGroupStop } from './useGroupStop';
@@ -27,7 +27,8 @@ export function GroupBar({
   const { pending, stop } = useGroupStop(group, onChange);
   const { words, needsYou } = crewLine(group);
   return (
-    <View className="border-b border-border bg-card">
+    // Under the keyboard its bots give way, so the message box stays in view.
+    <View className="shrink border-b border-border bg-card">
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="button"
@@ -57,20 +58,22 @@ export function GroupBar({
           </Button>
         ) : null}
       </View>
-      {open
-        ? group.members.map((member) => {
-            const { words: does, color } = memberLook(member);
+      {open ? (
+        <ScrollView className="shrink grow-0" keyboardShouldPersistTaps="handled">
+          {group.members.map((member) => {
+            const { words: does, color, name } = memberLook(member);
             return (
               <TargetRow
                 key={member.name}
                 color={color}
-                title={[botLabel(member.name), member.role].filter(Boolean).join(' · ')}
+                title={name}
                 detail={does}
-                target={botTarget(mac, member.need ?? { session: member.session })}
+                target={memberTarget(mac, member)}
               />
             );
-          })
-        : null}
+          })}
+        </ScrollView>
+      ) : null}
     </View>
   );
 }
