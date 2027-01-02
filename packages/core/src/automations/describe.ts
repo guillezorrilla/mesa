@@ -7,7 +7,7 @@ const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Frid
 const WEEKDAYS: Record<string, string> = { '*': 'Every day', '1-5': 'Weekdays', '0,6': 'Weekends' };
 const two = (n: string) => n.padStart(2, '0');
 
-/** A time of the day as the rest of Mesa says it: 9:00 AM (rust/mesa-core/src/profile/fresh.rs too). */
+/** A time of the day as the rest of Mesa says it: 9:00 AM (rust/mesa-core/src/automations/words.rs too). */
 export const dayTime = (hour: string, minute: string) =>
   `${Number(hour) % 12 || 12}:${two(minute)} ${Number(hour) % 24 < 12 ? 'AM' : 'PM'}`;
 
