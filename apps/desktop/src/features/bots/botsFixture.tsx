@@ -4,7 +4,7 @@ import { UnreadContext } from '@/features/sessions/useUnread';
 import { fakeBridge, managedRow, PROJECTS, renderWithMesa, testBotDetail } from '@/lib/testing';
 import { envelope } from '@/lib/testing/replies';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { BotDialogs } from './BotDialogs';
+import { BotDialogs } from './dialogs/BotDialogs';
 import { BotsGroup } from './sidebar/BotsGroup';
 import { BotsContext, projectSessions, useBots } from './useBots';
 

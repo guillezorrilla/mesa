@@ -7,7 +7,7 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { botLabel } from '../../../botName';
 import type { BotSession } from '../../../useBots';
-import { needOf } from '../../item/itemNeed';
+import { needOf } from '../../item/talk/itemNeed';
 import { NeedAnswer } from './NeedAnswer';
 import { NeedCard, NeedTitle } from './NeedCard';
 

@@ -3,9 +3,8 @@ import { useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 import type { ItemPlace } from '@/lib/client/bots/botWork';
-
+import { HOME_GROUPS } from '../home/homeGroups';
 import { homeItems } from '../home/homeItems';
-import { HOME_GROUPS } from '../homeGroups';
 import type { BotWork } from '../useBotWork';
 
 /** An item that stayed as it was, and why. */

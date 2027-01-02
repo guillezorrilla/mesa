@@ -17,7 +17,7 @@ import {
 } from '@/lib/testing';
 import { NavigateContext } from '@/lib/window/useNavigate';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { BotDialogs } from '../BotDialogs';
+import { BotDialogs } from '../dialogs/BotDialogs';
 import { BotsContext, useBots } from '../useBots';
 
 const NO_CREW = { send: () => {}, stop: () => {}, select: () => {}, setupsOf: () => [] };

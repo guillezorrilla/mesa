@@ -16,7 +16,7 @@ import { botLabel } from '../botName';
 import { BotMenuItems } from '../sidebar/BotMenuItems';
 import type { Bots } from '../useBots';
 import { nextAt } from '../when';
-import { HOME_GROUPS } from './homeGroups';
+import { HOME_GROUPS } from './home/homeGroups';
 import { nextRun } from './runWords';
 import type { BotWork } from './useBotWork';
 

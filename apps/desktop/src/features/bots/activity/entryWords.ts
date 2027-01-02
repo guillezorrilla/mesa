@@ -20,7 +20,7 @@ import {
   Play,
   Send,
 } from 'lucide-react';
-import { MARKS } from '../panel/item/itemState';
+import { MARKS } from '../panel/item/state/itemState';
 
 export { type ItemEntry, linkName, type Part, telling };
 

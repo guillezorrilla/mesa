@@ -9,7 +9,7 @@ import { useNow } from '@/lib/time/useNow';
 import { ItemOrderContext } from '../../activity/openItem';
 import { BotScheduler } from '../../BotScheduler';
 import { atWork, botActivity, saysNow } from '../../botActivity';
-import type { OpenRun } from '../ChatsTab';
+import type { OpenRun } from '../chats/ChatsTab';
 import type { Suggest } from '../DashboardTab';
 import { settledProposals } from '../openWaits';
 import { useBotLook } from '../useBotLook';

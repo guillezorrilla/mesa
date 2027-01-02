@@ -12,7 +12,7 @@ import {
   testItem,
 } from '@/lib/testing';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { BotDialogs } from '../BotDialogs';
+import { BotDialogs } from '../dialogs/BotDialogs';
 import { GroupRows } from '../sidebar/GroupRows';
 import { BotsContext, useBots } from '../useBots';
 import { GroupScreen } from './GroupScreen';

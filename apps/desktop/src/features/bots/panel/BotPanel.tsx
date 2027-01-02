@@ -12,7 +12,7 @@ import { botLabel } from '../botName';
 import { TourCard } from '../tour/TourCard';
 import { type TourStep, useBotsTourContext } from '../tour/useBotsTour';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
-import { ChatsTab, type OpenRun } from './ChatsTab';
+import { ChatsTab, type OpenRun } from './chats/ChatsTab';
 import { DashboardTab, type Suggest } from './DashboardTab';
 import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';

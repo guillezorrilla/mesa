@@ -33,7 +33,7 @@ import { HomeRow, RowValue } from '../home/HomeRow';
 import { wakes } from '../runWords';
 import type { SettingsWork } from './BotSettings';
 import { BranchRow, BudgetRow, SessionsRow, StaleRow } from './InlineSettings';
-import { noticesWords } from './noticeKinds';
+import { noticesWords } from './page/noticeKinds';
 import { PAGE_TITLES, type SettingsPage } from './pages';
 import { useSettingsDraft } from './useSettingsDraft';
 
