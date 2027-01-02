@@ -2,17 +2,19 @@
 //! the owners the CLI's commands use, or the message of the error the original throws.
 //!
 //! The session screen is phone/answer/detail.rs's, the changes calls phone/answer/changes.rs's, the crew calls
-//! phone/answer/crew.rs's, starting work phone/answer/start.rs's, the PR calls phone/answer/prs.rs's.
+//! phone/answer/crew.rs's, a bot's phone/answer/bots.rs's, starting work phone/answer/start.rs's, the PR calls phone/answer/prs.rs's.
 //! shortcut: most calls go through their command's whole answer in this process (`command`),
 //! its flags parsed again; give each owner a function returning data when it is next touched.
 
 mod automations;
+mod bots;
 pub mod changes;
 mod chat;
 mod chat_search;
 pub mod crew;
 pub mod detail;
 pub mod history;
+mod once;
 pub(crate) mod photos;
 pub mod prs;
 mod settings;
@@ -44,15 +46,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
         ),
         "step" => crate::phone::answer::detail::step(call, kept, text("id"), text("step")),
         "worktrees" => worktrees(call, text("project")),
-        "bots" => {
-            let bots = crate::bots::store::list(call).map_err(|e| e.message)?;
-            if bots.is_empty() {
-                return Ok(json!({"bots": []}));
-            }
-            let homes = crate::bots::items::view::home::list(call, &bots, kept.board(call)?)
-                .map_err(|e| e.message)?;
-            Ok(json!({"bots": homes}))
-        }
+        "bots" => bots::list(call, kept),
         "inbox" => inbox(call),
         "prompt" => prompt(call, text("id"), asked["questions"] == true),
         "prompts" => prompts(call),
@@ -118,6 +112,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             command(call, &[how], &[text("id")]).map(|_| json!({}))
         }
         _ => automations::answer(call, asked)
+            .or_else(|| bots::answer(call, asked))
             .or_else(|| crate::phone::answer::changes::answer(call, asked))
             .or_else(|| crate::phone::answer::crew::answer(call, asked))
             .or_else(|| crate::phone::answer::start::answer(call, asked))
@@ -265,17 +260,23 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
             Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
         }
         Ok(_) => Ok(json!({"status": "sent"})),
-        Err(e) if e["code"] == "guardrail_blocked" => {
-            let check = &e["details"];
-            let status = if check["verdict"] == "block" {
-                "blocked"
-            } else {
-                "ask"
-            };
-            Ok(json!({"status": status, "reason": check["reason"]}))
-        }
-        Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
+        Err(e) => stopped(&e),
     }
+}
+
+/// What the phone is told of a command's error `e`: the guardrail's ask or block with its reason,
+/// else its message.
+fn stopped(e: &Value) -> Result<Value, String> {
+    if e["code"] != "guardrail_blocked" {
+        return Err(crate::sessions::host::client::js_string(&e["message"]));
+    }
+    let check = &e["details"];
+    let status = if check["verdict"] == "block" {
+        "blocked"
+    } else {
+        "ask"
+    };
+    Ok(json!({"status": status, "reason": check["reason"]}))
 }
 
 /// How long a reply waits for an idle Claude Terminal's wake hook, well inside the phone's 10 s.

@@ -1,22 +1,23 @@
 import { botLabel, type PhoneBot } from '@mesa/core/phone';
 import { router, Stack } from 'expo-router';
 import Bot from 'lucide-react-native/icons/bot';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import MessageCircle from 'lucide-react-native/icons/message-circle';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { BusyScreen } from '@/components/BusyScreen';
 import { CardGroup } from '@/components/CardGroup';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { Screen } from '@/components/Screen';
-import { StateDot } from '@/components/StateDot';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useOnFocus } from '@/lib/useOnFocus';
 import { useAgentsContext } from '../sessions/agentsContext';
 import { botTarget } from './botRows';
+import { BotChats } from './chats/BotChats';
+import { PauseRow } from './PauseRow';
+import { TargetRow } from './TargetRow';
 
 function Items({
   items,
@@ -37,28 +38,60 @@ function Items({
           </Text>
         ) : null}
         <CardGroup>
-          {items.map((item) => {
-            const target = botTarget(mac, item);
-            return (
-              <Pressable
-                key={item.id}
-                disabled={!target}
-                accessibilityRole={target ? 'button' : 'text'}
-                onPress={() => target && router.push(target)}
-                className="min-h-14 flex-row items-center gap-3 px-4 py-3 focus:outline-2 focus:outline-ring active:bg-accent disabled:bg-muted"
-              >
-                <StateDot color={waiting ? 'bg-state-waiting' : 'bg-state-working'} />
-                <View className="flex-1 gap-0.5">
-                  <Text>{item.title}</Text>
-                  {item.detail ? <Text variant="muted">{item.detail}</Text> : null}
-                </View>
-                {target ? (
-                  <Icon as={ChevronRight} className="size-4 text-muted-foreground" />
-                ) : null}
-              </Pressable>
-            );
-          })}
+          {items.map((item) => (
+            <TargetRow
+              key={item.id}
+              color={waiting ? 'bg-state-waiting' : 'bg-state-working'}
+              title={item.title}
+              detail={item.detail}
+              target={botTarget(mac, item)}
+            />
+          ))}
         </CardGroup>
+      </View>
+    </View>
+  );
+}
+
+/** Opens the bot's chats: its Home, or the form that starts it, and a separate one beside it. */
+function ChatBar({
+  bot,
+  mac,
+  acts,
+  place,
+}: {
+  bot: PhoneBot;
+  mac: string;
+  acts: boolean;
+  place: string;
+}) {
+  const home = botTarget(mac, { session: bot.home });
+  const fresh = (separate: boolean) =>
+    router.push({
+      pathname: '/agents/bots/chat/[bot]',
+      params: { bot: bot.id, name: bot.name, mac, ...(separate ? { separate: 'yes' } : {}) },
+    });
+  const held = !acts || bot.paused;
+  const why = !acts
+    ? `Update Mesa on ${place} to start this bot's chat here, or open it there first.`
+    : 'Resume it to start its chat.';
+  return (
+    <View className="gap-2 px-4 py-3">
+      {!home && held ? <Text variant="muted">{why}</Text> : null}
+      <View className="flex-row gap-2">
+        {home && acts ? (
+          <Button variant="secondary" disabled={held} onPress={() => fresh(true)}>
+            <Text>New chat</Text>
+          </Button>
+        ) : null}
+        <Button
+          className="flex-1"
+          disabled={!home && held}
+          onPress={() => (home ? router.push(home) : fresh(false))}
+        >
+          <Icon as={MessageCircle} className="size-5 text-primary-foreground" />
+          <Text>{home ? 'Open chat' : 'Start chat'}</Text>
+        </Button>
       </View>
     </View>
   );
@@ -84,19 +117,9 @@ export function BotScreen({ id, mac }: { id: string; mac: string }) {
         ) : null}
       </Screen>
     );
-  const chat = botTarget(mac, { session: bot.home });
+  const acts = Boolean(answer?.result?.acts);
   return (
-    <KeyboardScreen
-      bar={
-        <View className="gap-2 px-4 py-3">
-          {!chat ? <Text variant="muted">Open this bot's chat on your Mac first.</Text> : null}
-          <Button disabled={!chat} onPress={() => chat && router.push(chat)}>
-            <Icon as={MessageCircle} className="size-5 text-primary-foreground" />
-            <Text>Open chat</Text>
-          </Button>
-        </View>
-      }
-    >
+    <KeyboardScreen bar={<ChatBar bot={bot} mac={mac} acts={acts} place={place.name} />}>
       <Stack.Screen options={{ title: botLabel(bot.name) }} />
       <Screen className="gap-0 px-0">
         {answer?.error ? <ErrorNote text={answer.error} /> : null}
@@ -109,8 +132,10 @@ export function BotScreen({ id, mac }: { id: string; mac: string }) {
             </View>
           </View>
         ) : null}
+        {acts ? <PauseRow bot={bot} onDone={() => bots.refresh(mac)} /> : null}
         <Items items={bot.needs} mac={mac} waiting />
         <Items items={bot.inProgress} mac={mac} />
+        {acts ? <BotChats bot={id} mac={mac} /> : null}
       </Screen>
     </KeyboardScreen>
   );

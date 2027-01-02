@@ -1,10 +1,19 @@
 // The pairing protocol (`@mesa/core/phone`): what the phone app bundles from core, and nothing else
 // but the pure words, clip, local day, session state sets, prompt title, diff lines, push modes, agent
-// names and logos, the General project's label, and the screen chrome filter its screens share with the desktop.
+// names and logos, a bot's item in words, the General project's label, and the screen chrome filter its screens share with the desktop.
 
 export { AGENT_LOGO_PATHS } from '../../agents/logos.js';
 export { AGENT_LABELS, AGENT_NAMES, agentLabel } from '../../agents/names.js';
 export { runSentence } from '../../agents/step-words.js';
+export {
+  entryParts,
+  type ItemEntry,
+  itemStatus,
+  itemStatusLabel,
+  linkName,
+  type Part,
+  telling,
+} from '../../bots/item-words.js';
 export { DIFF_START, type DiffLine, diffLines, noteLines } from '../../git/diff-lines.js';
 export { relativeAgo, shortAgo } from '../../lib/ago.js';
 export { clip } from '../../lib/clip.js';
@@ -31,7 +40,7 @@ export type { AgentLimits } from '../../usage/limits.js';
 export { limitStatusText, limitTone, spanText } from '../../usage/limits.js';
 export { PHONE_PUSH_LABELS, PHONE_PUSH_MODES } from '../away.js';
 export type { PhoneAutomation } from './automations.js';
-export type { PhoneBot } from './bots.js';
+export type { BotSaid, PhoneBot, PhoneBotItem, PhoneItemNeed } from './bots.js';
 export type { ChangedFile, NoteDelivery, StatusFile } from './changes.js';
 export { type Fetch, PairingError, type PairingInfo, pairingClient } from './client.js';
 export type {

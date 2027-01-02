@@ -977,9 +977,10 @@
 <h3 id="mesa-bots-items-unseen"><code>mesa bots items unseen &lt;id&gt;</code></h3>
 <p>Note that a check read an open finding's source and did not see it, with no proof that it is solved; after 3 such checks in a row it says it may be gone</p>
 <p>Example: <code>mesa bots items unseen 41</code></p>
-<h3 id="mesa-bots-items-comment"><code>mesa bots items comment &lt;id&gt; &lt;text&gt; [--yes] [--force]</code></h3>
+<h3 id="mesa-bots-items-comment"><code>mesa bots items comment &lt;id&gt; &lt;text&gt; [--answers &lt;string&gt;] [--yes] [--force]</code></h3>
 <p>Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept</p>
 <ul>
+<li><code>--answers &lt;string&gt;</code>: Only as the answer to this gate or question of the item, by its id, refused once it is settled; none for a comment that answers nothing, refused while the item asks something</li>
 <li><code>--yes</code>: Send it when the guardrail would ask first</li>
 <li><code>--force</code>: Send it past a guardrail block</li>
 </ul>

@@ -1,5 +1,6 @@
 //! The app cases of `mesa phone` (tests/cases), each run by tests/common.
 
+mod bots;
 mod photos;
 mod settings;
 

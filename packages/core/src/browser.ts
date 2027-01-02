@@ -40,6 +40,17 @@ export {
   monitorSources,
   validStatusScope,
 } from './automations/monitor.js';
+export {
+  entryParts,
+  type ItemEntry,
+  type ItemStatus,
+  isPlanned,
+  itemStatus,
+  itemStatusLabel,
+  linkName,
+  type Part,
+  telling,
+} from './bots/item-words.js';
 export { checkText } from './checks/check-text.js';
 export { invocation } from './commands/invocation.js';
 export { measuredText, siteMeasure } from './decisions/measured.js';

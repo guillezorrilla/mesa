@@ -51,6 +51,8 @@ export const phoneGate = z.object({
   /** Its task's title. */
   task: z.string(),
   coordinator: z.string().nullable(),
+  /** The bot's item it is on, which has a page; none for another task, or from an older Mac. */
+  item: z.string().optional(),
 });
 export type PhoneGate = z.infer<typeof phoneGate>;
 
