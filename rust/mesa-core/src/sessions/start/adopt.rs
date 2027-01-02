@@ -138,6 +138,9 @@ pub(crate) type Adopted = (Map<String, Value>, String, Option<String>);
 /// the adoption warning, or core's refusal.
 pub(crate) fn adopt_session(call: &Call, ctx: &Ctx, a: Adopt) -> Result<Adopted, Failure> {
     let id = a.id;
+    if !a.no_resume {
+        crate::bots::crew::workers::uses(call)?;
+    }
     let records = crate::sessions::record::store::listed(Path::new(&ctx.sessions))?;
     if let Some(held) = records
         .iter()

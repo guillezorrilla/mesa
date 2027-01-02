@@ -5,4 +5,4 @@ pub mod doctor;
 pub mod hook_notice;
 pub mod inbox;
 pub mod items;
-mod muted;
+pub(crate) mod muted;

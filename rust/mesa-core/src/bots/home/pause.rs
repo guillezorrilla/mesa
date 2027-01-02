@@ -7,44 +7,11 @@ use serde_json::{Value, json};
 
 use crate::bots::crew::{self, Crew};
 use crate::bots::home::held;
+use crate::bots::several::each;
 use crate::bots::{home, store};
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, add_warning, say_data};
+use crate::cli::output::{Failure, add_warning};
 use crate::sessions::input::send;
-
-/// `of` done for every `key` (a bot's name, a chat's session) `call` names, each with its own result;
-/// exits 2 when one failed.
-pub(super) fn each(
-    call: &Call,
-    key: &str,
-    of: impl Fn(&str) -> Result<(Value, String), Failure>,
-) -> Result<ExitCode, Failure> {
-    let mut names: Vec<&str> = Vec::new();
-    let more = call.rest("more").iter().map(String::as_str);
-    for name in std::iter::once(call.arg(key)).chain(more) {
-        if !names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
-            names.push(name);
-        }
-    }
-    let mut items = Vec::new();
-    let mut lines = Vec::new();
-    for name in names {
-        match of(name) {
-            Ok((result, said)) => {
-                lines.push(format!("{name}: {said}"));
-                items.push(json!({key: name, "ok": true, "result": result}));
-            }
-            Err(failure) => {
-                lines.push(format!("{name}: {}", failure.message));
-                let error = json!({"code": failure.code, "message": failure.message});
-                items.push(json!({key: name, "ok": false, "error": error}));
-            }
-        }
-    }
-    let failed = items.iter().any(|i| i["ok"] == false);
-    let code = say_data(call.json, &json!({"items": items}), &lines.join("\n"));
-    Ok(if failed { ExitCode::from(2) } else { code })
-}
 
 /// `f` while nothing else pauses, resumes or starts over the bot `name`; taken before its Home's lock.
 pub(crate) fn alone<T>(

@@ -17,4 +17,5 @@ export const PAGE_TITLES = {
   apps: 'Apps it can use',
   others: 'Other bots',
   skills: 'Skills',
+  notices: 'Notifications',
 } as const;

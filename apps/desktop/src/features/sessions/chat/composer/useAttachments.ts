@@ -6,10 +6,15 @@ import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useCall } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
 
+/**
+ * Picks, drops and pastes files for `session`. With `item`, for the comment of the item it names: a
+ * file picked there is looked at by the command that sends it, as no session is there to ask.
+ */
 export function useAttachments(
   session: string,
   profile: string | undefined,
   attach: (files: ChatAttachment[]) => boolean,
+  item = false,
 ) {
   const form = useRef<HTMLFormElement>(null);
   const { pickFile } = usePlatform();
@@ -19,9 +24,10 @@ export function useAttachments(
   const [pending, setPending] = useState(0);
   const stage = async (file: File | string): Promise<ChatAttachment> => {
     if (typeof file === 'string') {
-      if (machine || !profile) throw Error('Attach a file on this Mac in a live chat.');
+      if (machine || !profile)
+        throw Error(`Attach a file on this Mac${item ? '' : ' in a live chat'}.`);
       const name = file.split('/').at(-1) ?? file;
-      if (!/\.(png|jpe?g|webp)$/i.test(name)) return { session, profile, path: file, name };
+      if (item || !/\.(png|jpe?g|webp)$/i.test(name)) return { session, profile, path: file, name };
       const result = await call('image.preview', { id: session, path: file });
       if (!result.ok) throw Error(result.error.message);
       const { path, revision } = result.data;
@@ -34,12 +40,14 @@ export function useAttachments(
       reader.onerror = () => reject(Error('Cannot read the attachment.'));
       reader.readAsDataURL(file);
     });
-    const result = await call('chat.attach', {
-      session,
+    const pasted = {
       data,
       name: file.name || 'Clipboard.png',
       image: file.type.startsWith('image/'),
-    });
+    };
+    const result = item
+      ? await call('bots.itemAttach', { id: session, ...pasted })
+      : await call('chat.attach', { session, ...pasted });
     if (!result.ok) throw Error(result.error.message);
     return result.data;
   };

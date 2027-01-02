@@ -518,8 +518,9 @@ fn schema() -> S {
         ("fixes", opt(crate::bots::items::fix::schema())),
         // The id of the finding it repeats.
         ("duplicateOf", opt(text())),
-        // When a check last saw an open one, how many looks since did not, and until when the
-        // person put it aside (bots/items/recheck.rs, snooze.rs).
+        // When a check last saw an open finding, how many looks since did not, until when the person
+        // put an item aside, and its last change no activity says (bots/items/recheck.rs, snooze.rs,
+        // stale.rs).
         ("confirmed", opt(obj(vec![("at", Time), ("text", text())]))),
         (
             "unseen",
@@ -529,6 +530,8 @@ fn schema() -> S {
             ])),
         ),
         ("snoozedUntil", opt(Time)),
+        ("snoozedAt", opt(Time)),
+        ("changedAt", opt(Time)),
         // The person has it: none of its bot's sessions starts it (bots/items/hand.rs).
         ("assignee", opt(Enum(&["person"]))),
         ("activity", opt(activity::schema())),

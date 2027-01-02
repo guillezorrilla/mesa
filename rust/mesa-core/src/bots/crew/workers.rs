@@ -6,7 +6,8 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::agents::permission_modes::{AUTO_REVIEW, DEFAULT_BOT_MODE, READ};
-use crate::bots::crew::Crew;
+use crate::bots::crew::{self, Crew};
+use crate::bots::record::fields::uses_workers;
 use crate::bots::{home, projects, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -28,6 +29,9 @@ pub(crate) fn opened(
     };
     if asked.bot.is_some() {
         return open(asked, Some(&bot));
+    }
+    if let Err(failure) = uses(call) {
+        return Some(Opened::Refused(failure));
     }
     let on = std::iter::once(asked.project.unwrap_or(GENERAL_PROJECT));
     for project in on.chain(asked.with.iter().copied()) {
@@ -55,6 +59,18 @@ pub(crate) fn opened(
         room(call, &bot, limit).map(|()| open(&worker, Some(&bot)))
     })
     .unwrap_or_else(|failure| Some(Opened::Refused(failure)))
+}
+
+/// Refuses the bot whose session runs this mesa another session while it does code work itself. The
+/// person may still start one under it.
+pub(crate) fn uses(call: &Call) -> Result<(), Failure> {
+    let Some(bot) = crew::caller(call, |bot| !uses_workers(bot))? else {
+        return Ok(());
+    };
+    let name = bot["name"].as_str().unwrap_or_default();
+    Err(Failure::usage(format!(
+        "{name} uses no workers, so it cannot start another session: do the work yourself, in a worktree made with mesa worktrees create. Only the person changes that: Uses workers for code, under Workers in its settings, or mesa bots set {name} usesWorkers true"
+    )))
 }
 
 /// The bot the session `asked` starts belongs to, when one does.

@@ -57,9 +57,12 @@ function HandedActions({ item, onDone, onOpen }: Done & { item: BotItem; onOpen:
     });
   return (
     <div className="flex gap-2">
-      <Button size="sm" variant="outline" disabled={acting} onClick={end}>
-        <Check aria-hidden /> Mark done
-      </Button>
+      {/* A gate beside it is answered first. */}
+      {item.needs.every(({ kind }) => kind !== 'gate') && (
+        <Button size="sm" variant="outline" disabled={acting} onClick={end}>
+          <Check aria-hidden /> Mark done
+        </Button>
+      )}
       <Button size="sm" variant="ghost" onClick={onOpen}>
         Reply or hand on
       </Button>

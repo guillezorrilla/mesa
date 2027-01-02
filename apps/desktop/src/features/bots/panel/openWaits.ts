@@ -19,7 +19,9 @@ export function openWaits(of: {
   improvements?: BotImprovements;
 }) {
   const items = of.items?.needsYou ?? [];
-  const needs = items.flatMap((item) => item.needs);
+  // What one put aside asks is its own too, and waits with it.
+  const open = of.items && [items, of.items.inProgress, of.items.findings ?? [], of.items.planned];
+  const needs = (open ?? []).flat().flatMap((item) => item.needs);
   const prompts = of.waiting.filter(
     (row) => !needs.some((need) => need.kind === 'prompt' && need.session === row.id),
   );

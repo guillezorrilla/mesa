@@ -18,7 +18,7 @@ pub(crate) fn tools() -> Value {
     json!([{
         "type": "function",
         "name": NAME,
-        "description": "Runs one Mesa command that only reads, for when your sandbox cannot, such as: mesa tickets show COVE-7, mesa prs show, mesa sessions --json. To answer in the Slack thread that asked: mesa slack reply. Nothing else runs here.",
+        "description": "Runs one Mesa command that only reads, for when your sandbox cannot, such as: mesa tickets --json, mesa tickets show COVE-7, mesa prs show, mesa sessions --json. To answer in the Slack thread that asked: mesa slack reply. Nothing else runs here.",
         "inputSchema": {
             "type": "object",
             "properties": {"command": {"type": "string", "description": "The command, starting with mesa"}},

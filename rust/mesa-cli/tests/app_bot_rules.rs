@@ -355,6 +355,24 @@ fn a_rule_that_asks_waits_in_the_inbox() {
     assert_eq!(banner(), "none");
     set(&live, &["muted", "false"]);
     assert!(!notices().contains(r#""muted":true"#));
+    // So does one of a kind it does not send.
+    let silent = |kinds: &str| {
+        let said = set(&live, &["notices", kinds]);
+        (
+            said["notices"].clone(),
+            notices().contains(r#""muted":true"#),
+        )
+    };
+    assert_eq!(
+        silent("failed,finished"),
+        (json!(["finished", "failed"]), true)
+    );
+    assert_eq!(silent("needs-you"), (json!(["needs-you"]), false));
+    assert_eq!(silent("none"), (json!([]), true));
+    let all = json!(["needs-you", "finished", "failed"]);
+    assert_eq!(silent(""), (all, false));
+    let wrong = ["bots", "set", "scout", "notices", "boats"];
+    assert_eq!(refused(&live, &wrong, &[]).0, "usage");
     let id = run["id"].as_str().unwrap();
     live.json(&["automations", "approve", id, "--json"], &[]);
     assert!(!notices().contains("asks before"));

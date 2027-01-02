@@ -42,6 +42,9 @@ fn standing(r: &Value) -> &'static str {
 /// as the session it goes on in; an archived one is left out.
 fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
+    if let Some(words) = call.values.value("search") {
+        return super::chat_search::search(call, &bot, words);
+    }
     let crew = Crew::load(call)?;
     let board = crew::board(call)?;
     let own = |r: &&Value| {
@@ -215,11 +218,7 @@ fn dropped(call: &Call, id: &str, mut failure: Failure) -> Failure {
 /// history stays. Whatever wakes it (a message, `mesa wake`, in Chat view a worker's report) opens it again.
 /// Several are closed each on its own, so one that must stay open holds up no other.
 fn close(call: &Call) -> Result<ExitCode, Failure> {
-    if !call.rest("more").is_empty() {
-        return super::pause::each(call, "session", |id| closed(call, id));
-    }
-    let (data, text) = closed(call, call.arg("session"))?;
-    Ok(say_data(call.json, &data, &text))
+    crate::bots::several::one_or_each(call, "session", |id| closed(call, id))
 }
 
 fn closed(call: &Call, id: &str) -> Result<(Value, String), Failure> {

@@ -1,4 +1,4 @@
-//! `mesa bots items add|set|link|fix|fixes|close|reopen|confirm|unseen|comment|hand|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
+//! `mesa bots items add|set|link|fix|fixes|close|move|reopen|confirm|unseen|comment|attach|hand|check|snooze|seen`: the work a bot owns, each item a Task in the bot's own
 //! graph with a number, a title and what done means (tasks/activity.rs keeps what happened to it).
 //! The bot's own sessions and the person change them; bots/items/view.rs shows them.
 
@@ -10,7 +10,8 @@ pub(crate) mod hand;
 pub mod home_activity;
 pub(crate) mod outcome;
 mod recheck;
-mod snooze;
+pub(crate) mod snooze;
+mod stale;
 pub mod view;
 
 use std::path::PathBuf;
@@ -20,13 +21,14 @@ use serde_json::{Value, json};
 
 use crate::bots::crew::Crew;
 use crate::bots::note::memory;
+use crate::bots::several::one_or_each;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
-use crate::cli::output::Failure;
+use crate::cli::output::{Failure, say_data};
 use crate::shared::formats::schema::js_trim;
 use crate::tasks::activity::{self, is_item};
 use crate::tasks::commands::{change, peek};
-use crate::tasks::file::{is_open, retried, with_states};
+use crate::tasks::file::{is_closed, is_open, retried, with_states};
 
 pub(crate) const TITLE_CHARS: usize = 200;
 const DONE_CHARS: usize = 3_000;
@@ -127,9 +129,18 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 "done" => {
                     item["doneMeans"] = json!(checked(value, "what done means", DONE_CHARS)?);
                 }
-                "next" => return findings::next(item, value),
+                "next" => {
+                    stale::touch(item);
+                    return findings::next(item, value);
+                }
                 "kind" => return findings::kind(item, value),
-                "state" => return move_to(item, gates, value),
+                "state" => {
+                    let ends = matches!(value, "succeeded" | "failed" | "cancelled");
+                    if ends && !is_closed(item) {
+                        outcome::answered(item, gates, call)?;
+                    }
+                    return move_to(item, gates, value);
+                }
                 key => {
                     return Err(Failure::usage(format!(
                         "set title, done, next, kind or state, not {key}"
@@ -137,6 +148,7 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
                 }
             }
             item["spec"] = spec(item);
+            stale::touch(item);
             Ok(())
         }),
         "bots items link" => edit(call, |item, _| {
@@ -152,10 +164,18 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             })
         }
         "bots items fixes" => fix::refresh(call),
-        "bots items close" => edit_among(call, |tasks, at, _| {
-            let into = duplicate::other(tasks, at, call)?;
-            outcome::end(&mut tasks[at], call)?;
-            into.map_or(Ok(()), |into| duplicate::merge(tasks, at, into))
+        "bots items close" => one_or_each(call, "id", |id| {
+            changed(call, id, |tasks, at, gates| {
+                let into = duplicate::other(tasks, at, call)?;
+                outcome::answered(&tasks[at], gates, call)?;
+                outcome::end(&mut tasks[at], call)?;
+                into.map_or(Ok(()), |into| duplicate::merge(tasks, at, into))
+            })
+        }),
+        "bots items move" => one_or_each(call, "id", |id| {
+            changed(call, id, |tasks, at, gates| {
+                sort_to(&mut tasks[at], gates, call.arg("to"))
+            })
         }),
         "bots items reopen" => outcome::reopen(call),
         "bots items confirm" => edit(call, |item, _| {
@@ -170,12 +190,12 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
             })
         }
         "bots items comment" => comment::comment(call),
+        "bots items attach" => comment::attach(call),
         "bots items hand" => hand::hand(call),
         // The rest is the person's only: bots/crew/guard.rs.
         "bots items check" => recheck::check(call),
-        "bots items snooze" => edit(call, |item, _| {
-            recheck::open_finding(call, item)?;
-            snooze::set(item, call)
+        "bots items snooze" => one_or_each(call, "id", |id| {
+            changed(call, id, |tasks, at, _| snooze::set(&mut tasks[at], call))
         }),
         "bots items seen" => edit(call, |item, _| {
             item["seen"] = json!(activity::entries(item).len());
@@ -233,10 +253,10 @@ fn add(call: &Call) -> Result<ExitCode, Failure> {
     view::said(call, &id)
 }
 
-/// The task id of the item the command names, for its bot's own sessions and the person.
-fn owned(call: &Call) -> Result<String, Failure> {
+/// The task id of the item `id`, for its bot's own sessions and the person.
+fn owned(call: &Call, id: &str) -> Result<String, Failure> {
     let (tasks, _) = peek(&file(call))?;
-    let item = &tasks[position(&tasks, call.arg("id"))?];
+    let item = &tasks[position(&tasks, id)?];
     let Some(bot) = bot_of(call, item)? else {
         return Err(Failure::new(
             "not_found",
@@ -252,21 +272,26 @@ fn edit(
     call: &Call,
     f: impl FnOnce(&mut Value, &[Value]) -> Result<(), Failure>,
 ) -> Result<ExitCode, Failure> {
-    edit_among(call, |tasks, at, gates| f(&mut tasks[at], gates))
+    let (row, line) = changed(call, call.arg("id"), |tasks, at, gates| {
+        f(&mut tasks[at], gates)
+    })?;
+    Ok(say_data(call.json, &row, &line))
 }
 
-/// `edit` for a change that reaches another item too: `f` gets them all, and where the named one is.
-fn edit_among(
+/// `f` on the item `id`, and its row and line then. `f` gets every item and where that one is, as a
+/// change may reach another too.
+fn changed(
     call: &Call,
+    id: &str,
     f: impl FnOnce(&mut [Value], usize, &[Value]) -> Result<(), Failure>,
-) -> Result<ExitCode, Failure> {
-    let id = owned(call)?;
+) -> Result<(Value, String), Failure> {
+    let id = owned(call, id)?;
     change(call, &file(call), |mut tasks, gates| {
         let at = position(&tasks, &id)?;
         f(&mut tasks, at, &gates)?;
         Ok((with_states(tasks), gates, ()))
     })?;
-    view::said(call, &id)
+    view::row_of(call, &id)
 }
 
 /// Refuses to move an item under the worker that is on it.
@@ -319,6 +344,27 @@ fn move_to(item: &mut Value, gates: &[Value], state: &str) -> Result<(), Failure
         }
     }
     Ok(())
+}
+
+/// `mesa bots items move`: the open item in another of the open groups. An end is `close`'s to give.
+fn sort_to(item: &mut Value, gates: &[Value], to: &str) -> Result<(), Failure> {
+    if is_closed(item) {
+        return Err(Failure::usage(format!(
+            "{} is closed; open it again to move it: mesa bots items reopen {}",
+            label(item),
+            item["number"]
+        )));
+    }
+    match to {
+        "running" => move_to(item, gates, to),
+        "planned" | "finding" => {
+            move_to(item, gates, "pending")?;
+            findings::kind(item, to)
+        }
+        _ => Err(Failure::usage(format!(
+            "move to planned, finding or running, not {to}"
+        ))),
+    }
 }
 
 fn link(item: &mut Value, url: &str) -> Result<(), Failure> {

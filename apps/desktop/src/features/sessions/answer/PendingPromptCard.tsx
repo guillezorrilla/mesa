@@ -11,6 +11,7 @@ import { PROSE } from '@/components/text/prose';
 import { Button } from '@/components/ui/button';
 import { numberKey } from '@/lib/keyboard/numberKey';
 import { cn } from '@/lib/utils';
+import { promptQuestion } from './answerDraft';
 import { OptionTile } from './OptionTile';
 import { PromptEdit } from './PromptEdit';
 import { PromptTextField } from './PromptTextField';
@@ -86,6 +87,7 @@ export function PendingPromptCard(props: {
     );
   }
   const question = prompt.kind === 'question';
+  const asked = promptQuestion(props.session, prompt);
   const Icon = question ? MessageCircleQuestion : ShieldQuestion;
   const pick = (option: PromptOption) => answer({ option: option.id });
   const byNumber = (event: KeyboardEvent<HTMLElement>) => {
@@ -111,7 +113,8 @@ export function PendingPromptCard(props: {
     >
       {prompt.questions ? (
         <QuestionSteps
-          key={prompt.id}
+          key={asked}
+          to={asked}
           questions={prompt.questions}
           acting={acting}
           onAnswer={(answers) => void answer({ answers })}
@@ -170,6 +173,8 @@ export function PendingPromptCard(props: {
           </div>
           {prompt.freeText && (
             <PromptTextField
+              key={asked}
+              to={asked}
               hint={typedAnswerHint(prompt)}
               disabled={acting}
               onAnswer={(text) => answer({ text })}

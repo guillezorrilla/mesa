@@ -34,6 +34,11 @@ pub(crate) fn schema() -> S {
         ("fromBot", opt(text())),
         ("bot", opt(text())),
         ("text", opt(text())),
+        // What a comment came with (sessions/input/chat/attachments.rs).
+        (
+            "files",
+            opt(list(obj(vec![("name", text()), ("path", text())]))),
+        ),
     ]))
 }
 
@@ -63,6 +68,10 @@ pub(crate) fn entries(task: &Value) -> &[Value] {
 pub(crate) fn add(task: &mut Value, entry: Value) {
     if !is_item(task) {
         return;
+    }
+    // What asks the person brings back an item they put aside.
+    if matches!(entry["kind"].as_str(), Some("gate" | "question" | "handed")) {
+        crate::bots::items::snooze::end(task);
     }
     match task.get_mut("activity").and_then(Value::as_array_mut) {
         Some(activity) => activity.push(entry),

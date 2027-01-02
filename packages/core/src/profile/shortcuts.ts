@@ -41,6 +41,9 @@ export const FIXED_SHORTCUTS = {
   openOther: 'Mod+Shift+Enter',
   filterFiles: 'Mod+F',
   findItem: 'Mod+F',
+  // In an open item, through the list it was opened from.
+  previousItem: 'Mod+Alt+ArrowUp',
+  nextItem: 'Mod+Alt+ArrowDown',
   // With the keyboard in a terminal, where the tree's filter is not.
   findInTerminal: 'Mod+F',
   findInFiles: 'Mod+Shift+F',

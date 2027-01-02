@@ -63,6 +63,7 @@ pub(super) fn by_session(crew: &Crew, item: &mut Value, session: &str) -> Result
         fix["branch"] = json!(branch);
     }
     item["fixes"] = json!([fixes(item), &[fix]].concat());
+    super::stale::touch(item);
     Ok(())
 }
 
@@ -76,6 +77,7 @@ pub(super) fn by_pull_request(item: &mut Value, url: &str) -> Result<(), Failure
     }
     if !fixes(item).iter().any(|f| f["url"] == url) {
         item["fixes"] = json!([fixes(item), &[json!({"url": url})]].concat());
+        super::stale::touch(item);
     }
     Ok(())
 }
@@ -209,10 +211,14 @@ pub(super) fn refresh(call: &Call) -> Result<ExitCode, Failure> {
                 let Some(kept) = kept.into_iter().find(|f| same(f, fix) && undecided(f)) else {
                     continue;
                 };
+                let known = kept["url"] == pr["url"] && kept["state"] == pr["state"];
                 kept["url"] = pr["url"].clone();
                 kept["state"] = pr["state"].clone();
                 if pr["state"] == "merged" {
                     kept["mergedAt"] = json!(now);
+                }
+                if !known {
+                    super::stale::touch(item);
                 }
                 super::link(item, pr["url"].as_str().unwrap_or_default())?;
             }

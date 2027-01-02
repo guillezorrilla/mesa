@@ -349,6 +349,18 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   expect(asked('bots checkins')).toEqual([['bots', 'checkins', '--weekly=monday', '--', 'scout']]);
 });
 
+test('the rows of a paused bot say that it is paused, and no next run', async () => {
+  const goal = { id: 'g1', text: 'No flaky test', state: 'active' as const, milestones: [] };
+  const on = { ...NO_RUNS, on: true, next: new Date(Date.now() + 3_600_000).toISOString() };
+  const proactive = { heartbeat: on, daily: on, weekly: on, monthly: on };
+  const bot = { ...scout, paused: { at: '2026-12-15T09:00:00.000Z' } };
+  await show({ bot, detail: { goals: [goal], proactive } });
+  await openPage('Schedule');
+  await click(button('Heartbeat'));
+  expect(panel()?.textContent).toContain('Paused: nothing runs until you resume the bot.');
+  expect(panel()?.textContent).not.toContain('Next ');
+});
+
 test('with no scheduler nothing looks on, and switching one on installs it first; a failing one shows', async () => {
   const goal = { id: 'g1', text: 'No flaky test', state: 'active' as const, milestones: [] };
   const last = { status: 'failed' as const, at: new Date().toISOString(), reason: 'no reply' };

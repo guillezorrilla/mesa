@@ -7,7 +7,8 @@ use crate::bots::proposals::store as proposals;
 use crate::bots::proposals::summary::summary;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
-use crate::notifications::items::{automation_item, title};
+use crate::notifications::items::{automation_item, of_bot, title};
+use crate::notifications::muted::NEEDS_YOU;
 
 /// One item per open proposal, on its bot's Home when it has one.
 pub(crate) fn items(call: &Call) -> Vec<Value> {
@@ -33,12 +34,11 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
             format!("proposal:{id}"),
             "inbox",
         );
-        item["bot"] = json!(bot);
         if let Some(home) = home {
             item["session"] = json!(home);
             item["target"] = json!({"kind": "session", "id": home});
         }
-        Some(item)
+        Some(of_bot(item, &json!(bot), NEEDS_YOU))
     };
     open.iter().filter_map(item).collect()
 }

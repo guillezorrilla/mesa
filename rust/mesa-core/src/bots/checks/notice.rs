@@ -4,7 +4,8 @@
 use serde_json::Value;
 
 use crate::bots::crew;
-use crate::notifications::items::automation_item;
+use crate::notifications::items::{automation_item, of_bot};
+use crate::notifications::muted::{FAILED, NEEDS_YOU};
 
 pub(crate) fn items(records: &[Value]) -> Vec<Value> {
     let mut items = Vec::new();
@@ -15,19 +16,20 @@ pub(crate) fn items(records: &[Value]) -> Vec<Value> {
         let (checked, of) = (&check["checked"], &check["automation"]);
         let bot = check["bot"].as_str().unwrap_or_default();
         let rule = of["rule"].as_str().unwrap_or_default();
-        let mut add = |what: &str, title: String, detail: &Value| {
+        let mut add = |what: &str, title: String, detail: &Value, tells: &str| {
             let run = of["run"].as_str().unwrap_or_default();
             let print = format!("check-{what}:{run}");
             let mut item = automation_item(&checked["at"], title, detail.clone(), print, "session");
             item["session"] = check["id"].clone();
             item["target"]["id"] = check["id"].clone();
-            items.push(item);
+            items.push(of_bot(item, &check["bot"], tells));
         };
         if checked["found"] == true {
             add(
                 "found",
                 format!("{bot} found something in {rule}"),
                 &checked["text"],
+                NEEDS_YOU,
             );
         }
         // Kept on the check since its dispatch: the one before it can be deleted.
@@ -39,12 +41,14 @@ pub(crate) fn items(records: &[Value]) -> Vec<Value> {
                 "blocked",
                 format!("{bot} could not read a source in {rule}"),
                 blocked,
+                FAILED,
             );
         } else if checked["failed"] == true {
             add(
                 "failed",
                 format!("{bot}'s check {rule} failed"),
                 &checked["text"],
+                FAILED,
             );
         }
     }

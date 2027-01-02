@@ -21,6 +21,8 @@ ask() { printf '{"id":%s,"method":"%s","params":%s}\n' "$1" "$2" "$3"; }
 reads() {
   ask 8 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa projects --json"}}'
   ask 9 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa vault save note"}}'
+  ask 10 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa tickets --json"}}'
+  ask 11 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa tickets comment github:cove/tides#1 hi"}}'
 }
 n=0
 while IFS= read -r line; do
@@ -227,7 +229,9 @@ fn a_bot_that_only_reads_has_mesas_own_reads_run_for_it() {
     let since = std::time::Instant::now();
     let lines = loop {
         let lines = sent(&live, id, "contentItems");
-        if [8, 9].iter().all(|n| lines.iter().any(|l| l["id"] == *n))
+        if [8, 9, 10, 11]
+            .iter()
+            .all(|n| lines.iter().any(|l| l["id"] == *n))
             || since.elapsed().as_secs() > 10
         {
             break lines;
@@ -241,6 +245,9 @@ fn a_bot_that_only_reads_has_mesas_own_reads_run_for_it() {
     assert_eq!(answer(8)["success"], true, "{lines:?}");
     assert!(answer(8).to_string().contains("lantern-cove"));
     assert_eq!(answer(9)["success"], false);
+    assert_eq!(answer(10)["success"], true, "{lines:?}");
+    assert!(answer(10).to_string().contains("github"), "{lines:?}");
+    assert_eq!(answer(11)["success"], false);
 }
 
 /// The state the board shows for session `id`, once it is `state`.

@@ -3,6 +3,7 @@
 //! opened and spoken to the same way.
 
 pub mod brief;
+pub(crate) mod chat_search;
 pub(crate) mod chats;
 pub(crate) mod check;
 pub mod fresh;

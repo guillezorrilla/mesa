@@ -3,7 +3,7 @@
 use crate::common;
 
 use common::bots::{
-    brief, chat, close, done, hook, inside, mesa, once, record, refused, row, started, used,
+    brief, chat, close, done, hook, inside, mesa, once, record, refused, row, scout, started, used,
     with_claude,
 };
 use common::{Live, case};
@@ -206,4 +206,80 @@ fn a_pause_stops_a_chat_and_only_the_person_starts_one() {
             .1
             .contains("is paused")
     );
+}
+
+/// A claude transcript of the conversation `native` that says each of `said`.
+fn transcript(live: &Live, native: &str, said: &[&str]) {
+    let line = |text: &&str| {
+        let message = json!({"role": "assistant", "content": [{"type": "text", "text": text}]});
+        json!({"type": "assistant", "timestamp": "2026-12-01T10:00:00.000Z", "message": message})
+            .to_string()
+    };
+    let lines: Vec<String> = said.iter().map(line).collect();
+    live.write(
+        &format!(".claude/projects/fixture/{native}.jsonl"),
+        &(lines.join("\n") + "\n"),
+    );
+}
+
+#[test]
+fn chats_and_workers_are_found_by_title_then_by_what_was_said() {
+    let live = Live::new();
+    scout(&live);
+    let native = |n: usize| format!("5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e1{n}");
+    let ended = "2026-12-02T10:00:00.000Z";
+    live.session(
+        "home0001",
+        json!({"bot": "scout", "agentSessionId": native(1)}),
+    );
+    live.session(
+        "chat0001",
+        json!({"bot": "scout", "botChat": true, "name": "Harbour lights", "agentSessionId": native(2)}),
+    );
+    live.session(
+        "work0001",
+        json!({"parent": "home0001", "name": "Fix the clock", "agentSessionId": native(3), "endedAt": ended}),
+    );
+    // Nobody named this one, which only read a file about a lighthouse.
+    live.session(
+        "work0002",
+        json!({"parent": "home0001", "goal": "Paint the buoy", "agentSessionId": native(5)}),
+    );
+    let user = |content: Value| {
+        json!({"type": "user", "timestamp": "2026-12-01T10:00:00.000Z", "message": {"role": "user", "content": content}}).to_string()
+    };
+    let result = json!([{"type": "tool_result", "tool_use_id": "t1", "content": "the lighthouse"}]);
+    let brief = json!("[mesa] You are scout, a bot: keep the lighthouse lit.");
+    live.write(
+        &format!(".claude/projects/fixture/{}.jsonl", native(5)),
+        &format!("{}\n{}\n", user(brief), user(result)),
+    );
+    live.session(
+        "mine0001",
+        json!({"name": "Harbour plan", "agentSessionId": native(4)}),
+    );
+    transcript(&live, &native(1), &["Nothing today"]);
+    transcript(&live, &native(3), &["The harbour has two lights", "Done"]);
+    let find = |words: &str| -> Vec<Value> {
+        let found = done(&live, &["chats", "scout", "--search", words]);
+        assert_eq!(found["truncated"], false, "{found}");
+        found["chats"].as_array().unwrap().clone()
+    };
+    let found = find("LIGHTS harbour");
+    let ids: Vec<&str> = found.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["chat0001", "work0001"]);
+    assert_eq!(
+        (&found[0]["what"], &found[1]["what"]),
+        (&json!("chat"), &json!("worker"))
+    );
+    assert!(found[0].get("said").is_none());
+    assert_eq!(found[1]["said"]["excerpt"], "The harbour has two lights");
+    assert!(
+        find("lighthouse").is_empty(),
+        "a tool's output, or the brief"
+    );
+    let unnamed = find("buoy");
+    assert_eq!(unnamed[0]["name"], "Paint the buoy", "{unnamed:?}");
+    let empty = ["bots", "chats", "scout", "--search", " "];
+    assert_eq!(refused(&live, &empty, &[]).0, "usage");
 }

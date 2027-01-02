@@ -1,15 +1,19 @@
 import { Send } from 'lucide-react';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAnswerDraft } from './answerDraft';
 
-/** A typed answer to a prompt that takes one, `hint` saying what it is; Send gives it. */
+/**
+ * A typed answer to the prompt `to` when it takes one, `hint` saying what it is; Send gives it. It is
+ * kept until the prompt has its answer (usePendingPrompt).
+ */
 export function PromptTextField(props: {
+  to: string;
   hint: string;
   disabled: boolean;
   onAnswer: (text: string) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useAnswerDraft(props.to);
   return (
     <form
       className="flex gap-1"

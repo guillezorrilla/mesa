@@ -275,9 +275,12 @@ impl Runs {
         json!({"status": run["status"], "at": at, "reason": run.get("reason")})
     }
 
-    /// When `rule` comes next: none for one that is off or waits for an event.
-    pub(crate) fn next(&self, rule: &Value) -> Option<String> {
-        let on = rule["enabled"] == true && self.ledger["installed"] == true;
+    /// When `rule` of `bot` comes next: none for one that is off or waits for an event, and while the
+    /// bot is paused.
+    pub(crate) fn next(&self, bot: &Value, rule: &Value) -> Option<String> {
+        let on = rule["enabled"] == true
+            && self.ledger["installed"] == true
+            && !crate::bots::store::is_paused(bot);
         let next = cron::next(rule["cron"].as_str().filter(|_| on)?, self.now)?;
         Some(crate::shared::state::iso(next))
     }
@@ -295,7 +298,7 @@ pub(crate) fn block(call: &Call, bot: &Value, costs: Option<&Costs>) -> Result<V
         let expression = rule.and_then(|r| r["cron"].as_str());
         let last = runs.last(|r| r["bot"] == bot["name"] && r["preset"] == *preset);
         let mut shown =
-            json!({"on": on, "next": rule.and_then(|rule| runs.next(rule)), "last": last});
+            json!({"on": on, "next": rule.and_then(|rule| runs.next(bot, rule)), "last": last});
         match *preset {
             "heartbeat" => shown["every"] = every_of(expression),
             "weekly" => shown["weekday"] = weekday_of(expression),

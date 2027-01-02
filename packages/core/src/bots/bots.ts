@@ -11,6 +11,9 @@ import type { AdvisorCheck } from './advice.js';
 /** What a bot may do unasked, from the one that asks most. */
 export type BotMode = 'ask' | 'read' | 'edits' | 'trust';
 
+/** What a notice of a bot is about: a question or a permission, work that is done, or what failed. */
+export type BotNotice = 'needs-you' | 'finished' | 'failed';
+
 /** A bot's record with its settings' defaults filled in, as `mesa bots list` gives it. */
 export type Bot = {
   id: string;
@@ -40,11 +43,15 @@ export type Bot = {
   branchPrefix: string;
   /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;
+  /** After how many days without a change an open item is marked stale; 0 is never. */
+  staleDays: number;
   showInSessions: boolean;
   /** Its place among the pinned ones, which every list starts with. */
   pin?: number;
   /** Its notices stay unread in the Inbox with no banner, sound or phone push. */
   muted: boolean;
+  /** The kinds of notices that make one while it is not muted. */
+  notices: BotNotice[];
   /** The person lets it see how their other bots stand, in titles and states. */
   overview: boolean;
   /** The bots it may pass a request to, by id. */

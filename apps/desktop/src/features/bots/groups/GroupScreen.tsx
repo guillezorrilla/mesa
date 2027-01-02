@@ -72,7 +72,7 @@ function Shown(props: {
   };
   const changed = () => Promise.all([props.onChanged(), bots.refresh()]);
   return (
-    <OpenItemContext value={(item) => show({ item })}>
+    <OpenItemContext value={(item, among) => show({ item, among })}>
       <section
         ref={row}
         aria-label={group.name}

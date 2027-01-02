@@ -24,7 +24,7 @@ export function WorkersPage({ work, draft }: PageProps) {
         hint={
           words.usesWorkers === 'true'
             ? `${label} hands each code change to a worker and keeps the chat free.`
-            : `${label} does code work itself, in a worktree of its own. It starts a worker only when you ask.${asks}`
+            : `${label} does code work itself, in a worktree of its own. Mesa refuses it a worker; you can still start one.${asks}`
         }
         waits={draft.waits('usesWorkers')}
         control={

@@ -50,6 +50,8 @@ const ItemActivitySchema = z.strictObject({
   fromBot: z.string().optional(),
   bot: z.string().optional(),
   text: z.string().optional(),
+  /** What a comment came with, each a copy the bot reads. */
+  files: z.array(z.strictObject({ name: z.string(), path: z.string() })).optional(),
 });
 export type ItemActivity = z.infer<typeof ItemActivitySchema>;
 
@@ -127,6 +129,10 @@ const TaskSchema = z.strictObject({
   confirmed: z.strictObject({ at: z.string(), text: z.string() }).optional(),
   unseen: z.strictObject({ count: z.number().int().positive(), run: z.string() }).optional(),
   snoozedUntil: z.string().optional(),
+  /** When it was put aside. */
+  snoozedAt: z.iso.datetime().optional(),
+  /** Its last change that `activity` does not say. */
+  changedAt: z.iso.datetime().optional(),
   /** The person has it: none of its bot's sessions starts it. */
   assignee: z.literal('person').optional(),
   fixes: z

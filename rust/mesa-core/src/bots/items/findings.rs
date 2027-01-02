@@ -22,6 +22,7 @@ pub(super) fn kind(item: &mut Value, value: &str) -> Result<(), Failure> {
         ));
     }
     item["itemKind"] = json!(value);
+    super::stale::touch(item);
     Ok(())
 }
 

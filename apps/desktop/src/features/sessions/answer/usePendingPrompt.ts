@@ -3,6 +3,7 @@ import type { QuestionAnswer } from '@mesa/core/browser';
 import { useCallback, useEffect, useState } from 'react';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
+import { forgetAnswer, promptQuestion } from './answerDraft';
 
 /** An answer the card gives: an option's id, typed text, or one for each of several questions. */
 type CardAnswer = { option: string } | { text: string } | { answers: QuestionAnswer[] };
@@ -41,6 +42,7 @@ export function usePendingPrompt(session: string, streamed?: PendingPrompt) {
         ...choice,
       }).finally(() => setPressed(undefined));
       if (result.ok) {
+        forgetAnswer(promptQuestion(session, prompt));
         setAnswered(prompt.id);
         return undefined;
       }

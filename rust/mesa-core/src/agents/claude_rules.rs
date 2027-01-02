@@ -3,6 +3,7 @@
 
 use crate::agents::command::Launch;
 use crate::agents::unasked::Unasked;
+use crate::tickets::views::PROVIDERS;
 
 /// The vault's and the Decision model's commands, which any run's agent runs unasked.
 const MESA_COMMANDS: [&str; 7] = [
@@ -86,6 +87,12 @@ const BOT_READS: [&str; 11] = [
 /// thread alone, and one ticket read from its tracker.
 const READ_COMMANDS: [&str; 2] = ["mesa slack reply", "mesa tickets show"];
 
+/// The list of all tickets, which only a bot that only reads runs unasked, as written: other flags reach further, and its
+/// subcommands write.
+const LISTS_TICKETS: &str = "mesa tickets --json";
+/// How its next page starts; `next_page` holds what follows.
+const NEXT_TICKETS: &str = "mesa tickets --json --tracker";
+
 /// Claude Code leaves these tools out unless a rule names them. Named for a folder they are there and
 /// allow no more than its own folders do; a bare `Grep` would search the whole disk unasked.
 const SEARCH_TOOLS: [&str; 2] = ["Grep(./**)", "Glob(./**)"];
@@ -114,7 +121,8 @@ pub(super) fn unasked(launch: &Launch) -> Unasked {
         let kept = session_commands().filter(|c| *c != "mesa vault save");
         (kept.collect(), Vec::new())
     } else if only_reads(launch) {
-        (read_commands().collect(), BOT_READS.to_vec())
+        let exact = BOT_READS.into_iter().chain([LISTS_TICKETS]);
+        (read_commands().collect(), exact.collect())
     } else if of_bot(launch) {
         let commands = session_commands().chain(BOT_COMMANDS);
         (commands.collect(), BOT_READS.to_vec())
@@ -134,6 +142,10 @@ pub fn claude_allow(launch: &Launch) -> String {
         rules.push(SHARED_FILES.to_owned());
     } else if of_bot(launch) {
         rules.extend(SEARCH_TOOLS.map(str::to_owned));
+    }
+    if only_reads(launch) {
+        // A rule cannot say what a cursor is: the session's hook asks `mesa_reads` too, and refuses the rest.
+        rules.push(format!("Bash({NEXT_TICKETS}:*)"));
     }
     format!("--allowedTools={}", rules.join(","))
 }
@@ -156,7 +168,26 @@ pub(crate) fn mesa_reads(words: &str) -> bool {
             .strip_prefix(c)
             .is_some_and(|w| w.is_empty() || w.starts_with(' '))
     };
-    BOT_READS.contains(&words) || read_commands().any(is)
+    BOT_READS.contains(&words)
+        || words == LISTS_TICKETS
+        || next_page(words)
+        || read_commands().any(is)
+}
+
+/// Whether `words` asks one tracker for the page after a cursor, and for nothing else. Its cursor is the JSON a
+/// page gave, in single quotes as the shell takes it or bare as the command does.
+fn next_page(words: &str) -> bool {
+    let after = words
+        .strip_prefix(NEXT_TICKETS)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .and_then(|rest| rest.split_once(" --after "));
+    after.is_some_and(|(tracker, cursor)| {
+        let quoted = cursor.strip_prefix('\'').and_then(|c| c.strip_suffix('\''));
+        let cursor = quoted.unwrap_or(cursor);
+        PROVIDERS.iter().any(|(id, _)| *id == tracker)
+            && !cursor.contains('\'')
+            && serde_json::from_str::<std::collections::BTreeMap<String, String>>(cursor).is_ok()
+    })
 }
 
 /// `CLAUDE_MESA_TOOLS`: Claude Code's allow rule for each Mesa command of a headless run.
@@ -238,7 +269,24 @@ mod tests {
         assert!(!claude_allow(&read).contains("mesa vault save"));
         assert!(!claude_allow(&read).contains("mesa worker"));
         assert!(mesa_reads("mesa usage --json") && mesa_reads("mesa slack reply a1 hi"));
+        let page = r#"mesa tickets --json --tracker github --after '{"github":"2"}'"#;
+        for yes in [LISTS_TICKETS, page] {
+            assert!(mesa_reads(yes), "{yes}");
+        }
+        assert!(claude_allow(&read).contains("Bash(mesa tickets --json),"));
+        assert!(!claude_allow(&launch(&bot)).contains("mesa tickets --json"));
         for no in [
+            "mesa tickets",
+            "mesa tickets --json follow cove all",
+            "mesa tickets --json --view all",
+            "mesa tickets --json --tracker github",
+            "mesa tickets --json --tracker github --after x",
+            "mesa tickets --json --tracker tides --after '{}'",
+            r#"mesa tickets --json --tracker github --after '{"a":"b"}' --scope c"#,
+            r#"mesa tickets --json --tracker github --after '{"a":"b' --scope 'c"}'"#,
+            "mesa tickets --json --tracker github move github:cove#1 --after '{}'",
+            "mesa tickets comment github:cove#1 hi",
+            "mesa tickets create cove hi",
             "mesa usage reset",
             "mesa worker cove x",
             "mesa showing",

@@ -1,5 +1,5 @@
 import { useNow } from '@/lib/time/useNow';
-import { useOpenItem } from '../../../activity/openItem';
+import { useItemOrder, useOpenItem } from '../../../activity/openItem';
 import { askerOf } from '../../../advisor/AdviceSubject';
 import { settledProposals } from '../../openWaits';
 import type { BotWork } from '../../useBotWork';
@@ -14,6 +14,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
   const now = useNow();
   const { waits, refresh, sessions } = work;
   const openItem = useOpenItem();
+  const order = useItemOrder();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {waits.items.map((item) => (
@@ -21,7 +22,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
           key={item.id}
           item={item}
           sessions={sessions}
-          onOpen={() => openItem?.(item.id)}
+          onOpen={() => openItem?.(item.id, order)}
           onDone={refresh}
         />
       ))}

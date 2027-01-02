@@ -9,16 +9,20 @@ import type {
   BotMilestone,
   BotProposal,
   BotReport,
+  ChatAttachment,
   FindingOutcome,
   ItemCommented,
   ItemHanded,
+  ItemsChanged,
 } from '@mesa/core';
-import { commandWith, type Recorded } from '../spec';
+import { commandWith, commandWithStdin, type Recorded } from '../spec';
 
 /** A message to a bot's Home as it was sent. */
 export type Asked = { warning?: string /** Why it is not typed yet. */; waiting?: string };
 /** What a goal or a milestone can be moved to: the command's word. */
 export type GoalMove = 'pause' | 'resume' | 'done' | 'reopen' | 'remove';
+/** Where `mesa bots items move` puts an open item. */
+export type ItemPlace = 'planned' | 'finding' | 'running';
 export type MilestoneFields = { text: string; measure: string; target: string };
 const milestoneFlags = ({ text, measure, target }: MilestoneFields) => [
   `--text=${text}`,
@@ -39,14 +43,27 @@ export const botWorkCommands = {
       name,
     ],
   ),
-  'bots.itemComment': commandWith<{ id: string; text: string }, ItemCommented>(({ id, text }) => [
+  /** `files` are paths, each sent as a copy. */
+  'bots.itemComment': commandWith<
+    { id: string; text: string; files?: readonly string[] },
+    ItemCommented
+  >(({ id, text, files = [] }) => [
     'bots',
     'items',
     'comment',
+    ...files.map((path) => `--file=${path}`),
     '--',
     id,
     text,
   ]),
+  /** Keeps a pasted file for a comment to come. */
+  'bots.itemAttach': commandWithStdin<
+    { id: string; name: string; image: boolean; data: string },
+    ChatAttachment
+  >(
+    ({ id }) => ['bots', 'items', 'attach', '--', id],
+    ({ name, image, data }) => JSON.stringify({ name, image, data }),
+  ),
   /** To the bot `to`, or with none to the person. */
   'bots.itemHand': commandWith<{ id: string; to?: string; note?: string }, ItemHanded>(
     ({ id, to, note }) => [
@@ -69,26 +86,31 @@ export const botWorkCommands = {
   'bots.itemKind': commandWith<{ id: string; kind: 'finding' | 'planned' }, BotItem>(
     ({ id, kind }) => ['bots', 'items', 'set', '--', id, 'kind', kind],
   ),
-  'bots.itemState': commandWith<{ id: string; state: string }, BotItem>(({ id, state }) => [
-    'bots',
-    'items',
-    'set',
-    '--',
-    id,
-    'state',
-    state,
-  ]),
+  /** `unanswered` ends it though a gate of it waits on an answer, here and in `itemClose`. */
+  'bots.itemState': commandWith<{ id: string; state: string; unanswered?: boolean }, BotItem>(
+    ({ id, state, unanswered }) => [
+      'bots',
+      'items',
+      'set',
+      ...(unanswered ? ['--unanswered'] : []),
+      '--',
+      id,
+      'state',
+      state,
+    ],
+  ),
   /** `of` is the finding a duplicate repeats, which takes over its links and fixes. */
   'bots.itemClose': commandWith<
-    { id: string; as: FindingOutcome; reason?: string; of?: string },
+    { id: string; as: FindingOutcome; reason?: string; of?: string; unanswered?: boolean },
     BotItem
-  >(({ id, as, reason, of }) => [
+  >(({ id, as, reason, of, unanswered }) => [
     'bots',
     'items',
     'close',
     `--as=${as}`,
     ...(reason ? [`--reason=${reason}`] : []),
     ...(of ? [`--of=${of}`] : []),
+    ...(unanswered ? ['--unanswered'] : []),
     '--',
     id,
   ]),
@@ -101,13 +123,24 @@ export const botWorkCommands = {
     id,
   ]),
   /** Put aside for `days`, or back now with none. */
-  'bots.itemSnooze': commandWith<{ id: string; days?: number }, BotItem>(({ id, days }) => [
+  'bots.itemsSnooze': commandWith<{ ids: readonly string[]; days?: number }, ItemsChanged>(
+    ({ ids, days }) => ['bots', 'items', 'snooze', days ? `--days=${days}` : '--off', '--', ...ids],
+  ),
+  'bots.itemsMove': commandWith<{ ids: readonly string[]; to: ItemPlace }, ItemsChanged>(
+    ({ ids, to }) => ['bots', 'items', 'move', '--', to, ...ids],
+  ),
+  /** Closed as done, or with a `reason` as cancelled; `unanswered` closes one that asks something too. */
+  'bots.itemsClose': commandWith<
+    { ids: readonly string[]; reason?: string; unanswered?: boolean },
+    ItemsChanged
+  >(({ ids, reason, unanswered }) => [
     'bots',
     'items',
-    'snooze',
-    days ? `--days=${days}` : '--off',
+    'close',
+    ...(reason ? [`--reason=${reason}`] : []),
+    ...(unanswered ? ['--unanswered'] : []),
     '--',
-    id,
+    ...ids,
   ]),
   /** `session` works on the finding's fix. */
   'bots.itemFix': commandWith<{ id: string; session: string }, BotItem>(({ id, session }) => [

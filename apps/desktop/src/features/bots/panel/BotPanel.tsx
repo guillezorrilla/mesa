@@ -18,14 +18,18 @@ import { GoalsTab } from './goals/GoalsTab';
 import { HomeTab } from './home/HomeTab';
 import { ItemSearch } from './ItemSearch';
 import { ItemView } from './item/ItemView';
+import { itemSteps } from './item/itemSteps';
 import { PanelHeader } from './PanelHeader';
 import { PausedBanner } from './PausedBanner';
+import { PickItemsPanel } from './pick/PickItemsPanel';
 import { BotSettings } from './settings/BotSettings';
 import type { SettingsView } from './settings/pages';
 import { useBotWork } from './useBotWork';
 
 /** What takes the place of the tabs: an item, or the settings. */
-type Over = { item: string } | { settings: SettingsView; direct?: boolean };
+type Over =
+  | { item: string; among?: readonly string[] }
+  | { settings: SettingsView; direct?: boolean };
 export type BotTarget = Over | { tab: 'goals' };
 
 type BotPanelProps = {
@@ -86,9 +90,14 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
   const [only, setOnly] = useState<readonly ItemGroup[]>([]);
   // Kept while an item it found is open, to go back to.
   const [words, setWords] = useState<string>();
+  const [picking, setPicking] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const { items } = work;
+  const open = items && [items.needsYou, items.inProgress, items.findings ?? [], items.planned];
+  const atHome = tab === 'home' && words === undefined;
   const find = () => {
     setOver(undefined);
+    setPicking(false);
     setWords((current) => current ?? '');
     field.current?.select();
   };
@@ -111,13 +120,17 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
           onChanged={work.refresh}
         />
       )}
-      <OpenItemContext value={(item) => setOver({ item })}>
+      <OpenItemContext value={(item, among) => setOver({ item, among })}>
         {over && 'item' in over ? (
           <ItemView
-            key={over.item}
             bots={bots}
             work={work}
             id={over.item}
+            steps={itemSteps(
+              over.among ?? [],
+              (id) => id === over.item,
+              (item) => setOver({ ...over, item }),
+            )}
             onRun={props.onRun}
             onBack={() => setOver(undefined)}
           />
@@ -137,8 +150,13 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             <PanelHeader
               bots={bots}
               work={work}
-              only={tab === 'home' && words === undefined ? only : undefined}
+              only={atHome ? only : undefined}
               onOnly={setOnly}
+              onSelect={
+                atHome && !picking && (open?.flat().length ?? 0) > 1
+                  ? () => setPicking(true)
+                  : undefined
+              }
               onSearch={find}
               onSettings={() => setOver({ settings: 'all' })}
             />
@@ -159,7 +177,10 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             <Tabs.Root
               hidden={words !== undefined}
               value={tab}
-              onValueChange={(next) => setTab(next as TabId)}
+              onValueChange={(next) => {
+                setTab(next as TabId);
+                setPicking(false);
+              }}
               className={cn('min-h-0 flex-1 flex-col', words === undefined && 'flex')}
             >
               <Tabs.List aria-label="Bot" className="flex shrink-0 gap-1 px-2.5 pb-1">
@@ -185,7 +206,10 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
                 value={tab}
                 className={cn('min-h-0 flex-1 overflow-y-auto outline-none', ABOVE_TOAST)}
               >
-                {tab === 'home' && (
+                {tab === 'home' && picking && (
+                  <PickItemsPanel work={work} only={only} onLeave={() => setPicking(false)} />
+                )}
+                {tab === 'home' && !picking && (
                   <HomeTab
                     work={work}
                     only={only}
