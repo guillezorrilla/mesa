@@ -44,6 +44,6 @@ test('a bot and every Home target keep their Mac even when two Macs reuse ids', 
     pathname: '/agents/bots/items/[item]',
     params: { mac, item: 't1' },
   });
-  for (const screen of ['[bot]', 'chat/[bot]', 'items/[item]'])
+  for (const screen of ['[bot]', 'chat/[bot]', 'groups/[group]', 'items/[item]'])
     expect(tabBarHidden(`agents/bots/${screen}`.split('/'))).toBe(true);
 });

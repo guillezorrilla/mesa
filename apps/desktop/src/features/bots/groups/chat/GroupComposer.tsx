@@ -1,4 +1,5 @@
 import type { BotGroup } from '@mesa/core';
+import { EVERYONE, namedIn } from '@mesa/core/browser';
 import { ArrowUp, ChevronDown, Paperclip, Square, Users } from 'lucide-react';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -21,7 +22,7 @@ import { useChange } from '@/lib/calls/useChange';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
-import { audience, EVERYONE, namedIn } from '../audience';
+import { audience } from '../audience';
 import type { GroupDraft } from './useGroupDraft';
 
 /**

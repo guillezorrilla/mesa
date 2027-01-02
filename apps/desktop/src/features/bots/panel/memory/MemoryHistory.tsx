@@ -1,10 +1,10 @@
 import type { MemoryChange } from '@mesa/core';
+import { factOf, tidied } from '@mesa/core/browser';
 import { CappedList } from '@/components/lists/CappedList';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/time/useNow';
 import { stamp } from '../../when';
-import { factOf, tidied } from './memoryWords';
 
 const DID = { added: 'added a line', edited: 'changed a line', removed: 'removed a line' };
 const BECAME = { merged: 'Merged into', replaced: 'Replaced by', moved: 'Moved to the archive' };

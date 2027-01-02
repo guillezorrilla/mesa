@@ -1,9 +1,9 @@
 import type { BotDetail } from '@mesa/core';
+import { waitWords } from '@mesa/core/browser';
 import { CalendarClock, Clock, GitPullRequest, Plus, Zap } from 'lucide-react';
 import { startWords } from '@/features/automations/rules/ruleWords';
 import { useNow } from '@/lib/time/useNow';
 import { ruleName, wakes } from '../runWords';
-import { waitWords } from '../schedule/waitWords';
 import { HomeRow, RowValue } from './HomeRow';
 
 /** What the bot does by itself, a line for each rule and each wait; each opens its Schedule. */

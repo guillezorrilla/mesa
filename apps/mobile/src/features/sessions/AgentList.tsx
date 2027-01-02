@@ -1,4 +1,4 @@
-import type { PhoneBot, PhoneGate, PhoneRow } from '@mesa/core/phone';
+import type { PhoneBot, PhoneBotGroup, PhoneGate, PhoneRow } from '@mesa/core/phone';
 import { router } from 'expo-router';
 import Bot from 'lucide-react-native/icons/bot';
 import { type ReactNode, use } from 'react';
@@ -10,6 +10,7 @@ import { useGroupFolds } from '@/lib/useGroupFolds';
 import { useNow } from '@/lib/useNow';
 import { BotGroup } from '../bots/BotGroup';
 import { visibleBots } from '../bots/botRows';
+import { GroupList } from '../bots/groups/GroupList';
 import { GateRow } from '../gates/GateRow';
 import type { Mac } from '../mac/macsContext';
 import { AgentFilters } from './AgentFilters';
@@ -38,6 +39,7 @@ export function AgentList({
   listing,
   updates,
   bots,
+  botGroups,
   gates,
   filter,
   onFilter,
@@ -51,6 +53,7 @@ export function AgentList({
   listing: Promise<Listing[]>;
   updates: MacUpdate[];
   bots: OnMac<PhoneBot>[];
+  botGroups: OnMac<PhoneBotGroup>[];
   gates: OnMac<PhoneGate>[];
   filter: RowFilter;
   onFilter: (filter: RowFilter) => void;
@@ -96,6 +99,10 @@ export function AgentList({
           ))}
           <AgentFilters macs={macs} rows={rows} filter={shown} onChange={onFilter} />
           <BotGroup bots={visibleBots(bots, shown)} macName={several ? nameOf : undefined} />
+          <GroupList
+            groups={visibleBots(botGroups, shown)}
+            macName={several ? nameOf : undefined}
+          />
         </View>
       }
       ListEmptyComponent={

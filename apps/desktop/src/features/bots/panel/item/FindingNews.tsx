@@ -1,11 +1,11 @@
 import type { BotItem } from '@mesa/core';
+import { waitReason } from '@mesa/core/browser';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { linkName } from '../../activity/entryWords';
 import { useOpenItem } from '../../activity/openItem';
 import { nextAt, stamp } from '../../when';
-import { waitReason } from '../schedule/waitWords';
 
 const LINK =
   'font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring';

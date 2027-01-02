@@ -1,5 +1,5 @@
 import type { BotRuns } from '@mesa/core';
-import { shortAgo } from '@mesa/core/browser';
+import { inTrouble, runWords, shortAgo } from '@mesa/core/browser';
 import type { LucideIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Switch } from '@/components/ui/switch';
@@ -7,10 +7,9 @@ import { SchedulerOffer } from '@/features/automations/scheduler/SchedulerStep';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
-import { inTrouble } from '../../checkResult';
 import { useBotsContext } from '../../useBots';
 import { HomeRow, RowValue } from '../home/HomeRow';
-import { costWords, runWords } from '../runWords';
+import { costWords } from '../runWords';
 
 /**
  * One way the bot wakes by itself, in one line: its name and when it runs. A click opens how it is

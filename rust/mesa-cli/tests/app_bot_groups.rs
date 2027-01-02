@@ -5,65 +5,15 @@ use crate::common;
 
 use common::Live;
 use common::bots::{
-    brief, chat, done, hook, inside, mesa, once, record, refused, turned, with_claude,
+    brief, chat, crew, done, group, hook, inside, mesa, once, record, refused, turn, turned,
 };
 use serde_json::{Value, json};
-
-/// scout, which leads, and reef in the group Launch crew.
-fn crew() -> Live {
-    let live = with_claude();
-    done(
-        &live,
-        &[
-            "create",
-            "reef",
-            "--project",
-            "lantern-cove",
-            "--purpose",
-            "Build the charts.",
-        ],
-    );
-    let args = [
-        "groups",
-        "create",
-        "Launch crew",
-        "--members",
-        "scout,reef",
-        "--rules",
-        "Use metres",
-    ];
-    let made = done(&live, &args);
-    assert_eq!(
-        (&made["lead"], &made["members"]),
-        (&json!("scout"), &json!(["scout", "reef"]))
-    );
-    live
-}
-
-fn group(live: &Live) -> Value {
-    done(live, &["groups", "show", "launch crew"])
-}
 
 fn post(live: &Live, text: &str, to: &[&str]) {
     done(
         live,
         &[&["groups", "post", "Launch crew", text], to].concat(),
     );
-}
-
-/// The chat in which `bot`'s turn runs, once it was typed.
-fn turn(live: &Live, bot: &str) -> String {
-    let since = std::time::Instant::now();
-    loop {
-        let now = group(live);
-        let open = now["open"].as_array().unwrap().iter();
-        let mut running = open.filter(|t| t["bot"] == bot && t["state"] == "running");
-        if let Some(id) = running.next().and_then(|t| t["session"].as_str()) {
-            return id.to_owned();
-        }
-        assert!(since.elapsed().as_secs() < 60, "{bot} has no turn: {now}");
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
 }
 
 /// The agent in chat `id` takes the turn typed last there and ends it with `text`.

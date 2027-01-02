@@ -22,6 +22,8 @@ export function useSay(
   what: string,
   ask: (words: Words) => Promise<BotSaid>,
   onSaid: (said: BotSaid) => void,
+  /** Whom a text is for: the same one to another is another send. */
+  whom: (text: string) => string = () => '',
 ) {
   const link = useMac();
   const slot = `${link.pairingId}:${what}`;
@@ -29,10 +31,12 @@ export function useSay(
   const [last, dispatch, pending] = useActionState(
     async (_last: SayOutcome, input: { text: string; yes: boolean }): Promise<SayOutcome> => {
       const { text } = input;
-      const key = sendKey(slot, text);
+      const to = whom(text);
+      const sent = to ? `${slot}:${to}` : slot;
+      const key = sendKey(sent, text);
       try {
         const said = await ask({ ...input, key });
-        sendAnswered(slot, key);
+        sendAnswered(sent, key);
         haptic(outcomeFeel(said));
         // What was typed meanwhile, on this screen opened again, is the next send.
         if (landed(said) && draftOf(slot).trim() === text) setDraft('');
@@ -43,7 +47,7 @@ export function useSay(
         // No answer says nothing of what the Mac did, so the next try is the same send.
         if (error instanceof MacCallError && error.reason !== 'failed')
           return { error: UNANSWERED, slot, text };
-        sendAnswered(slot, key);
+        sendAnswered(sent, key);
         return { error: (error as Error).message, slot, text };
       }
     },

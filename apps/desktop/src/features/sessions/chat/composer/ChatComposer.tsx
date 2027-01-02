@@ -1,5 +1,5 @@
 import type { SessionChat, SessionImage } from '@mesa/core';
-import { botLabel } from '@mesa/core/browser';
+import { botLabel, mentioned } from '@mesa/core/browser';
 import { ArrowUp, ChevronUp, Square, Target, X } from 'lucide-react';
 import {
   type ReactNode,
@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useBotsContext } from '@/features/bots/useBots';
 import { MentionMenu } from '../../mention/MentionMenu';
-import { mentioned } from '../../mention/mentions';
 import { type MentionFiles, useMentionMenu } from '../../mention/useMentionMenu';
 import type { SendChat } from '../../selected/prompt/useSessionPrompt';
 import { SlashMenu } from '../../slash/SlashMenu';

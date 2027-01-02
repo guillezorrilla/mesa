@@ -112,7 +112,7 @@ pub fn answer(call: &Call, kept: &Kept, asked: &Value) -> Result<Value, String> 
             command(call, &[how], &[text("id")]).map(|_| json!({}))
         }
         _ => automations::answer(call, asked)
-            .or_else(|| bots::answer(call, asked))
+            .or_else(|| bots::answer(call, kept, asked))
             .or_else(|| crate::phone::answer::changes::answer(call, asked))
             .or_else(|| crate::phone::answer::crew::answer(call, asked))
             .or_else(|| crate::phone::answer::start::answer(call, asked))

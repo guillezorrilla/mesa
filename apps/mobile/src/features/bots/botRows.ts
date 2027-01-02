@@ -1,8 +1,8 @@
 import type { PhoneBot } from '@mesa/core/phone';
 import type { OnMac, RowFilter } from '../sessions/agentRows';
 
-/** Search, project and Unread are session filters. The Mac picker applies to both lists. */
-export function visibleBots(bots: OnMac<PhoneBot>[], filter: RowFilter) {
+/** Search, project and Unread are session filters. The Mac picker applies to every list. */
+export function visibleBots<T>(bots: OnMac<T>[], filter: RowFilter): OnMac<T>[] {
   if (filter.query || filter.project || filter.unreadOnly) return [];
   return bots.filter((bot) => !filter.mac || filter.mac === bot.mac);
 }

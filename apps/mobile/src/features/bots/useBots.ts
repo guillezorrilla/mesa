@@ -21,5 +21,8 @@ export function useBots(macs: Mac[]) {
   const rows = macs.flatMap(({ id }) =>
     (answers[id]?.result?.bots ?? []).map((bot) => ({ ...bot, mac: id })),
   );
-  return { rows, refresh, answers };
+  const groups = macs.flatMap(({ id }) =>
+    (answers[id]?.result?.groups ?? []).map((group) => ({ ...group, mac: id })),
+  );
+  return { rows, groups, refresh, answers };
 }

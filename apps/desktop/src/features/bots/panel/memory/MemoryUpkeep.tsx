@@ -1,4 +1,5 @@
 import type { Bot, BotMemory, MemoryEvery } from '@mesa/core';
+import { upkeepFailure, upkeepWords } from '@mesa/core/browser';
 import { useId } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Spinner } from '@/components/status/Spinner';
@@ -9,8 +10,6 @@ import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useChange } from '@/lib/calls/useChange';
 import { useNow } from '@/lib/time/useNow';
 import { BotScheduler } from '../../BotScheduler';
-import { stamp } from '../../when';
-import { upkeepWords } from './memoryWords';
 
 const EVERY: readonly [MemoryEvery, string][] = [
   ['off', 'Off'],
@@ -36,6 +35,7 @@ export function MemoryUpkeep(props: {
   // Apart from the rest of the page: a tidy-up takes a minute, and the lines can be changed meanwhile.
   const tidy = useChange(props.onChanged);
   const words = upkeepWords(memory, now);
+  const failure = upkeepFailure(memory.upkeep, now);
   return (
     <section aria-labelledby={id} className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -79,11 +79,7 @@ export function MemoryUpkeep(props: {
       {every !== 'off' && (
         <BotScheduler scheduler={scheduler} onInstalled={() => void props.onChanged()} />
       )}
-      {last?.outcome === 'failed' && (
-        <ErrorLine className="text-xs">
-          Could not tidy, {stamp(last.at, now)}: {last.reason}
-        </ErrorLine>
-      )}
+      {failure && <ErrorLine className="text-xs">{failure}</ErrorLine>}
       {words && (
         <div className="flex flex-wrap items-baseline gap-x-2">
           <Muted size="xs">{words}</Muted>

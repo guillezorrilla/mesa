@@ -41,6 +41,15 @@ export {
   validStatusScope,
 } from './automations/monitor.js';
 export {
+  EVERYONE,
+  type GroupRow,
+  groupRows,
+  leadWords,
+  listed,
+  namedIn,
+  workingWords,
+} from './bots/group-words.js';
+export {
   entryParts,
   type ItemEntry,
   type ItemStatus,
@@ -51,6 +60,19 @@ export {
   type Part,
   telling,
 } from './bots/item-words.js';
+export { factOf, lineDay, tidied, upkeepFailure, upkeepWords } from './bots/memory-words.js';
+export { mentioned } from './bots/mentions.js';
+export {
+  checkWords,
+  ENDS,
+  inTrouble,
+  lookRuns,
+  lookWhen,
+  PRESETS,
+  runWords,
+  waitReason,
+  waitWords,
+} from './bots/schedule-words.js';
 export { type BotLink, botUri, parseBotUri } from './bots/uri.js';
 export { checkText } from './checks/check-text.js';
 export { invocation } from './commands/invocation.js';
@@ -67,6 +89,7 @@ export { daysSince, relativeAgo, shortAgo, timeAgo } from './lib/ago.js';
 export * from './lib/format.js';
 export { wordSlug } from './lib/slug.js';
 export { localClock, localDay, validLocalDay } from './lib/time.js';
+export { clock, longDay, nextAt, sameDay, since, stamp } from './lib/when.js';
 export { isLibraryInvitation } from './library/link.js';
 export { answerParts } from './logs/answer.js';
 export {

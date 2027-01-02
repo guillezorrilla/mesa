@@ -1,9 +1,7 @@
 import type { BotGroup, GroupDetail, GroupTurn } from '@mesa/core';
-import { waitingForInput } from '@mesa/core/browser';
+import { leadWords, waitingForInput, workingWords } from '@mesa/core/browser';
 import { atWork, botActivity, needWords } from '../botActivity';
-import { botLabel } from '../botName';
 import type { BotSession, Bots } from '../useBots';
-import { listed } from './audience';
 
 /** A bot of the group at work: at its turn in this chat, or by itself on what it was handed. */
 export type LiveTurn = Omit<GroupTurn, 'session'> & { row?: BotSession; own?: true };
@@ -58,21 +56,11 @@ export function groupActivity(group: BotGroup, bots: Bots, now: number) {
   const working = members
     .filter(({ bot, activity }) => activity.state === 'working' || turns.includes(bot.name))
     .map(({ bot }) => bot.name);
-  const verb = working.length > 1 ? 'are' : 'is';
   return {
     members,
     needs,
     working,
-    line: needs
-      ? needWords(needs)
-      : working.length
-        ? `${listed(working)} ${verb} working`
-        : undefined,
-    // One named for its role needs no more words.
-    rest: !group.lead
-      ? 'No bots left'
-      : group.lead === 'lead'
-        ? `${members.length} bots`
-        : `${botLabel(group.lead)} leads`,
+    line: needs ? needWords(needs) : working.length ? workingWords(working) : undefined,
+    rest: leadWords(group.lead, members.length),
   };
 }

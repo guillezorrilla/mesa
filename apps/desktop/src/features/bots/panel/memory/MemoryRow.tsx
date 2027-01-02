@@ -1,10 +1,10 @@
+import { lineDay } from '@mesa/core/browser';
 import { Pencil, Trash2 } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { FACT_CHARS } from './MemoryLines';
-import { lineDay } from './memoryWords';
 import type { Memory, ShownLine } from './useBotMemory';
 
 /** One line and its day; Edit and Remove take the day's place with the pointer or the focus. */

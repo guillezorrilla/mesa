@@ -290,3 +290,54 @@ pub fn answers(live: &Live, answer: &Value) {
         "result": answer.to_string(), "session_id": "s", "total_cost_usd": 0.01, "duration_ms": 5});
     live.write("answer.json", &result.to_string());
 }
+
+/// scout, which leads, and reef in the group Launch crew.
+pub fn crew() -> Live {
+    let live = with_claude();
+    done(
+        &live,
+        &[
+            "create",
+            "reef",
+            "--project",
+            "lantern-cove",
+            "--purpose",
+            "Build the charts.",
+        ],
+    );
+    let args = [
+        "groups",
+        "create",
+        "Launch crew",
+        "--members",
+        "scout,reef",
+        "--rules",
+        "Use metres",
+    ];
+    let made = done(&live, &args);
+    assert_eq!(
+        (&made["lead"], &made["members"]),
+        (&json!("scout"), &json!(["scout", "reef"]))
+    );
+    live
+}
+
+/// What was said in Launch crew and who works.
+pub fn group(live: &Live) -> Value {
+    done(live, &["groups", "show", "launch crew"])
+}
+
+/// The chat in which `bot`'s turn runs, once it was typed.
+pub fn turn(live: &Live, bot: &str) -> String {
+    let since = std::time::Instant::now();
+    loop {
+        let now = group(live);
+        let open = now["open"].as_array().unwrap().iter();
+        let mut running = open.filter(|t| t["bot"] == bot && t["state"] == "running");
+        if let Some(id) = running.next().and_then(|t| t["session"].as_str()) {
+            return id.to_owned();
+        }
+        assert!(since.elapsed().as_secs() < 60, "{bot} has no turn: {now}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
