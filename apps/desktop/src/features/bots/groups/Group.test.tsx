@@ -136,7 +136,7 @@ test('each bot answers under its name, what it did on an item is between, and a 
     ['--', 'g1', 'Ship it'],
     ['--to=scout,reef', '--', 'g1', '@reef, @scout which?'],
   ]);
-  await click(byTestId('sidebar-group')[0]);
+  await click(byTestId('sidebar-bot-group')[0]);
   expect(views).toEqual([{ kind: 'bot-group', id: 'g1' }]);
 });
 

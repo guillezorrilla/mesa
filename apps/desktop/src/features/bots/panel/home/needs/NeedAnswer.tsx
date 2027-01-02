@@ -1,9 +1,12 @@
 import type { ItemNeed } from '@mesa/core';
 import { useState } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
+import { MarkdownView } from '@/components/text/MarkdownView';
+import { PROSE } from '@/components/text/prose';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
 import { WorkerQuestionField } from '@/features/sessions/crew/questions/WorkerQuestionField';
 import { GateOptions } from '@/features/tasks/GateOptions';
+import { cn } from '@/lib/utils';
 
 /**
  * What an item waits for, answered in place as the Crew panel's Your choice answers it: a gate by
@@ -34,9 +37,9 @@ export function NeedAnswer(props: {
     );
   if (need.kind === 'handed')
     return (
-      <p className="whitespace-pre-wrap">
-        Handed over to you{need.text ? `: ${need.text}` : '. Mark it done, or hand it on.'}
-      </p>
+      <div className={cn(PROSE, 'min-w-0 break-words text-sm')}>
+        <MarkdownView text={need.text || 'Handed over to you. Mark it done, or hand it on.'} />
+      </div>
     );
   return (
     <div className="grid gap-2">

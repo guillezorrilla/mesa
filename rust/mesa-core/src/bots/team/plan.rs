@@ -150,8 +150,9 @@ fn budget(call: &Call) -> Result<Option<f64>, Failure> {
 }
 
 /// The template the bot of `role` is made from: a shipped one, with what the team asks of it, or one of
-/// the role's own, with no rules.
-fn template(call: &Call, name: &str, role: &Value) -> Result<Value, Failure> {
+/// the role's own, with no rules. `general`: what it needs of its one project nobody can say, as each
+/// item names its own.
+fn template(call: &Call, name: &str, role: &Value, general: bool) -> Result<Value, Failure> {
     let purpose = role["purpose"].as_str().unwrap_or_default();
     let Some(id) = role["template"].as_str() else {
         return Ok(
@@ -163,6 +164,11 @@ fn template(call: &Call, name: &str, role: &Value) -> Result<Value, Failure> {
     let mut template = catalog::get(call, id)?;
     let own = template["purpose"].as_str().unwrap_or_default();
     template["purpose"] = json!(format!("{own}\n\n{purpose}"));
+    if general {
+        template["needs"] = json!([]);
+        // Its rules watch the pull requests of one project; here the work comes by handover alone.
+        template["rules"] = json!([]);
+    }
     Ok(template)
 }
 
@@ -200,7 +206,7 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
     for (role, name) in roles.into_iter().zip(names) {
         let of = &all["roles"][&role];
         let (agent, model) = runs(call, config, project, &role, &agents)?;
-        let template = template(call, &name, of)?;
+        let template = template(call, &name, of, project.is_empty())?;
         let wanted = of["avatar"].as_str().or(template["avatar"].as_str());
         let face = match wanted.filter(|face| !taken.iter().any(|t| t == face)) {
             Some(face) => face.to_owned(),

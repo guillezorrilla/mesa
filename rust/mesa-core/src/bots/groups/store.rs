@@ -131,7 +131,7 @@ pub(crate) fn start_chat(call: &Call, of: &str) -> Result<Value, Failure> {
 /// Names the chat `group` is under by what was said first in it, when it has no title yet.
 pub(crate) fn title_chat(call: &Call, group: &Value, text: &str) -> Result<(), Failure> {
     let id = group["id"].as_str().unwrap_or_default();
-    let Some((base, n)) = id.split_once('~') else {
+    let Some((base, _)) = id.split_once('~') else {
         return Ok(());
     };
     let first = text.lines().next().unwrap_or_default();
@@ -139,7 +139,9 @@ pub(crate) fn title_chat(call: &Call, group: &Value, text: &str) -> Result<(), F
     update(call, |groups| {
         let at = position(groups, base)?;
         let chats = groups[at]["chats"].as_array_mut().into_iter().flatten();
-        for chat in chats.filter(|chat| chat["n"].to_string() == n && chat.get("title").is_none()) {
+        for chat in
+            chats.filter(|chat| chat_id(base, &chat["n"]) == id && chat.get("title").is_none())
+        {
             chat["title"] = json!(title.as_deref().unwrap_or("Chat"));
         }
         Ok(())

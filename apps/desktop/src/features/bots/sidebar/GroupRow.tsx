@@ -49,7 +49,7 @@ export function GroupRow(props: {
         <div className="relative">
           <button
             type="button"
-            data-testid="sidebar-group"
+            data-testid="sidebar-bot-group"
             data-unread={unread || undefined}
             aria-current={open ? 'page' : undefined}
             className={cn(

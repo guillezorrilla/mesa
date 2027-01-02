@@ -1,27 +1,29 @@
-import type { GroupTurn } from '@mesa/core';
 import { duration, waitingForInput } from '@mesa/core/browser';
 import { Square, SquareArrowOutUpRight } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
 import { useNow } from '@/lib/time/useNow';
-import { BotAvatar } from '../avatar/BotAvatar';
-import { saysNow } from '../botActivity';
-import { botLabel } from '../botName';
-import type { BotSession, Bots } from '../useBots';
+import { BotAvatar } from '../../avatar/BotAvatar';
+import { saysNow } from '../../botActivity';
+import { botLabel } from '../../botName';
+import type { Bots } from '../../useBots';
+import type { LiveTurn } from '../groupActivity';
 
 /** A bot at its turn: what it says it is on and for how long, what it asks the person, and its stop. */
 export function TurnRow(props: {
-  turn: GroupTurn;
+  turn: LiveTurn;
   bots: Bots;
+  /** The item it has, when it says nothing of what it is on. */
+  item?: string;
   acting: boolean;
-  onStop: () => void;
+  /** None for one that works by itself: its own chat stops it. */
+  onStop?: () => void;
 }) {
   const { turn, bots } = props;
   const now = useNow();
-  const row = bots.sessions.find(
-    (each): each is BotSession => each.managed && each.id === turn.session,
-  );
+  const { row } = turn;
   const asks = row !== undefined && waitingForInput(row);
+  const says = saysNow(row) ?? props.item;
   const label = botLabel(turn.bot);
   const bot = bots.named(turn.bot);
   const waits = turn.state === 'waiting';
@@ -48,27 +50,29 @@ export function TurnRow(props: {
                 : `is working${seconds ? `, ${duration(seconds)}` : ''}`}
           </span>
           <span className="ml-auto flex">
-            {turn.session && (
+            {row && (
               <IconButton
                 label={`See ${label} work`}
                 icon={SquareArrowOutUpRight}
                 size="icon-xs"
-                onClick={() => bots.openView({ kind: 'session', id: turn.session ?? '' })}
+                onClick={() => bots.openView({ kind: 'session', id: row.id })}
               />
             )}
-            <IconButton
-              label={`Stop ${label}`}
-              icon={Square}
-              size="icon-xs"
-              disabled={props.acting}
-              onClick={props.onStop}
-            />
+            {props.onStop && (
+              <IconButton
+                label={`Stop ${label}`}
+                icon={Square}
+                size="icon-xs"
+                disabled={props.acting}
+                onClick={props.onStop}
+              />
+            )}
           </span>
         </div>
-        {asks && turn.session ? (
-          <PendingPromptCard quiet session={turn.session} className="mx-0 mt-0" />
+        {asks ? (
+          <PendingPromptCard quiet session={row.id} className="mx-0 mt-0" />
         ) : (
-          saysNow(row) && <p className="text-muted-foreground text-sm">{saysNow(row)}</p>
+          says && <p className="text-muted-foreground text-sm">{says}</p>
         )}
       </div>
     </li>

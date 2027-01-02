@@ -111,10 +111,10 @@ fn every_role_runs_on_mesas_default_agent_or_the_one_chosen() {
 fn a_team_in_general_works_on_any_project() {
     let live = with_claude();
     let args = [
-        "team", "create", "Any crew", "--kind", "small", "--budget", "0",
+        "team", "create", "Any crew", "--kind", "dev", "--budget", "0",
     ];
     done(&live, &args);
-    for name in ["lead", "developer", "reviewer"] {
+    for name in ["lead", "developer", "reviewer", "tester", "designer"] {
         let bot = done(&live, &["show", name]);
         let project = bot["project"].as_str().unwrap_or_default();
         assert!(project.is_empty() && bot["onlyProjects"] != true, "{bot}");

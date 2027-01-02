@@ -1,21 +1,27 @@
-import type { Bot, BotGroup } from '@mesa/core';
+import type { Bot, GroupDetail } from '@mesa/core';
 import { crewTitle, reportedState } from '@mesa/core/browser';
 import { AgentMark } from '@/components/figures/AgentMark';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { cn } from '@/lib/utils';
 import { BotAvatar } from '../../avatar/BotAvatar';
-import { atWork, type BotActivity, saysNow } from '../../botActivity';
+import { atWork, type BotActivity, lastWords, saysNow } from '../../botActivity';
 import { botLabel } from '../../botName';
 import { BotMenu } from '../../sidebar/BotMenu';
 import { roleLabel } from '../../team/TeamMemberRow';
 import type { BotSession, Bots } from '../../useBots';
+import { itemOf } from '../groupActivity';
 import { groupOf } from '../groupIds';
 
 /**
  * A bot of the group and what it does now, with its workers at work under it. A click opens what it
  * works in: its chat for this group, else its own.
  */
-export function MemberRow(props: { bot: Bot; activity: BotActivity; group: BotGroup; bots: Bots }) {
+export function MemberRow(props: {
+  bot: Bot;
+  activity: BotActivity;
+  group: GroupDetail;
+  bots: Bots;
+}) {
   const { bot, activity, group, bots } = props;
   const turn = group.open.find((each) => each.bot === bot.name);
   const chats = bots.sessions.filter(
@@ -26,14 +32,20 @@ export function MemberRow(props: { bot: Bot; activity: BotActivity; group: BotGr
   const workers = activity.workers.filter(atWork);
   const role = group.roles[bot.name];
   const what = role ? roleLabel(role) : group.lead === bot.name ? 'Lead' : undefined;
+  const working =
+    chats.find(atWork) ?? (activity.home && atWork(activity.home) ? activity.home : undefined);
+  const spoke = [...chats, activity.home]
+    .flatMap((row) => (row?.lastReply ? [row] : []))
+    .sort((a, b) => (b.lastReply?.at ?? '').localeCompare(a.lastReply?.at ?? ''))[0];
+  const rests = activity.state === 'idle' && spoke ? lastWords(spoke) : activity.line;
   const line =
     activity.state === 'needs-you'
       ? activity.line
-      : (saysNow(chats.find(atWork)) ??
-        (turn ? (turn.state === 'waiting' ? 'Is next' : 'Working on its answer') : undefined) ??
-        (workers.length
-          ? `${workers.length} ${workers.length > 1 ? 'workers' : 'worker'} at work`
-          : activity.line));
+      : (saysNow(working) ??
+        (turn?.state === 'waiting' ? 'Is next' : undefined) ??
+        (working || turn || workers.length ? itemOf(group, bot.name) : undefined) ??
+        (turn ? 'Working on its answer' : undefined) ??
+        rests);
   const open = () =>
     here ? bots.openView({ kind: 'session', id: here.id }) : void bots.openChat(bot.name);
   return (

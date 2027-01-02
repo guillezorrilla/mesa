@@ -93,33 +93,49 @@ export function EntryRow(props: { entry: ChatEntry & { who?: string }; said?: bo
       )
     );
   };
+  const mark =
+    ofWorker && agent && !failed ? (
+      <AgentMark agent={agent} className="size-4" />
+    ) : ofWorker ? (
+      <Icon aria-hidden className={`size-4 shrink-0 ${ink}`} />
+    ) : (
+      !who && <List aria-hidden className="size-4 shrink-0" />
+    );
+  const words = parts.map((each, at) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed line
+    <span key={at} className="flex min-w-0">
+      {part(each)}
+    </span>
+  ));
+  if (!props.said)
+    return (
+      <li
+        data-testid="chat-activity"
+        className="-my-2 flex min-w-0 flex-wrap items-center gap-2 text-[15px] text-muted-foreground"
+      >
+        {mark}
+        {words}
+      </li>
+    );
   return (
-    <li
-      data-testid="chat-activity"
-      className="-my-2 flex min-w-0 flex-wrap items-center gap-2 text-[15px] text-muted-foreground"
-    >
-      {who && (
-        <span title={botLabel(who.name)} className="mr-1 flex w-6 justify-center">
-          <BotAvatar avatar={who.avatar} size={16} />
-          <span className="sr-only">{botLabel(who.name)}:</span>
-        </span>
-      )}
-      {ofWorker && agent && !failed ? (
-        <AgentMark agent={agent} className="size-4" />
-      ) : ofWorker ? (
-        <Icon aria-hidden className={`size-4 shrink-0 ${ink}`} />
-      ) : (
-        !who && <List aria-hidden className="size-4 shrink-0" />
-      )}
-      {parts.map((each, at) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed line
-        <span key={at} className="flex min-w-0">
-          {part(each)}
-        </span>
-      ))}
-      {props.said && said && (
-        <p className="line-clamp-3 w-full whitespace-pre-wrap break-words pl-9 text-sm">{said}</p>
-      )}
+    <li data-testid="chat-activity" className="flex min-w-0 gap-3 text-muted-foreground text-sm">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+        {who ? (
+          <span title={botLabel(who.name)} className="flex">
+            <BotAvatar avatar={who.avatar} size={16} />
+            <span className="sr-only">{botLabel(who.name)}:</span>
+          </span>
+        ) : (
+          mark
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {who && mark}
+          {words}
+        </div>
+        {said && <p className="mt-1 line-clamp-2 whitespace-pre-wrap break-words">{said}</p>}
+      </div>
     </li>
   );
 }

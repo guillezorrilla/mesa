@@ -9,13 +9,13 @@ import { useKept, writeKept } from '@/lib/keptValue';
 import { useElementWidth } from '@/lib/window/useElementSize';
 import { OpenItemContext } from '../activity/openItem';
 import { type Bots, useBotsContext } from '../useBots';
-import { GroupChat } from './GroupChat';
-import { GroupComposer } from './GroupComposer';
+import { GroupChat } from './chat/GroupChat';
+import { GroupComposer } from './chat/GroupComposer';
+import { useGroupDraft } from './chat/useGroupDraft';
 import { GroupHeader } from './GroupHeader';
 import { groupOf, seenKey } from './groupIds';
 import { GroupPanel, type PanelView } from './panel/GroupPanel';
 import { useGroup } from './useGroup';
-import { useGroupDraft } from './useGroupDraft';
 
 /** From this many pixels the panel fits beside the chat. */
 const BESIDE = 820;

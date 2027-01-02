@@ -30,7 +30,9 @@ pub(crate) fn of(call: &Call, group: &Value, members: &[&Value]) -> Result<Work,
         for item in view.items(&graph).filter(here) {
             let mut entries = items::home_activity::entries(item, &view.crew);
             for entry in &mut entries {
-                if let Some(who) = entry["by"].as_str().and_then(|id| view.crew.bot_of(id)) {
+                // A worker's start and end say only which worker.
+                let by = entry["by"].as_str().or(entry["worker"].as_str());
+                if let Some(who) = by.and_then(|id| view.crew.bot_of(id)) {
                     entry["who"] = json!(who);
                 }
             }

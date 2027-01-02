@@ -18,10 +18,10 @@ import { useMenuKeys } from '@/features/sessions/chat/composer/useMenuKeys';
 import { complete, mentionQuery } from '@/features/sessions/mention/mentions';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
 import { useChange } from '@/lib/calls/useChange';
-import { BotAvatar } from '../avatar/BotAvatar';
-import { botLabel } from '../botName';
-import type { Bots } from '../useBots';
-import { audience, EVERYONE, namedIn } from './audience';
+import { BotAvatar } from '../../avatar/BotAvatar';
+import { botLabel } from '../../botName';
+import type { Bots } from '../../useBots';
+import { audience, EVERYONE, namedIn } from '../audience';
 import type { GroupDraft } from './useGroupDraft';
 
 /**

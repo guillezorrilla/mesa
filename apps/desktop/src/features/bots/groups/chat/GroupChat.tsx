@@ -3,10 +3,11 @@ import { ArrowDown, Users } from 'lucide-react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Button } from '@/components/ui/button';
 import { useChange } from '@/lib/calls/useChange';
-import { EntryRow } from '../activity/EntryRow';
-import { useOpenItem } from '../activity/openItem';
-import { ItemNeedCard } from '../panel/home/needs/SessionNeeds';
-import type { BotSession, Bots } from '../useBots';
+import { EntryRow } from '../../activity/EntryRow';
+import { useOpenItem } from '../../activity/openItem';
+import { ItemNeedCard } from '../../panel/home/needs/SessionNeeds';
+import type { BotSession, Bots } from '../../useBots';
+import { itemOf, liveTurns } from '../groupActivity';
 import { GroupMessageRow } from './GroupMessageRow';
 import { groupRows } from './groupRows';
 import { TurnRow } from './TurnRow';
@@ -29,13 +30,14 @@ export function GroupChat(props: {
   const rows = groupRows(group);
   const needs = group.items.filter((item) => item.needs.length > 0);
   const sessions = bots.sessions.filter((row): row is BotSession => row.managed);
+  const turns = liveTurns(group, bots);
   const end = useChatEnd(
     rows[0]?.id,
-    [rows.at(-1)?.id, ...group.open.map(({ bot }) => bot), needs.length].join(' '),
+    [rows.at(-1)?.id, ...turns.map(({ bot }) => bot), needs.length].join(' '),
   );
   const chatOf = (name: string | undefined) =>
     sessions.find((row) => row.bot === name && row.botGroup === group.chat)?.id;
-  const empty = !rows.length && !group.open.length && !needs.length;
+  const empty = !rows.length && !turns.length && !needs.length;
   return (
     <div className="relative min-h-0 flex-1">
       <div ref={end.view} className="h-full overflow-y-auto" onScroll={end.onScroll}>
@@ -70,13 +72,18 @@ export function GroupChat(props: {
             })}
           </ol>
           <ul aria-label="At work" className="space-y-4 empty:hidden">
-            {group.open.map((turn) => (
+            {turns.map((turn) => (
               <TurnRow
-                key={`${turn.bot} ${turn.at}`}
+                key={`${turn.bot} ${turn.row?.id ?? turn.at}`}
                 turn={turn}
                 bots={bots}
+                item={itemOf(group, turn.bot)}
                 acting={acting}
-                onStop={() => void change('bots.groupStop', { id: group.chat, bot: turn.bot })}
+                onStop={
+                  turn.own
+                    ? undefined
+                    : () => void change('bots.groupStop', { id: group.chat, bot: turn.bot })
+                }
               />
             ))}
           </ul>

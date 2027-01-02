@@ -8,10 +8,10 @@ import { Muted } from '@/components/text/Muted';
 import { PROSE } from '@/components/text/prose';
 import { useCopyText } from '@/lib/calls/useCopyText';
 import { cn } from '@/lib/utils';
-import { BotAvatar } from '../avatar/BotAvatar';
-import { botLabel } from '../botName';
-import type { Bots } from '../useBots';
-import { listed } from './audience';
+import { BotAvatar } from '../../avatar/BotAvatar';
+import { botLabel } from '../../botName';
+import type { Bots } from '../../useBots';
+import { listed } from '../audience';
 
 /** One message of a group: the person's at the right, a bot's under its name and picture. */
 export function GroupMessageRow(props: {

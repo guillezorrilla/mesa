@@ -81,9 +81,7 @@ fn named(group: &Value, team: &Team) -> Value {
 
 /// What each bot of a team is in it, by the bot's name; of another group nothing.
 fn roles(group: &Value, team: &Team) -> Value {
-    let role = |(id, name): &(String, String)| {
-        Some((name.clone(), group["team"].get(id)?.clone()))
-    };
+    let role = |(id, name): &(String, String)| Some((name.clone(), group["team"].get(id)?.clone()));
     Value::Object(team.members.iter().filter_map(role).collect())
 }
 
