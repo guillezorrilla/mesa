@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::automations::triggers::landed::recent;
+use crate::automations::triggers::limits;
 use crate::automations::triggers::observations::take_seen;
 use crate::shared::formats::schema::{iso_ms, iso_offset_ms};
 
@@ -12,7 +13,9 @@ use crate::shared::formats::schema::{iso_ms, iso_offset_ms};
 /// requests no longer open dropped. shortcut: an open pull request past gh's 100 or twg's 50 drops
 /// out of the read and its events fire again if it comes back; page the reads if a project gets there.
 /// An event that says `when` it was is old when that is before the rule's first look, and its id is kept
-/// while it is news, as the read lists only what changed last.
+/// while it is news, as the read lists only what changed last. One outside the rule's limits is seen and
+/// starts nothing. An `unsure` conflict is none: what was known of it stays, and at the first look, where it
+/// may be an old one, it counts as seen.
 pub fn triggers(
     observations: &mut Map<String, Value>,
     rule: &Value,
@@ -35,13 +38,19 @@ pub fn triggers(
     let mut triggers = Vec::new();
     for e in events.iter().filter(|e| e["event"] == rule["pr"]) {
         let id = e["id"].as_str().unwrap_or_default();
+        let within = limits::within(rule, &e["pull"]);
+        // A label often comes after the pull request opened, so that one is looked at again.
+        let later = e["unsure"] == true || (!within && e["event"] == "opened");
+        if later && baseline && !seen.contains(id) {
+            continue;
+        }
         let when = e.get("when").cloned().unwrap_or(json!("seen"));
         let old = when.as_str().and_then(iso_offset_ms) < since && e.get("when").is_some();
         observations.insert(format!("{key}:{id}"), when);
-        if baseline && !old && !seen.contains(id) {
+        if baseline && !old && within && !seen.contains(id) {
             let mut t = json!({"kind": "pr", "at": at, "value": id});
             for (k, v) in e.as_object().into_iter().flatten() {
-                if k != "id" && k != "when" {
+                if !["id", "when", "pull", "unsure"].contains(&k.as_str()) {
                     t[k] = v.clone();
                 }
             }
@@ -149,5 +158,50 @@ mod tests {
         );
         assert!(triggers(&mut seen, &rule, "k", &two, "T").is_empty());
         assert_eq!(seen.len(), 3);
+    }
+
+    /// What a rule on `event` within `limits` fires for at each look, of pull request 7 alone.
+    fn looks(rule: Value, each: &[Value]) -> Vec<usize> {
+        let mut seen = Map::new();
+        let mut look = |e: &Value| {
+            let mut e = e.clone();
+            e["id"] = json!("7");
+            e["event"] = rule["pr"].clone();
+            let events = Vec::from_iter((e["none"] != true).then_some(e));
+            triggers(&mut seen, &rule, "k", &events, "T").len()
+        };
+        each.iter().map(&mut look).collect()
+    }
+
+    #[test]
+    fn a_conflict_fires_each_time_it_comes_and_never_while_unsure() {
+        let (none, yes, unsure) = (json!({"none": true}), json!({}), json!({"unsure": true}));
+        let rule = || json!({"pr": "conflicted"});
+        let fired = |each: &[&Value]| {
+            looks(
+                rule(),
+                &each.iter().map(|e| (*e).clone()).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(fired(&[&yes, &yes, &none, &yes, &yes]), [0, 0, 0, 1, 0]);
+        // Not known at the first look, it may have been there already.
+        assert_eq!(
+            fired(&[&unsure, &yes, &none, &unsure, &yes]),
+            [0, 0, 0, 0, 1]
+        );
+        // A push makes the host think again of a conflict that stays.
+        assert_eq!(fired(&[&none, &yes, &unsure, &yes]), [0, 1, 0, 0]);
+    }
+
+    #[test]
+    fn only_what_is_within_the_limits_fires() {
+        let pull = |label: &str| json!({"pull": {"labels": [label]}});
+        let fired = |pr: &str, each: &[Value]| looks(json!({"pr": pr, "label": "tide"}), each);
+        let none = json!({"none": true});
+        let late = [none, pull("moss"), pull("tide"), pull("tide")];
+        assert_eq!(fired("opened", &late), [0, 0, 1, 0]);
+        assert_eq!(fired("conflicted", &late), [0, 0, 0, 0]);
+        // One that was open before the rule is not new with its label.
+        assert_eq!(fired("opened", &[pull("moss"), pull("tide")]), [0, 0]);
     }
 }

@@ -201,7 +201,13 @@ pub(crate) fn go_on(
 
 /// `failure`, the chat `id` it left empty archived.
 fn dropped(call: &Call, id: &str, mut failure: Failure) -> Failure {
-    if let Err(err) = crate::sessions::ops::archived(call, id) {
+    let gone = crate::sessions::ops::archived(call, id).map(|_| {
+        // It never worked in a folder it was handed, which the session before it can take back.
+        records::edit(&crew::sessions(call), id, |r| {
+            r.shift_remove("worktree").is_some()
+        });
+    });
+    if let Err(err) = gone {
         let more = format!(". Session {id} is still there: {}", err.message);
         failure.message.push_str(&more);
     }

@@ -48,9 +48,17 @@ function prWords(event: AutomationRule['pr'], project: string) {
   if (event === 'checks-passed') return `When the checks of a pull request in ${project} pass`;
   if (event === 'review-asked') return `When a pull request in ${project} asks for your review`;
   if (event === 'review') return `When a pull request in ${project} gets a review`;
+  if (event === 'conflicted') return `When a pull request in ${project} gets conflicts`;
   if (event === 'merged') return `When a pull request merges in ${project}`;
   if (event === 'released') return `When ${project} has a new release or tag`;
   return `When a pull request in ${project} gets a comment`;
+}
+
+/** The pull requests a rule is limited to, in words. */
+function limitWords({ author, label, into }: AutomationRule) {
+  const limits = [author && `by ${author}`, label && `labelled ${label}`, into && `into ${into}`];
+  const said = limits.filter(Boolean).join(', ');
+  return said && ` (${said})`;
 }
 
 /** The later looks of a rule, in words. */
@@ -92,7 +100,7 @@ export function describeAutomation(rule: AutomationRule): string {
       : rule.when === 'file'
         ? `When ${rule.file} changes`
         : rule.when === 'pr'
-          ? prWords(rule.pr, rule.project) + againWords(rule.again)
+          ? prWords(rule.pr, rule.project) + limitWords(rule) + againWords(rule.again)
           : rule.when === 'ticket'
             ? ticketWords(rule)
             : rule.when === 'asked'

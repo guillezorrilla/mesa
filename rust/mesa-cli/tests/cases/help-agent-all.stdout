@@ -361,6 +361,16 @@ Add one rule supplied as YAML or JSON; rule management does not install the sche
 
 Example: `mesa automations add "{name: refresh-docs, project: lantern-cove, when: cron, cron: '*/2 * * * *', run: refresh, guardrail: ask}"`
 
+### `mesa automations pulls <project> [--author <string>] [--label <string>] [--into <string>]`
+
+Count the open pull requests of a project that a rule limited by author, label or target branch would match, with the authors, labels and branches there are
+
+- `--author <string>`: Who opened it
+- `--label <string>`: A label on it; Bitbucket has none
+- `--into <string>`: The branch it goes into
+
+Example: `mesa automations pulls lantern-cove --label urgent`
+
 ### `mesa automations edit <name> <definition>`
 
 Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again
@@ -833,12 +843,14 @@ Close separate chats: the agent of each quits and its history stays; mesa wake, 
 
 Example: `mesa bots chats close 3f9a1c2e`
 
-### `mesa bots send <name> <task> [--note <string>] [--site <string>] [--yes] [--force]`
+### `mesa bots send <name> <task> [--note <string>] [--site <string>] [--preview] [--stop <string>] [--yes] [--force]`
 
-Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused
+Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. Or hand it work in progress, session:<id> or a worktree's full path: the chat takes over the folder with its uncommitted changes, and the session that had it is stopped. A person's command; refused while the bot is paused
 
 - `--note <string>`: What you say about it
 - `--site <string>`: The Atlassian site, when the connection reaches several
+- `--preview`: With a session or a worktree: only say what the bot would get, its branch, folder, uncommitted changes and conversation, and which sessions would stop
+- `--stop <string>`: The sessions to stop that work in that folder or wait for you, a comma-separated list; an idle one is stopped without it
 - `--yes`: Send it when the guardrail would ask first
 - `--force`: Send it past a guardrail block
 

@@ -1,12 +1,12 @@
 //! `mesa bots send`: a ticket or a pull request given to a bot, in a new separate chat that holds its
 //! link, its title and what the person says about it. The chat's record names it, so Tasks and Reviews
-//! show which bot has it.
+//! show which bot has it. A session or a worktree is work.rs's.
 
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use super::{chats, thread::Thread};
+use super::{chats, thread::Thread, work};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::git::recipes::data_fence;
@@ -46,6 +46,16 @@ pub(crate) fn send(call: &Call) -> Result<ExitCode, Failure> {
         return Err(Failure::usage(super::held::refusal(name)));
     }
     let task = js_trim(call.arg("task"));
+    if work::is_work(task) {
+        return work::send(call, &bot, task, note);
+    }
+    if let Some(flag) = ["preview", "stop"]
+        .into_iter()
+        .find(|f| call.values.given(f))
+    {
+        let message = format!("--{flag} goes with a session or a worktree");
+        return Err(Failure::usage(message));
+    }
     let given = if task.starts_with("https://") || task.starts_with("http://") {
         match link::url_target(call, task) {
             Ok((project, number)) => {

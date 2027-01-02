@@ -86,6 +86,7 @@ export function startedBy({ rule, trigger, via }: AutomationRun): { what: string
       if (event === 'check-failed') return { what: `${trigger.check ?? 'A check'} failed on`, on };
       if (event === 'checks-passed') return { what: 'Checks passed on', on };
       if (trigger.look) return { what: `Look ${trigger.look} at`, on };
+      if (event === 'conflicted') return { what: 'Conflicts on', on };
       if (event === 'merged') return { what: 'Merged:', on };
       if (event === 'released') return { what: 'Released:', on };
       if (event === 'review-asked') return { what: 'Your review is asked on', on };

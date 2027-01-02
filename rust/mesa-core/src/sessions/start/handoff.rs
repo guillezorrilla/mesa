@@ -78,7 +78,7 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             match Kind::of(|key| from.contains_key(key)) {
                 _ if from.contains_key("automation") => "active check for each monitor",
                 Kind::Thread => "session for each Slack thread",
-                Kind::Chat { .. } => "session for each separate chat",
+                Kind::Chat { .. } | Kind::Work { .. } => "session for each separate chat",
                 Kind::Home => "Home",
             }
         ));

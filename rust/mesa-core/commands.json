@@ -417,6 +417,28 @@
       "example": "mesa automations add \"{name: refresh-docs, project: lantern-cove, when: cron, cron: '*/2 * * * *', run: refresh, guardrail: ask}\""
     },
     {
+      "name": "automations pulls",
+      "summary": "Count the open pull requests of a project that a rule limited by author, label or target branch would match, with the authors, labels and branches there are",
+      "args": [
+        "project"
+      ],
+      "flags": {
+        "author": {
+          "type": "string",
+          "description": "Who opened it"
+        },
+        "label": {
+          "type": "string",
+          "description": "A label on it; Bitbucket has none"
+        },
+        "into": {
+          "type": "string",
+          "description": "The branch it goes into"
+        }
+      },
+      "example": "mesa automations pulls lantern-cove --label urgent"
+    },
+    {
       "name": "automations edit",
       "summary": "Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again",
       "args": [
@@ -1363,7 +1385,7 @@
     },
     {
       "name": "bots send",
-      "summary": "Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused",
+      "summary": "Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. Or hand it work in progress, session:<id> or a worktree's full path: the chat takes over the folder with its uncommitted changes, and the session that had it is stopped. A person's command; refused while the bot is paused",
       "args": [
         "name",
         "task"
@@ -1376,6 +1398,14 @@
         "site": {
           "type": "string",
           "description": "The Atlassian site, when the connection reaches several"
+        },
+        "preview": {
+          "type": "boolean",
+          "description": "With a session or a worktree: only say what the bot would get, its branch, folder, uncommitted changes and conversation, and which sessions would stop"
+        },
+        "stop": {
+          "type": "string",
+          "description": "The sessions to stop that work in that folder or wait for you, a comma-separated list; an idle one is stopped without it"
         },
         "yes": {
           "type": "boolean",

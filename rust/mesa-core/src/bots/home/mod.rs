@@ -13,6 +13,7 @@ pub mod pause;
 pub mod reads;
 pub mod setup_brief;
 pub mod thread;
+mod work;
 pub mod worktree;
 
 use std::path::{Path, PathBuf};
@@ -411,17 +412,26 @@ fn launch(
     automation: Option<Value>,
 ) -> Result<Home, Failure> {
     let text = |key: &str| bot[key].as_str();
-    let borrows = thread.is_some() || automation.is_some();
+    // Work the person handed over has its own worktree, maybe of another project.
+    let folder = thread.and_then(|thread| thread.folder.as_ref());
+    let borrows = (thread.is_some() || automation.is_some()) && folder.is_none();
     let goal = automation
         .is_none()
         .then(|| {
-            let kind = brief::Kind::of(|key| thread.is_some_and(|thread| thread.key == key));
+            let kind = brief::Kind::of(|key| {
+                thread.is_some_and(|thread| thread.key == key)
+                    || (key == "worktree" && folder.is_some())
+            });
             brief::goal(call, &config, bot, kind)
         })
         .transpose()?;
-    let on_project = text("project").is_some();
+    let project = folder.map(|f| f.project.as_str()).or(text("project"));
+    let on_project = project.is_some() && folder.is_none();
     let branch = worktree::branch(bot);
-    let worktree = worktree::found(call, bot)?;
+    let worktree = match folder {
+        Some(folder) => Some(folder.worktree.clone()),
+        None => worktree::found(call, bot)?,
+    };
     let makes = on_project && worktree.is_none();
     if makes {
         worktree::forget_deleted(call, bot)?;
@@ -445,8 +455,8 @@ fn launch(
     };
     let open = Open {
         worker: false,
-        project: text("project"),
-        general: text("project").is_none(),
+        project,
+        general: project.is_none(),
         agent: text("agent"),
         mode: None,
         model: text("model"),
@@ -483,7 +493,7 @@ fn launch(
             } else {
                 record
             };
-            if !borrows {
+            if !borrows && folder.is_none() {
                 proposals::outcome::follow(call, bot, &id_of(&record));
             }
             Ok(Home {

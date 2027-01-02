@@ -38,6 +38,10 @@ pub(crate) enum Kind {
     Chat {
         goes_on: bool,
     },
+    /// A separate chat in a worktree the person handed the bot, `goes_on` as one.
+    Work {
+        goes_on: bool,
+    },
 }
 
 impl Kind {
@@ -45,6 +49,7 @@ impl Kind {
     pub(crate) fn successor(self) -> Kind {
         match self {
             Kind::Chat { .. } => Kind::Chat { goes_on: true },
+            Kind::Work { .. } => Kind::Work { goes_on: true },
             kind => kind,
         }
     }
@@ -53,6 +58,7 @@ impl Kind {
     pub(crate) fn of(has: impl Fn(&str) -> bool) -> Kind {
         match (has("slack"), has("botChat")) {
             (true, _) => Kind::Thread,
+            (_, true) if has("worktree") => Kind::Work { goes_on: false },
             (_, true) => Kind::Chat { goes_on: false },
             _ => Kind::Home,
         }
@@ -305,6 +311,7 @@ fn with_memory(
     };
     let workers = uses_workers(bot);
     let place = match bot["project"].as_str() {
+        _ if matches!(kind, Kind::Work { .. }) => "It runs in a worktree the person handed you with the work in it, and it is yours alone: do that work in this folder, on its branch, by yourself, and start no worker on it.".to_owned(),
         Some(project) if kind != Kind::Home => format!(
             "It runs on your project, {project}, in the folder your other sessions use at the same time: change nothing in it{}.",
             if workers {
@@ -337,16 +344,27 @@ fn with_memory(
         bot["project"].as_str().filter(|_| kind == Kind::Home),
     ) {
         (true, _) => format!(
-            "{LEAVES_CODE}: mesa worker <project> \"<task>\" starts one on its own branch, {kept}. Each has your permission mode{limit}; stop one that is finished with mesa stop <session>. Then end your turn: its report (mesa report done, failed, blocked or question) comes as your next prompt, and mesa reports lists them."
+            "{}{LEAVES_CODE}: mesa worker <project> \"<task>\" starts one on its own branch, {kept}. Each has your permission mode{limit}; stop one that is finished with mesa stop <session>. Then end your turn: its report (mesa report done, failed, blocked or question) comes as your next prompt, and mesa reports lists them.",
+            match kind {
+                Kind::Work { .. } =>
+                    "Make the changes to what you were handed yourself. For anything else: ",
+                _ => "",
+            }
         ),
         (false, own) => {
-            let own = own.map_or(String::new(), |project| {
+            let mut own = own.map_or(String::new(), |project| {
                 format!("On {project}, work in this session's folder, a worktree of your own, and stay on its branch, brought up to date before each change. ")
             });
+            let handed = matches!(kind, Kind::Work { .. });
+            if handed {
+                own = "Make the changes to what you were handed in this session's folder, on its branch. ".to_owned();
+            }
             format!(
                 "Do code changes yourself, never in a project's shared checkout. {own}For {} make a worktree with mesa worktrees create <project> <branch>, {kept}, and work in the folder it names. You cannot start a worker: only the person does, and its report then comes as your next prompt.",
                 if own.is_empty() {
                     "each change"
+                } else if handed {
+                    "anything else"
                 } else {
                     "another project"
                 }
@@ -371,25 +389,28 @@ fn with_memory(
         Kind::Thread => {
             "This session answers one Slack thread and is not your Home: the person's own chat with you is another session, which reads none of this."
         }
-        Kind::Chat { .. } => {
+        Kind::Chat { .. } | Kind::Work { .. } => {
             "This is a separate chat the person started with you for one job. It is not your Home, which is another session that reads none of this and is where check-ins, rules and news of your proposals arrive. Other chats of yours may run at the same time."
         }
         Kind::Home => "This is your Home session, the one chat they come back to.",
     };
     let answers = match kind {
         Kind::Thread => "Answer each ask with mesa slack reply, briefly, and not here.",
-        Kind::Chat { .. } | Kind::Home => "Answer here, briefly.",
+        _ => "Answer here, briefly.",
     };
     let outcome = match kind {
-        Kind::Chat { .. } => "their answer goes to your Home",
+        Kind::Chat { .. } | Kind::Work { .. } => "their answer goes to your Home",
         Kind::Thread | Kind::Home => "their answer comes as your next prompt",
     };
     let first = if kind == Kind::Thread {
         "Do nothing yet: say only that you are ready. Each ask from the thread comes as a prompt that starts with [mesa]; answer it with mesa slack reply before that turn ends.".to_owned()
-    } else if kind == (Kind::Chat { goes_on: true }) {
+    } else if matches!(
+        kind,
+        Kind::Chat { goes_on: true } | Kind::Work { goes_on: true }
+    ) {
         "This chat was handed off to you in the middle of its job: go on with it from the handoff note."
             .to_owned()
-    } else if kind == (Kind::Chat { goes_on: false }) {
+    } else if matches!(kind, Kind::Chat { .. } | Kind::Work { .. }) {
         "Do nothing yet: say only that you are ready. The person's next message is the job."
             .to_owned()
     } else if new {
@@ -576,6 +597,20 @@ mod tests {
             assert!(brief.contains(part), "{part}");
         }
         assert!(!brief.contains("mesa slack reply before"));
+    }
+
+    #[test]
+    fn a_bot_goes_on_with_handed_work_in_its_folder_with_workers_or_without() {
+        for uses in [true, false] {
+            let bot = json!({"name": "scout", "project": "lantern-cove", "usesWorkers": uses});
+            let kind = Kind::of(|key| key == "botChat" || key == "worktree");
+            let brief = text(&bot, kind, "Watch the tides.", "", &[]).0;
+            assert!(
+                brief.contains("do that work in this folder")
+                    && brief.contains("Make the changes to what you were handed")
+            );
+            assert!(!brief.contains("For each change make a worktree"), "{uses}");
+        }
     }
 
     #[test]

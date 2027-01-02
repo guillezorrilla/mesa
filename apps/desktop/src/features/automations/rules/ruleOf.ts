@@ -2,6 +2,9 @@ import type { AutomationRule } from '@mesa/core';
 import { AGENT_NAMES, AGENT_STATES } from '@mesa/core/browser';
 import { landed, type PrEvent, type When } from './triggers';
 
+/** What a pull request rule can be limited by. */
+export const LIMITS = ['author', 'label', 'into'] as const;
+
 /** A rule that starts an agent of its own, not one that types to a session there is. */
 export const runsAgent = (action: AutomationRule['run']) => action !== 'send' && action !== 'ask';
 
@@ -30,6 +33,8 @@ export function ruleOf(
   if (when === 'pr') rule.pr = pr;
   if (when === 'pr' && landed(pr) && value('again'))
     rule.again = value('again').replaceAll(' ', '');
+  if (when === 'pr' && pr !== 'released')
+    for (const limit of LIMITS) if (value(limit).trim()) rule[limit] = value(limit).trim();
   if (when === 'ticket') {
     if (value('view')) rule.view = value('view');
     if (value('savedView')) rule.savedView = value('savedView');

@@ -27,7 +27,7 @@ import { InstallFailure } from '../scheduler/SchedulerStep';
 import { useScheduler } from '../scheduler/useScheduler';
 import { AutomationWhenField } from './AutomationWhenField';
 import { MonitorDialog } from './monitors/MonitorDialog';
-import { ruleOf, runsAgent } from './ruleOf';
+import { LIMITS, ruleOf, runsAgent } from './ruleOf';
 import { ADVISED_PROJECTS } from './ruleRows';
 import type { PrEvent, When } from './triggers';
 
@@ -266,10 +266,16 @@ function RuleDialog(props: RuleProps) {
           <div className="space-y-2">
             <SectionLabel>When</SectionLabel>
             {advised ? (
-              <p className="text-sm">When pull request checks pass in an advised project</p>
+              <>
+                <p className="text-sm">When pull request checks pass in an advised project</p>
+                {/* Set with the CLI, and kept as they are. */}
+                {LIMITS.map((limit) => (
+                  <input key={limit} type="hidden" name={limit} value={from?.[limit] ?? ''} />
+                ))}
+              </>
             ) : (
               <AutomationWhenField
-                project={fields?.get('project')?.toString()}
+                project={project}
                 when={when}
                 onWhen={setWhen}
                 schedule={{ initial, value: schedule, onChange: setSchedule }}

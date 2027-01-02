@@ -535,6 +535,10 @@ fn answer(call: &Call) -> Option<ExitCode> {
         "vault mcp" => crate::vault::mcp::answer(call),
         "automations plan" | "automations run" => Some(crate::automations::manual::answer(call)),
         "automations add" => crate::automations::rules::answer(call),
+        "automations pulls" => {
+            let done = crate::automations::triggers::open_pulls::answer(call);
+            Some(done.unwrap_or_else(|failure| failure.answer(call.json)))
+        }
         "automations edit" => {
             let done = crate::automations::rules::edit(call);
             Some(done.unwrap_or_else(|failure| failure.answer(call.json)))

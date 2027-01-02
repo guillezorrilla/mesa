@@ -6,6 +6,7 @@ import {
   Clock,
   FileDiff,
   GitMerge,
+  GitMergeConflict,
   GitPullRequest,
   type LucideIcon,
   MessageCircle,
@@ -39,6 +40,7 @@ export const PR_EVENTS: [PrEvent, string, LucideIcon][] = [
   ['review-asked', 'Your review is asked', UserCheck],
   ['review', 'Review', MessageSquareText],
   ['comment', 'Comment', MessageCircle],
+  ['conflicted', 'Conflicts', GitMergeConflict],
   ['merged', 'Merged', GitMerge],
   ['released', 'Release or tag', Tag],
 ];

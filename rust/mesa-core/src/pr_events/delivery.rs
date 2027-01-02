@@ -280,6 +280,7 @@ fn lines(e: &Value) -> Vec<String> {
         "opened" => vec![format!("- opened: {url}")],
         "checks-passed" => vec![format!("- its checks passed: {url}")],
         "review-asked" => vec![format!("- asks for your review: {url}")],
+        "conflicted" => vec![format!("- has conflicts with its target branch: {url}")],
         "merged" => vec![match e["into"].as_str() {
             Some(into) => format!("- merged into {into}: {url}"),
             None => format!("- merged: {url}"),
