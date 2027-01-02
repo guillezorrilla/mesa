@@ -45,10 +45,12 @@ export const ENDS: Record<NonNullable<BotRuns['last']>['status'], string> = {
   skipped: 'skipped',
 };
 
-/** When a rule runs next and how its last run went, in one line. */
-export const runWords = ({ next, last }: BotRuns, now: number) =>
+/** When a rule runs next, or that its bot is paused, and how its last run went, in one line. */
+export const runWords = ({ next, last }: BotRuns, now: number, paused = false) =>
   [
-    next && `Next ${nextAt(next, now)}.`,
+    paused
+      ? 'Paused: nothing runs until you resume the bot.'
+      : next && `Next ${nextAt(next, now)}.`,
     last
       ? `Last ${shortAgo(last.at, now)}: ${checkWords(last.checked) ?? [ENDS[last.status], last.reason].filter(Boolean).join(', ')}`
       : 'Not run yet',

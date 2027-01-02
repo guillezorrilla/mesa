@@ -29,6 +29,7 @@ const SETTINGS: &[&str] = &[
     "budgetUsdPerWeek",
     "showInSessions",
     "muted",
+    "notices",
     "advisor",
     "advisorChecks",
     "advisorMode",
@@ -55,6 +56,13 @@ fn settings(bot: &Value, given: &New) -> Vec<(String, String)> {
     let mut settings: Vec<(String, String)> = keys
         .filter_map(|key| Some(((*key).to_owned(), text(bot.get(*key)?))))
         .collect();
+    // No kind at all is a choice, and an empty value would clear it.
+    for (_, none) in settings
+        .iter_mut()
+        .filter(|(k, v)| k == "notices" && v.is_empty())
+    {
+        *none = "none".to_owned();
+    }
     let off = bot["asksOff"].as_array().into_iter().flatten();
     settings.extend(off.filter_map(Value::as_str).map(|place| {
         let key = match place {

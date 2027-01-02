@@ -40,6 +40,7 @@ export {
   monitorSources,
   validStatusScope,
 } from './automations/monitor.js';
+export { type BotLink, botUri, parseBotUri } from './bots/uri.js';
 export { checkText } from './checks/check-text.js';
 export { invocation } from './commands/invocation.js';
 export { measuredText, siteMeasure } from './decisions/measured.js';

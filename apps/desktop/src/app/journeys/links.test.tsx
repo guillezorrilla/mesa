@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { sessionUri } from '@mesa/core/browser';
+import { botUri, sessionUri } from '@mesa/core/browser';
 import { act, useState } from 'react';
 import { expect, test } from 'vitest';
 import { MesaRoot } from '@/lib/bridge/MesaRoot';
@@ -14,6 +14,8 @@ import {
   fakePlatform,
   PROJECTS,
   renderWithMesa,
+  testBot,
+  testBotDetail,
   toastTexts,
 } from '@/lib/testing';
 import { shownEditor } from '@/lib/testing/editor';
@@ -331,4 +333,45 @@ test('a file link opens the file at its line on its project page, and not from a
   expect((await shownEditor()).line()).toBe(2);
   // The project's own folder needs no name.
   expect(reads()[0]).toEqual(['--json', 'files', 'read', '--', 'lantern-cove', 'docs/a.md']);
+});
+
+test('a link to a bot, a group or an item opens its screen and starts nothing; one to what is gone says so', async () => {
+  const scout = testBot('scout');
+  let opened: (urls: string[]) => void = () => {};
+  const { bridge, calls } = fakeBridge({
+    'bots list': () => envelope([scout]),
+    'bots show': () => envelope(testBotDetail(scout, { home: 'aaaaaaaa' })),
+    'bots groups': () => envelope({ groups: [] }),
+    'bots items show': () => failure('no item dddddddd', 'not_found'),
+  });
+  await renderWithMesa(
+    <App />,
+    bridge,
+    fakePlatform({
+      deepLinks: {
+        current: async () => null,
+        onOpen: async (handler) => {
+          opened = handler;
+          return () => {};
+        },
+      },
+    }),
+  );
+  const open = (link: string) => act(async () => opened([link]));
+  await open(botUri({ kind: 'bot', id: scout.id }, 'default'));
+  expect(selected()).toContain('aaaaaaaa');
+  expect(guidance()).toBeUndefined();
+  await open('mesa://bot/gone');
+  expect(guidance()).toContain('This bot is gone');
+  await open('mesa://bot-group/g1');
+  expect(guidance()).toContain('This group is gone');
+  await open('mesa://bot-item/dddddddd');
+  expect(guidance()).toContain('This item is gone');
+  await open(botUri({ kind: 'bot', id: scout.id }, 'second'));
+  expect(guidance()).toContain('belongs to profile second');
+  await open('mesa://bot/b1?text=Hello');
+  expect(guidance()).toContain('Invalid Mesa link');
+  const said = calls.map((args) => args.slice(1, 3).join(' '));
+  for (const acts of ['bots chat', 'bots ask', 'bots set', 'wake'])
+    expect(said).not.toContain(acts);
 });

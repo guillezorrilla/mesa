@@ -262,7 +262,7 @@ export function WorkspaceMain(props: {
           onSession={(id) => navigate({ kind: 'session', id })}
         />
       )}
-      {view.kind === 'needs-you' && <NeedsYouScreen />}
+      {view.kind === 'needs-you' && <NeedsYouScreen key={view.item?.id} opened={view.item} />}
       {view.kind === 'bot-group' && (
         <GroupScreen
           key={`${view.id} ${view.settings ?? ''}`}

@@ -221,6 +221,26 @@ impl Crew {
     }
 }
 
+/// The bot whose session runs this mesa, when it is one `which` takes.
+pub(crate) fn caller(
+    call: &Call,
+    which: impl FnMut(&Value) -> bool,
+) -> Result<Option<Value>, Failure> {
+    if crate::profile::context::window_id().is_none() {
+        return Ok(None);
+    }
+    let mut bots = crate::bots::store::list(call)?;
+    bots.retain(which);
+    if bots.is_empty() {
+        return Ok(None);
+    }
+    let crew = Crew::load(call)?;
+    let at = crew
+        .caller_bot()
+        .and_then(|own| crate::bots::store::position(&bots, own));
+    Ok(at.map(|at| bots.swap_remove(at)))
+}
+
 /// Whether `r` is a bot's Home, not one of its Slack threads or separate chats or a session under them.
 pub(crate) fn is_home(r: &Value) -> bool {
     r["bot"].is_string()

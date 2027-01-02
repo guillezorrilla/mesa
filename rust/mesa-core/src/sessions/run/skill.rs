@@ -188,6 +188,12 @@ fn start(
             "pass --project <name>, or --session <id> to run it on that session's project";
         return Some(Err(Failure::new("usage", message)));
     };
+    // Another agent at work in the project, unlike Mesa's own skills.
+    if !PIPELINE.contains(&skill)
+        && let Err(failure) = crate::bots::crew::workers::uses(call)
+    {
+        return Some(Err(failure));
+    }
     let mut selected = None;
     if !general {
         if let Err(failure) = crate::bots::projects::keep_caller(call, &named, "run a skill") {

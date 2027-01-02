@@ -83,7 +83,10 @@ pub fn answer(call: &Call, config: Value) -> Option<ExitCode> {
             }
         ));
     }
-    if keep && let Err(failure) = crate::bots::crew::workers::place(call, &from) {
+    if keep
+        && let Err(failure) = crate::bots::crew::workers::uses(call)
+            .and_then(|()| crate::bots::crew::workers::place(call, &from))
+    {
         return Some(failure.answer(json));
     }
     let its = |key: &str| bot.as_ref().and_then(|b| b[key].as_str());

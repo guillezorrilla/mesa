@@ -71,6 +71,7 @@ pub(crate) fn forked(
             return Err(crate::cli::commands::unreadable(&dir, id));
         }
     };
+    crate::bots::crew::workers::uses(call)?;
     crate::bots::crew::workers::place(call, &source)?;
     let text = |k: &str| source.get(k).and_then(Value::as_str);
     // RecordSchema gives every record an agent and a project.

@@ -1,5 +1,6 @@
-import { ArrowLeft, House } from 'lucide-react';
+import { ArrowLeft, House, Link } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,7 @@ import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 import { cn } from '@/lib/utils';
 import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
+import { useCopyBotLink } from '../../useCopyBotLink';
 import type { OpenRun } from '../ChatsTab';
 import type { BotWork } from '../useBotWork';
 import { CommentBox } from './CommentBox';
@@ -39,6 +41,7 @@ export function ItemView(props: {
   const { bots, work, id } = props;
   const { data: item, error, refresh } = useCommand('bots.item', { id });
   const call = useCall();
+  const copyLink = useCopyBotLink();
   const [discarding, setDiscarding] = useState(false);
   const [handing, setHanding] = useState(false);
   useSessionEvents(() => void refresh());
@@ -69,17 +72,24 @@ export function ItemView(props: {
           <ArrowLeft aria-hidden />
           <span className="truncate">Back to {props.back ?? botLabel(work.bot.name)}</span>
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-muted-foreground"
-          onClick={() => {
-            if (work.home) props.onRun?.(work.home.id);
-            void bots.openChat(work.bot.name);
-          }}
-        >
-          <House aria-hidden /> Home chat
-        </Button>
+        <span className="flex shrink-0 items-center">
+          <IconButton
+            label="Copy link"
+            icon={Link}
+            onClick={() => void copyLink({ kind: 'bot-item', id })}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={() => {
+              if (work.home) props.onRun?.(work.home.id);
+              void bots.openChat(work.bot.name);
+            }}
+          >
+            <House aria-hidden /> Home chat
+          </Button>
+        </span>
       </div>
       {!item ? (
         <Muted className="p-4" role={error ? 'alert' : undefined}>

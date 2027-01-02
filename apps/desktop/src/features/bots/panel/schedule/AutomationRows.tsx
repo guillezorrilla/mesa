@@ -104,6 +104,7 @@ export function AutomationRows({
                   )
                 }
                 on={rule.enabled}
+                paused={!!bot.paused}
                 disabled={acting}
                 onSwitch={(on) =>
                   void act(async () => {

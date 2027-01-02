@@ -15,8 +15,6 @@ const FILES: usize = 100;
 const HITS: usize = 30;
 /// The search's data, or `None` for the original.
 pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
-    let lower: Vec<u16> = needle.to_lowercase().encode_utf16().collect();
-    let width = needle.encode_utf16().count();
     let mut hits = Vec::new();
     let mut searched = 0;
     let mut truncated = total > FILES;
@@ -32,29 +30,14 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
         truncated |= cut;
         searched += 1;
         for message in messages.iter().rev() {
-            let text: Vec<u16> = message.text.encode_utf16().collect();
-            let low: Vec<u16> = message.text.to_lowercase().encode_utf16().collect();
-            let Some(index) = find(&low, &lower) else {
+            let Some(excerpt) = excerpt(&message.text, needle)? else {
                 continue;
             };
-            let start = index.saturating_sub(70);
-            let end = text.len().min(index + width + 110);
-            if start > end {
-                return None;
-            }
-            // Held as js_json::text_of holds a JS string: the cut may leave half a pair.
-            let body = crate::shared::formats::js_json::key_of(&text[start..end]);
-            let excerpt = format!(
-                "{}{}{}",
-                if start > 0 { "\u{2026}" } else { "" },
-                spaced(&body),
-                if end < text.len() { "\u{2026}" } else { "" }
-            );
             let mut hit = json!({"agent": row.agent, "id": row.id, "cwd": crate::shared::formats::js_json::held_text(&row.cwd), "role": message.role});
             if let Some(at) = &message.at {
                 hit["at"] = json!(at);
             }
-            hit["excerpt"] = crate::shared::formats::js_json::held_text(&excerpt);
+            hit["excerpt"] = excerpt;
             hits.push(hit);
             if hits.len() == HITS {
                 return Some(data(hits, searched, true));
@@ -62,6 +45,30 @@ pub fn search(rows: &[Row], total: usize, needle: &str) -> Option<Value> {
         }
     }
     Some(data(hits, searched, truncated))
+}
+
+/// `text` around the first `needle` in it, case aside; `Some(None)` when it has none, `None` when unsure.
+pub(crate) fn excerpt(text: &str, needle: &str) -> Option<Option<Value>> {
+    let low: Vec<u16> = text.to_lowercase().encode_utf16().collect();
+    let lower: Vec<u16> = needle.to_lowercase().encode_utf16().collect();
+    let Some(index) = find(&low, &lower) else {
+        return Some(None);
+    };
+    let text: Vec<u16> = text.encode_utf16().collect();
+    let start = index.saturating_sub(70);
+    let end = text.len().min(index + needle.encode_utf16().count() + 110);
+    if start > end {
+        return None;
+    }
+    // Held as js_json::text_of holds a JS string: the cut may leave half a pair.
+    let body = crate::shared::formats::js_json::key_of(&text[start..end]);
+    let excerpt = format!(
+        "{}{}{}",
+        if start > 0 { "\u{2026}" } else { "" },
+        spaced(&body),
+        if end < text.len() { "\u{2026}" } else { "" }
+    );
+    Some(Some(crate::shared::formats::js_json::held_text(&excerpt)))
 }
 
 fn data(hits: Vec<Value>, searched: usize, truncated: bool) -> Value {

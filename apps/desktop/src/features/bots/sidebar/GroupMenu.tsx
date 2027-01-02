@@ -1,5 +1,5 @@
 import type { BotGroup } from '@mesa/core';
-import { MessageCirclePlus, MessageSquare, Settings, Trash2 } from 'lucide-react';
+import { Link, MessageCirclePlus, MessageSquare, Settings, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   ContextMenu,
@@ -10,11 +10,13 @@ import {
 } from '@/components/ui/context-menu';
 import { useChange } from '@/lib/calls/useChange';
 import type { Bots } from '../useBots';
+import { useCopyBotLink } from '../useCopyBotLink';
 
 /** A group row's right-click menu. */
 export function GroupContextMenu(props: { group: BotGroup; bots: Bots; children: ReactNode }) {
   const { group, bots } = props;
   const { change } = useChange(bots.refresh);
+  const copyLink = useCopyBotLink();
   const { id } = group;
   return (
     <ContextMenu>
@@ -33,6 +35,9 @@ export function GroupContextMenu(props: { group: BotGroup; bots: Bots; children:
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => bots.openView({ kind: 'bot-group', id, settings: true })}>
           <Settings aria-hidden /> Settings
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void copyLink({ kind: 'bot-group', id })}>
+          <Link aria-hidden /> Copy link
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem

@@ -6,6 +6,7 @@ use crate::bots::advisor::{overdue, store};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
 use crate::notifications::items::{automation_item, of_bot, title};
+use crate::notifications::muted::{FINISHED, NEEDS_YOU};
 
 /// How long one stays in the Inbox.
 const DAYS: i64 = 7;
@@ -28,7 +29,11 @@ pub(crate) fn items(call: &Call) -> Vec<Value> {
             true => of_pull(&all, entry, advisor, since),
             false => asked(entry, advisor),
         };
-        Some(of_bot(item?, name))
+        let tells = match entry["state"] == "signed-off" {
+            true => FINISHED,
+            false => NEEDS_YOU,
+        };
+        Some(of_bot(item?, name, tells))
     };
     all.iter().filter_map(item).collect()
 }

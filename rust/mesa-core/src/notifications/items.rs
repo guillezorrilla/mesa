@@ -7,12 +7,15 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::notifications::hook_notice::hash20;
+use crate::notifications::muted::{FAILED, NEEDS_YOU};
 use crate::shared::state::read_json;
 
-/// The notice `item` as one of the bot named `bot`, which muted.rs reads; none for a rule of no bot.
-pub(crate) fn of_bot(mut item: Value, bot: &Value) -> Value {
+/// The notice `item` as one of the bot named `bot` that `tells` one of muted.rs's kinds, which reads
+/// both; none for a rule of no bot.
+pub(crate) fn of_bot(mut item: Value, bot: &Value, tells: &str) -> Value {
     if bot.is_string() {
         item["bot"] = bot.clone();
+        item["tells"] = json!(tells);
     }
     item
 }
@@ -99,7 +102,7 @@ fn failure_items(runs: &[Value]) -> Option<Vec<Value>> {
                 format!("automation:{}", run["id"].as_str()?),
                 "automations",
             );
-            Some(of_bot(item, &run["rule"]["bot"]))
+            Some(of_bot(item, &run["rule"]["bot"], FAILED))
         })
         .collect()
 }
@@ -126,7 +129,7 @@ fn approval_items(runs: &[Value]) -> Vec<Value> {
                 format!("approve:{}", text(&run["id"])),
                 "automations",
             );
-            of_bot(item, &rule["bot"])
+            of_bot(item, &rule["bot"], NEEDS_YOU)
         })
         .collect()
 }
@@ -159,7 +162,7 @@ fn budget_items(runs: &[Value]) -> Vec<Value> {
             format!("budget:{}", run["id"].as_str().unwrap_or_default()),
             "automations",
         );
-        items.push(of_bot(item, &run["rule"]["bot"]));
+        items.push(of_bot(item, &run["rule"]["bot"], NEEDS_YOU));
     }
     items
 }
