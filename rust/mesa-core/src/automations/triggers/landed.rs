@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::automations::triggers::forges::{PrRef, event};
 use crate::automations::triggers::limits;
-use crate::prs::reach::bitbucket::twg;
+use crate::prs::reach::bitbucket::listed;
 use crate::prs::reach::github::{at, gh_graphql, nodes, repo_vars};
 use crate::shared::formats::https_url::https_url;
 use crate::shared::formats::schema::iso_offset_ms;
@@ -34,11 +34,15 @@ pub(super) fn merged(provider: &str, repo: &str) -> Result<Vec<Value>, &'static 
         (found, ["/number", "/url", "/baseRefName", "/mergedAt"])
     } else {
         let days = format!("{DAYS}d");
-        let query = ["bitbucket", "pull-requests", "query", "--repo", repo];
-        let which = ["--state", "MERGED", "--merged-since", &days];
-        let raw = twg(&[&query[..], &which, &["--limit", "100"]].concat()).map_err(why)?;
-        // twg wraps the list once there is more of it.
-        let found = raw.get("values").unwrap_or(&raw).clone();
+        let which = [
+            "--state",
+            "MERGED",
+            "--merged-since",
+            &days,
+            "--limit",
+            "100",
+        ];
+        let found = listed(repo, &which).map_err(why)?;
         let keys = [
             "/id",
             "/links/html/href",

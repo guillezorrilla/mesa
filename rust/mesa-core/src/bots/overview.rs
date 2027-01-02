@@ -95,14 +95,10 @@ pub(crate) fn overview(call: &Call) -> Result<ExitCode, Failure> {
         )));
     }
     let own = crew.caller_bot().map(str::to_owned);
-    let passes = own.as_deref().and_then(|own| store::position(&bots, own));
-    let passes = passes.and_then(|at| bots[at]["passTo"].as_array());
+    let me = crew.caller_in(&bots);
+    let passes = me.and_then(|me| me["passTo"].as_array());
     let board = crew::marked(call, crew::board(call)?, true)?;
     let waits = Waits::read(call, &bots, board.clone())?;
-    let me = own
-        .as_deref()
-        .and_then(|own| store::position(&bots, own))
-        .map(|at| &bots[at]);
     let others = bots
         .iter()
         .filter(|bot| me.is_none_or(|me| guard::may_reach(me, bot).is_ok()))

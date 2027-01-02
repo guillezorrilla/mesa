@@ -1,6 +1,6 @@
 import type { BotGroup } from '@mesa/core';
 import { EVERYONE, namedIn } from '@mesa/core/browser';
-import { ArrowUp, ChevronDown, Paperclip, Square, Users } from 'lucide-react';
+import { ChevronDown, Paperclip, Users } from 'lucide-react';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { IconButton } from '@/components/controls/IconButton';
@@ -15,6 +15,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { ComposerMenu } from '@/features/sessions/chat/composer/ComposerMenu';
 import { submitsPrompt } from '@/features/sessions/chat/composer/delivery';
+import { COMPOSER, SendButton } from '@/features/sessions/chat/composer/SendButton';
 import { useMenuKeys } from '@/features/sessions/chat/composer/useMenuKeys';
 import { complete, mentionQuery } from '@/features/sessions/mention/mentions';
 import { usePlatform } from '@/lib/bridge/MesaRoot';
@@ -23,6 +24,7 @@ import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
 import { audience } from '../audience';
+import { FEWEST } from '../limits';
 import type { GroupDraft } from './useGroupDraft';
 
 /**
@@ -40,7 +42,7 @@ export function GroupComposer(props: {
   const { change, acting } = useChange(props.onChanged);
   const { pickFile } = usePlatform();
   const [caret, setCaret] = useState(0);
-  const few = group.members.length < 2;
+  const few = group.members.length < FEWEST;
   const off = bots.off ?? (few ? 'It has fewer than 2 bots left. Add one in its settings.' : '');
   const query = mentionQuery(text, caret)?.toLowerCase();
   const offered = [EVERYONE, ...group.members].filter((name) => name.includes(query ?? ''));
@@ -76,7 +78,7 @@ export function GroupComposer(props: {
   return (
     <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pb-4">
       <form
-        className="relative min-w-0 rounded-2xl border border-input bg-card p-2.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15"
+        className={COMPOSER}
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -150,28 +152,21 @@ export function GroupComposer(props: {
             </DropdownMenuContent>
           </DropdownMenu>
           {stops ? (
-            <Button
-              type="button"
-              size="icon-sm"
+            <SendButton
+              stops
               data-testid="stop-group"
-              className="ml-auto rounded-full bg-ring text-background hover:bg-ring/90"
+              className="ml-auto"
               disabled={acting}
               aria-label="Stop all"
               title="Stop all"
               onClick={() => void change('bots.groupStop', { id: group.chat })}
-            >
-              <Square aria-hidden className="size-3 fill-current" />
-            </Button>
+            />
           ) : (
-            <Button
-              type="submit"
-              size="icon-sm"
-              className="ml-auto rounded-full bg-ring text-background hover:bg-ring/90"
+            <SendButton
+              className="ml-auto"
               disabled={acting || !text.trim() || Boolean(off)}
               aria-label="Send"
-            >
-              <ArrowUp aria-hidden />
-            </Button>
+            />
           )}
         </div>
       </form>

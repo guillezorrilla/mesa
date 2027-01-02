@@ -4,8 +4,7 @@ import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { FACT_CHARS } from './MemoryLines';
-import type { Memory, ShownLine } from './useBotMemory';
+import { FACT_CHARS, type Memory, type ShownLine } from './useBotMemory';
 
 /** One line and its day; Edit and Remove take the day's place with the pointer or the focus. */
 export function MemoryRow(props: {

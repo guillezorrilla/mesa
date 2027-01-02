@@ -1,3 +1,4 @@
+import { linkName, type Part } from '@mesa/core/browser';
 import { List } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
@@ -6,7 +7,7 @@ import { useNavigate } from '@/lib/window/useNavigate';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { botLabel } from '../botName';
 import { useBotsContext } from '../useBots';
-import { type ChatEntry, entryWords, itemStateMark, linkName, type Part } from './entryWords';
+import { type ChatEntry, entryWords, itemStateMark } from './entryWords';
 import { LinkIcon } from './LinkIcon';
 import { useOpenItem } from './openItem';
 

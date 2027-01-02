@@ -4,7 +4,8 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::{close, free, label, position, view};
+use super::moves::{close, free};
+use super::{label, position, view};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::tasks::activity;

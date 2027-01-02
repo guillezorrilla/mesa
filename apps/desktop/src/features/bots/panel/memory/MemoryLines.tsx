@@ -7,10 +7,7 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { MemoryRow } from './MemoryRow';
-import type { Memory, ShownLine } from './useBotMemory';
-
-/** What the longest line may be (rust/mesa-core/src/bots/note/memory.rs). */
-export const FACT_CHARS = 500;
+import { FACT_CHARS, type Memory, type ShownLine } from './useBotMemory';
 
 /** The bot's lines, newest first, then those its brief has no room for, then the archived ones. */
 export function MemoryLines({ memory, data }: { memory: Memory; data: BotMemory }) {

@@ -13,6 +13,7 @@ import { ModelField } from '@/features/models/ModelField';
 import { useChange } from '@/lib/calls/useChange';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
+import { modelChange } from '../../edit/modelChange';
 import { roleBeside } from '../../team/TeamMemberRow';
 import type { Bots } from '../../useBots';
 import { FEWEST, MOST } from '../limits';
@@ -132,20 +133,10 @@ function Member(props: {
         agents
         label={`Agent and model of ${label}`}
         value={{ agent: bot.agent, model: bot.model ?? '' }}
-        onChange={({ agent, model }) =>
+        onChange={(picked) =>
           void change('bots.set', {
             name: bot.name,
-            change:
-              agent === bot.agent
-                ? [['model', model]]
-                : // The models and efforts are the agent's own.
-                  [
-                    ['agent', agent],
-                    ['model', model],
-                    ['effort', ''],
-                    ['workerModel', ''],
-                    ['workerEffort', ''],
-                  ],
+            change: Object.entries(modelChange(bot.agent, picked)),
           })
         }
       />

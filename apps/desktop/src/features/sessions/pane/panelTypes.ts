@@ -2,7 +2,7 @@ import type { Bot, TreeRow } from '@mesa/core';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { BotTarget } from '@/features/bots/panel/BotPanel';
-import type { OpenRun } from '@/features/bots/panel/ChatsTab';
+import type { OpenRun } from '@/features/bots/panel/chats/ChatsTab';
 import type { FileAsked } from '@/features/files/search/useFileSearch';
 import type { FileTab } from '@/features/files/tabs/tab';
 import type { CheckoutWork } from '@/features/git/branch/useCheckoutBranch';

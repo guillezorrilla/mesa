@@ -9,6 +9,7 @@ pub(crate) mod checks;
 pub mod command;
 pub mod cost;
 pub mod crew;
+pub(crate) mod entries;
 pub mod goals;
 pub(crate) mod groups;
 pub mod home;

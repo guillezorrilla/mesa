@@ -1,16 +1,20 @@
 //! The profile's `bot-look-around.yaml`: for each bot when it looks around, how the last look went, and
 //! what it suggested with what the person made of each.
 
-use std::path::{Path, PathBuf};
-
 use serde_json::{Value, json};
 
+use crate::bots::entries::Entries;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::*;
 use crate::shared::formats::yaml_list;
 
-const HEADER: &str = "When each bot looks around and what it suggested: see mesa bots look <name>.";
+pub(crate) const KEPT: Entries = Entries {
+    file: "bot-look-around.yaml",
+    header: "When each bot looks around and what it suggested: see mesa bots look <name>.",
+    schema,
+    blank: |bot| json!({"bot": bot["id"], "every": "off", "weekdays": true, "suggestions": []}),
+};
 /// How many settled suggestions of a bot are kept, so that none is made twice; each dismissed one is.
 const SETTLED: usize = 300;
 
@@ -19,10 +23,6 @@ pub(crate) const EVERY: [(&str, &str); 3] =
     [("4h", "8,12,16,20"), ("twice", "8,13"), ("morning", "8")];
 /// The longest focus.
 pub(crate) const FOCUS_CHARS: usize = 500;
-
-pub(crate) fn file(call: &Call) -> PathBuf {
-    Path::new(&crate::profile::context::path_of(call, "root")).join("bot-look-around.yaml")
-}
 
 fn schema() -> S {
     let suggestion = obj(vec![
@@ -62,48 +62,6 @@ fn schema() -> S {
         ("ran", opt(ran)),
         ("suggestions", def(list(suggestion), json!([]))),
     ]))
-}
-
-pub(crate) fn all(call: &Call) -> Result<Vec<Value>, Failure> {
-    yaml_list::read(&file(call), &schema())
-}
-
-/// What is kept of `bot`; nothing yet reads as off.
-pub(crate) fn of(call: &Call, bot: &Value) -> Result<Value, Failure> {
-    let found = all(call)?
-        .into_iter()
-        .find(|entry| entry["bot"] == bot["id"]);
-    Ok(found.unwrap_or_else(|| blank(bot)))
-}
-
-fn blank(bot: &Value) -> Value {
-    json!({"bot": bot["id"], "every": "off", "weekdays": true, "suggestions": []})
-}
-
-pub(crate) fn update<T>(
-    call: &Call,
-    bot: &Value,
-    change: impl FnOnce(&mut Value) -> T,
-) -> Result<T, Failure> {
-    yaml_list::update(&file(call), &schema(), HEADER, |all| {
-        let at = all.iter().position(|entry| entry["bot"] == bot["id"]);
-        let at = at.unwrap_or_else(|| {
-            all.push(blank(bot));
-            all.len() - 1
-        });
-        Ok(change(&mut all[at]))
-    })
-}
-
-/// Everything kept of a bot that is removed, taken out.
-pub(crate) fn forget(call: &Call, bot: &Value) -> Result<(), Failure> {
-    if !file(call).exists() {
-        return Ok(());
-    }
-    yaml_list::update(&file(call), &schema(), HEADER, |all| {
-        all.retain(|entry| entry["bot"] != bot["id"]);
-        Ok(())
-    })
 }
 
 /// When `entry` looks around; none while it is off.
@@ -154,7 +112,7 @@ pub(crate) fn add(entry: &mut Value, found: Vec<Value>) {
 
 /// Settles the open suggestion `id` of `bot` with the person's `answer`, and gives it.
 pub(crate) fn settle(call: &Call, bot: &Value, id: &str, answer: &str) -> Result<Value, Failure> {
-    update(call, bot, |entry| {
+    KEPT.update(call, bot, |entry| {
         let mut all = entry["suggestions"].as_array_mut().into_iter().flatten();
         let found = all.find(|each| each["id"] == id && is_open(each));
         let found = found.ok_or_else(|| {

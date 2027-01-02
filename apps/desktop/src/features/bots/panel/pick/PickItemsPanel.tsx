@@ -1,4 +1,5 @@
 import type { ItemGroup } from '@mesa/core';
+import { counted } from '@mesa/core/browser';
 import { useEffect, useRef } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Muted } from '@/components/text/Muted';
@@ -73,11 +74,7 @@ export function PickItemsPanel(props: {
       <footer className="sticky bottom-0 space-y-2 border-t bg-panel px-4 py-3">
         {failed.length > 0 && (
           <>
-            <ErrorLine>
-              {failed.length === 1
-                ? '1 item did not change'
-                : `${failed.length} items did not change`}
-            </ErrorLine>
+            <ErrorLine>{counted(failed.length, 'item')} did not change</ErrorLine>
             <ul
               aria-label="Did not change"
               className="max-h-32 space-y-1 overflow-y-auto pl-6 text-xs"

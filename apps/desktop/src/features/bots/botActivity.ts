@@ -10,10 +10,10 @@ import {
   queued,
   recoverable,
   reportedState,
+  since,
   waitingForInput,
 } from '@mesa/core/browser';
 import { type BotSession, chatsOf, closedChat, homeOf, threadsOf } from './useBots';
-import { since } from './when';
 
 /** What a bot's badge says, most pressing first. */
 export type BotState = 'needs-you' | 'working' | 'failed' | 'paused' | 'idle';
@@ -130,6 +130,14 @@ export function botActivity(bot: Bot, sessions: readonly TreeRow[], now: number)
     line: home || checks[0] ? lastWords(home ?? checks[0]) : 'Not started yet',
   };
 }
+
+/** The sessions shown for a bot: its Home first, then its separate chats, workers and Slack threads. */
+export const sessionsOf = ({ home, chats, workers, threads }: BotActivity): BotSession[] => [
+  ...(home ? [home] : []),
+  ...chats,
+  ...workers,
+  ...threads,
+];
 
 /** Every bot with what it is doing, in their order. */
 export const withActivity = (bots: readonly Bot[], sessions: readonly TreeRow[], now: number) =>

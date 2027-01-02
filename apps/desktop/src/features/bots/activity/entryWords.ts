@@ -1,12 +1,5 @@
 import type { ChatActivity } from '@mesa/core';
-import {
-  entryParts,
-  type ItemEntry,
-  isPlanned,
-  linkName,
-  type Part,
-  telling,
-} from '@mesa/core/browser';
+import { entryParts, type ItemEntry, isPlanned, type Part } from '@mesa/core/browser';
 import {
   CircleCheck,
   CircleX,
@@ -20,9 +13,7 @@ import {
   Play,
   Send,
 } from 'lucide-react';
-import { MARKS } from '../panel/item/itemState';
-
-export { type ItemEntry, linkName, type Part, telling };
+import { MARKS } from '../panel/item/state/itemState';
 
 /** One in the bot's chat, with its item. */
 export type ChatEntry = Extract<ChatActivity, { item: unknown }>;

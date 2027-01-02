@@ -9,8 +9,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { FINDING, MARKS } from '../item/itemState';
-import { SnoozeChoices } from '../item/SnoozeMenu';
+import { FINDING, MARKS } from '../item/state/itemState';
+import { SnoozeChoices } from '../item/state/SnoozeMenu';
 import type { PickItems } from './usePickItems';
 
 const PLACES = [

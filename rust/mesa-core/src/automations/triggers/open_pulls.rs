@@ -91,11 +91,9 @@ fn read(provider: &str, repo: &str) -> Result<(Vec<Value>, bool), &'static str> 
         )
     } else {
         let limit = BITBUCKET.to_string();
-        let query = ["bitbucket", "pull-requests", "query", "--repo", repo];
         let which = ["--state", "OPEN", "--limit", &limit];
-        let raw = crate::prs::reach::bitbucket::twg(&[&query[..], &which].concat()).map_err(why)?;
-        // twg wraps the list once there is more of it.
-        (raw.get("values").unwrap_or(&raw).clone(), BITBUCKET)
+        let raw = crate::prs::reach::bitbucket::listed(repo, &which).map_err(why)?;
+        (raw, BITBUCKET)
     };
     let all = raw.as_array().ok_or("invalid-data")?;
     let own = all

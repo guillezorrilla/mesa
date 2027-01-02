@@ -53,11 +53,7 @@ pub(super) fn fixed(app: &App) -> Option<String> {
 
 /// Refused when one of `off` cannot be left out, or a file does not read, as it could name one.
 pub(super) fn checked(folders: &[&str], off: &[Value]) -> Result<(), Failure> {
-    let found = listed(folders);
-    if let Some(problem) = found.problem {
-        let message = format!("its apps cannot be turned off: {}", problem.message);
-        return Err(Failure::new(problem.code, message));
-    }
+    let found = listed(folders).whole()?;
     let keys: Vec<String> = names(off).map(key).collect();
     let mut off = found
         .apps

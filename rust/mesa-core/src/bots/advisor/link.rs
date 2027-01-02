@@ -296,10 +296,7 @@ pub(crate) fn guard(call: &Call) -> Result<(), Failure> {
     }
     let crew = Crew::load(call)?;
     let bots = store::list(call)?;
-    let own = crew
-        .caller_bot()
-        .and_then(|own| store::position(&bots, own));
-    if let Some(own) = own.map(|at| &bots[at]).filter(|own| {
+    if let Some(own) = crew.caller_in(&bots).filter(|own| {
         matches!(call.name.as_str(), "merge" | "prs merge") && leaves_merge(call, own)
     }) {
         let name = own["name"].as_str().unwrap_or_default();

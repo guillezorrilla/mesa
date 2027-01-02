@@ -8,6 +8,7 @@ use super::hand_over;
 use super::parts::Part;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::shared::text::listed::listed;
 
 /// Whom a setup goes to: whoever looks after the Macs, and everyone.
 pub(super) const SENT: [&str; 2] = ["macs", "people"];
@@ -79,7 +80,7 @@ fn said(draft: &Draft, part: Part) -> Option<String> {
                 Some(agents) => {
                     let agents = agents.iter().filter_map(Value::as_str);
                     let names: Vec<&str> = agents.map(crate::agents::command::label).collect();
-                    super::welcome::told::listed(&names)
+                    listed(&names)
                 }
             };
             let asks = match super::parts::asks(|key| draft.settings.get(key)) {

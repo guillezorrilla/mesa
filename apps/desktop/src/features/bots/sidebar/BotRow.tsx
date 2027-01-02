@@ -1,11 +1,10 @@
 import type { Bot } from '@mesa/core';
 import { shortAgo } from '@mesa/core/browser';
-import { BellOff, ChevronDown, ChevronRight, Pin } from 'lucide-react';
+import { BellOff, Pin } from 'lucide-react';
 import { SortableCard } from '@/components/lists/SortableCards';
 import { Spinner } from '@/components/status/Spinner';
 import { Kbd } from '@/components/text/Kbd';
 import { StartingSessions } from '@/features/sessions/start/StartingSessions';
-import { useKept } from '@/lib/keptValue';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { BotAvatar } from '../avatar/BotAvatar';
@@ -17,6 +16,8 @@ import { BotContextMenu } from './BotContextMenu';
 import { BotHoverCard } from './BotHoverCard';
 import { BotMenu } from './BotMenu';
 import { BotThreads } from './BotThreads';
+import { RowFold } from './RowFold';
+import { useRowFold } from './useRowFold';
 
 const LINE: Record<BotState, string> = {
   'needs-you': 'text-state-waiting',
@@ -48,18 +49,11 @@ export function BotRow(props: {
   const { bot, bots, activity, shown, number, onMove } = props;
   const { state, line, home, chats, workers, threads, working, lastAt } = activity;
   const unread = useBotUnread()(activity);
-  const [kept, keep] = useKept(`mesa.sidebar.bot.${bot.id}`);
   const open = shown !== undefined;
-  const unfolded = open ? kept !== 'folded' : kept === 'unfolded';
-  const toggle = () => {
-    // What each bot does by itself is not kept: open it unfolds, else it is folded.
-    if (unfolded) keep(open ? 'folded' : undefined);
-    else keep(open ? undefined : 'unfolded');
-  };
+  const [unfolded, toggle] = useRowFold(`mesa.sidebar.bot.${bot.id}`, open);
   const label = botLabel(bot.name);
   const of = { bot, bots, activity };
   const now = useNow();
-  const Chevron = unfolded ? ChevronDown : ChevronRight;
   const row = (
     <>
       <BotContextMenu {...of}>
@@ -146,15 +140,7 @@ export function BotRow(props: {
             </span>
           )}
           {(home || chats.length > 0 || workers.length > 0 || threads.length > 0) && (
-            <button
-              type="button"
-              aria-label={`${unfolded ? 'Fold' : 'Unfold'} ${label}`}
-              aria-expanded={unfolded}
-              className="absolute right-1 bottom-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              onClick={toggle}
-            >
-              <Chevron aria-hidden className="size-3.5" />
-            </button>
+            <RowFold name={label} unfolded={unfolded} onToggle={toggle} />
           )}
         </div>
       </BotContextMenu>

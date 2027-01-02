@@ -1,4 +1,5 @@
 import { AGENT_LABELS } from '../agents/names.js';
+import { andList } from '../lib/format.js';
 import { monitorSources } from './monitor.js';
 import type { AutomationRule } from './schema.js';
 
@@ -6,7 +7,7 @@ const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Frid
 const WEEKDAYS: Record<string, string> = { '*': 'Every day', '1-5': 'Weekdays', '0,6': 'Weekends' };
 const two = (n: string) => n.padStart(2, '0');
 
-/** A time of the day as the rest of Mesa says it: 9:00 AM (rust/mesa-core/src/profile/fresh.rs too). */
+/** A time of the day as the rest of Mesa says it: 9:00 AM (rust/mesa-core/src/automations/words.rs too). */
 export const dayTime = (hour: string, minute: string) =>
   `${Number(hour) % 12 || 12}:${two(minute)} ${Number(hour) % 24 < 12 ? 'AM' : 'PM'}`;
 
@@ -64,10 +65,7 @@ function limitWords({ author, label, into }: AutomationRule) {
 /** The later looks of a rule, in words. */
 function againWords(hours = '') {
   if (!hours) return '';
-  const all = hours.split(',');
-  const last = all.pop();
-  const said = all.length ? `${all.join(', ')} and ${last}` : last;
-  return `, and again ${said} ${hours === '1' ? 'hour' : 'hours'} later`;
+  return `, and again ${andList(hours.split(','))} ${hours === '1' ? 'hour' : 'hours'} later`;
 }
 
 /** A new ticket in a project's followed views, or in one of them, in words. */

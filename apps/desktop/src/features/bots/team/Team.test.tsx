@@ -11,7 +11,7 @@ import {
   testBot,
 } from '@/lib/testing';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
-import { BotDialogs } from '../BotDialogs';
+import { BotDialogs } from '../dialogs/BotDialogs';
 import { BotsContext, useBots } from '../useBots';
 
 beforeEach(() => localStorage.clear());

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BotDialogs } from '@/features/bots/BotDialogs';
+import { BotDialogs } from '@/features/bots/dialogs/BotDialogs';
 import { BotsTourDialog } from '@/features/bots/tour/BotsTourDialog';
 import { TourReturn } from '@/features/bots/tour/TourReturn';
 import { BotsTourContext } from '@/features/bots/tour/useBotsTour';

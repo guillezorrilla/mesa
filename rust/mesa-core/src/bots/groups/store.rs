@@ -155,15 +155,19 @@ pub(crate) fn update<T>(
     crate::shared::formats::yaml_list::update(&file(call), &schema(), HEADER, change)
 }
 
+/// Whether the bot `id` is in `group`.
+pub(crate) fn has(group: &Value, id: &Value) -> bool {
+    let members = group["members"].as_array();
+    members.is_some_and(|members| members.contains(id))
+}
+
 /// Whether the bot `id` is in a team of `groups`.
 pub(crate) fn in_team(groups: &[Value], id: &Value) -> bool {
-    let has = |g: &Value| g["members"].as_array().is_some_and(|m| m.contains(id));
-    groups.iter().any(|g| g.get("team").is_some() && has(g))
+    groups.iter().any(|g| g.get("team").is_some() && has(g, id))
 }
 
 /// Whether one group of `groups` has both the bots `a` and `b`, by id.
 pub(crate) fn share(groups: &[Value], a: &Value, b: &Value) -> bool {
-    let has = |g: &Value, id: &Value| g["members"].as_array().is_some_and(|m| m.contains(id));
     groups.iter().any(|g| has(g, a) && has(g, b))
 }
 
@@ -311,7 +315,7 @@ fn put(group: &mut Value, bots: &[Value], key: &str, value: &str) -> Result<(), 
             let at = crate::bots::store::position(bots, value)
                 .ok_or_else(|| crate::bots::store::unknown(value))?;
             let id = &bots[at]["id"];
-            if !group["members"].as_array().is_some_and(|m| m.contains(id)) {
+            if !has(group, id) {
                 return Err(Failure::usage(format!(
                     "{value} is not in the group, so it cannot lead it"
                 )));
@@ -378,9 +382,10 @@ pub(crate) fn set(call: &Call, of: &str, key: &str, value: &str) -> Result<Value
     })
 }
 
-pub(crate) fn remove(call: &Call, of: &str) -> Result<Value, Failure> {
+pub(crate) fn remove(call: &Call, of: &str) -> Result<(), Failure> {
     update(call, |groups| {
         let at = position(groups, of)?;
-        Ok(groups.remove(at))
+        groups.remove(at);
+        Ok(())
     })
 }

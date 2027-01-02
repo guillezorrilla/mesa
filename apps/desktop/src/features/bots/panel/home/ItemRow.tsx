@@ -6,8 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useNow } from '@/lib/time/useNow';
 import { useItemOrder, useOpenItem } from '../../activity/openItem';
 import { UnreadDot } from '../../unread/UnreadDot';
-import { findingNote } from '../item/fixWords';
-import { itemMark } from '../item/itemState';
+import { findingNote } from '../item/finding/fixWords';
+import { itemMark } from '../item/state/itemState';
 import { HomeRow, RowValue } from './HomeRow';
 
 /** Its tick, where several items are selected: the row sets that and opens nothing. */

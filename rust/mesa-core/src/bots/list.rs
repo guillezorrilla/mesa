@@ -46,9 +46,7 @@ fn advised_projects(call: &Call, bots: &[Value]) -> Result<Vec<String>, Failure>
     if !bots.iter().any(|bot| bot.get("advises").is_some()) {
         return Ok(Vec::new());
     }
-    let file = crate::profile::context::path_of(call, "registry");
-    let registry = crate::projects::registry::registry_read(std::path::Path::new(&file))?;
-    Ok(registry
+    Ok(crate::receipts::record_scope::registry(call)?
         .iter()
         .filter_map(|entry| entry["name"].as_str().map(str::to_owned))
         .collect())
@@ -56,12 +54,13 @@ fn advised_projects(call: &Call, bots: &[Value]) -> Result<Vec<String>, Failure>
 
 pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bots = store::list(call)?;
+    let crew = Crew::load(call).ok();
     // A ledger that does not read leaves the costs unknown, and the bots listed.
     let costs = match bots.is_empty() {
         true => None,
         false => {
             let week = Costs::kept(call, crate::bots::usage::since(7));
-            week.ok().zip(Crew::load(call).ok())
+            week.ok().zip(crew.as_ref())
         }
     };
     let weeks: Vec<Option<f64>> = bots
@@ -72,7 +71,6 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
         })
         .collect();
     // What another bot does is told to a bot only once the person lets it see that.
-    let crew = Crew::load(call).ok();
     let sees = crew
         .as_ref()
         .is_none_or(|crew| guard::sees_others(crew, &bots));

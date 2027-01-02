@@ -85,7 +85,7 @@ fn row(rule: &Value, runs: &[Value]) -> Value {
         .collect();
     let run = manual::preview(rule, runs);
     json!({"name": rule["name"], "revision": rules::revision(rule), "enabled": rule["enabled"], "agent": rule["agent"],
-        "when": crate::profile::fresh::when_words(rule), "runs": history, "run": run})
+        "when": crate::automations::words::when_words(rule), "runs": history, "run": run})
 }
 
 #[cfg(test)]

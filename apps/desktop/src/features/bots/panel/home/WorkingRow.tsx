@@ -3,7 +3,7 @@ import { AgoTime } from '@/components/figures/AgoTime';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { atWork, lastWords, saysNow } from '../../botActivity';
 import { type BotSession, useBotsContext } from '../../useBots';
-import type { OpenRun } from '../ChatsTab';
+import type { OpenRun } from '../chats/ChatsTab';
 import { HomeRow } from './HomeRow';
 
 /** A session of the bot on no item, with what it is on or, at rest, its last words, which opens it. */

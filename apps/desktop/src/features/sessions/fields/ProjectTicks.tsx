@@ -1,3 +1,4 @@
+import { lowerFirst } from '@mesa/core/browser';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
 import { Muted } from '@/components/text/Muted';
@@ -24,7 +25,7 @@ export function ProjectTicks(props: {
     <div className="w-full rounded-md border">
       <div className="flex items-center gap-3 border-b p-2">
         <FilterField
-          label={`Search ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+          label={`Search ${lowerFirst(label)}`}
           placeholder="Search projects"
           value={filter}
           onChange={setFilter}

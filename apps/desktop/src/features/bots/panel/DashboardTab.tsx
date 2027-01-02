@@ -1,4 +1,5 @@
 import type { DashboardVersion } from '@mesa/core';
+import { clock, since } from '@mesa/core/browser';
 import { LayoutDashboard } from 'lucide-react';
 import { useState } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
@@ -13,10 +14,8 @@ import { Button } from '@/components/ui/button';
 import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
-import { clock } from '@/lib/time/clock';
 import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../botName';
-import { since } from '../when';
 import type { BotWork } from './useBotWork';
 
 /** Puts `text` in the chat's composer; false when it holds a draft. */

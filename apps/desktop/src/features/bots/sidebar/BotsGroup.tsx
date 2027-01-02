@@ -1,14 +1,7 @@
 import type { ProjectRow } from '@mesa/core';
-import {
-  Bot as BotIcon,
-  CirclePause,
-  ListFilter,
-  MoreHorizontal,
-  Plus,
-  Search,
-  Users,
-} from 'lucide-react';
+import { Bot as BotIcon, CirclePause, MoreHorizontal, Plus, Search, Users } from 'lucide-react';
 import { useState } from 'react';
+import { FilterMenu } from '@/components/controls/FilterMenu';
 import { IconButton } from '@/components/controls/IconButton';
 import { Muted } from '@/components/text/Muted';
 import {
@@ -24,7 +17,7 @@ import { LiveActions } from '@/lib/place/LiveActions';
 import { useNow } from '@/lib/time/useNow';
 import type { WorkspaceView } from '@/lib/window/workspaceView';
 import { BOT_STATE_LABEL, BotAvatar } from '../avatar/BotAvatar';
-import { type BotState, neediestFirst, needWords, withActivity } from '../botActivity';
+import { neediestFirst, needWords, withActivity } from '../botActivity';
 import { botLabel } from '../botName';
 import { UnreadDot } from '../unread/UnreadDot';
 import { useBotUnread } from '../unread/useBotUnread';
@@ -36,7 +29,9 @@ import { NoBotsYet } from './NoBotsYet';
 
 /** How many avatars the folded group shows; the rest are a number. */
 const FOLDED = 4;
-const FILTERS = ['needs-you', 'working', 'paused'] as const;
+const FILTERS = (['needs-you', 'working', 'paused'] as const).map(
+  (state) => [state, BOT_STATE_LABEL[state]] as const,
+);
 
 /**
  * The sidebar's Bots: each bot's row with what it is doing (BotList), found by its name, its work or
@@ -55,7 +50,7 @@ export function BotsGroup(props: {
   const bots = useBotsContext();
   const unread = useBotUnread();
   const [search, setSearch] = useState<string>();
-  const [only, setOnly] = useState<readonly BotState[]>([]);
+  const [only, setOnly] = useState<readonly (typeof FILTERS)[number][0][]>([]);
   if (!bots) return null;
   const all = withActivity(bots.bots ?? [], bots.sessions, now);
   const shown = view.kind === 'session' ? view.id : undefined;
@@ -63,7 +58,7 @@ export function BotsGroup(props: {
   const words = (search ?? '').trim().toLowerCase();
   const found = all.filter(({ bot, activity }) => {
     const said = [bot.name, botLabel(bot.name), ...(bot.items ?? [])].join('\n').toLowerCase();
-    return said.includes(words) && (!only.length || only.includes(activity.state));
+    return said.includes(words) && (!only.length || only.some((state) => state === activity.state));
   });
   const needing = all.filter(({ activity }) => activity.state === 'needs-you');
   // Folded there is room for a few: the ones that need the person first.
@@ -112,29 +107,13 @@ export function BotsGroup(props: {
                 active={search !== undefined}
                 onClick={() => setSearch(search === undefined ? '' : undefined)}
               />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton
-                    label="Filter bots"
-                    icon={ListFilter}
-                    size="icon-xs"
-                    active={only.length > 0}
-                  />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {FILTERS.map((state) => (
-                    <DropdownMenuCheckboxItem
-                      key={state}
-                      checked={only.includes(state)}
-                      onCheckedChange={(on) =>
-                        setOnly(on ? [...only, state] : only.filter((each) => each !== state))
-                      }
-                    >
-                      {BOT_STATE_LABEL[state]}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <FilterMenu
+                label="Filter bots"
+                size="icon-xs"
+                options={FILTERS}
+                only={only}
+                onOnly={setOnly}
+              />
               <DropdownMenu>
                 <LiveActions>
                   <DropdownMenuTrigger asChild>

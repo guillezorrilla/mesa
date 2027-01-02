@@ -7,12 +7,12 @@ import { Spinner } from '@/components/status/Spinner';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useChange } from '@/lib/calls/useChange';
 import { SavedInput } from '../settings/SavedInput';
 import { useBotLook } from '../useBotLook';
 import { WakeRow } from './WakeRow';
+import { WakeSelect } from './WakeSelect';
 
 const EVERY: readonly [LookEvery, string][] = [
   ['4h', 'Every 4 hours'],
@@ -67,20 +67,13 @@ function Row(props: {
               {on && !look.weeklyCost && <p>What it costs a week shows after its first look.</p>}
               {on && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <NativeSelect
-                    size="sm"
-                    aria-label="How often it looks"
-                    className="h-7 py-0 text-xs"
+                  <WakeSelect
+                    label="How often it looks"
+                    options={EVERY}
                     value={look.every}
                     disabled={setting.acting}
-                    onChange={({ target }) => set({ every: target.value as LookEvery })}
-                  >
-                    {EVERY.map(([every, label]) => (
-                      <NativeSelectOption key={every} value={every}>
-                        {label}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    onChange={(every) => set({ every })}
+                  />
                   {/* biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control */}
                   <label className="flex items-center gap-2">
                     <Checkbox
@@ -99,7 +92,6 @@ function Row(props: {
                 maxLength={500}
                 saved={look.focus ?? ''}
                 onSave={(focus) => set({ focus })}
-                onRevert={() => {}}
               />
               <Button
                 size="xs"

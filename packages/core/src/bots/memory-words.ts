@@ -1,3 +1,4 @@
+import { counted } from '../lib/format.js';
 import { nextAt, stamp } from '../lib/when.js';
 import type { BotMemory, MemoryChange } from './memory.js';
 
@@ -18,15 +19,13 @@ export function lineDay(date: string) {
 /** What a line says, without the date it starts with. */
 export const factOf = (line: string) => line.replace(/^\d{4}-\d{2}-\d{2}: /, '');
 
-const plural = (count: number) => (count === 1 ? 'line' : 'lines');
-
 /** What a tidy-up did, in a sentence. */
 export function tidied({ summary }: Pick<MemoryChange, 'summary'>) {
   if (!summary) return '';
   const { learned, merged, replaced, moved } = summary;
   const parts = [
     learned > 0 && `${learned} new`,
-    merged > 0 && `${merged} ${plural(merged)} merged`,
+    merged > 0 && `${counted(merged, 'line')} merged`,
     replaced > 0 && `${replaced} replaced`,
     moved > 0 && `${moved} moved to the archive`,
   ];

@@ -1,4 +1,5 @@
 import type { AutomationRun } from '@mesa/core';
+import { stamp } from '@mesa/core/browser';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { SectionLabel } from '@/components/layout/SectionLabel';
 import { Muted } from '@/components/text/Muted';
@@ -6,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { BotMark } from '@/features/bots/avatar/BotMark';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
-import { stamp } from '@/features/bots/when';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
 import { ResumeBotButton } from './ResumeBotButton';

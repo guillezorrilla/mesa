@@ -1,8 +1,8 @@
 import type { MachineMoveEnd } from '@mesa/core';
+import { andList } from '@mesa/core/browser';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { MoveList } from '@/features/profile/move/MoveList';
-import { listed } from '@/features/profile/move/moveWords';
 import { MachinePage } from '../../dialog/MachinePage';
 
 /** After the undo: what stays on the machine, and what is still paused here. */
@@ -16,7 +16,7 @@ export function UndoneStep(props: { name: string; end: MachineMoveEnd; onClose: 
       foot={<Button onClick={onClose}>Done</Button>}
     >
       {end.stays.length > 0 && <MoveList name={`Stays on ${name}`} open items={end.stays} />}
-      {paused.length > 0 && <Muted>Still paused on this Mac: {listed(paused)}.</Muted>}
+      {paused.length > 0 && <Muted>Still paused on this Mac: {andList(paused)}.</Muted>}
       {!end.stays.length && !paused.length && <Muted>You can copy again later.</Muted>}
     </MachinePage>
   );

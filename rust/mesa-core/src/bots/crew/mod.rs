@@ -105,11 +105,11 @@ impl Crew {
         agents.filter_map(|r| r["id"].as_str())
     }
 
-    /// Whether a session under `id` works or waits on the person, by the board's `rows`.
+    /// Whether a session under `id` is `at_work`, by the board's `rows`.
     pub(crate) fn at_work_under(&self, id: &str, rows: &[Value]) -> bool {
         self.under(id).any(|r| {
             let row = rows.iter().find(|row| row["id"] == r["id"]).unwrap_or(r);
-            row["lastState"]["state"] == "working" || crate::sessions::input::send::waiting(row)
+            at_work(row)
         })
     }
 
@@ -148,6 +148,11 @@ impl Crew {
     /// The bot whose session runs this mesa.
     pub fn caller_bot(&self) -> Option<&str> {
         self.bot_of(&crate::profile::context::window_id()?)
+    }
+
+    /// Its record among `bots`, when it has one still.
+    pub(crate) fn caller_in<'a>(&self, bots: &'a [Value]) -> Option<&'a Value> {
+        crate::bots::store::position(bots, self.caller_bot()?).map(|at| &bots[at])
     }
 
     /// The Home of `bot`: the newest session not over yet that names it and is no Slack thread's or
@@ -235,11 +240,12 @@ pub(crate) fn caller(
     if bots.is_empty() {
         return Ok(None);
     }
-    let crew = Crew::load(call)?;
-    let at = crew
-        .caller_bot()
-        .and_then(|own| crate::bots::store::position(&bots, own));
-    Ok(at.map(|at| bots.swap_remove(at)))
+    Ok(Crew::load(call)?.caller_in(&bots).cloned())
+}
+
+/// Whether the session of `row`, as the board has it, works or waits on the person.
+pub(crate) fn at_work(row: &Value) -> bool {
+    row["lastState"]["state"] == "working" || crate::sessions::input::send::waiting(row)
 }
 
 /// Whether `r` is a bot's Home, not one of its Slack threads or separate chats or a session under them.
