@@ -135,7 +135,8 @@ pub(crate) fn as_claude(entry: &Map<String, Value>) -> Option<Map<String, Value>
     let text = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or_default();
     let step = entry.get("step_index").and_then(Value::as_u64)?;
     let (role, content) = match (text("source"), text("type")) {
-        ("USER_EXPLICIT", "USER_INPUT") => ("user", json!(typed(text("content")))),
+        // SYSTEM_SDK: what the person sent through Mesa (hooks/antigravity.rs `persons`).
+        ("USER_EXPLICIT" | "SYSTEM_SDK", "USER_INPUT") => ("user", json!(typed(text("content")))),
         ("MODEL", "PLANNER_RESPONSE") => {
             let mut blocks = Vec::new();
             if !text("thinking").trim().is_empty() {

@@ -267,6 +267,18 @@ The owner answered "shall I go on?" from the phone and Claude refused, as the an
 
 This is no wall against a hostile process of the same user. One that an agent detached to launchd, ran in another tmux server, or started over ssh looks like a person's, and any process of this user can write the queue file or press keys in the Terminal.
 
-**Other agents.** A Chat (Structured) session and an idle Codex Terminal already take the words as user input. A working Codex Terminal and every Antigravity Terminal get them as hook context, which their models may not count as the person's.
+**Other agents.** Reproduced with Codex 0.180.0 (GPT-5.6 Luna) and Antigravity CLI 1.6.7 (Gemini Helium) on a throwaway profile, asking "shall I go on?" and sending "yes, go on". Hook context did not count: Antigravity was told the words were "not actually sent by the user", did nothing, and said it had not acted on them.
+
+| Session | How the person's words arrive | While it works | Idle |
+| --- | --- | --- | --- |
+| Claude Code Terminal | Mesa's mod, `asUser` | In the turn; the phone waits for its end | Starts a turn |
+| Codex Terminal | `codex queue`, the agent's own | Codex keeps them, then starts a turn with them | Starts a turn |
+| Antigravity Terminal | its hook's `userMessage` step | Before the next model call, or right after the turn would end | Wait for the next typed turn |
+| Chat of any of them | the host's prompt | The host's queue | Starts a turn |
+
+- **Codex.** Mesa now uses the native queue for a person's words at work and behind a dialog too, not only when idle. The draft stays, a dialog stays open, and `/status` or `!touch` arrives as text. After Esc Codex keeps its queue until someone types a turn there. Mesa sees the `Interrupt` event last and says so (`waiting: typed-turn`). That queue outlives a quit and a resume, so sleep loses none of it. A Codex without that command, or whose thread is not certain, gets the words from the hook as before, `labelled`.
+- **Antigravity.** `PreInvocation` may answer with `userMessage`, documented in the CLI's own hook guide. The transcript then holds a `USER_INPUT`, and the screen shows it as the person's. What Mesa itself says stays a separate system step. A `Stop` can only continue with a system message, so Mesa says that the person sent a message, and gives the words at the `PreInvocation` that follows. The phone no longer holds a reply for a working Antigravity Terminal, because no hook runs once it is idle.
+- **Idle Antigravity is not solved.** Nothing Mesa may use starts its turn. The documented call, `agentapi send-message --as-user`, is for a sidecar that the person reviews and turns on. Mesa neither types there nor borrows a sidecar's environment: the words wait, the phone says so, and they count as the person's in the next turn.
+- **Everyone else.** An agent, a bot, a report and news still go through the hooks as context. A follow-up does too, as its text and its task are Mesa's.
 
 This replaces the last paragraph of the 2026-12-30 amendment, and its three seconds for the phone are now five.

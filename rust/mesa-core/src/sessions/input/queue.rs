@@ -171,20 +171,20 @@ pub(crate) fn add(
         held.push(message);
 
         if let Some(thread) = native {
-            let (status, mut attempted) = batch(
-                file,
-                &mut held,
-                session,
-                CONTEXT_CHARS,
-                Whose::Any,
-                |text| {
+            // What a person sent does not wait behind a relay that only a hook would take.
+            let whose = if origin.person {
+                Whose::Own
+            } else {
+                Whose::Any
+            };
+            let (status, mut attempted) =
+                batch(file, &mut held, session, CONTEXT_CHARS, whose, |text| {
                     if thread.accepted(text) {
                         Outcome::Accepted
                     } else {
                         Outcome::Uncertain
                     }
-                },
-            );
+                });
             if attempted.last().is_some_and(|m| m["id"] == id) {
                 outcome = status;
                 attempted.pop();
@@ -263,12 +263,12 @@ pub fn fail(file: &Path, id: &str, error: &str) -> Result<(), String> {
     })
 }
 
-/// A reply Claude got as not the person's, kept for the phone to say so. It is never sent again, and
-/// holds no other reply.
-pub(crate) fn keep_labelled(file: &Path, message: &Value) -> Result<(), String> {
+/// A reply the agent does not read as the person's or not yet, kept for the phone to say `why`. It is
+/// never sent again, and holds no other reply.
+pub(crate) fn keep_told(file: &Path, message: &Value, why: &str) -> Result<(), String> {
     let mut message = message.clone();
     message["uncertain"] = json!(true);
-    message["error"] = json!(crate::phone::answer::LABELLED);
+    message["error"] = json!(why);
     change(file, |mut held| {
         held.push(message);
         (held, ())
@@ -426,13 +426,15 @@ pub(crate) fn release_follow(call: &Call, id: &str) -> Result<(), String> {
 
 /// Write a FIFO batch while holding the send/cancel lock. On a broken pipe keep the batch.
 /// An interrupted attempt remains inspectable and never joins a later batch.
-/// Return true only when the inbox was readable and had no eligible message.
+/// Return true only when the inbox was readable and had no eligible message. `write` is told whether the
+/// words are a person's, and `as_user` says that it gives those to the agent as its user's.
 pub fn deliver(
     call: &Call,
     session: &str,
     budget: usize,
     whose: Whose,
-    write: impl FnOnce(&str) -> bool,
+    as_user: bool,
+    write: impl FnOnce(&str, bool) -> bool,
 ) -> bool {
     let file = terminal(call);
     if matches!(file.try_exists(), Ok(false)) {
@@ -442,18 +444,19 @@ pub fn deliver(
         return false;
     }
     change(&file, |mut held| {
-        if !held.iter().any(|m| eligible(m, session, whose)) {
+        let Some(next) = held.iter().find(|m| eligible(m, session, whose)) else {
             return (held, true);
-        }
+        };
+        let person = own(next);
         let (outcome, messages) = batch(&file, &mut held, session, budget, whose, |text| {
-            if write(text) {
+            if write(text, person) {
                 Outcome::Accepted
             } else {
                 Outcome::Retry
             }
         });
         if outcome == Outcome::Accepted {
-            record(call, session, &mut held, messages, true);
+            record(call, session, &mut held, messages, !(as_user && person));
             // The mod left these words behind the ones that were not for it.
             if held.iter().any(|m| m["session"] == session && for_mod(m)) {
                 let dir = context::path_of(call, "sessions");
@@ -556,6 +559,8 @@ fn record(call: &Call, session: &str, held: &mut Vec<Value>, delivered: Vec<Valu
 pub enum Whose {
     Any,
     Person,
+    /// What the person wrote alone, with no follow-up task, whose text is Mesa's too.
+    Own,
     /// Not what the person sent just now, which hooks/person.rs submits as theirs.
     Settled,
 }
@@ -568,8 +573,13 @@ fn eligible(m: &Value, session: &str, whose: Whose) -> bool {
     mine && match whose {
         Whose::Any => true,
         Whose::Person => m["person"] == true,
+        Whose::Own => own(m),
         Whose::Settled => !for_mod(m),
     }
+}
+
+fn own(m: &Value) -> bool {
+    m["person"] == true && m.get("task").is_none()
 }
 
 /// Whether the mod may submit `m`, in a window that has it.
@@ -585,6 +595,13 @@ fn for_mod(m: &Value) -> bool {
             .as_str()
             .and_then(crate::shared::formats::schema::iso_ms)
             .is_some_and(|at| (0..SETTLED_MS).contains(&(crate::shared::state::now_ms() - at)))
+}
+
+/// Whether words a person wrote wait for `session`.
+pub(crate) fn has_persons(call: &Call, session: &str) -> bool {
+    crate::signin::may_work().is_ok()
+        && all(&terminal(call))
+            .is_ok_and(|held| held.iter().any(|m| eligible(m, session, Whose::Own)))
 }
 
 /// Whether the next words for `session` still wait for the mod.
@@ -619,6 +636,7 @@ fn batch(
         if messages.first().is_some_and(|first: &Value| {
             first.get("sender") != message.get("sender")
                 || first.get("person") != message.get("person")
+                || own(first) != own(message)
                 || submits(first) != submits(message)
         }) {
             break;

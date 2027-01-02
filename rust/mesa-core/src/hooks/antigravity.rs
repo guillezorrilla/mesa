@@ -84,6 +84,16 @@ pub(crate) fn context(words: &str) -> String {
     json!({"injectSteps": [{"ephemeralMessage": words}]}).to_string()
 }
 
+/// What a person sent, as Antigravity's own user input, after what Mesa itself has to say.
+pub(crate) fn persons(mesa: &str, words: &str) -> String {
+    let mut steps = Vec::new();
+    if !mesa.is_empty() {
+        steps.push(json!({"ephemeralMessage": mesa}));
+    }
+    steps.push(json!({"userMessage": words}));
+    json!({"injectSteps": steps}).to_string()
+}
+
 /// Whether `conversation` is not the one that session `id`'s window opened with, as its log says.
 pub(crate) fn stranger(call: &Call, id: &str, conversation: &str) -> bool {
     let logs = crate::profile::context::path_of(call, "logs");

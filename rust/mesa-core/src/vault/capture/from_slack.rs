@@ -160,7 +160,11 @@ fn slack_prompt(entry: &Value) -> bool {
             _ => false,
         }
     }
-    if entry["source"] == "USER_EXPLICIT" || entry["attachment"]["type"] == "queued_command" {
+    // Antigravity's user input: typed there, or sent there through Mesa's hook (SYSTEM_SDK).
+    if entry["type"] == "USER_INPUT"
+        || entry["source"] == "USER_EXPLICIT"
+        || entry["attachment"]["type"] == "queued_command"
+    {
         return fenced(entry);
     }
     let message = entry.get("payload").unwrap_or(&entry["message"]);
@@ -195,6 +199,9 @@ mod tests {
         ));
         assert!(is(
             json!({"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": words})
+        ));
+        assert!(is(
+            json!({"source": "SYSTEM_SDK", "type": "USER_INPUT", "content": words})
         ));
         assert!(!is(
             json!({"source": "MODEL", "type": "GENERIC", "content": words})
