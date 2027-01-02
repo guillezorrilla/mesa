@@ -2602,6 +2602,10 @@
           "multiple": true,
           "description": "The path of a file up to 5 MiB to send with it; give it again for another"
         },
+        "answers": {
+          "type": "string",
+          "description": "Only as the answer to this gate or question of the item, by its id, refused once it is settled; none for a comment that answers nothing, refused while the item asks something"
+        },
         "yes": {
           "type": "boolean",
           "description": "Send it when the guardrail would ask first"

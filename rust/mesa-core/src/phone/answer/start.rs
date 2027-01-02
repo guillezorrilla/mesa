@@ -92,16 +92,7 @@ fn start(call: &Call, asked: &Value) -> Result<Value, String> {
             let record = opened.get("result").unwrap_or(&opened);
             Ok(json!({"status": "started", "session": record["id"]}))
         }
-        Err(e) if e["code"] == "guardrail_blocked" => {
-            let check = &e["details"];
-            let status = if check["verdict"] == "block" {
-                "blocked"
-            } else {
-                "ask"
-            };
-            Ok(json!({"status": status, "reason": check["reason"]}))
-        }
-        Err(e) => Err(crate::sessions::host::client::js_string(&e["message"])),
+        Err(e) => super::stopped(&e),
     }
 }
 

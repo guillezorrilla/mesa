@@ -156,8 +156,29 @@ impl Phone {
         reply["result"].take()
     }
 
+    /// A call the phone waits longer for, as one that starts a session.
+    pub fn slow(&mut self, call: Value) -> Value {
+        let wait = |phone: &Phone, secs| {
+            let limit = Some(Duration::from_secs(secs));
+            phone.socket.get_ref().set_read_timeout(limit).unwrap();
+        };
+        wait(self, 90);
+        let reply = self.response(call);
+        wait(self, 10);
+        reply
+    }
+
     /// One request and its single-box reply through the loopback broker.
     pub fn response(&mut self, call: Value) -> Value {
+        let id = self.ask("phoneToMacKey", call);
+        let reply = self.read();
+        assert_eq!(reply["kind"], "response", "{reply}");
+        assert_eq!(reply["id"], id, "{reply}");
+        reply
+    }
+
+    /// One request sealed with the vectors' `sealer`, taken by the Mac: its id.
+    pub fn ask(&mut self, sealer: &str, call: Value) -> String {
         self.seq += 1;
         let id = self.seq.to_string();
         let request = json!({"v": 1, "seq": self.seq, "at": "2026-01-01T10:01:00.000Z",
@@ -166,16 +187,13 @@ impl Phone {
         let mut sealed = decode(&VECTORS["nonce"]);
         sealed[..8].copy_from_slice(&self.seq.to_be_bytes());
         let nonce = Nonce::try_assume_unique_for_key(&sealed).unwrap();
-        key("phoneToMacKey")
+        key(sealer)
             .seal_in_place_append_tag(nonce, aad(), &mut body)
             .unwrap();
         sealed.extend(body);
         self.send(json!({"t": "msg", "id": self.seq, "box": encode(&sealed)}));
         assert_eq!(self.frame(), json!({"t": "ack", "upTo": self.seq}));
-        let reply = self.read();
-        assert_eq!(reply["kind"], "response", "{reply}");
-        assert_eq!(reply["id"], id, "{reply}");
-        reply
+        id
     }
 
     fn send(&mut self, frame: Value) {

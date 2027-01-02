@@ -59,7 +59,7 @@ On 2026-12-31 the built CLI read 38 models from Smithy's own OpenAPI converter t
 
 ## Apply and undo
 
-Compare with the local draft to see changed field names, local-only items and changes to the order of matched requests. Replace adopts the incoming default run order. Copy creates a separate definition. Merge adds unique requests and variables. Replace overwrites local edits. Apply a choice to similar matches of the same kind in one destination, or skip all and select individual rows. Acknowledge unreadable members before proceeding. Cancel leaves the library alone.
+Open Details to compare with the local draft and see changed field names, local-only items and changes to the order of matched requests. Replace adopts the incoming default run order. Copy creates a separate definition. Merge adds unique requests and variables. Replace overwrites local edits. Details also applies a choice to similar matches of the same kind in one destination. With several items, skip all and select individual rows. Acknowledge unreadable members before proceeding. Cancel leaves the library alone.
 
 Add to workspace stages drafts. Save all submits one revision-checked library. Retry a failed plan with Try again. If a save conflicts, reconcile the newer library before saving. Undo import restores all destinations together and refuses to discard subsequent edits. Save all keeps the latest batch available after reopening. Save all again to persist an undo. Copy the detailed report before leaving. Only totals and the affected definitions and navigation are kept for recovery.
 

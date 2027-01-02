@@ -224,6 +224,34 @@ fn a_comment_takes_files_its_bot_can_read() {
     gate(&live, "1");
     assert_eq!(comment(&"m".repeat(2_100), path), "answer");
     assert_eq!(last()["files"][0]["path"], copy.as_str());
+    // With --answers the files go with the one it names, and nowhere once that is settled.
+    let named = gate(&live, "1");
+    let run = |answers: &str| {
+        let args = ["bots", "items", "comment", "1", "In feet", "--file", path];
+        let args = [&args[..], &["--answers", answers, "--json"]].concat();
+        serde_json::from_str::<Value>(&live.run(&args, "", &[]).1).unwrap()
+    };
+    let count = || {
+        let shown = done(&live, &["items", "show", "1"]);
+        shown["activity"].as_array().unwrap().len()
+    };
+    let before = count();
+    assert_eq!(run("none")["error"]["details"]["stale"], true);
+    assert_eq!(count(), before);
+    let said = run(&named);
+    assert_eq!(said["data"]["comment"]["gate"], named.as_str(), "{said}");
+    assert_eq!(last()["files"][0]["path"], copy.as_str());
+    let before = count();
+    assert_eq!(run(&named)["error"]["details"]["stale"], true);
+    assert_eq!(count(), before);
+    hook(&live, &home, "Stop");
+    let said = run("none");
+    assert_eq!(said["data"]["comment"]["as"], "message", "{said}");
+    assert_eq!(
+        (&last()["text"], &last()["files"][0]["path"]),
+        (&json!("In feet"), &json!(copy))
+    );
+
     let reports = live.read(".mesa/default/reports.json");
     assert!(
         reports.contains("Read this file: ") && reports.contains("mmm"),

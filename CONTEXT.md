@@ -1089,7 +1089,7 @@ Not: relay, proxy, auth server.
 
 ## Phone
 
-Mesa's iPhone app, `apps/mobile` (ADR-0027): it pings the person when a session needs them, shows what it said, sends a reply or an answer to its prompt, and edits a text file of up to 200 KB in the session's checkout, refused when the file changed since it was read, through a Pairing with one Mac. Expo, released to TestFlight by EAS and updated over the air. It is a caller like the CLI and the app: the logic stays in core.
+Mesa's iPhone app, `apps/mobile` (ADR-0027): it pings the person when a session needs them, shows what it said, sends a reply or an answer to its prompt, starts, answers and pauses a Bot, and edits a text file of up to 200 KB in the session's checkout, refused when the file changed since it was read, through a Pairing with one Mac. Expo, released to TestFlight by EAS and updated over the air. It is a caller like the CLI and the app: the logic stays in core.
 Not: mobile app, remote, companion.
 
 ## Pairing

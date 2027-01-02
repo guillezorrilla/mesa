@@ -598,6 +598,8 @@ fn reply(
         "settings",
         "chat-search",
         "bots",
+        "bot-chats",
+        "bot-item",
         "usage",
         "prompt",
         "watch",
