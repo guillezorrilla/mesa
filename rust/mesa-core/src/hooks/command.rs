@@ -350,15 +350,25 @@ fn agent_hook(
     if plan.messages {
         use crate::sessions::input::queue;
         let output = std::cell::Cell::new(None);
-        let mut write = |words: &str| {
-            let Some(answer) = hook_answer(agent, &event, &prefix, words) else {
+        let as_user = agent == "antigravity";
+        let mut write = |words: &str, person: bool| {
+            // A Stop can only go on with a system message, and the words come before the next model call.
+            let next = as_user && person && event == "Stop";
+            let answer = if next {
+                hook_answer(agent, &event, &prefix, PERSON_NEXT)
+            } else if as_user && person {
+                fits(&prefix, words).then(|| crate::hooks::antigravity::persons(&prefix, words))
+            } else {
+                hook_answer(agent, &event, &prefix, words)
+            };
+            let Some(answer) = answer else {
                 return false;
             };
             let ok = writeln!(out, "{answer}").and_then(|_| out.flush()).is_ok();
             output.set(Some(ok));
-            ok
+            ok && !next
         };
-        if let Some(turn) = reports {
+        if let Some(turn) = reports.filter(|_| !plan.person) {
             use crate::sessions::input::handoff::Outcome;
             crate::reports::delivery::handoff(
                 call,
@@ -366,7 +376,7 @@ fn agent_hook(
                 &turn,
                 &format!("{event} hook"),
                 |text, _| {
-                    if write(text) {
+                    if write(text, false) {
                         Outcome::Accepted
                     } else {
                         Outcome::Retry
@@ -384,7 +394,12 @@ fn agent_hook(
                 call,
                 &id,
                 queue::CONTEXT_CHARS.saturating_sub(used),
-                queue::Whose::Settled,
+                if plan.person {
+                    queue::Whose::Own
+                } else {
+                    queue::Whose::Settled
+                },
+                as_user,
                 write,
             );
         }
@@ -424,16 +439,25 @@ fn agent_hook(
     Ok(said(call, Some(&event), &instruction))
 }
 
+/// Why an Antigravity turn goes on when the person's words wait for it.
+const PERSON_NEXT: &str = "The person sent a message. It follows.";
+
 /// Account for the complete context, including prompt advice and start instructions.
+fn fits(prefix: &str, words: &str) -> bool {
+    let between = if prefix.is_empty() { 0 } else { 2 };
+    prefix.encode_utf16().count() + between + words.encode_utf16().count()
+        <= crate::sessions::input::queue::CONTEXT_CHARS
+}
+
 fn hook_answer(agent: &str, event: &str, prefix: &str, words: &str) -> Option<String> {
+    if !fits(prefix, words) {
+        return None;
+    }
     let words = if prefix.is_empty() {
         words.to_owned()
     } else {
         format!("{prefix}\n\n{words}")
     };
-    if words.encode_utf16().count() > crate::sessions::input::queue::CONTEXT_CHARS {
-        return None;
-    }
     Some(if event == "Stop" {
         crate::shared::formats::js_json::compact(&continuation(agent, &words))
     } else {

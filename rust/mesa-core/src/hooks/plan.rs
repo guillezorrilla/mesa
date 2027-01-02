@@ -80,6 +80,8 @@ pub(crate) struct Plan {
     /// the hold, and whether the turn goes on with its reports.
     pub(crate) reports: Option<TurnReports>,
     pub(crate) messages: bool,
+    /// A person's words wait for an agent whose hook can give them as its user's (Antigravity).
+    pub(crate) person: bool,
     /// startCapture's session, when a Vault capture is due at this turn's end, and whether its
     /// reports are read again after it (its run is a child the reports then see).
     pub(crate) capture: Option<(String, bool)>,
@@ -128,6 +130,7 @@ pub(crate) fn plan(
         pins: false,
         reports: None,
         messages: false,
+        person: false,
         capture: None,
         done: None,
         advise: None,
@@ -154,11 +157,20 @@ pub(crate) fn plan(
         && (call.values.given("continues")
             || agent == "antigravity"
             || (event == "UserPromptSubmit" && super::file::legacy_prompt(Path::new(home), agent)));
+    plan.person = agent == "antigravity"
+        && owner
+            .and_then(|r| r["id"].as_str())
+            .is_some_and(|id| crate::sessions::input::queue::has_persons(call, id));
     let accepts = match event {
         "UserPromptSubmit" => true,
         "PreInvocation" => agent == "antigravity",
         "PostToolUse" => agent != "antigravity",
-        "Stop" => line["payload"]["stop_hook_active"] != true && !line.contains_key("asksPerson"),
+        // A question to the person waits for the person, so only their own words come after it.
+        // They empty the queue, so a turn that goes on for them cannot go on forever.
+        "Stop" => {
+            plan.person
+                || (line["payload"]["stop_hook_active"] != true && !line.contains_key("asksPerson"))
+        }
         _ => false,
     };
     plan.messages = speaking

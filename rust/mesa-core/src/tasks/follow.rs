@@ -172,7 +172,8 @@ fn followed(call: &Call, text: &str) -> Result<ExitCode, Failure> {
         None => return Err(Failure::internal(format!("could not send to session {to}"))),
     };
     warnings.extend(done.warning);
-    let waiting = done.result.contains_key("waiting");
+    // Words that Codex itself keeps (`typed-turn`) have left Mesa's queue.
+    let waiting = done.result["sent"] == false;
     let state = if waiting {
         how = "queued";
         "queued"

@@ -214,8 +214,9 @@ esac"#,
             install("2>/dev/null");
         }
         let answer = hook(&submit, &[]);
+        // Antigravity has the person's words apart from what Mesa itself says at a first prompt.
         let words = if agent == "antigravity" {
-            &answer["injectSteps"][0]["ephemeralMessage"]
+            &answer["injectSteps"][1]["userMessage"]
         } else {
             &answer["hookSpecificOutput"]["additionalContext"]
         };

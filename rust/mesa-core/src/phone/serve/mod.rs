@@ -516,7 +516,7 @@ fn row_changes(before: &[Value], after: &[Value]) -> Option<Value> {
 }
 
 /// A queued reply that waits for a hook or the mod. Nobody waits for its answer on the phone, so one
-/// Claude gets as not the person's is listed there again with why.
+/// the agent gets as not the person's is listed there again with why.
 struct Untold {
     message: Value,
     chars: Value,
@@ -531,12 +531,12 @@ impl Untold {
     /// Whether there is nothing more to wait for. The record's change wakes the loop that looks.
     fn told(&self, call: &Call, file: &std::path::Path) -> bool {
         let session = self.message["session"].as_str().unwrap_or_default();
-        match crate::phone::answer::took(call, session, &self.chars, &self.since) {
-            Ok(Some(true)) => {
-                crate::sessions::input::queue::keep_labelled(file, &self.message).is_ok()
+        match crate::phone::answer::told(call, session, &self.chars, &self.since) {
+            Some(Some(why)) => {
+                crate::sessions::input::queue::keep_told(file, &self.message, &why).is_ok()
             }
-            Ok(None) => self.at.elapsed() >= UNTOLD,
-            _ => true,
+            Some(None) => true,
+            None => self.at.elapsed() >= UNTOLD,
         }
     }
 }
@@ -551,6 +551,15 @@ fn deliver(call: &Call, untold: &mut Vec<Untold>) {
     let Ok(held) = crate::sessions::input::queue::all(&file) else {
         return;
     };
+    // Codex took these up once someone typed there.
+    let kept = json!(crate::sessions::input::send::CODEX_STOPPED);
+    for m in held.iter().filter(|m| m["error"] == kept) {
+        if let (Some(id), Some(session)) = (m["id"].as_str(), m["session"].as_str())
+            && !crate::agents::codex::queue::stopped(call, session)
+        {
+            let _ = crate::sessions::input::queue::remove(&file, id);
+        }
+    }
     let mut pending = crate::sessions::input::queue::next_replies(&held).peekable();
     if pending.peek().is_none() {
         return;
@@ -571,7 +580,8 @@ fn deliver(call: &Call, untold: &mut Vec<Untold>) {
             continue;
         };
         let state = &row["state"];
-        if crate::phone::answer::busy(state)
+        let managed = board.iter().find(|r| r["id"] == session).unwrap_or(row);
+        if crate::phone::answer::holds(state, managed)
             || matches!(
                 state.as_str(),
                 Some("waiting-permission" | "waiting-question")
@@ -581,6 +591,7 @@ fn deliver(call: &Call, untold: &mut Vec<Untold>) {
         }
         let since = crate::shared::state::now_iso();
         let mut chars = Value::Null;
+        let mut stopped = false;
         let _ = crate::sessions::input::queue::forward(&file, id, |item| {
             let text = item["text"].as_str().unwrap();
             let yes = item["yes"] == true;
@@ -590,11 +601,16 @@ fn deliver(call: &Call, untold: &mut Vec<Untold>) {
                 if sent["waiting"] == "hook" {
                     chars = sent["chars"].clone();
                 }
+                stopped = sent["waiting"] == "typed-turn";
                 Ok(sent)
             } else {
                 crate::phone::answer::photos::send(call, row, text, yes, &photos, id)
             }
         });
+        if stopped {
+            let why = crate::sessions::input::send::CODEX_STOPPED;
+            let _ = crate::sessions::input::queue::keep_told(&file, message, why);
+        }
         if !chars.is_null() {
             untold.push(Untold {
                 message: message.clone(),
