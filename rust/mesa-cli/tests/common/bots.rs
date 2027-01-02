@@ -20,6 +20,19 @@ pub fn scout(live: &Live) -> Value {
     live.json(&args, &[])["data"].clone()
 }
 
+/// A registered project with one commit.
+pub fn project(live: &Live, name: &str) {
+    let dir = live.home.join("code").join(name);
+    live.write(
+        &format!("code/{name}/mesa.yaml"),
+        &format!("name: {name}\n"),
+    );
+    live.git(&dir, &["init", "--quiet", "--initial-branch", "main"]);
+    live.git(&dir, &["add", "."]);
+    live.git(&dir, &["commit", "--quiet", "-m", "Start"]);
+    live.json(&["register", dir.to_str().unwrap(), "--json"], &[]);
+}
+
 /// `mesa <args> --json` that must fail: its code and message.
 pub fn refused(live: &Live, args: &[&str], env: &[(&str, &str)]) -> (String, String) {
     let args = [args, &["--json"]].concat();

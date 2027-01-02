@@ -52,6 +52,7 @@ Commands:
   automations approve <id>                        Approve one saved pending run; never overrides a block
   automations cancel <id>                         Cancel one pending or queued run
   automations add <definition>                    Add one rule supplied as YAML or JSON; rule management does not install the scheduler
+  automations pulls <project>                     Count the open pull requests of a project that a rule limited by author, label or target branch would match, with the authors, labels and branches there are
   automations edit <name> <definition>            Replace a rule whole with another definition, keeping its place; an event rule then takes a first look again
   automations remove <name>                       Remove a rule from the active profile
   automations enable <name>                       Enable a rule; does not install the scheduler
@@ -104,7 +105,7 @@ Commands:
   bots chats <name>                               The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended
   bots chats start <name> <text>                  Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused
   bots chats close <session> [more...]            Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command
-  bots send <name> <task>                         Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. A person's command; refused while the bot is paused
+  bots send <name> <task>                         Give a bot a ticket, by id (jira:LC-12, github:owner/repo#12, clickup:DOCK-112, linear:ENG-123) or Jira key, or a pull request, by its URL: it starts a separate chat that holds its link, its title and your note. Or hand it work in progress, session:<id> or a worktree's full path: the chat takes over the folder with its uncommitted changes, and the session that had it is stopped. A person's command; refused while the bot is paused
   bots groups                                     The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its lead and whose turn runs. A person's command
   bots groups show <group>                        A group, by its name or id, or one of its chats by its id: its shared rules, the newest messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command
   bots groups create <name>                       Put 2 to 5 bots in a group. They may ask each other there and hand each other their items, and nothing else of one opens to another. Nothing starts until you post. A person's command

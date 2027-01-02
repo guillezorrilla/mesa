@@ -3,23 +3,12 @@
 use crate::common;
 
 use common::Live;
-use common::bots::{done, inside, mesa, refused, scheduled, scout, set, tick, with_claude};
+use common::bots::{
+    done, inside, mesa, project, refused, scheduled, scout, set, tick, with_claude,
+};
 use serde_json::{Value, json};
 
 const KEPT: &str = "kept to its projects";
-
-/// A registered project with one commit.
-fn project(live: &Live, name: &str) {
-    let dir = live.home.join("code").join(name);
-    live.write(
-        &format!("code/{name}/mesa.yaml"),
-        &format!("name: {name}\n"),
-    );
-    live.git(&dir, &["init", "--quiet", "--initial-branch", "main"]);
-    live.git(&dir, &["add", "."]);
-    live.git(&dir, &["commit", "--quiet", "-m", "Start"]);
-    live.json(&["register", dir.to_str().unwrap(), "--json"], &[]);
-}
 
 /// scout on lantern-cove and tide-pool, kept to them, with lark-nest registered too, and its session.
 fn kept(live: &Live) {

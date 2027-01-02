@@ -226,8 +226,11 @@ test('a pull request rule takes one of four events and reads as its sentence', a
   expect(byTestId('automation-sentence')[0]?.textContent).toBe(
     `When a check fails on a pull request in ${project}, open a session with Claude Code, asks first`,
   );
+  await type('automation-author', ' rosa ');
+  expect(byTestId('automation-sentence')[0]?.textContent).toContain('(by rosa)');
   await click(byTestId('automation-add')[0]);
   expect(added).toMatchObject({
+    author: 'rosa',
     name: 'ci-triage',
     project,
     when: 'pr',
@@ -237,6 +240,7 @@ test('a pull request rule takes one of four events and reads as its sentence', a
     guardrail: 'ask',
   });
   expect(added).not.toHaveProperty('cron');
+  expect(added).not.toHaveProperty('label');
 });
 
 test("a ticket rule picks one of the project's followed views and reads as its sentence", async () => {

@@ -1,5 +1,14 @@
-import type { AutomationRule, AutomationRun, AutomationStatus, ListedAutomation } from '@mesa/core';
+import type {
+  AutomationRule,
+  AutomationRun,
+  AutomationStatus,
+  ListedAutomation,
+  OpenPulls,
+} from '@mesa/core';
 import { command, commandWith } from '../spec';
+
+/** What a rule can limit its pull requests by. */
+export type PullLimits = Pick<AutomationRule, 'author' | 'label' | 'into'>;
 
 export const automationsCommands = {
   'automations.status': command<AutomationStatus>('automations', 'status'),
@@ -33,6 +42,18 @@ export const automationsCommands = {
       ...(yes ? ['--yes'] : []),
       '--',
       name,
+    ],
+  ),
+  /** A project's open pull requests, and how many are within the limits. */
+  'automations.pulls': commandWith<{ project: string } & PullLimits, OpenPulls>(
+    ({ project, author, label, into }) => [
+      'automations',
+      'pulls',
+      ...(author ? [`--author=${author}`] : []),
+      ...(label ? [`--label=${label}`] : []),
+      ...(into ? [`--into=${into}`] : []),
+      '--',
+      project,
     ],
   ),
   'automations.list': command<ListedAutomation[]>('automations', 'list'),
