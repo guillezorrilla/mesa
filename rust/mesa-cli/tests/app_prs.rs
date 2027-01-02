@@ -2180,7 +2180,7 @@ fn a_queue_on_bitbucket() -> Live {
   '--version'*) echo '1.0.0' ;;
   'whoami'*) echo '{"data": {"accountId": "me1"}}' ;;
   *'query --repo kelp/lantern-cove --state OPEN --limit 50 --output'*) echo '[{"id": 31}, {"id": 32}, {"id": 33}, {"id": 34}]' ;;
-  *'query --repo kelp/lantern-cove --state MERGED --limit 50 --merged-since 7d'*) echo '[{"id": 40}, {"id": 33}]' ;;
+  *'query --repo kelp/lantern-cove --state MERGED --limit 50 --merged-since 7d'*) echo '{"values": [{"id": 40}, {"id": 33}], "returned": 2, "hasMore": false}' ;;
   *'query --repo kelp/lantern-cove --state DECLINED --limit 50 --updated-since 7d'*) echo '[]' ;;
   *'get 31 32 33 34 --comments --statuses'*) cat "$HOME/open.json" ;;
   *'get 31 32 33 34 40 --comments --statuses'*) cat "$HOME/all.json" ;;

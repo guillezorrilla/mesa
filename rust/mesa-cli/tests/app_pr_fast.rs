@@ -107,7 +107,7 @@ fn one_that_closes_is_in_the_list_at_the_next_read() {
     pr["state"] = json!("MERGED");
     live.write("pr.json", &pr.to_string());
     let merged = r#"  *' query '*'--state OPEN '*) echo '[]'; exit 0 ;;
-  *' query '*'/lantern-cove '*'--state MERGED '*|*' query '*'--state MERGED '*'/lantern-cove '*) echo "[$(cat "$HOME/pr.json")]"; exit 0 ;;"#;
+  *' query '*'/lantern-cove '*'--state MERGED '*|*' query '*'--state MERGED '*'/lantern-cove '*) echo "{\"values\": [$(cat "$HOME/pr.json")]}"; exit 0 ;;"#;
     also(&live, "twg", merged);
     assert_eq!(list(&live, &[])["prs"], json!([]));
     let listed = list(&live, &["--done"]);
