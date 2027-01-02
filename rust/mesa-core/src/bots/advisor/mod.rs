@@ -6,6 +6,7 @@ pub mod command;
 pub mod link;
 pub mod log;
 pub mod mode;
+pub(crate) mod only_reads;
 pub mod overdue;
 pub mod plan;
 pub mod questions;

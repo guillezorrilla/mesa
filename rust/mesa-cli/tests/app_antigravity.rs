@@ -13,8 +13,9 @@ const CONVERSATION: &str = "0123abcd-0000-4000-8000-00000000000a";
 /// An agy that keeps its argv by session and calls Mesa's hook at a turn's start and end, as the
 /// real one does. `agy acp` answers each request: "touch" asks a permission first, "wait" runs until
 /// it is cancelled. Its terminal takes what is typed.
-const AGY: &str = r##"case "$1" in
-  --version) echo 1.6.2; exit 0 ;;
+const AGY: &str = r##"case "$1 $2" in "acp --help") echo '--gemini-dir  Its folder' >&2; exit 0 ;; esac
+case "$1" in
+  --version) echo 1.6.7; exit 0 ;;
   --help) echo '--mode  accept-edits, auto, plan'; exit 0 ;;
   models) printf 'gemini-neon-low\tGemini Neon (Low)\ngemini-neon-high\tGemini Neon (High)\ngemini-argon-high\tGemini Argon (High)\n'; exit 0 ;;
 esac
@@ -43,6 +44,11 @@ while IFS= read -r line; do
       turn=$id
       hook PreInvocation Count >> "$HOME/told-$MESA_SESSION_ID"
       case "$line" in
+        *reef*)
+          for tool in read_note write_note; do
+            printf '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"reef","ToolName":"%s","Arguments":{}}},"workspacePaths":["%s"]}' "$tool" "$PWD" | mesa hook plan-guard >> "$HOME/guard-$MESA_SESSION_ID"
+          done
+          echo '{"jsonrpc":"2.0","id":"ask-2","method":"session/request_permission","params":{"toolCall":{"toolCallId":"t2","name":"call_mcp_tool","rawInput":{"ServerName":"reef","ToolName":"read_note"}},"options":[{"optionId":"yes","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}]}}' ;;
         *touch*) echo '{"jsonrpc":"2.0","id":"ask-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"t1","name":"run_command","rawInput":{"CommandLine":"touch tide.txt","BypassSandbox":true}},"options":[{"optionId":"yes","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}]}}' ;;
         *paint*)
           echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"goal"},{"name":"compact"}]}}}'
@@ -491,11 +497,85 @@ fn a_bots_modes_are_antigravitys() {
     assert_eq!(changed["applies"], "now", "{changed}");
     let trusts = controls("auto");
     assert_eq!(trusts["mode"], "auto", "{trusts}");
-    // It has none that refuses rather than asks.
-    let read = ["bots", "set", "scout", "permissionMode", "read"];
-    let (code, message) = refused(&live, &read, &[]);
-    assert_eq!(code, "usage", "{message}");
-    assert!(message.contains("use permissionMode ask"), "{message}");
+    // What holds it to only reading is given to it when it starts.
+    let reads = set(&["permissionMode", "read"]);
+    assert_eq!(reads["changes"][0]["unchanged"][0], id, "{reads}");
+}
+
+/// A server whose tools it lists, one of which says it only reads.
+const REEF: &str = r##"while IFS= read -r line; do
+  id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  case "$line" in
+    *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"reef","version":"1"}}}\n' "$id" ;;
+    *'"method":"tools/list"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"read_note","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}},{"name":"write_note","inputSchema":{"type":"object"}}]}}\n' "$id" ;;
+  esac
+done
+"##;
+
+#[test]
+fn a_bot_that_only_reads_is_held_to_it_with_nobody_asked() {
+    let live = home();
+    live.tool("reef", REEF);
+    std::fs::create_dir_all(live.home.join(".gemini/config")).unwrap();
+    std::fs::create_dir_all(live.home.join(".gemini/antigravity-cli")).unwrap();
+    let servers = r#"{"mcpServers": {"reef": {"command": "reef"}}}"#;
+    live.write(".gemini/config/mcp_config.json", servers);
+    let rules = r#"{"permissions": {"allow": ["command(*)"]}}"#;
+    live.write(".gemini/antigravity-cli/settings.json", rules);
+    scout(&live);
+    let set = ["bots", "set", "scout", "agent", "antigravity"];
+    mesa(
+        &live,
+        &[&set[..], &["permissionMode", "read"]].concat(),
+        &[],
+    );
+    // The profile's Terminal view cannot hold it to that.
+    let view = ["config", "set", "sessions", "{botView: terminal}"];
+    mesa(&live, &view, &[]);
+    let chat = mesa(&live, &["bots", "chat", "scout"], &[]);
+    let id = chat["id"].as_str().unwrap();
+    assert_eq!(chat["view"], "structured");
+    let argv = once(&live, &format!("argv-{id}"), "--gemini-dir");
+    let own = argv
+        .lines()
+        .skip_while(|line| *line != "--gemini-dir")
+        .nth(1);
+    let own = std::path::PathBuf::from(own.unwrap());
+    let kept = std::fs::read_to_string(own.join("antigravity-cli/settings.json")).unwrap();
+    assert!(!kept.contains("command(*)"), "{kept}");
+    let hooks = std::fs::read_to_string(own.join("config/hooks.json")).unwrap();
+    assert!(hooks.contains("hook plan-guard"), "{hooks}");
+
+    // Its brief has the word wait.
+    chat_says(&live, id, "Waiting");
+    mesa(&live, &["interrupt", id], &[]);
+    mesa(&live, &["send", id, "read the reef"], &[]);
+    chat_says(&live, id, "Touched it");
+    let said = once(&live, &format!("guard-{id}"), "deny");
+    let said: Vec<&str> = said.lines().collect();
+    assert_eq!(said[0], "{}");
+    assert!(said[1].contains("you only read"), "{said:?}");
+
+    mesa(&live, &["send", id, "touch the tide file"], &[]);
+    let done = |s: &Value| s["lastState"]["state"] == "idle";
+    assert!(done(&until(&live, &["show", id], done)));
+    let (code, _) = refused(&live, &["prompt", id], &[]);
+    assert_eq!(code, "usage", "it waits on nobody");
+    chat_says(&live, id, "you only read");
+
+    let to_terminal = ["sessions", "view", id, "terminal"];
+    let (code, message) = refused(&live, &to_terminal, &[]);
+    assert_eq!(code, "agent_unavailable", "{message}");
+    assert_eq!(live.read(".gemini/antigravity-cli/settings.json"), rules);
+    // A host that is killed leaves it to the next.
+    mesa(&live, &["stop", id, "--force"], &[]);
+    let next = mesa(&live, &["bots", "chat", "scout"], &[]);
+    once(
+        &live,
+        &format!("argv-{}", next["id"].as_str().unwrap()),
+        "acp",
+    );
+    assert!(!own.exists());
 }
 
 #[test]

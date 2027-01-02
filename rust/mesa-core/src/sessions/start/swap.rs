@@ -72,7 +72,9 @@ fn swap(call: &Call, config: Value) -> Result<ExitCode, ExitCode> {
     if let Some(why) = crate::agents::permission_modes::refusal(to, text("permissionMode")) {
         return Err(fail(json, "agent_unavailable", &why));
     }
-    if let Some(why) = crate::bots::apps::refusal(to, found.get("appsOff")) {
+    let needs_chat =
+        crate::agents::command::needs_chat(to, text("permissionMode"), found.get("appsOff"));
+    if let Some(why) = needs_chat.filter(|_| text("view") != Some("structured")) {
         return Err(fail(json, "agent_unavailable", &why));
     }
     if to == old {

@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::antigravity::own::Own;
+use crate::agents::only_reads::OnlyReads;
 use crate::agents::runner::{Runner, Signal};
 use crate::cli::dispatch::Call;
 use crate::cli::output::usage_error;
@@ -214,7 +216,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         reads: reads.as_deref(),
     };
     let mode = text("mode").filter(|m| !m.is_empty());
-    let acp = crate::agents::command::acp_start(&launch, mode);
+    let mut acp = crate::agents::command::acp_start(&launch, mode);
     let mut args = crate::agents::command::host_args(&agent, &launch, mode, &dirs, &deny);
     if agent == "codex" {
         let profile = crate::profile::context::current(call);
@@ -224,7 +226,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     let project = text("project")
         .and_then(|name| crate::sessions::start::launch::project_dir(call, name)?.ok()?);
     let folders: Vec<&str> = cwd.to_str().into_iter().chain(project.as_deref()).collect();
-    let apps = match crate::agents::apps::denied(&agent, &folders, record.get("appsOff")) {
+    let only_reads = crate::agents::claude_rules::only_reads(&launch);
+    let off = record.get("appsOff");
+    let apps = match crate::agents::apps::denied(&agent, &folders, off, only_reads) {
         Ok(denied) => denied,
         Err(refused) => return Some(refused.answer(json)),
     };
@@ -264,6 +268,27 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         Ok(listener) => listener,
         Err(failure) => return Some(failure.answer(json)),
     };
+    let own = match (agent == "antigravity")
+        .then(|| Own::of(&record, &cwd, &socket))
+        .transpose()
+    {
+        Ok(own) => own.flatten(),
+        Err(failure) => return Some(failure.answer(json)),
+    };
+    if let Some(own) = &own {
+        args.extend(own.args());
+        let roots = [
+            own.root().to_owned(),
+            Path::new(&crate::profile::context::home()).join(".gemini"),
+        ];
+        let folders = reads.as_deref().unwrap_or_default();
+        acp.only_reads = only_reads.then(|| {
+            let library = crate::agents::only_reads::library();
+            OnlyReads::of(&cwd, folders, &roots, &library)
+        });
+    }
+    let learns = acp.only_reads.clone();
+    let own_folder = own.as_ref().map(|own| own.root().to_owned());
     let status = Arc::new(Mutex::new(Status {
         model: text("model").unwrap_or_default().to_owned(),
         doing: "starting".into(),
@@ -280,6 +305,7 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         fork_point: fork.and(text("forkPoint")),
         fork,
         args,
+        own_reads: agent == "codex" && record.contains_key("bot"),
         acp,
     };
     let runner = crate::agents::runner::start(&agent, &launched);
@@ -398,9 +424,15 @@ pub fn host(call: &Call) -> Option<ExitCode> {
         }
         if kind == "reads" {
             let tool = request["tool"].as_str().unwrap_or_default();
-            let reads = on_runner
-                .connectors()
-                .is_some_and(|all| crate::agents::claude::connectors::only_reads(&all, tool));
+            let said = match &own {
+                Some(own) => Some(own.servers.connectors(tool)),
+                None => on_runner.connectors(),
+            };
+            let reads =
+                said.is_some_and(|all| crate::agents::claude::connectors::only_reads(&all, tool));
+            if let Some(own) = learns.as_ref().filter(|_| reads) {
+                own.learn(tool);
+            }
             return json!({"ok": true, "reads": reads});
         }
         if kind == "commands" {
@@ -499,6 +531,9 @@ pub fn host(call: &Call) -> Option<ExitCode> {
     });
     let code = exited.join().ok().flatten();
     let _ = std::fs::remove_file(&socket);
+    if let Some(folder) = own_folder {
+        Own::remove(&folder, Path::new(&crate::profile::context::home()));
+    }
     let mut s = lock(&status);
     s.doing = match code {
         Some(code) if code != 0 => format!("ended (exit {code})"),

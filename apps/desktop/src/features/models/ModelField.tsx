@@ -9,7 +9,7 @@ import { modelItems, modelValue, type RunsWith, runsWithOf, UNSET } from './mode
 
 /**
  * Picks a model from those its agent offers now (`mesa agents models`), grouped by agent. With
- * `agents` it lists those of every agent, else only the models of `value`'s agent. An
+ * `agents` it lists those of every agent there is, else only the models of `value`'s agent. An
  * empty model shows as the one the agent is set to; a pick always names its model, so what runs is
  * what the row said.
  */

@@ -65,6 +65,7 @@ pub(super) fn listed(folders: &[&str], every: bool) -> Listed {
     connectors.sort_unstable();
     connectors.dedup();
     found.apps.extend(connectors.into_iter().map(|name| App {
+        approved: Vec::new(),
         name: name.to_owned(),
         origin: Origin::Connector,
         signed_in: Some(true),

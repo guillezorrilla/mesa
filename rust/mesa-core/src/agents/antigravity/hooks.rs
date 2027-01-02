@@ -37,6 +37,29 @@ fn handlers(event: &str, command: &str) -> Value {
     }
 }
 
+/// Mesa's entry, each event running this mesa.
+fn events(me: &[String]) -> impl Iterator<Item = (String, Value)> {
+    let command = hook_command(me);
+    EVENTS
+        .into_iter()
+        .map(move |event| (event.to_owned(), handlers(event, &command)))
+}
+
+/// All the hooks of a session whose bot only reads: Mesa's own, and its check of each tool
+/// (bots/advisor/only_reads.rs), which refuses when it cannot run.
+pub(super) fn only_reads(me: &[String]) -> Map<String, Value> {
+    let words: Vec<String> = me.iter().map(|w| shell_word(w)).collect();
+    let check = format!(
+        r#"{} hook plan-guard 2>/dev/null || printf '{{"decision":"deny"}}'"#,
+        words.join(" ")
+    );
+    let check = json!([{"matcher": ".*", "hooks": [{"type": "command", "command": check}]}]);
+    Map::from_iter([
+        (NAME.to_owned(), Value::Object(events(me).collect())),
+        ("mesa-only-reads".to_owned(), json!({"PreToolUse": check})),
+    ])
+}
+
 /// The command `event` runs in `entry`.
 fn command_of<'a>(entry: &'a Value, event: &str) -> Option<&'a str> {
     let first = &entry[event][0];
@@ -130,9 +153,7 @@ pub fn install(home: &Path, me: &[String]) -> Judged<Value> {
     if created == Some(&json!(CREATED_FILE)) || !file.exists() {
         entry.insert("description".into(), json!(CREATED_FILE));
     }
-    for event in EVENTS {
-        entry.insert(event.into(), handlers(event, &hook_command(me)));
-    }
+    entry.extend(events(me));
     let mut next = loaded.settings.clone();
     next.insert(NAME.into(), Value::Object(entry));
     write(&file, &loaded, &next)?;

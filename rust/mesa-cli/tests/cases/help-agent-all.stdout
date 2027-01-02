@@ -779,7 +779,7 @@ Example: `mesa bots set scout maxWorkers 2 workerModel sonnet`
 
 ### `mesa bots apps <name> [--off <string>] [--on <string>]`
 
-The apps a bot's agent has where its chat runs, its connectors and MCP servers, by name: whether each is on for the bot, and signed in when the agent's own files say so, as none is started or asked. --off keeps one from every session of the bot and its workers, by what their agent is started with, and --on gives it back; waiting lists the sessions that keep what they started with until stopped. Antigravity has no setting for it, so its apps are only listed, and a bot with one off cannot use it. A command the bot runs itself is not covered
+The apps a bot's agent has where its chat runs, its connectors and MCP servers, by name: whether each is on for the bot, and signed in when the agent's own files say so, as none is started or asked. --off keeps one from every session of the bot and its workers, by what their agent is started with, and --on gives it back; waiting lists the sessions that keep what they started with until stopped. On Antigravity it holds in Structured view, and an app of the project's own .agents folder cannot be turned off. A command the bot runs itself is not covered
 
 - `--off <string>`: Keep this app from the bot (repeat for more)
 - `--on <string>`: Let the bot use this app again (repeat for more)

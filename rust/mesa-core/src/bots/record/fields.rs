@@ -286,14 +286,6 @@ pub(crate) fn widened(was: &Value, next: &Value) -> Vec<&'static str> {
 /// takes its and its workers' model and effort, its skills are in Mesa's or the company's library, and its branch
 /// is one Git takes.
 pub(crate) fn check(call: &Call, bot: &Value) -> Result<(), Failure> {
-    let mode = crate::bots::crew::workers::permission(bot);
-    let agent = bot["agent"].as_str().unwrap_or_default();
-    if let Some(why) = crate::agents::permission_modes::no_mode(agent, mode) {
-        return Err(Failure::usage(why));
-    }
-    if let Some(why) = crate::bots::apps::refusal(agent, bot.get("appsOff")) {
-        return Err(Failure::usage(why));
-    }
     projects::checked(call, bot)?;
     if bot.get("advisorMode").is_some() && bot.get("advisorLines").is_some() {
         return Err(Failure::usage(

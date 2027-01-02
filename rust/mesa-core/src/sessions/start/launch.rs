@@ -564,10 +564,16 @@ fn open_started(
     let structured = text("view") == Some("structured");
     // A Chat's host and a background job are given theirs where they start; what refuses them is said here.
     let folders: Vec<&str> = [Some(cwd), start.project].into_iter().flatten().collect();
-    let denied = match crate::agents::apps::denied(agent, &folders, record.get("appsOff")) {
+    let (mode, off) = (text("permissionMode"), record.get("appsOff"));
+    let only_reads = mode == Some(crate::agents::permission_modes::READ);
+    let denied = match crate::agents::apps::denied(agent, &folders, off, only_reads) {
         Ok(denied) => denied,
         Err(refused) => return Some(Err((refused.code, refused.message))),
     };
+    let needs_chat = crate::agents::command::needs_chat(agent, mode, off);
+    if let Some(why) = needs_chat.filter(|_| !structured) {
+        return Some(Err(("agent_unavailable", why)));
+    }
     let command = if structured {
         // Without exec some shells stay the window's command, and a prompt is refused as for a shell.
         format!("exec {} host {id}", words(&ctx.me))

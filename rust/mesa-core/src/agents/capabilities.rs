@@ -40,6 +40,10 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             .iter()
             .filter_map(|(k, v)| v.as_bool().map(|b| format!("{k}={b}")))
             .collect();
+        // Said where a bot is made or changed, before it is started.
+        if installed && let Some(why) = crate::agents::permission_modes::read_needs(agent) {
+            row["bots"]["read"]["why"] = json!(why);
+        }
         row.insert("installed".into(), json!(installed));
         if let Some(v) = version {
             row.insert("version".into(), json!(v));

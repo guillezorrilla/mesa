@@ -172,10 +172,6 @@ pub(crate) fn create(call: &Call, config: &Value, like: &str) -> Result<ExitCode
     };
     let bot = create::record(call, config, &new, &store::list(call)?)?;
     let off = was.get("appsOff");
-    let agent = bot["agent"].as_str().unwrap_or_default();
-    if let Some(why) = crate::bots::apps::refusal(agent, off) {
-        return Err(Failure::usage(why));
-    }
     let (rules, skipped) = rules_for(call, &was, &bot)?;
     let (bot, _, recorded) = create::made(call, config, &new, |bot, _| {
         if let Some(off) = off {

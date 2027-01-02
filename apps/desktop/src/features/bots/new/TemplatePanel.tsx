@@ -1,6 +1,7 @@
 import type { BotSuggestion } from '@mesa/core';
 import { GENERAL_PROJECT } from '@mesa/core/browser';
 import { BookOpen, Check, History, Pencil, Plug } from 'lucide-react';
+import { Notice } from '@/components/status/Notice';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -31,6 +32,8 @@ export function TemplatePanel(props: {
   onLeave: () => void;
   /** The registered projects, by name. */
   projects: readonly string[];
+  /** Why its agent cannot only read. */
+  noRead: string | undefined;
 }) {
   const { bot, start } = props;
   const { monitor } = bot;
@@ -99,6 +102,11 @@ export function TemplatePanel(props: {
             />
           ))}
         </div>
+      )}
+      {template.permissionMode === 'read' && props.noRead && (
+        <Notice tone="warning" title="Its runs may stop and wait for you">
+          <p>It will ask first instead of only reading: {props.noRead}.</p>
+        </Notice>
       )}
       {monitor && !suggestion && (
         <div className="space-y-1">

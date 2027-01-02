@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::agents::claude_rules::{claude_allow, only_reads, unasked};
 use crate::agents::codex::terminal_identity;
-use crate::agents::permission_modes::AUTO_REVIEW;
+use crate::agents::permission_modes::{AUTO_REVIEW, READ};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::process::shell_word;
@@ -58,9 +58,18 @@ pub fn supports(agent: &str, capability: &str) -> bool {
 pub fn capabilities(agent: &str) -> serde_json::Value {
     let (version, state) = match agent {
         "claude" => ("2.1.358", "hook-and-listing"),
-        "codex" => ("0.179.0", "hook-or-screen"),
-        "antigravity" => ("1.6.4", "hook-or-screen"),
+        "codex" => ("0.180.0", "hook-or-screen"),
+        "antigravity" => ("1.6.7", "hook-or-screen"),
         _ => return serde_json::Value::Null,
+    };
+    // What a bot can have on it: whether only Chat holds it to that, and what the person should know.
+    let chat = agent == "antigravity";
+    let bots = match agent {
+        "codex" => serde_json::json!({
+            "read": {"chatOnly": false, "note": CODEX_READ_LIMIT},
+            "appsOff": {"chatOnly": false},
+        }),
+        _ => serde_json::json!({"read": {"chatOnly": chat}, "appsOff": {"chatOnly": chat}}),
     };
     let (claude, codex) = (agent == "claude", agent == "codex");
     let both = claude || codex;
@@ -69,8 +78,45 @@ pub fn capabilities(agent: &str) -> serde_json::Value {
         "interactive": true, "headless": true, "nativeId": true, "resume": true,
         "plan": !codex, "goal": true, "background": claude, "fork": true, "adopt": both,
         "history": both, "search": both, "context": true, "addDir": true, "worker": true,
-        "nativeState": state,
+        "nativeState": state, "bots": bots,
     })
+}
+
+const CODEX_READ_LIMIT: &str = "A command you once told Codex to always allow still runs, outside its read-only sandbox. Your rules are in ~/.codex/rules";
+
+/// The view session `record` starts again in, whatever it had, when it can only run in that one: a bot's settings may
+/// have changed since.
+pub(crate) fn needed_view(record: &serde_json::Map<String, Value>) -> Option<&'static str> {
+    let text = |key: &str| record.get(key).and_then(Value::as_str);
+    let needs = needs_chat(
+        text("agent")?,
+        text("permissionMode"),
+        record.get("appsOff"),
+    );
+    needs.map(|_| "structured")
+}
+
+/// Why a session of `agent` cannot run in Terminal view for a bot in the mode `permission` with the apps `off`; none when it can.
+pub(crate) fn needs_chat(
+    agent: &str,
+    permission: Option<&str>,
+    off: Option<&Value>,
+) -> Option<String> {
+    let bots = &capabilities(agent)["bots"];
+    let off = off
+        .and_then(Value::as_array)
+        .is_some_and(|off| !off.is_empty());
+    let what = if permission == Some(READ) && bots["read"]["chatOnly"] == true {
+        "only read"
+    } else if off && bots["appsOff"]["chatOnly"] == true {
+        "start without an app"
+    } else {
+        return None;
+    };
+    Some(format!(
+        "{} can {what} in Structured view only, as Mesa hosts it there",
+        label(agent)
+    ))
 }
 
 /// The tools a bot that only reads does not have.
