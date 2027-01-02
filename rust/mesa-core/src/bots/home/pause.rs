@@ -10,7 +10,7 @@ use crate::bots::home::held;
 use crate::bots::several::each;
 use crate::bots::{home, store};
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, add_warning};
+use crate::cli::output::{Failure, add_warning, joined};
 use crate::sessions::input::send;
 
 /// `f` while nothing else pauses, resumes or starts over the bot `name`; taken before its Home's lock.
@@ -245,10 +245,6 @@ fn resumed(call: &Call, name: &str) -> Result<(Value, String), Failure> {
     }
     add_warning(&mut data, &mut said, joined(&warnings));
     Ok((data, said))
-}
-
-fn joined(warnings: &[String]) -> Option<String> {
-    (!warnings.is_empty()).then(|| warnings.join("; "))
 }
 
 /// What the bot is told its pause stopped.

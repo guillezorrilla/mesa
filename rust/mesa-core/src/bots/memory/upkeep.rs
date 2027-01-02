@@ -6,14 +6,13 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::automations::{cron, holder, to_bot};
+use crate::automations::{holder, to_bot};
 use crate::bots::memory::reply::{self, Line};
 use crate::bots::memory::{archive, changes, log};
 use crate::bots::note::{self, Change, Recorded, text};
 use crate::bots::{home::brief, own_run, store, usage};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::{Lock, now_iso};
 
 pub(crate) const SKILL: &str = "bot-memory";
@@ -76,7 +75,7 @@ pub(crate) fn tidy(call: &Call, config: &Value, bot: &Value) -> Result<(Value, R
     let _alone = Lock::wait_file(&Path::new(&root).join(format!("bot-memory-{id}")), 0)
         .ok_or_else(|| Failure::internal("the lock of the tidy-up could not be written"))?
         .map_err(|()| Failure::usage(format!("{name}'s memory is being tidied already")))?;
-    let entry = log::of(call, bot)?;
+    let entry = log::KEPT.of(call, bot)?;
     let before = changes::lines(&note::body(config, name)?);
     if let Some(why) = skip(call, bot, &entry, &before)? {
         if why == "busy" && entry["last"]["reason"] == why {
@@ -87,7 +86,7 @@ pub(crate) fn tidy(call: &Call, config: &Value, bot: &Value) -> Result<(Value, R
     }
     writable(note::vault(config), name).or_else(|failure| failed(call, bot, failure))?;
     // Before the run, so one that is cut off is not started again at the next tick.
-    log::update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
+    log::KEPT.update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
     let lines: Vec<Line> = before
         .iter()
         .map(|line| Line {
@@ -176,7 +175,7 @@ fn save(
                 Some(log::add(call, bot, change)?)
             }
         };
-        log::update(call, bot, |entry| {
+        log::KEPT.update(call, bot, |entry| {
             let kept = now.iter().filter(|line| log::has(entry, "kept", line));
             entry["kept"] = kept.map(|line| log::mark(line)).collect();
             entry["seen"] = json!(seen);
@@ -208,7 +207,7 @@ fn ended(call: &Call, bot: &Value, outcome: &str, said: Option<&str>) -> Result<
             "reason"
         }] = json!(said);
     }
-    log::update(call, bot, |entry| {
+    log::KEPT.update(call, bot, |entry| {
         // A bot that is busy is looked at again at the next tick.
         if said != Some("busy") {
             entry["since"] = last["at"].clone();
@@ -218,38 +217,9 @@ fn ended(call: &Call, bot: &Value, outcome: &str, said: Option<&str>) -> Result<
     Ok(last)
 }
 
-/// The scheduler's turn: the first bot whose upkeep is due is tidied, and the next ones at the next
-/// ticks, so that no rule waits for more than one run.
+/// The scheduler's turn.
 pub(crate) fn scheduled(call: &Call) {
-    if !log::file(call).is_file() || !own_run::may_start(call) {
-        return;
-    }
-    if let Err(failure) = turn(call) {
-        eprintln!("Memory upkeep: {}", failure.message);
-    }
-}
-
-fn turn(call: &Call) -> Result<(), Failure> {
-    let config = crate::profile::config::opened(call)?;
-    let (bots, now) = (store::list(call)?, crate::shared::state::scheduler_now());
-    for entry in log::all(call)? {
-        let Some(bot) = store::by_id(&bots, &entry["bot"]) else {
-            continue;
-        };
-        let since = entry["since"].as_str().and_then(iso_ms).unwrap_or(now);
-        let due = cron_of(&entry).and_then(|cron| cron::due(cron, since, now));
-        if due.flatten().is_none() {
-            continue;
-        }
-        match tidy(call, &config, bot) {
-            Ok((last, _)) if last["outcome"] == "skipped" => {}
-            Ok(_) => break,
-            Err(failure) => {
-                // One that cannot be tidied waits for its next time, and holds up no other bot.
-                log::update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
-                return Err(failure);
-            }
-        }
-    }
-    Ok(())
+    let cron = |entry: &Value| cron_of(entry).map(str::to_owned);
+    let tidied = |config: &Value, bot: &Value| Ok(tidy(call, config, bot)?.0);
+    own_run::scheduled(call, "Memory upkeep", &log::KEPT, cron, tidied);
 }

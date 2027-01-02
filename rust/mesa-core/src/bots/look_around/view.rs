@@ -11,7 +11,7 @@ use crate::cli::output::Failure;
 use crate::shared::formats::schema::iso_ms;
 
 pub(super) fn shown(call: &Call, bot: &Value) -> Result<Value, Failure> {
-    let entry = store::of(call, bot)?;
+    let entry = store::KEPT.of(call, bot)?;
     let now = crate::shared::state::now_ms();
     let installed = crate::automations::scheduler::installed(call).unwrap_or(false);
     let cron = store::cron_of(&entry);

@@ -12,3 +12,4 @@ pub mod scheduler;
 pub mod tick;
 pub mod to_bot;
 pub mod triggers;
+pub(crate) mod words;

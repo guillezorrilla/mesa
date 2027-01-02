@@ -64,8 +64,8 @@ pub(crate) fn removed(
         Ok(())
     })?;
     let forgot = [
-        crate::bots::memory::log::forget(call, bot),
-        crate::bots::look_around::store::forget(call, bot),
+        crate::bots::memory::log::KEPT.forget(call, bot),
+        crate::bots::look_around::store::KEPT.forget(call, bot),
     ];
     let failed = forgot.into_iter().filter_map(Result::err);
     let mut warnings: Vec<String> = failed.map(|e| e.message).collect();

@@ -1,24 +1,27 @@
 //! The profile's `bot-memory.yaml`: for each bot how often its memory is tidied, how the last time
 //! went, and its newest changes, each with what Undo needs.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::bots::entries::Entries;
 use crate::bots::memory::{archive, changes};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::shared::formats::schema::*;
 use crate::shared::formats::yaml_list;
 
-const HEADER: &str = "What changed in the memory of each bot: see mesa bots memory <name>.";
+pub(crate) const KEPT: Entries = Entries {
+    file: "bot-memory.yaml",
+    header: "What changed in the memory of each bot: see mesa bots memory <name>.",
+    schema,
+    // Never tidied and never changed.
+    blank: |bot| json!({"bot": bot["id"], "every": "off", "kept": [], "changes": []}),
+};
 /// How many changes of a bot can be undone.
 const CHANGES: usize = 20;
-
-pub(crate) fn file(call: &Call) -> PathBuf {
-    Path::new(&crate::profile::context::path_of(call, "root")).join("bot-memory.yaml")
-}
 
 fn schema() -> S {
     let took = obj(vec![
@@ -64,55 +67,9 @@ fn schema() -> S {
     ]))
 }
 
-pub(crate) fn all(call: &Call) -> Result<Vec<Value>, Failure> {
-    yaml_list::read(&file(call), &schema())
-}
-
-/// What is kept of `bot`; nothing yet reads as never tidied and never changed.
-pub(crate) fn of(call: &Call, bot: &Value) -> Result<Value, Failure> {
-    let found = all(call)?
-        .into_iter()
-        .find(|entry| entry["bot"] == bot["id"]);
-    Ok(found.unwrap_or_else(|| blank(bot)))
-}
-
-fn blank(bot: &Value) -> Value {
-    json!({"bot": bot["id"], "every": "off", "kept": [], "changes": []})
-}
-
-pub(crate) fn update<T>(
-    call: &Call,
-    bot: &Value,
-    change: impl FnOnce(&mut Value) -> T,
-) -> Result<T, Failure> {
-    yaml_list::update(&file(call), &schema(), HEADER, |all| {
-        let at = all.iter().position(|entry| entry["bot"] == bot["id"]);
-        let at = at.unwrap_or_else(|| {
-            all.push(blank(bot));
-            all.len() - 1
-        });
-        Ok(change(&mut all[at]))
-    })
-}
-
-/// Everything kept of a bot that is removed, taken out.
-pub(crate) fn forget(call: &Call, bot: &Value) -> Result<(), Failure> {
-    if !file(call).exists() {
-        return Ok(());
-    }
-    yaml_list::update(&file(call), &schema(), HEADER, |all| {
-        all.retain(|entry| entry["bot"] != bot["id"]);
-        Ok(())
-    })
-}
-
 /// A line by its mark, so the log does not hold the whole memory a second time.
 pub(crate) fn mark(line: &str) -> String {
-    let digest = Sha256::digest(line.as_bytes());
-    digest[..8]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::shared::hash::hex(&Sha256::digest(line.as_bytes())[..8])
 }
 
 /// Whether `entry` has `line` under `key`.
@@ -124,7 +81,7 @@ pub(crate) fn has(entry: &Value, key: &str, line: &str) -> bool {
 /// Adds `change` of `bot`'s memory, numbered and dated, and gives its id.
 pub(crate) fn add(call: &Call, bot: &Value, mut change: Value) -> Result<String, Failure> {
     change["at"] = json!(crate::shared::state::now_iso());
-    update(call, bot, |entry| {
+    KEPT.update(call, bot, |entry| {
         let mut all = entry["changes"].as_array().cloned().unwrap_or_default();
         let id = format!("m{}", yaml_list::next_number(&all, 'm'));
         change["id"] = json!(id);
@@ -144,7 +101,7 @@ pub(crate) fn undo(
     body: &mut String,
 ) -> Result<Value, Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
-    let entry = of(call, bot)?;
+    let entry = KEPT.of(call, bot)?;
     let mut changes = entry["changes"].as_array().into_iter().flatten().rev();
     let found = changes.find(|change| match id {
         Some(id) => change["id"] == id,
@@ -182,7 +139,7 @@ pub(crate) fn undone(
         let day = change["day"].as_str().unwrap_or_default();
         archive::keep(vault, name, &took, day, true)?;
     }
-    update(call, bot, |entry| {
+    KEPT.update(call, bot, |entry| {
         let changes = entry["changes"].as_array_mut().into_iter().flatten();
         for each in changes.filter(|each| each["id"] == change["id"]) {
             each["undone"] = json!(crate::shared::state::now_iso());

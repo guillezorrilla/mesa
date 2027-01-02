@@ -233,6 +233,11 @@ pub fn add_warning(data: &mut serde_json::Value, text: &mut String, warning: Opt
     }
 }
 
+/// Several warnings as one, for `add_warning`.
+pub fn joined(warnings: &[String]) -> Option<String> {
+    (!warnings.is_empty()).then(|| warnings.join("; "))
+}
+
 /// A `MesaError('usage', message)`: exit code 2.
 pub fn usage_error(json: bool, message: &str) -> ExitCode {
     fail(json, "usage", message)

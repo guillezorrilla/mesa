@@ -10,6 +10,7 @@ use crate::audit::sending::sink;
 use crate::cli::dispatch::Call;
 use crate::company::parts;
 use crate::profile::managed::{Managed, rules};
+use crate::shared::text::listed::listed;
 
 /// Everyone's first profile.
 const FIRST: &str = "default";
@@ -41,15 +42,6 @@ pub(super) fn record(call: &Call, managed: &Managed, mac: Mac) -> Option<Record>
         here: profiles.iter().filter(there).cloned().collect(),
         profiles,
     })
-}
-
-/// "one", "one and two", "one, two and three".
-pub(in crate::company) fn listed(names: &[&str]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [first @ .., last] => format!("{} and {last}", first.join(", ")),
-    }
 }
 
 /// "the work profile", "the work and design profiles".

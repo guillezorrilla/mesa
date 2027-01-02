@@ -3,11 +3,14 @@
 
 use serde_json::{Value, json};
 
-use crate::bots::crew;
+use crate::automations::cron;
+use crate::bots::entries::Entries;
+use crate::bots::{crew, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::sessions::run::skill::{self, RunInput};
 use crate::sessions::start::launch::GENERAL;
+use crate::shared::formats::schema::iso_ms;
 
 /// What the agent of `bot` answers to `input` under `skill`. Its session is the bot's, so what it
 /// costs counts as the bot's, and `started` is told its id.
@@ -54,8 +57,58 @@ pub(crate) fn answer(
     }
 }
 
+/// The scheduler's turn at the runs `kept` has: the first bot whose run is due by the `cron` of its
+/// entry has it, and the next ones at the next ticks, so that no rule waits for more than one. `run`
+/// gives how it went; a failure is said as `what`'s.
+pub(crate) fn scheduled(
+    call: &Call,
+    what: &str,
+    kept: &Entries,
+    cron: impl Fn(&Value) -> Option<String>,
+    run: impl Fn(&Value, &Value) -> Result<Value, Failure>,
+) {
+    if !kept.path(call).is_file() || !may_start(call) {
+        return;
+    }
+    if let Err(failure) = turn(call, kept, cron, run) {
+        eprintln!("{what}: {}", failure.message);
+    }
+}
+
+fn turn(
+    call: &Call,
+    kept: &Entries,
+    cron: impl Fn(&Value) -> Option<String>,
+    run: impl Fn(&Value, &Value) -> Result<Value, Failure>,
+) -> Result<(), Failure> {
+    let config = crate::profile::config::opened(call)?;
+    let (bots, now) = (store::list(call)?, crate::shared::state::scheduler_now());
+    for entry in kept.all(call)? {
+        let Some(bot) = store::by_id(&bots, &entry["bot"]) else {
+            continue;
+        };
+        let since = entry["since"].as_str().and_then(iso_ms).unwrap_or(now);
+        let due = cron(&entry).and_then(|cron| cron::due(&cron, since, now));
+        if due.flatten().is_none() {
+            continue;
+        }
+        match run(&config, bot) {
+            Ok(last) if last["outcome"] == "skipped" => {}
+            Ok(_) => break,
+            Err(failure) => {
+                // One that fails waits for its next time, and holds up no other bot.
+                kept.update(call, bot, |entry| {
+                    entry["since"] = json!(crate::shared::state::now_iso());
+                })?;
+                return Err(failure);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether the scheduler may start such a run by itself now.
-pub(crate) fn may_start(call: &Call) -> bool {
+fn may_start(call: &Call) -> bool {
     crate::automations::scheduler::installed(call).unwrap_or(false)
         && !crate::profile::managed::rules::off("bots.enabled")
         && crate::signin::may_work().is_ok()

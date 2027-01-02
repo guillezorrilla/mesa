@@ -1,8 +1,6 @@
 //! A bot kept to its projects changes only their tickets: those of a project's own repository and
 //! those its followed views list. An import does not count, as the bot can make one itself.
 
-use std::path::Path;
-
 use serde_json::Value;
 
 use crate::cli::dispatch::Call;
@@ -58,8 +56,7 @@ fn is_own(call: &Call, provider: &str, key: &str, projects: &[&str]) -> Result<b
     if provider != "github" {
         return Ok(false);
     }
-    let registry = crate::profile::context::path_of(call, "registry");
-    let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
+    let registry = crate::receipts::record_scope::registry(call)?;
     let of = key.split('#').next().unwrap_or_default();
     Ok(projects.iter().any(|project| {
         let entry = registry.iter().find(|e| e["name"] == *project);

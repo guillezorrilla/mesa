@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 fn when(trigger: &Value) -> String {
     let mut rule = trigger.clone();
     rule["project"] = json!("its project");
-    crate::profile::fresh::when_words(&rule)
+    crate::automations::words::when_words(&rule)
 }
 
 fn cron(cron: &Value) -> String {

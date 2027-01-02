@@ -148,12 +148,11 @@ pub(crate) fn may_reach(own: &Value, other: &Value) -> Result<(), Failure> {
 /// The bot whose session gives `to` a request, when the person lets it pass work there (`passTo`).
 /// With `may_give`, this is all that says which bot may ask which.
 pub(crate) fn may_pass(crew: &Crew, bots: &[Value], to: &Value) -> Result<Value, Failure> {
-    let Some(own) = crew.caller_bot() else {
+    if crew.caller_bot().is_none() {
         let message = "only a bot passes a request, from its own sessions: ask a bot yourself with mesa bots ask";
         return Err(Failure::usage(message));
-    };
-    let at = crate::bots::store::position(bots, own);
-    let own = at.map(|at| &bots[at]).unwrap_or(&Value::Null);
+    }
+    let own = crew.caller_in(bots).unwrap_or(&Value::Null);
     let mut picked = own["passTo"].as_array().into_iter().flatten();
     if picked.any(|id| *id == to["id"]) {
         return may_reach(own, to).map(|()| own.clone());
@@ -169,11 +168,10 @@ pub(crate) fn may_pass(crew: &Crew, bots: &[Value], to: &Value) -> Result<Value,
 /// Whether what the sessions of other bots do may be told to this process: to the person and their
 /// own sessions always, to a bot once the person turned its `overview` on.
 pub(crate) fn sees_others(crew: &Crew, bots: &[Value]) -> bool {
-    let Some(own) = crew.caller_bot() else {
-        return true;
-    };
-    let at = crate::bots::store::position(bots, own);
-    at.is_some_and(|at| bots[at]["overview"] == true)
+    crew.caller_bot().is_none()
+        || crew
+            .caller_in(bots)
+            .is_some_and(|own| own["overview"] == true)
 }
 
 /// Refuses `call` from a bot's session when it is the person's to decide, when it acts on another bot, or changes a permission mode.

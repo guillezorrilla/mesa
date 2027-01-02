@@ -59,6 +59,15 @@ pub(crate) struct Listed {
 }
 
 impl Listed {
+    /// Refused when a file did not read, as it could name an app to turn off.
+    fn whole(self) -> Result<Self, Failure> {
+        let Some(problem) = self.problem else {
+            return Ok(self);
+        };
+        let message = format!("its apps cannot be turned off: {}", problem.message);
+        Err(Failure::new(problem.code, message))
+    }
+
     /// What `parse` makes of the file, null with none; one that does not read is the problem.
     fn read(&mut self, file: &Path, parse: impl FnOnce(&str) -> Option<Value>) -> Value {
         let parsed = match std::fs::read_to_string(file) {
@@ -150,7 +159,9 @@ fn plugin_servers(install: &Path, manifest: &str) -> Map<String, Value> {
 /// The app's own name in `name`, without what an agent puts before it.
 pub(crate) fn label(name: &str) -> &str {
     let plugin = name.strip_prefix("plugin:").and_then(|n| n.split_once(':'));
-    let bare = name.strip_prefix("claude.ai ").or(plugin.map(|(_, n)| n));
+    let bare = name
+        .strip_prefix(claude::CONNECTOR)
+        .or(plugin.map(|(_, n)| n));
     bare.unwrap_or(name)
 }
 

@@ -27,13 +27,8 @@ pub(super) fn search(call: &Call, bot: &Value, words: &str) -> Result<ExitCode, 
     let board = crew::board(call)?;
     let all = own(&crew, bot["name"].as_str().unwrap_or_default());
     let row = |r: &Value| {
-        let mut now = board
-            .iter()
-            .find(|b| b["id"] == r["id"])
-            .unwrap_or(r)
-            .clone();
-        now["managed"] = json!(true);
-        let mut row = crate::cli::commands::agent_row(&now);
+        let now = board.iter().find(|b| b["id"] == r["id"]).unwrap_or(r);
+        let mut row = crate::bots::command::session_row(now);
         row["what"] = json!(what(r));
         row["name"] = json!(title(r));
         row["at"] = r

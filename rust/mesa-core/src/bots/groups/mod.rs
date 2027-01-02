@@ -17,7 +17,6 @@ use crate::cli::output::Failure;
 /// What each group the bot with the id `id` is in asks of it, for its chats outside the group.
 pub(crate) fn pages(call: &Call, id: &Value) -> Result<String, Failure> {
     let groups = store::list(call)?;
-    let of = |g: &&Value| g["members"].as_array().is_some_and(|m| m.contains(id));
     let bots = crate::bots::store::list(call)?;
     let page = |group: &Value| {
         let page = prompt::page(group, &store::team(group, &bots));
@@ -27,5 +26,9 @@ pub(crate) fn pages(call: &Call, id: &Value) -> Result<String, Failure> {
             false => format!("\n\nYou are in the group {name}.{page}"),
         }
     };
-    Ok(groups.iter().filter(of).map(page).collect())
+    Ok(groups
+        .iter()
+        .filter(|g| store::has(g, id))
+        .map(page)
+        .collect())
 }

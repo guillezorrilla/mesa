@@ -8,6 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 
 use crate::bots::crew::{self, Crew};
+use crate::bots::goals::proactive::Runs;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
 use crate::shared::formats::js_json::truthy;
@@ -16,6 +17,15 @@ const CHARS: usize = 300;
 
 /// What every check is told to do last.
 pub(crate) const TOLD: &str = "Last, before your final summary, record how this check went, once: mesa bots checked \"<one line: what you read and what it says>\". Add --found only when this check added or changed a finding. Add --blocked \"<source: the setup step>\" only when a source this check lists could not be read; one it does not list never counts. The person is told only of what you record with these two.";
+
+/// How `run` of the bot `name`'s `rule` went, with what a monitor check recorded.
+pub(crate) fn went(crew: &Crew, name: &str, rule: &Value, run: &Value) -> Value {
+    let mut went = Runs::went(run);
+    if rule.get("monitor").is_some() && run["status"] == "done" {
+        went["checked"] = of_run(crew, name, &run["id"]).clone();
+    }
+    went
+}
 
 /// `mesa bots checked`: the result of the check this runs in.
 pub(crate) fn checked(call: &Call) -> Result<ExitCode, Failure> {

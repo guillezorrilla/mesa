@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::{TRIES, all, edit, is_open};
 use crate::bots::crew::{self, Crew};
+use crate::bots::groups::prompt::FENCE;
 use crate::bots::{home, store};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -14,7 +15,6 @@ use crate::shared::formats::schema::{iso_ms, js_trim};
 use crate::shared::state::{now_iso, now_ms};
 use crate::shared::text::untrusted::{short, typeable};
 
-const FENCE: &str = "another-bots-words";
 const ANSWER_CHARS: usize = 8_000;
 /// A chat with nothing at work this long gives no answer any more: somebody stopped its turn.
 const IDLE_MS: i64 = 60_000;
@@ -198,12 +198,13 @@ fn stopped(
     let Some(row) = row.filter(|row| !crew::is_over(row)) else {
         return Ok(Look::Over("its chat ended"));
     };
-    let busy = row["lastState"]["state"] == "working" || send::waiting(row);
-    Ok(match busy || unfinished(call, crew, session)? {
-        true => Look::Works,
-        false if age(&pass["idleAt"]) > Some(IDLE_MS) => Look::Over("its turn was stopped"),
-        false => Look::Idle,
-    })
+    Ok(
+        match crew::at_work(row) || unfinished(call, crew, session)? {
+            true => Look::Works,
+            false if age(&pass["idleAt"]) > Some(IDLE_MS) => Look::Over("its turn was stopped"),
+            false => Look::Idle,
+        },
+    )
 }
 
 /// Gives `pass`, which is over, to the chat that asked, claimed first so it is given once.

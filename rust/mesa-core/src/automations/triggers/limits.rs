@@ -1,8 +1,6 @@
 //! The limits of a `pr` rule: who opened its pull request, a label on it and the branch it goes into. Each
 //! that the rule names must hold.
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 
 use crate::automations::triggers::forges::forge_of;
@@ -64,8 +62,7 @@ pub(crate) fn checked(call: &Call, rule: &Value, project: &str) -> Result<(), Fa
     if rule.get("label").is_none() {
         return Ok(());
     }
-    let registry = crate::profile::context::path_of(call, "registry");
-    let registry = crate::projects::registry::registry_read(Path::new(&registry))?;
+    let registry = crate::receipts::record_scope::registry(call)?;
     let entry = registry.iter().find(|entry| entry["name"] == project);
     match forge_of(entry.and_then(|entry| entry["path"].as_str())) {
         Some((provider, _)) if !has_labels(provider) => Err(Failure::usage(format!(

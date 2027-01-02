@@ -76,7 +76,7 @@ fn schedule(call: &Call, bot: &Value) -> Result<String, Failure> {
         let message = format!("a focus is at most {} characters", store::FOCUS_CHARS);
         return Err(Failure::usage(message));
     }
-    store::update(call, bot, |entry| {
+    store::KEPT.update(call, bot, |entry| {
         // A time that passed before it was set is never caught up.
         entry["since"] = json!(crate::shared::state::now_iso());
         entry["every"] = json!(every);

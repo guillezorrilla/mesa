@@ -56,7 +56,7 @@ pub(crate) fn shown(call: &Call, config: &Value, bot: &Value) -> Result<Value, F
         shown["fits"] = json!(at >= left_out);
         shown
     });
-    let entry = log::of(call, bot)?;
+    let entry = log::KEPT.of(call, bot)?;
     let recent = entry["changes"].as_array().into_iter().flatten().rev();
     let recent = recent.cloned().map(|mut change| {
         if change["how"] == "tidied" {

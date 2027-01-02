@@ -105,10 +105,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
         crate::automations::monitor::checks::describe(rule, &data, &runs.ledger);
         rule["next"] = json!(runs.next(&data, rule));
         let last = runs.last_run(|of| of["name"] == rule["name"]);
-        rule["last"] = json!(last.map(Runs::went));
-        if let Some(run) = last.filter(|r| rule.get("monitor").is_some() && r["status"] == "done") {
-            rule["last"]["checked"] = crate::bots::checks::of_run(&crew, &name, &run["id"]).clone();
-        }
+        rule["last"] = json!(last.map(|run| crate::bots::checks::went(&crew, &name, rule, run)));
         rule["weeklyCost"] = costs
             .as_ref()
             .map_or(Value::Null, |c| c.a_week(rule, &data));
@@ -119,7 +116,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
 }
 
 /// A session of the bot, its Home or one under it, as an agent reads a row of the board.
-fn session_row(record: &Value) -> Value {
+pub(crate) fn session_row(record: &Value) -> Value {
     let mut record = record.clone();
     record["managed"] = json!(true);
     crate::cli::commands::agent_row(&record)

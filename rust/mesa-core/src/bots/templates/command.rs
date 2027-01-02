@@ -26,7 +26,7 @@ pub(crate) fn shown(template: &Value, needs: &[Value], project: Option<&str>) ->
         .map(|(at, (rule, name))| {
             let preset = format!("Looks at its goals and writes to you, {name}");
             let note = given.get(at).map_or(json!(preset), |rule| rule["note"].clone());
-            let says = crate::profile::fresh::when_words(rule);
+            let says = crate::automations::words::when_words(rule);
             let check_in = at >= given.len();
             let mut row = json!({"name": name, "says": says, "note": note, "when": rule["when"], "checkIn": check_in});
             if given.get(at).is_some_and(|rule| rule["optional"] == true) {

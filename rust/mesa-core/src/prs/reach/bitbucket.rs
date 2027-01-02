@@ -21,6 +21,14 @@ pub(crate) fn run_within(args: &[&str], seconds: u64) -> Option<Result<Value, Re
     ran(args, seconds).map(answer_of)
 }
 
+/// The pull requests of `repo` that `which` asks for.
+pub(crate) fn listed(repo: &str, which: &[&str]) -> Result<Value, ReadFailure> {
+    let query = ["bitbucket", "pull-requests", "query", "--repo", repo];
+    let mut raw = twg(&[&query[..], which].concat())?;
+    // twg wraps the list once there is more of it.
+    Ok(raw.get_mut("values").map(Value::take).unwrap_or(raw))
+}
+
 /// The reason of a read that Bitbucket refused as Mesa asked too much (429).
 pub(crate) const LIMITED: &str = "limited";
 pub(crate) const WAIT: &str = "Bitbucket asks Mesa to wait. Try again in a minute.";
