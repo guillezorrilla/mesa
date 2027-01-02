@@ -152,6 +152,13 @@ pub fn busy(state: &Value) -> bool {
     matches!(state.as_str(), Some("working" | "queued"))
 }
 
+/// Whether a reply waits on the Mac for the session's turn to end. An Antigravity Terminal takes the
+/// person's words only within a turn, as nothing of its own starts one.
+pub(crate) fn holds(state: &Value, row: &Value) -> bool {
+    busy(state)
+        && !(state == "working" && row["agent"] == "antigravity" && row["view"] != "structured")
+}
+
 /// Shared by the phone composer capability and the listener's send-time check.
 pub(super) fn interactive_agent(row: &Value) -> bool {
     row["kind"] == "interactive"
@@ -210,7 +217,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
     };
     // A previous reply can still be waiting between the hook and the next drain.
     if !terminal
-        && (busy(&row["lastState"]["state"])
+        && (holds(&row["lastState"]["state"], row)
             || queue::all(&file)?
                 .iter()
                 .any(|m| m["session"] == id && m["uncertain"] != true))
@@ -246,22 +253,7 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         send(call, id, text, yes)
     };
     match sent {
-        Ok(result) if result["waiting"] == "uncertain" => {
-            Ok(json!({"status": "uncertain", "reason": crate::sessions::input::handoff::UNCERTAIN}))
-        }
-        Ok(result)
-            if result["waiting"] == "hook"
-                && let Some(labelled) = taken(call, id, &result["chars"], &since) =>
-        {
-            Ok(match labelled {
-                true => json!({"status": "uncertain", "reason": LABELLED}),
-                false => json!({"status": "sent"}),
-            })
-        }
-        Ok(result) if result["waiting"] == "hook" => {
-            Ok(json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."}))
-        }
-        Ok(_) => Ok(json!({"status": "sent"})),
+        Ok(result) => Ok(became(call, &result, &since)),
         Err(e) => stopped(&e),
     }
 }
@@ -281,42 +273,90 @@ fn stopped(e: &Value) -> Result<Value, String> {
     Ok(json!({"status": status, "reason": check["reason"]}))
 }
 
-/// How long a reply waits for an idle Claude Terminal's wake hook, well inside the phone's 10 s.
+/// How long a reply waits for a hook that is due, well inside the phone's 10 s.
 const WAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// What the phone says of words that reached Claude as a hook's.
-pub(crate) const LABELLED: &str = "Claude has this message, but marked as not from you, because Claude Code did not take it as typed. If it approves something, answer in the Terminal.";
-
-/// `took`, waited for until the phone should have its answer.
-fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> Option<bool> {
-    let started = std::time::Instant::now();
-    loop {
-        match took(call, id, chars, since) {
-            Ok(None) if started.elapsed() < WAKE_WAIT => {
-                std::thread::sleep(std::time::Duration::from_millis(100));
+/// What became of `sent`, a Mac command's answer since `since`: its `status` for the phone, and the
+/// `reason` when the agent does not have the words as the person's, or not yet.
+fn became(call: &Call, sent: &Value, since: &str) -> Value {
+    let unsure = |reason: &str| json!({"status": "uncertain", "reason": reason});
+    match sent["waiting"].as_str() {
+        Some("uncertain") => unsure(crate::sessions::input::handoff::UNCERTAIN),
+        Some("typed-turn") => unsure(crate::sessions::input::send::CODEX_STOPPED),
+        Some("hook") => {
+            let id = sent["session"].as_str().unwrap_or_default();
+            match taken(call, id, &sent["chars"], since) {
+                (agent, _, Some(true)) => unsure(&labelled(&agent)),
+                (_, _, Some(false)) => json!({"status": "sent"}),
+                (agent, false, None) if agent == "antigravity" => unsure(ANTIGRAVITY_WAITS),
+                _ => {
+                    json!({"status": "queued", "reason": "Waiting for the next eligible agent hook."})
+                }
             }
-            seen => return seen.ok().flatten(),
         }
+        _ => json!({"status": "sent"}),
     }
 }
 
-/// Whether Claude took the `chars` a person queued for `id` at `since` or later, and if so, whether
-/// labelled as not the person's: its record says so (sessions/input/send.rs `recorded`), and a
-/// message cancelled meanwhile leaves none there. Any person's words count when `chars` is null, and
-/// another agent's record is an error, as it never says.
-pub(crate) fn took(call: &Call, id: &str, chars: &Value, since: &str) -> Result<Option<bool>, ()> {
+/// The phone shows no reason for a reply that is only queued, and this one may wait for long.
+const ANTIGRAVITY_WAITS: &str = "This waits on your Mac. Antigravity is idle, and reads it as yours once you type a message in that Terminal. Chat view takes messages at any time.";
+
+/// What the phone says of words that reached `agent` as a hook's.
+fn labelled(agent: &str) -> String {
+    let name = crate::agents::command::label(agent);
+    let after = match agent {
+        "claude" => " After Esc it takes none until you type a message in that Terminal.",
+        _ => "",
+    };
+    format!(
+        "{name} has this message, but marked as not from you, because it did not take it as typed.{after} If it approves something, answer in the Terminal or use Chat view."
+    )
+}
+
+/// `look`, until the agent took the words or none of its hooks is due.
+fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> (String, bool, Option<bool>) {
+    let started = std::time::Instant::now();
+    loop {
+        let (agent, due, took) = look(call, id, chars, since);
+        if took.is_some() || !due || started.elapsed() >= WAKE_WAIT {
+            return (agent, due, took);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// What the phone is told once the agent took the `chars` a person queued for `id`: nothing when it has
+/// them as the person's. None while they wait.
+pub(crate) fn told(call: &Call, id: &str, chars: &Value, since: &str) -> Option<Option<String>> {
+    let (agent, _, took) = look(call, id, chars, since);
+    Some(took?.then(|| labelled(&agent)))
+}
+
+/// Session `id`'s agent, whether a hook of it is due (a wake starts an idle Claude Code), and whether
+/// it took the `chars` a person queued at `since` or later labelled as not the person's: its record
+/// says so (sessions/input/send.rs `recorded`), and a message cancelled meanwhile leaves none there.
+/// Any person's words count when `chars` is null.
+fn look(call: &Call, id: &str, chars: &Value, since: &str) -> (String, bool, Option<bool>) {
     let dir = crate::profile::context::path_of(call, "sessions");
     let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id);
-    let record = record.filter(|r| r.get("agent") == Some(&json!("claude")));
-    let record = record.ok_or(())?;
-    let events = record.get("events").and_then(Value::as_array);
+    let record = Value::Object(record.unwrap_or_default());
+    let agent = record["agent"].as_str().unwrap_or_default().to_owned();
+    // By its hooks: the record's own state is as old as the last look at the board.
+    let working = || {
+        let dir = crate::profile::context::path_of(call, "events");
+        let log = crate::hooks::events::read_tail(std::path::Path::new(&dir), id, Some(32 * 1024))?;
+        let mut parent = log.iter().rev().filter(|e| crate::hooks::events::parent(e));
+        parent.find_map(|e| crate::hooks::events::state(&agent, e).flatten())
+    };
+    let due = agent == "claude" || working() == Some("working");
+    let events = record["events"].as_array();
     let took = events.into_iter().flatten().find(|e| {
         e["type"] == "send"
             && e["from"].is_null()
             && (chars.is_null() || e["chars"] == *chars)
             && e["at"].as_str().is_some_and(|at| at >= since)
     });
-    Ok(took.map(|event| event["labelled"] == true))
+    (agent, due, took.map(|event| event["labelled"] == true))
 }
 
 /// screen.ts `sessionScreen`: the window held at the phone's size (resizeSession, hold), where

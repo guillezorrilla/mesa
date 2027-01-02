@@ -265,6 +265,9 @@ pub fn sender(call: &Call, dir: &Path, flags: &Flags) -> Option<Result<Sender, F
     }))
 }
 
+/// Why words that Codex accepted wait.
+pub(crate) const CODEX_STOPPED: &str = "Codex has this message, so do not send it again. Its last turn was stopped, so it waits until someone types a message in that Terminal.";
+
 /// The commands whose text a person wrote, when a person runs them. Others send what Mesa, a bot, an
 /// automation or a file says, and `review send` notes that do not say who wrote them.
 const PERSON_WRITES: [&str; 6] = [
@@ -550,6 +553,8 @@ pub fn sent_with(
         None => typed.clone(),
     };
     let sender_id = sender.as_ref().and_then(|r| r["id"].as_str());
+    // Codex has the words and keeps them until someone types there.
+    let mut stopped = false;
     let (queued, outcome) = if structured {
         let socket = Path::new(&hosts).join(format!("{id}.sock"));
         let mut request = json!({"type": "send", "text": text});
@@ -591,9 +596,17 @@ pub fn sent_with(
                 "message too long for a Terminal hook, send a shorter message or switch to Chat",
             ))));
         }
-        let native = (command == "codex")
-            .then(|| crate::agents::codex::queue::idle(call, &r))
-            .flatten();
+        let person = !agent
+            && (PERSON_WRITES.contains(&call.name.as_str()) || follow.is_some())
+            && crate::profile::person::started_this();
+        use crate::agents::codex::queue as codex;
+        let native = match command {
+            // A follow-up's own words say what Mesa does with it, and its task starts at a hook.
+            "codex" if person && follow.is_none() => codex::for_person(call, &r),
+            "codex" => codex::idle(call, &r),
+            _ => None,
+        };
+        stopped = native.as_ref().is_some_and(|thread| thread.stopped);
         let outcome = match super::queue::add(
             call,
             &super::queue::terminal(call),
@@ -603,9 +616,7 @@ pub fn sent_with(
             super::queue::Origin {
                 sender: sender_id,
                 task: follow,
-                person: !agent
-                    && (PERSON_WRITES.contains(&call.name.as_str()) || follow.is_some())
-                    && crate::profile::person::started_this(),
+                person,
             },
             native,
         ) {
@@ -651,6 +662,9 @@ pub fn sent_with(
         );
     } else if !structured {
         result.insert("via".into(), json!("codex-queue"));
+        if stopped {
+            result.insert("waiting".into(), json!("typed-turn"));
+        }
     }
     result.insert("session".into(), json!(id));
     result.insert("project".into(), json!(project));
@@ -705,7 +719,7 @@ pub fn sent_with(
         }
     }
     let pending = match outcome {
-        Outcome::Accepted => None,
+        Outcome::Accepted => stopped.then(|| CODEX_STOPPED.to_owned()),
         Outcome::Uncertain => Some(UNCERTAIN.to_owned()),
         Outcome::Retry => Some(format!(
             "Waiting for an agent hook. Check mesa queue list {id} --json. If still queued, check mesa hooks status and start a turn."

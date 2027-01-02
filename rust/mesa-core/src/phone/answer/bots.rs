@@ -119,13 +119,12 @@ fn comment(call: &Call, asked: &Value, need: &str) -> Result<Value, String> {
     }))
 }
 
-/// `data` of a send since `since`, its `waiting` `labelled` when Claude got the words as not the person's.
+/// `data` of a send since `since`, with the `reason` when the agent does not have the words as the
+/// person's, or not yet.
 fn arrived(call: &Call, mut data: Value, since: &str) -> Value {
-    if data["waiting"] == "hook"
-        && let Some(session) = data["session"].as_str()
-        && super::taken(call, session, &data["chars"], since) == Some(true)
-    {
-        data["waiting"] = json!("labelled");
+    let became = super::became(call, &data, since);
+    if became["status"] == "uncertain" {
+        data["reason"] = became["reason"].clone();
     }
     data
 }
@@ -135,13 +134,8 @@ fn arrived(call: &Call, mut data: Value, since: &str) -> Value {
 fn said(done: Result<(&str, Value), Value>) -> Result<Value, String> {
     let (status, session, reason) = match &done {
         Ok((_, data)) if data["waiting"] == "paused" => ("held", &Value::Null, &Value::Null),
-        Ok((_, data)) if data["waiting"] == "uncertain" => (
-            "uncertain",
-            &data["session"],
-            &json!(crate::sessions::input::handoff::UNCERTAIN),
-        ),
-        Ok((_, data)) if data["waiting"] == "labelled" => {
-            ("uncertain", &data["session"], &json!(super::LABELLED))
+        Ok((_, data)) if data["reason"].is_string() => {
+            ("uncertain", &data["session"], &data["reason"])
         }
         Ok((done, data)) => (*done, &data["session"], &Value::Null),
         Err(e) if e["details"]["stale"] == true => ("stale", &Value::Null, &Value::Null),
@@ -254,10 +248,10 @@ mod tests {
         )));
         assert_eq!(sent, Ok(json!({"status": "sent", "session": "home0001"})));
         // Claude got them in a Terminal as not the person's.
-        let labelled = json!({"session": "home0001", "waiting": "labelled"});
+        let labelled = json!({"session": "home0001", "waiting": "hook", "reason": "Marked"});
         let labelled = said(Ok(("answered", labelled))).unwrap();
         assert_eq!(labelled["status"], "uncertain");
-        assert_eq!(labelled["reason"], super::super::LABELLED);
+        assert_eq!(labelled["reason"], "Marked");
         let held = said(Ok(("started", json!({"waiting": "paused"}))));
         assert_eq!(held, Ok(json!({"status": "held"})));
         let error = |code: &str, details: Value| {

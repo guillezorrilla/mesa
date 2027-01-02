@@ -180,6 +180,7 @@ mod app_run;
 mod app_scrollback;
 mod app_search;
 mod app_send;
+mod app_send_person;
 mod app_serve;
 mod app_sessions;
 mod app_sessions_codex;

@@ -121,7 +121,9 @@ pub(super) fn deliver(
     } else {
         queue::Whose::Any
     };
-    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, whose, &mut write);
+    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, whose, false, |text, _| {
+        write(text)
+    });
     if empty
         && !person_only
         && let Some(turn) = idle_reports(call, dir, id, r, Path::new(&events))
