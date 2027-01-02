@@ -663,7 +663,12 @@ esac"#;
             "id":"p1a2b3c4:gate:g-1234","parent":PARENT,"child":PARENT,"childName":"gate g-1234",
             "kind":"gate","at":now,"message":"Which chart?","gate":"g-1234","task":"t-a1","option":"Buoys"
         });
-        let ledger = json!({"since":now,"pending":[gate]});
+        let done = json!({
+            "id":"c3c3c3c3:done","parent":PARENT,"child":"c3c3c3c3","childName":"Charts",
+            "kind":"done","at":now,"message":"Merged","outcome":"succeeded"
+        });
+        live.session("c3c3c3c3", json!({"parent":PARENT}));
+        let ledger = json!({"since":now,"pending":[done, gate]});
         live.write(".mesa/default/reports.json", &ledger.to_string());
         let stop = json!({"event":"Stop","agent":"claude","agentSessionId":NATIVE,"at":now,
             "mesaSessionId":PARENT,"payload":{"session_id":NATIVE},"asksPerson":true});
@@ -676,12 +681,9 @@ esac"#;
         });
         let sent = deliver(&live);
         assert_eq!(sent[0]["status"], "delivered", "{sent}");
-        assert!(
-            response.join().unwrap()["text"]
-                .as_str()
-                .unwrap()
-                .contains("Buoys")
-        );
+        let told = response.join().unwrap()["text"].to_string();
+        assert!(told.contains("Buoys") && !told.contains("Merged"), "{told}");
+        assert_eq!(pending(&live), 1);
     }
 
     #[test]

@@ -344,14 +344,16 @@ fn with_memory(
         Some(n) => format!(", and at most {n} are open at once, whatever their project"),
     };
     // The agent's own instructions can name a model for code work, which would win over the person's choice here.
-    let runs = match ["workerModel", "workerEffort"]
-        .iter()
-        .any(|k| bot[*k].is_string())
-    {
-        true => {
-            " The person set what your workers run on: give no --model or --effort, whatever other instructions say, unless they ask you for one."
-        }
-        false => "",
+    let set: Vec<&str> = [("workerModel", "--model"), ("workerEffort", "--effort")]
+        .into_iter()
+        .filter_map(|(key, flag)| bot[key].is_string().then_some(flag))
+        .collect();
+    let runs = match set.is_empty() {
+        true => String::new(),
+        false => format!(
+            " The person set what your workers run on: give no {}, whatever other instructions say, unless they ask you for one.",
+            set.join(" or ")
+        ),
     };
     let code = match (
         workers,
@@ -576,6 +578,7 @@ mod tests {
                 .contains("give no --model")
         };
         assert!(told(json!({"name": "scout", "workerModel": "haiku"})));
+        assert!(!told(json!({"name": "scout", "workerEffort": "high"})));
         assert!(!told(json!({"name": "scout"})));
         assert!(!told(
             json!({"name": "scout", "usesWorkers": false, "workerModel": "haiku"})

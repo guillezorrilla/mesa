@@ -184,11 +184,17 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     continue;
                 }
             };
-            // The person's own answer, to a decision or a proposal, is what the question waits for.
-            let answers = pending
+            let waits = asked.as_ref().is_some_and(|a| a.waits);
+            // The person's own answer, to a decision or a proposal, is what the question waits for:
+            // it goes alone, and the other news stays held.
+            let answers: Vec<String> = pending
                 .iter()
-                .any(|r| r["parent"] == parent && r["kind"] == "gate");
-            if !answers && asked.as_ref().is_some_and(|a| a.waits) {
+                .filter(|r| r["parent"] == parent && r["kind"] == "gate")
+                .filter_map(|r| r["id"].as_str().map(str::to_owned))
+                .collect();
+            let ids = if waits && !answers.is_empty() {
+                answers
+            } else if waits {
                 deliveries.push(json!({
                     "session": parent,
                     "reports": ids,
@@ -198,7 +204,9 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     "reason": "the parent asked the person a question; its news waits for the answer, 15 minutes at most",
                 }));
                 continue;
-            }
+            } else {
+                ids
+            };
             let claimed = match ledger::change(&file, |state| ledger::claim(state, &ids)) {
                 Some(Ok(claimed)) => claimed,
                 Some(Err(message)) => return Some(fail(json, "invalid_config", &message)),

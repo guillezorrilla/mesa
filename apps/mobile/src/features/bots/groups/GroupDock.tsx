@@ -25,7 +25,8 @@ export function GroupDock({
   const names = group.members.map(({ name }) => name);
   const to = picked && (picked === EVERYONE || names.includes(picked)) ? picked : usualTo(group);
   // Who is named in the words, as on the Mac, comes before who is picked.
-  const whom = (text: string) => namedIn(text, { members: names }).join(',') || to;
+  const named = (text: string) => namedIn(text, { members: names });
+  const whom = (text: string) => named(text).join(',') || to;
   const say = useSay(
     `group:${group.chat}`,
     ({ text, key }) =>
@@ -53,7 +54,8 @@ export function GroupDock({
         <ChoiceChips
           label="Who answers"
           choices={choices}
-          value={whom(say.draft)}
+          value={named(say.draft).length ? named(say.draft) : to}
+          disabled={named(say.draft).length > 0}
           onChange={setPicked}
         />
       </ScrollView>

@@ -44,4 +44,4 @@ Without the app it needs, a bot says what it could not read and does the rest.
 
 ## Keep the cost down
 
-Set the model in **Agent and model** and, for a bot that uses workers, in **Workers**. Your agent reads your own notes too, such as `~/.claude/CLAUDE.md`. A line there like "use Sonnet for research" has a small bot start helpers on the dearer model. Check with `mesa bots usage scout`, which lists each model.
+Set the model in **Agent and model** and, for a bot that uses workers, in **Workers**. Start a fresh chat after you change what its workers run on. Your agent reads your own notes too, such as `~/.claude/CLAUDE.md`. A line there like "use Sonnet for research" has a small bot start helpers on the dearer model. Check with `mesa bots usage scout`, which lists each model.

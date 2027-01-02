@@ -1,5 +1,6 @@
-/** A fenced code block, to the line that holds only its fence, or to the end. */
-const FENCED = /^[ \t]*(`{3,}|~{3,})[^\n]*(?:\n(?![ \t]*\1[`~]*[ \t]*$)[^\n]*)*(?:\n[^\n]*)?/gm;
+/** A fenced code block, to the line that holds only its fence, or to the end; not code on one line. */
+const FENCED =
+  /^[ \t]*(`{3,}(?![^\n]*`)|~{3,})[^\n]*(?:\n(?![ \t]*\1[`~]*[ \t]*$)[^\n]*)*(?:\n[^\n]*)?/gm;
 
 /** The bots `text` mentions as `@name`, each once; not those in a code block. Pure, for the desktop and the phone. */
 export function mentioned<T extends { name: string }>(text: string, bots: readonly T[]): T[] {

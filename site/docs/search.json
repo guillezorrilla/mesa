@@ -202,7 +202,7 @@
   {
     "title": "Bot setups / Keep the cost down",
     "href": "/docs/bot-setups#keep-the-cost-down",
-    "text": "Keep the cost down Set the model in Agent and model and, for a bot that uses workers, in Workers. Your agent reads your own notes too, such as ~/.claude/CLAUDE.md. A line there like \"use Sonnet for research\" has a small bot start helpers on the dearer model. Check with mesa bots usage scout, which lists each model."
+    "text": "Keep the cost down Set the model in Agent and model and, for a bot that uses workers, in Workers. Start a fresh chat after you change what its workers run on. Your agent reads your own notes too, such as ~/.claude/CLAUDE.md. A line there like \"use Sonnet for research\" has a small bot start helpers on the dearer model. Check with mesa bots usage scout, which lists each model."
   },
   {
     "title": "Bot templates and suggestions",

@@ -13,4 +13,5 @@ test('names in a link, an address or a code block ask no bot', () => {
     ['reef'],
   );
   expect(names(`@gull\n${fence}\n// @everyone, never closed`)).toEqual(['gull']);
+  expect(names(`${fence}pnpm test${fence}\n@reef why does this fail?`)).toEqual(['reef']);
 });
