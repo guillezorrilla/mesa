@@ -1,4 +1,5 @@
 import { AGENT_LABELS } from '../agents/names.js';
+import { andList } from '../lib/format.js';
 import { monitorSources } from './monitor.js';
 import type { AutomationRule } from './schema.js';
 
@@ -64,10 +65,7 @@ function limitWords({ author, label, into }: AutomationRule) {
 /** The later looks of a rule, in words. */
 function againWords(hours = '') {
   if (!hours) return '';
-  const all = hours.split(',');
-  const last = all.pop();
-  const said = all.length ? `${all.join(', ')} and ${last}` : last;
-  return `, and again ${said} ${hours === '1' ? 'hour' : 'hours'} later`;
+  return `, and again ${andList(hours.split(','))} ${hours === '1' ? 'hour' : 'hours'} later`;
 }
 
 /** A new ticket in a project's followed views, or in one of them, in words. */

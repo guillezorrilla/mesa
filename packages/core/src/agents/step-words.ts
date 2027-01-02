@@ -1,3 +1,5 @@
+import { lowerFirst } from '../lib/format.js';
+
 // One run of steps in one sentence, in orca's words (native-chat-tool-run-words.ts). The phone and
 // the app's chat both show a run this way, so it lives here; each reads its steps in its own shape.
 
@@ -44,7 +46,5 @@ export function runSentence(steps: RunStep[]): string {
     const kind = KINDS[key] ?? OTHER;
     return key === 'plan' && count === 1 ? kind.done : counted(kind.done, count, kind.noun);
   });
-  return words
-    .map((clause, at) => (at ? clause.charAt(0).toLowerCase() + clause.slice(1) : clause))
-    .join(', ');
+  return words.map((clause, at) => (at ? lowerFirst(clause) : clause)).join(', ');
 }
