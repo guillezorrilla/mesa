@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { CircleDollarSign, GitBranch, List } from 'lucide-react';
+import { CircleDollarSign, GitBranch, Hourglass, List } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { SettingLine } from '../../edit/SettingLine';
@@ -39,6 +39,29 @@ export function BudgetRow({ work, draft }: RowProps) {
           className="h-8 w-20"
           saved={String(work.detail.budgetUsdPerWeek)}
           onSave={(budgetUsdPerWeek) => draft.edit({ budgetUsdPerWeek })}
+          onRevert={draft.forgive}
+        />
+      }
+    />
+  );
+}
+
+export function StaleRow({ work, draft }: RowProps) {
+  return (
+    <Row
+      icon={Hourglass}
+      label="Mark items as stale after"
+      htmlFor="bot-stale-days"
+      hint="In days without a change. It is only a mark: nothing closes by itself. 0 is never."
+      control={
+        <SavedInput
+          id="bot-stale-days"
+          type="number"
+          min={0}
+          max={365}
+          className="h-8 w-20"
+          saved={String(work.detail.staleDays)}
+          onSave={(staleDays) => draft.edit({ staleDays })}
           onRevert={draft.forgive}
         />
       }

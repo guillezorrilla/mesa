@@ -43,6 +43,8 @@ export type Bot = {
   branchPrefix: string;
   /** What it may cost a week, estimated, before its scheduled work stops; 0 is no budget. */
   budgetUsdPerWeek: number;
+  /** After how many days without a change an open item is marked stale; 0 is never. */
+  staleDays: number;
   showInSessions: boolean;
   /** Its place among the pinned ones, which every list starts with. */
   pin?: number;

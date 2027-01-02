@@ -28,11 +28,12 @@ export function DiscardFinding(props: {
   const { act, acting } = useAct();
   const [why, setWhy] = useState<Why>();
   const [failed, setFailed] = useState<string>();
+  const asks = props.item.needs.some(({ kind }) => kind === 'gate');
   return (
     <ActionDialog
       testId="discard-finding"
       title={`Discard finding #${props.item.number}`}
-      description="The bot reads your reason on later checks, and opens the finding again only with new evidence."
+      description={`The bot reads your reason on later checks, and opens the finding again only with new evidence.${asks ? ' What it asks you now stays unanswered.' : ''}`}
       error={failed}
       submit={{
         label: acting ? 'Discarding...' : 'Discard',
@@ -50,6 +51,7 @@ export function DiscardFinding(props: {
             as: why,
             reason: said('reason'),
             of: said('of'),
+            unanswered: asks,
           });
           if (!closed.ok) {
             setFailed(closed.error.message);

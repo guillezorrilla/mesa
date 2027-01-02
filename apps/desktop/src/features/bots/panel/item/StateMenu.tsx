@@ -1,17 +1,15 @@
 import type { BotItem } from '@mesa/core';
-import { AlarmClock, AlarmClockOff, ChevronDown, RefreshCw, Send } from 'lucide-react';
+import { AlarmClockOff, ChevronDown, RefreshCw, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FINDING, itemMark, MARKS } from './itemState';
+import { SnoozeMenu } from './SnoozeMenu';
 import type { ItemActions } from './useItemActions';
 
 /** The states a person moves an item to; `pending` is planned again. */
@@ -23,17 +21,12 @@ const TO = [
   ['cancelled', MARKS.cancelled],
 ] as const;
 
-const SNOOZES = [
-  [1, '1 day'],
-  [3, '3 days'],
-  [7, '1 week'],
-  [30, '30 days'],
-] as const;
-
 /** An item's state, where it can be moved, and what else a person does with a finding. */
 export function StateMenu(props: {
   item: BotItem;
   actions: ItemActions;
+  /** Asks before `state` ends an item whose gate is open. */
+  onEndAsking: (state: string) => void;
   /** Asks why a finding needs no fix. */
   onDiscard: () => void;
   /** Asks who takes it. */
@@ -41,6 +34,7 @@ export function StateMenu(props: {
 }) {
   const { actions } = props;
   const finding = props.item.itemKind === 'finding';
+  const asks = props.item.needs.some(({ kind }) => kind === 'gate');
   // A finding is not work that fails, and one is discarded with a reason.
   const states = TO.filter(([state]) => !finding || (state !== 'failed' && state !== 'cancelled'));
   const { icon: Icon, ink, label } = itemMark(props.item);
@@ -71,7 +65,11 @@ export function StateMenu(props: {
             <DropdownMenuItem
               key={state}
               disabled={mark.label === label}
-              onSelect={() => actions.move(state)}
+              onSelect={() =>
+                asks && state !== 'pending' && state !== 'running'
+                  ? props.onEndAsking(state)
+                  : actions.move(state)
+              }
             >
               <mark.icon aria-hidden className={mark.ink} />{' '}
               {state === 'pending' && props.item.itemKind === 'finding'
@@ -81,36 +79,27 @@ export function StateMenu(props: {
           ),
         )}
         {props.item.group !== 'closed' && (
-          <DropdownMenuItem onSelect={props.onHand}>
-            <Send aria-hidden className="text-muted-foreground" /> Hand over...
-          </DropdownMenuItem>
-        )}
-        {finding && props.item.group !== 'closed' && (
           <>
-            <DropdownMenuItem onSelect={props.onDiscard}>
-              <MARKS.cancelled.icon aria-hidden className={MARKS.cancelled.ink} /> Discard...
-            </DropdownMenuItem>
+            {finding && (
+              <DropdownMenuItem onSelect={props.onDiscard}>
+                <MARKS.cancelled.icon aria-hidden className={MARKS.cancelled.ink} /> Discard...
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={actions.check}>
-              <RefreshCw aria-hidden className="text-muted-foreground" /> Check again now
+            <DropdownMenuItem onSelect={props.onHand}>
+              <Send aria-hidden className="text-muted-foreground" /> Hand over...
             </DropdownMenuItem>
+            {finding && (
+              <DropdownMenuItem onSelect={actions.check}>
+                <RefreshCw aria-hidden className="text-muted-foreground" /> Check again now
+              </DropdownMenuItem>
+            )}
             {props.item.snoozedUntil ? (
               <DropdownMenuItem onSelect={() => actions.snooze()}>
                 <AlarmClockOff aria-hidden className="text-muted-foreground" /> End snooze
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <AlarmClock aria-hidden className="text-muted-foreground" /> Snooze
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  {SNOOZES.map(([days, label]) => (
-                    <DropdownMenuItem key={days} onSelect={() => actions.snooze(days)}>
-                      {label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
+              <SnoozeMenu onSnooze={actions.snooze} />
             )}
           </>
         )}

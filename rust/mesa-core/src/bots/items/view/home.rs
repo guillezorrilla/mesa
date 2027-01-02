@@ -71,10 +71,14 @@ impl Waits {
         let mut covered = HashSet::new();
         for item in view.items(&items::graph(bot)) {
             let (group, reasons) = view.group(item);
+            let worker = item["worker"].as_str();
+            if super::aside(item, &reasons).is_some() {
+                covered.extend(worker);
+                continue;
+            }
             if !matches!(group, "needsYou" | "inProgress") {
                 continue;
             }
-            let worker = item["worker"].as_str();
             let chat = items::findings::chat(&view.crew, item);
             let chat = chat.as_ref().and_then(|chat| chat["session"].as_str());
             let session = worker.or(chat).or(home);
@@ -258,6 +262,7 @@ fn home(waits: &Waits, bot: &Value, body: &str) -> Value {
 mod tests {
     use super::*;
     use crate::bots::crew::Crew;
+    use std::collections::HashMap;
 
     #[test]
     fn phone_bot_home_counts_each_item_once_and_opens_its_gate_or_worker() {
@@ -289,6 +294,7 @@ mod tests {
                 json!({"managed":true,"id":"other001","lastState":{"state":"waiting-question"}}),
             ],
             waits: vec![],
+            stale: HashMap::new(),
         };
         let waits = Waits {
             view,

@@ -14,6 +14,8 @@ import { useQuestionSteps } from './useQuestionSteps';
  * its place among them, Back and Next, and one send at the end.
  */
 export function QuestionSteps(props: {
+  /** The prompt's id, which what is picked and typed is kept by. */
+  to: string;
   questions: PromptQuestion[];
   acting: boolean;
   onAnswer: (answers: QuestionAnswer[]) => void;
@@ -21,6 +23,7 @@ export function QuestionSteps(props: {
   const { questions, acting } = props;
   const id = useId();
   const { at, question, draft, last, ready, pick, type, back, next } = useQuestionSteps(
+    props.to,
     questions,
     props.onAnswer,
   );

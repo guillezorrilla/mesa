@@ -50,7 +50,11 @@ Home separates **Findings** from **Planned** work on the same bot. A finding rec
 
 When a check sees a finding again, it is **Last confirmed** then, with what was seen. After three checks in a row that read its source and did not see it, it says it may be gone. A check that could not read the source does not count. **Check again** asks the bot about that one finding now, in Home, and the bot confirms it, closes it as recovered or says why it cannot tell. It fixes nothing and starts no run.
 
-**Snooze** in the state menu puts a finding in the folded **Snoozed** group for 1 day to 30 days (`mesa bots items snooze <id> --days <n>` takes up to 90). Checks still confirm or close it meanwhile. When you discard a duplicate, pick the finding that covers it: that one takes over its links and fixes.
+**Snooze** in the state menu puts any open item in the folded **Snoozed** group for 1 day to 30 days (`mesa bots items snooze <id> --days <n>` takes up to 90). It comes back by itself, and at once when the bot asks something about it. Checks still confirm or close a finding meanwhile.
+
+To clear a long list, choose **Select items** at the top of the panel, select rows or whole groups, and move, snooze or close them together. Items that did not change stay selected, each with the reason. One that waits on you is closed only after you say so. In the bot's settings, **Mark items as stale after** marks what has not changed for that many days. It closes nothing.
+
+When you discard a duplicate, pick the finding that covers it: that one takes over its links and fixes.
 
 The state menu moves an open item between **Findings** and **Planned** without starting a worker. Both `mesa tasks --ready` and `mesa worker <project> --ready` exclude findings until they become plans. Work underway, questions and closed items keep their own groups. Older Home items are recognized when the item's author and preceding message match a recorded monitor run. When the history is missing, the old grouping is kept.
 

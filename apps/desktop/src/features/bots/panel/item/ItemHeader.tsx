@@ -42,6 +42,7 @@ export function ItemHeader(props: { item: BotItemDetail; work: BotWork; state: R
         <Muted size="xs">
           {item.assignee && 'Yours now. '}
           {added(item, props.work, now)}
+          {item.stale && `. Stale: no change for ${item.stale} days`}
         </Muted>
       </div>
     </header>

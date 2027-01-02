@@ -9,6 +9,7 @@ import { PanelBody } from '@/features/sessions/pane/PanelBody';
 import { useNow } from '@/lib/time/useNow';
 import { cn } from '@/lib/utils';
 import { BotItemView } from '../../panel/item/BotItemView';
+import { itemSteps } from '../../panel/item/itemSteps';
 import type { Bots } from '../../useBots';
 import { groupActivity } from '../groupActivity';
 import { GroupItems } from './GroupItems';
@@ -16,7 +17,7 @@ import { GroupSettings } from './GroupSettings';
 import { MemberRow } from './MemberRow';
 
 /** What the panel shows: who is in the group and their work, one item, or the group's settings. */
-export type PanelView = 'team' | 'settings' | { item: string };
+export type PanelView = 'team' | 'settings' | { item: string; among?: readonly string[] };
 
 export function GroupPanel(props: {
   group: GroupDetail;
@@ -30,16 +31,22 @@ export function GroupPanel(props: {
   const now = useNow();
   const { members } = groupActivity(group, bots, now);
   const item = typeof view === 'object' && group.items.find(({ id }) => id === view.item);
+  const among = (typeof view === 'object' && view.among) || [];
   const owner = item ? bots.named(item.bot) : undefined;
   if (item && owner)
     return (
       <PanelBody label={`${group.name}'s panel`} className="@container">
         <BotItemView
           back="the group"
-          key={item.id}
+          key={owner.id}
           bots={bots}
           bot={owner}
           id={item.id}
+          steps={itemSteps(
+            among,
+            (id) => id === item.id,
+            (id) => onView({ item: id, among }),
+          )}
           onBack={() => onView('team')}
         />
       </PanelBody>

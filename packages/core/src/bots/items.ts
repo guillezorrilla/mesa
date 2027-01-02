@@ -56,8 +56,10 @@ export type BotItem = {
   confirmed?: { at: string; text: string };
   /** How many checks looked since then and did not see it, once they are enough to doubt it. */
   unconfirmed?: number;
-  /** Until when the person put the finding aside. */
+  /** Until when the person put it aside. */
   snoozedUntil?: string;
+  /** For how many days nothing changed on it, once its bot's `staleDays` say that is long. */
+  stale?: number;
   /** It was closed and is open again, with what was seen. */
   cameBack?: { at: string; text: string };
   follows?: string;
@@ -67,6 +69,16 @@ export type BotItem = {
   chat?: { session: string; title: string };
   closedAt?: string | null;
 };
+
+/** What several items changed at once became, each on its own; one alone is given as itself. */
+export type ItemsChanged =
+  | BotItem
+  | {
+      items: (
+        | { id: string; ok: true; result: BotItem }
+        | { id: string; ok: false; error: { code: string; message: string } }
+      )[];
+    };
 
 /** An item after a comment: whether that answers what it asks, woke its bot, or is only kept. */
 export type ItemCommented = BotItem & {

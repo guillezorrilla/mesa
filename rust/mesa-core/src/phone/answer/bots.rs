@@ -9,6 +9,7 @@ use super::{command, run, stopped};
 use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::phone::serve::rows::Kept;
+use crate::shared::formats::schema::iso_ms;
 
 /// The newest of a bot's chats, and of what happened to an item, that are sent: a message to the phone
 /// holds 600 KB.
@@ -151,7 +152,8 @@ fn item(mut row: Value) -> Value {
         .flatten()
         .map(need)
         .collect();
-    let entries = row["activity"].as_array().cloned().unwrap_or_default();
+    let mut entries = row["activity"].as_array().cloned().unwrap_or_default();
+    entries.iter_mut().for_each(named_files);
     let earlier = entries.len().saturating_sub(ENTRIES);
     let mut out = json!({"needs": needs, "earlier": earlier, "activity": entries[earlier..]});
     for key in [
@@ -176,8 +178,27 @@ fn item(mut row: Value) -> Value {
     }
     if let Some(why) = row["waiting"]["reason"].as_str() {
         out["waiting"] = json!(why);
+    } else if let Some(at) = row["snoozedUntil"].as_str().and_then(iso_ms) {
+        out["waiting"] = json!(format!(
+            "Snoozed until {}",
+            crate::shared::local_time::said(at)
+        ));
     }
     out
+}
+
+/// The files `entry` came with, by their names in its words: the phone cannot open the Mac's copies.
+fn named_files(entry: &mut Value) {
+    let Some(files) = entry.as_object_mut().and_then(|e| e.shift_remove("files")) else {
+        return;
+    };
+    let files = files.as_array().into_iter().flatten();
+    let names: Vec<&str> = files.filter_map(|file| file["name"].as_str()).collect();
+    let names = format!("With {}", names.join(", "));
+    entry["text"] = json!(match entry["text"].as_str() {
+        Some(text) => format!("{text}\n\n{names}"),
+        None => names,
+    });
 }
 
 fn need(need: &Value) -> Value {
@@ -228,6 +249,20 @@ mod tests {
             Ok(json!({"status": "ask", "reason": "It deletes"}))
         );
         assert_eq!(error("usage", Value::Null), Err("No".into()));
+    }
+
+    #[test]
+    fn a_snooze_and_the_files_of_a_comment_are_said_in_words() {
+        let shown = item(
+            json!({"snoozedUntil": "2027-01-04T09:00:00.000Z", "activity": [
+            {"kind": "comment", "text": "See", "files": [{"name": "a.png", "path": "/x/a.png"}]},
+            {"kind": "comment", "files": [{"name": "a.png", "path": "/x/a.png"}, {"name": "b.txt", "path": "/x/b.txt"}]}]}),
+        );
+        let waiting = shown["waiting"].as_str().unwrap();
+        assert!(waiting.starts_with("Snoozed until "), "{waiting}");
+        assert_eq!(shown["activity"][0]["text"], "See\n\nWith a.png");
+        assert_eq!(shown["activity"][1]["text"], "With a.png, b.txt");
+        assert!(!shown.to_string().contains("/x/"));
     }
 
     #[test]

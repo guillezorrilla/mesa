@@ -45,7 +45,7 @@ fn taker(call: &Call) -> Result<Option<Value>, Failure> {
 }
 
 pub(super) fn hand(call: &Call) -> Result<ExitCode, Failure> {
-    let id = owned(call)?;
+    let id = owned(call, call.arg("id"))?;
     let note = call.values.value("note");
     let note = note
         .map(|n| checked(n, "the note", NOTE_CHARS))

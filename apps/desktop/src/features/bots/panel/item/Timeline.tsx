@@ -1,4 +1,5 @@
 import { ExternalLink } from '@/components/controls/ExternalLink';
+import { FileChips } from '@/features/sessions/chat/composer/FileChips';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
 import {
@@ -72,6 +73,11 @@ export function Timeline({ activity }: { activity: readonly ItemEntry[] }) {
                 ))}
               </p>
               {said && <p className="whitespace-pre-wrap break-words text-xs">{said}</p>}
+              {entry.files && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <FileChips files={entry.files} />
+                </div>
+              )}
             </div>
             <time
               dateTime={entry.at}

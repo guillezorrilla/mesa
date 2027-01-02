@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FactList } from '@/components/lists/FactList';
 import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
+import { forgetAnswer, useAnswerDraft } from '@/features/sessions/answer/answerDraft';
 import { useChange } from '@/lib/calls/useChange';
 import { AdviceSubject } from '../../../advisor/AdviceSubject';
 import { DetailsButton, NeedCard, NeedTitle } from './NeedCard';
@@ -19,13 +20,16 @@ const WORDS = {
 export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => Promise<void> }) {
   const { entry, asker } = props;
   const { change, acting } = useChange(props.onDone);
-  const [typing, setTyping] = useState(false);
+  const [kept] = useAnswerDraft(entry.id);
+  const [pressed, setPressed] = useState(false);
+  const typing = pressed || kept !== '';
   const [details, setDetails] = useState(false);
   // Only a question's buttons say what the advisor recommends: what it says of the others is read first.
   const open = details || entry.kind !== 'question';
   const words = WORDS[entry.kind];
-  const answer = (of: { answer?: string; because?: string }) =>
-    change('advisor.answer', { id: entry.id, ...of });
+  const answer = async (of: { answer?: string; because?: string }) => {
+    if (await change('advisor.answer', { id: entry.id, ...of })) forgetAnswer(entry.id);
+  };
   const offered = entry.options ?? [];
   const options =
     entry.recommendation && !offered.includes(entry.recommendation)
@@ -66,7 +70,7 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
             </Button>
           ))}
         {!typing && (
-          <Button size="xs" variant="ghost" onClick={() => setTyping(true)}>
+          <Button size="xs" variant="ghost" onClick={() => setPressed(true)}>
             <Pencil aria-hidden /> {words.typed}
           </Button>
         )}
@@ -76,7 +80,8 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
       </div>
       {typing && (
         <AnswerField
-          autoFocus
+          to={entry.id}
+          autoFocus={pressed}
           label={`${words.typed}: ${title}`}
           placeholder={words.typed}
           onAnswer={(typed) =>

@@ -1,7 +1,7 @@
 //! The person's unsent Chat messages. Only explicit submissions enter this file. A bot's
 //! activity, its held messages and the host's journal are never a source of editable work.
 mod assist;
-mod attachments;
+pub(crate) mod attachments;
 mod servers;
 
 use std::os::unix::fs::DirBuilderExt;
@@ -34,6 +34,15 @@ struct Entry {
 
 pub fn path(call: &Call, id: &str) -> PathBuf {
     journal_file(call, id).with_extension("queue.json")
+}
+
+/// Makes the folder `file` goes in, this user's alone.
+fn folder(file: &Path) -> Result<(), Failure> {
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(file.parent().unwrap())
+        .map_err(|e| Failure::internal(e.to_string()))
 }
 
 fn read(file: &Path) -> Result<Vec<Entry>, Failure> {
@@ -102,11 +111,7 @@ fn action(call: &Call) -> Result<ExitCode, Failure> {
         return Ok(say_data(call.json, &data, &data.to_string()));
     }
     let file = path(call, id);
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(file.parent().unwrap())
-        .map_err(|e| Failure::internal(e.to_string()))?;
+    folder(&file)?;
     let data = if action == "attach" {
         attachments::stage(call, id, &input)?
     } else {

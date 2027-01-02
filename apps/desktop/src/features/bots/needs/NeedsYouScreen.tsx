@@ -16,19 +16,27 @@ import { ImprovementCard } from '../panel/home/needs/ImprovementCard';
 import { ProposalCard } from '../panel/home/needs/ProposalCard';
 import { ItemNeedCard, PromptNeedCard, QuestionNeedCard } from '../panel/home/needs/SessionNeeds';
 import { BotItemView } from '../panel/item/BotItemView';
+import { itemSteps } from '../panel/item/itemSteps';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
 import { useListKeys } from './useListKeys';
 
+type NeedItem = { bot: string; id: string };
+
 /** What every bot waits on the person for, the oldest first, each answered where it is; or the item a link `opened`. */
-export function NeedsYouScreen({ opened }: { opened?: { bot: string; id: string } }) {
+export function NeedsYouScreen({ opened }: { opened?: NeedItem }) {
   const bots = useBotsContext();
   const { data, error, refresh } = useCommand('bots.needs');
   useSessionEvents(() => void refresh());
   const needs = data?.needs ?? [];
   const keys = useListKeys(needs.map(keyOf).join('\n'));
   // The item read whole, in the place of the list.
-  const [item, setItem] = useState(opened);
+  const [item, setItem] = useState<(NeedItem & { among: readonly NeedItem[] }) | undefined>(
+    opened && { ...opened, among: [] },
+  );
   const shown = item && bots?.named(item.bot);
+  const items = needs.flatMap((need) =>
+    need.kind === 'item' ? [{ bot: need.bot, id: need.item.id }] : [],
+  );
   const onDone = async () => {
     await Promise.all([refresh(), bots?.refresh()]);
   };
@@ -36,9 +44,15 @@ export function NeedsYouScreen({ opened }: { opened?: { bot: string; id: string 
     return (
       <div className="mx-auto flex h-full min-h-0 max-w-3xl flex-col">
         <BotItemView
+          key={item.bot}
           bots={bots}
           bot={shown}
           id={item.id}
+          steps={itemSteps(
+            item.among,
+            ({ id }) => id === item.id,
+            (to) => setItem({ ...to, among: item.among }),
+          )}
           back="Needs you"
           onBack={() => {
             setItem(undefined);
@@ -73,7 +87,12 @@ export function NeedsYouScreen({ opened }: { opened?: { bot: string; id: string 
           >
             <Asker need={need} bots={bots} />
             <div className="min-w-0 flex-1">
-              <Card need={need} bots={bots} onItem={setItem} onDone={onDone} />
+              <Card
+                need={need}
+                bots={bots}
+                onItem={(open) => setItem({ ...open, among: items })}
+                onDone={onDone}
+              />
             </div>
           </li>
         ))}
@@ -110,7 +129,7 @@ const open = (need: PersonNeed, bots: Bots) =>
 function Card(props: {
   need: PersonNeed;
   bots: Bots;
-  onItem: (item: { bot: string; id: string }) => void;
+  onItem: (item: NeedItem) => void;
   onDone: () => Promise<void>;
 }) {
   const { need, bots, onDone } = props;

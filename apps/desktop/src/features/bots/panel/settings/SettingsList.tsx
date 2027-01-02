@@ -32,7 +32,7 @@ import { peopleWords } from '../connectors/placeWords';
 import { HomeRow, RowValue } from '../home/HomeRow';
 import { wakes } from '../runWords';
 import type { SettingsWork } from './BotSettings';
-import { BranchRow, BudgetRow, SessionsRow } from './InlineSettings';
+import { BranchRow, BudgetRow, SessionsRow, StaleRow } from './InlineSettings';
 import { noticesWords } from './noticeKinds';
 import { PAGE_TITLES, type SettingsPage } from './pages';
 import { useSettingsDraft } from './useSettingsDraft';
@@ -123,6 +123,7 @@ export function SettingsList({
         )}
         {row('skills', Wrench, bot.skills.join(', ') || 'None')}
         <BudgetRow work={work} draft={draft} />
+        <StaleRow work={work} draft={draft} />
         <BranchRow work={work} draft={draft} />
       </Group>
       <Group name="Who can reach it">
