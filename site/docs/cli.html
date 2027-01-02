@@ -593,8 +593,11 @@
 <h3 id="mesa-bots-groups"><code>mesa bots groups</code></h3>
 <p>The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its lead and whose turn runs. A person's command</p>
 <p>Example: <code>mesa bots groups</code></p>
-<h3 id="mesa-bots-groups-show"><code>mesa bots groups show &lt;group&gt;</code></h3>
-<p>A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, and the turns under way. A person's command</p>
+<h3 id="mesa-bots-groups-show"><code>mesa bots groups show &lt;group&gt; [--count &lt;string&gt;]</code></h3>
+<p>A group, by its name or id, or one of its chats by its id: its shared rules, the newest messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command</p>
+<ul>
+<li><code>--count &lt;string&gt;</code>: How many of the newest messages; default: 200</li>
+</ul>
 <p>Example: <code>mesa bots groups show &quot;Launch crew&quot;</code></p>
 <h3 id="mesa-bots-groups-create"><code>mesa bots groups create &lt;name&gt; --members &lt;string&gt; [--lead &lt;string&gt;] [--rules &lt;string&gt;]</code></h3>
 <p>Put 2 to 5 bots in a group. They may ask each other there and hand each other their items, and nothing else of one opens to another. Nothing starts until you post. A person's command</p>
@@ -605,7 +608,7 @@
 </ul>
 <p>Example: <code>mesa bots groups create &quot;Launch crew&quot; --members scout,reef --lead scout</code></p>
 <h3 id="mesa-bots-groups-set"><code>mesa bots groups set &lt;group&gt; &lt;key&gt; &lt;value&gt;</code></h3>
-<p>Change a group's name, lead, members (a comma-separated list), rules (empty for none) or budget (dollars a week all of them share, 0 for none). A person's command</p>
+<p>Change a group's name, lead, members (a comma-separated list), rules (empty for none), budget (dollars a week all of them share, 0 for none) or replies (lead or everyone: who answers a post that names nobody). A person's command</p>
 <p>Example: <code>mesa bots groups set &quot;Launch crew&quot; lead reef</code></p>
 <h3 id="mesa-bots-needs"><code>mesa bots needs</code></h3>
 <p>List what waits on you from every bot, the oldest first: what its items ask, questions and permission prompts of its sessions, proposals and advice, each with what an answer needs (--json). A person's command</p>
@@ -623,29 +626,36 @@
 <p>List the requests bots passed to each other, the newest first, each with its state and its answer, and give each answer that waits to the bot that asked. A bot sees its own</p>
 <p>Example: <code>mesa bots passes --json</code></p>
 <h3 id="mesa-bots-groups-post"><code>mesa bots groups post &lt;group&gt; &lt;text&gt; [--to &lt;string&gt;]</code></h3>
-<p>Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command</p>
+<p>Say something in a group: to its lead, to the bots you name or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command</p>
 <ul>
-<li><code>--to &lt;string&gt;</code>: A bot of the group, or everyone; its lead without it</li>
+<li><code>--to &lt;string&gt;</code>: Bots of the group, a comma-separated list, or everyone; without it who its replies setting says, the lead unless you changed it</li>
 </ul>
 <p>Example: <code>mesa bots groups post &quot;Launch crew&quot; &quot;Are we ready?&quot; --to everyone</code></p>
-<h3 id="mesa-bots-groups-stop"><code>mesa bots groups stop &lt;group&gt;</code></h3>
-<p>Stop every turn in a group, and what waits for one. A person's command</p>
+<h3 id="mesa-bots-groups-stop"><code>mesa bots groups stop &lt;group&gt; [--bot &lt;string&gt;]</code></h3>
+<p>Stop every turn in a chat of a group, and what waits for one, or those of one bot, which the others go on without. A person's command</p>
+<ul>
+<li><code>--bot &lt;string&gt;</code>: Stop this bot alone</li>
+</ul>
 <p>Example: <code>mesa bots groups stop &quot;Launch crew&quot;</code></p>
+<h3 id="mesa-bots-groups-chat"><code>mesa bots groups chat &lt;group&gt;</code></h3>
+<p>Start a new chat in a group: its bots begin there with nothing said before, and its other chats stay. Its id, such as g1~2, stands for the group in show, post and stop. A person's command</p>
+<p>Example: <code>mesa bots groups chat &quot;Launch crew&quot;</code></p>
 <h3 id="mesa-bots-groups-go"><code>mesa bots groups go &lt;group&gt;</code></h3>
 <p>Start the turns that wait in a group; Mesa runs it by itself after a post and an answer</p>
 <p>Example: <code>mesa bots groups go &quot;Launch crew&quot;</code></p>
 <h3 id="mesa-bots-groups-remove"><code>mesa bots groups remove &lt;group&gt;</code></h3>
 <p>Remove a group with what was said in it. Its bots stay; the chats they had for it are archived. A person's command</p>
 <p>Example: <code>mesa bots groups remove &quot;Launch crew&quot;</code></p>
-<h3 id="mesa-bots-team-create"><code>mesa bots team create &lt;name&gt; --project &lt;string&gt; --budget &lt;string&gt; [--shared] [--kind &lt;string&gt;] [--without &lt;string&gt;] [--names &lt;string&gt;] [--dry-run]</code></h3>
-<p>Make a team of bots on one project and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer only read, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command</p>
+<h3 id="mesa-bots-team-create"><code>mesa bots team create &lt;name&gt; [--project &lt;string&gt;] --budget &lt;string&gt; [--shared] [--kind &lt;string&gt;] [--without &lt;string&gt;] [--names &lt;string&gt;] [--agents &lt;string&gt;] [--dry-run]</code></h3>
+<p>Make a team of bots, on one project or any, and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer change no code, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command</p>
 <ul>
-<li><code>--project &lt;string&gt;</code> (required): The project the team works on</li>
+<li><code>--project &lt;string&gt;</code>: The project the team works on; without it the team is in General and each item names its project</li>
 <li><code>--budget &lt;string&gt;</code> (required): Dollars the team may spend in a week, split evenly over its bots; 0 for no limit</li>
 <li><code>--shared</code>: Keep the budget as one that all of them share, not split</li>
 <li><code>--kind &lt;string&gt;</code>: dev (lead, developer, reviewer, tester, designer) or small (lead, developer, reviewer); default: dev</li>
 <li><code>--without &lt;string&gt;</code>: Roles to leave out, such as designer,tester; never the lead</li>
 <li><code>--names &lt;string&gt;</code>: Names other than the roles, such as developer=reef,reviewer=gull</li>
+<li><code>--agents &lt;string&gt;</code>: Agents other than your default one, with a model if you like, such as developer=codex,reviewer=claude:opus.</li>
 <li><code>--dry-run</code>: Print each bot with its agent, model, permission mode and limits, and make nothing</li>
 </ul>
 <p>Example: <code>mesa bots team create &quot;Tide team&quot; --project lantern-cove --budget 50 --kind small --dry-run</code></p>

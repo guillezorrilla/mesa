@@ -848,9 +848,11 @@ The groups of bots, each a chat of the person with 2 to 5 of them: its bots, its
 
 Example: `mesa bots groups`
 
-### `mesa bots groups show <group>`
+### `mesa bots groups show <group> [--count <string>]`
 
-A group, by its name or id: its shared rules, the newest 200 messages, each from the person or a bot and how long that worked, and the turns under way. A person's command
+A group, by its name or id, or one of its chats by its id: its shared rules, the newest messages, each from the person or a bot and how long that worked, the turns under way, and with --json the items its bots work on in it and what happened to each. A person's command
+
+- `--count <string>`: How many of the newest messages; default: 200
 
 Example: `mesa bots groups show "Launch crew"`
 
@@ -866,7 +868,7 @@ Example: `mesa bots groups create "Launch crew" --members scout,reef --lead scou
 
 ### `mesa bots groups set <group> <key> <value>`
 
-Change a group's name, lead, members (a comma-separated list), rules (empty for none) or budget (dollars a week all of them share, 0 for none). A person's command
+Change a group's name, lead, members (a comma-separated list), rules (empty for none), budget (dollars a week all of them share, 0 for none) or replies (lead or everyone: who answers a post that names nobody). A person's command
 
 Example: `mesa bots groups set "Launch crew" lead reef`
 
@@ -898,17 +900,25 @@ Example: `mesa bots passes --json`
 
 ### `mesa bots groups post <group> <text> [--to <string>]`
 
-Say something in a group: to its lead, to one bot or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command
+Say something in a group: to its lead, to the bots you name or to everyone, whose answers the lead then sums up. One post leads to at most 10 turns between bots, each at the cost of the bot that takes it; a paused bot, or one over its weekly budget, does not answer. A person's command
 
-- `--to <string>`: A bot of the group, or everyone; its lead without it
+- `--to <string>`: Bots of the group, a comma-separated list, or everyone; without it who its replies setting says, the lead unless you changed it
 
 Example: `mesa bots groups post "Launch crew" "Are we ready?" --to everyone`
 
-### `mesa bots groups stop <group>`
+### `mesa bots groups stop <group> [--bot <string>]`
 
-Stop every turn in a group, and what waits for one. A person's command
+Stop every turn in a chat of a group, and what waits for one, or those of one bot, which the others go on without. A person's command
+
+- `--bot <string>`: Stop this bot alone
 
 Example: `mesa bots groups stop "Launch crew"`
+
+### `mesa bots groups chat <group>`
+
+Start a new chat in a group: its bots begin there with nothing said before, and its other chats stay. Its id, such as g1~2, stands for the group in show, post and stop. A person's command
+
+Example: `mesa bots groups chat "Launch crew"`
 
 ### `mesa bots groups go <group>`
 
@@ -922,16 +932,17 @@ Remove a group with what was said in it. Its bots stay; the chats they had for i
 
 Example: `mesa bots groups remove "Launch crew"`
 
-### `mesa bots team create <name> --project <string> --budget <string> [--shared] [--kind <string>] [--without <string>] [--names <string>] [--dry-run]`
+### `mesa bots team create <name> [--project <string>] --budget <string> [--shared] [--kind <string>] [--without <string>] [--names <string>] [--agents <string>] [--dry-run]`
 
-Make a team of bots on one project and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer only read, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command
+Make a team of bots, on one project or any, and their group, all of it or none: the lead takes requests, the developer changes code through workers, the reviewer and the designer change no code, and the tester tries what was asked. Work moves as items handed over, and only you merge. Nothing starts until you ask. A person's command
 
-- `--project <string>` (required): The project the team works on
+- `--project <string>`: The project the team works on; without it the team is in General and each item names its project
 - `--budget <string>` (required): Dollars the team may spend in a week, split evenly over its bots; 0 for no limit
 - `--shared`: Keep the budget as one that all of them share, not split
 - `--kind <string>`: dev (lead, developer, reviewer, tester, designer) or small (lead, developer, reviewer); default: dev
 - `--without <string>`: Roles to leave out, such as designer,tester; never the lead
 - `--names <string>`: Names other than the roles, such as developer=reef,reviewer=gull
+- `--agents <string>`: Agents other than your default one, with a model if you like, such as developer=codex,reviewer=claude:opus.
 - `--dry-run`: Print each bot with its agent, model, permission mode and limits, and make nothing
 
 Example: `mesa bots team create "Tide team" --project lantern-cove --budget 50 --kind small --dry-run`

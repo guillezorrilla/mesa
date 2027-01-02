@@ -87,7 +87,7 @@ export function GroupHeader(props: {
                 ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void start()}>
-                  <MessageCirclePlus aria-hidden /> New chat
+                  <MessageCirclePlus aria-hidden className="size-4" /> New chat
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -113,4 +113,5 @@ export function GroupHeader(props: {
 }
 
 /** A chat with no title: the group's first, or one where nothing was said. */
-const chatName = (group: BotGroup, id: string) => (id === group.id ? 'First chat' : 'New chat');
+const chatName = (group: BotGroup, id: string) =>
+  id === group.id ? 'First chat' : `Chat ${id.split('~')[1]}`;

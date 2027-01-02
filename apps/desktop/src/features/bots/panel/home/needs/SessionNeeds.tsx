@@ -84,7 +84,11 @@ export function PromptNeedCard({ row, bot }: { row: BotSession; bot: string }) {
   return (
     <NeedCard
       label={`${who} asks`}
-      title={<NeedTitle>{who} asks. It belongs to no item.</NeedTitle>}
+      title={
+        <NeedTitle>
+          {who} asks{row.home ? '' : '. It belongs to no item.'}
+        </NeedTitle>
+      }
       at={row.lastState.at}
     >
       <PendingPromptCard quiet session={row.id} className="mx-0 mt-0" />
