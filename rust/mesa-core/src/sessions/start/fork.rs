@@ -84,7 +84,9 @@ pub(crate) fn forked(
         return Err(Failure::new("usage", message));
     }
     // Its host forks the conversation, and it opens as the Chat it was.
-    let structured = crate::sessions::start::resume::resumed_view(&source) == Some("structured");
+    let needed = crate::agents::command::needed_view(&source);
+    let structured =
+        needed.or(crate::sessions::start::resume::resumed_view(&source)) == Some("structured");
     if agent == "antigravity" && !structured {
         let message = format!(
             "Antigravity forks a conversation only in Structured view: mesa sessions view {id} structured first"

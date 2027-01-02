@@ -47,7 +47,7 @@ test("with a setting to follow, the agent's setting is a choice to go back to", 
 });
 
 test('a session starts on the default by its real name and tag, over every agent', async () => {
-  const picked = await show({ agent: '', model: '' }, { agents: 'session', defaultAgent: 'codex' });
+  const picked = await show({ agent: '', model: '' }, { agents: true, defaultAgent: 'codex' });
   expect(trigger()?.querySelector('[data-logo="codex"]')).not.toBeNull();
   expect(trigger()?.textContent).toBe('CodexGPT-9-Terndefault');
   await click(trigger());
@@ -77,23 +77,14 @@ test('a session starts on the default by its real name and tag, over every agent
   expect(texts()).toEqual(['GPT-9-GullMost capable, 272K']);
 });
 
-test('a bot gets no Antigravity, and a session gets it only where it is installed', async () => {
-  await show({ agent: '', model: '' }, { agents: 'bot', defaultAgent: 'claude' });
-  await click(trigger());
-  expect(headings()).toEqual(['Claude Code', 'Codex']);
-  await click(trigger());
-  document.body.replaceChildren();
-  await show(
-    { agent: '', model: '' },
-    { agents: 'session', defaultAgent: 'claude' },
-    WITHOUT_LISTS,
-  );
+test('Antigravity is offered only where it is installed', async () => {
+  await show({ agent: '', model: '' }, { agents: true, defaultAgent: 'claude' }, WITHOUT_LISTS);
   await click(trigger());
   expect(headings()).toEqual(['Claude Code', 'Codex']);
 });
 
 test('where Mesa picks the agent, that is a choice of its own', async () => {
-  const picked = await show({ agent: '', model: '' }, { agents: 'bot', unset: 'Mesa picks' });
+  const picked = await show({ agent: '', model: '' }, { agents: true, unset: 'Mesa picks' });
   expect(trigger()?.textContent).toBe('DefaultMesa picks');
   await pick(trigger(), 'GPT-9-Gull');
   await pick(trigger(), 'Default');

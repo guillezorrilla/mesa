@@ -4,12 +4,12 @@ import { PickerField, type PickerRow } from '@/components/controls/PickerField';
 import { AgentMark } from '@/components/figures/AgentMark';
 import { useOptional } from '@/lib/calls/useCommand';
 import { rememberPick, useRecentPicks } from '@/lib/recentPicks';
-import { offeredAgents } from './modelAgents';
+import { modelAgents } from './modelAgents';
 import { modelItems, modelValue, type RunsWith, runsWithOf, UNSET } from './modelItems';
 
 /**
  * Picks a model from those its agent offers now (`mesa agents models`), grouped by agent. With
- * `agents` it lists those of a session or of a bot, else only the models of `value`'s agent. An
+ * `agents` it lists those of every agent there is, else only the models of `value`'s agent. An
  * empty model shows as the one the agent is set to; a pick always names its model, so what runs is
  * what the row said.
  */
@@ -24,7 +24,7 @@ export function ModelField({
   ...row
 }: PickerRow & {
   label: string;
-  agents?: 'session' | 'bot';
+  agents?: boolean;
   /** With `agents`: the agent an empty one stands for, when it is known. */
   defaultAgent?: Agent | undefined;
   /** What no agent means where Mesa picks it, which is then a choice of its own. */
@@ -42,7 +42,7 @@ export function ModelField({
       picked: each === agent ? value.model : '',
       isDefault: !agents || each === defaultAgent,
     });
-  const offered = agents ? offeredAgents(agents, data, value.agent) : agent ? [agent] : [];
+  const offered = agents ? modelAgents(data, value.agent) : agent ? [agent] : [];
   const named = (model: string) =>
     agent && itemsOf(agent).find((item) => item.value === modelValue(agent, data?.[agent], model));
   const model = named(value.model);

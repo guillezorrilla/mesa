@@ -352,10 +352,15 @@ fn launch(
     } else {
         (worktree, None)
     };
+    let needs_chat = crate::agents::command::needs_chat(
+        bot["agent"].as_str().unwrap_or_default(),
+        Some(crate::bots::crew::workers::permission(bot)),
+        bot.get("appsOff"),
+    );
     // Its own setting, not other sessions': a bot is talked to, so Chat is its default.
     let view = match config["sessions"]["botView"].as_str() {
         // A fresh unattended check needs a host that accepts its first prompt without a wake hook.
-        Some("terminal") if automation.is_none() => "terminal",
+        Some("terminal") if automation.is_none() && needs_chat.is_none() => "terminal",
         _ => "structured",
     };
     let open = Open {

@@ -24,6 +24,7 @@ use crate::cli::{
     dispatch::Call,
     output::{Failure, say_data},
 };
+pub(crate) use mcp::listed_tools;
 use peer::Peer;
 pub(super) use peer::{Access, connect};
 use serde::{Deserialize, Serialize};

@@ -4,7 +4,7 @@
 use crate::common;
 
 use common::Live;
-use common::bots::{mesa, once, record, refused};
+use common::bots::{mesa, once, record, refused, scout};
 use serde_json::{Value, json};
 
 /// A Codex that keeps its argv and every line its app-server is sent, by session. A turn asks what its
@@ -18,6 +18,10 @@ item() { printf '{"method":"item/completed","params":{"item":%s}}\n' "$1"; }
 say() { item "{\"type\":\"agentMessage\",\"id\":\"m$n\",\"text\":\"$1\"}"; }
 end() { echo '{"method":"turn/completed","params":{"turn":{"id":"t1","status":"completed"}}}'; }
 ask() { printf '{"id":%s,"method":"%s","params":%s}\n' "$1" "$2" "$3"; }
+reads() {
+  ask 8 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa projects --json"}}'
+  ask 9 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa vault save note"}}'
+}
 n=0
 while IFS= read -r line; do
   n=$((n+1))
@@ -46,10 +50,12 @@ while IFS= read -r line; do
           printf '{"at":"%s","agent":"codex","event":"PermissionRequest","mesaSessionId":"%s","agentSessionId":"t","payload":{"tool_name":"Bash"}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$MESA_SESSION_ID" >> "$log"
           ask 6 item/commandExecution/requestApproval '{"itemId":"c3","command":"rm oars.txt"}'
           ask 7 item/tool/requestUserInput '{"itemId":"q3","questions":[{"id":"oar","header":"Oar","question":"Which oar?","options":[{"label":"Left"},{"label":"Right"}]}]}' ;;
+        *harbourlist*) reads ;;
         *strange*) ask 3 item/tool/call '{}' ;;
         *) say "Counted 3 boats"; end ;;
       esac ;;
-    turn/steer*) say 'Heard it'; end ;;
+    # A message can come before the turn in front of it ends.
+    turn/steer*) case "$line" in *harbourlist*) reads ;; *) say 'Heard it'; end ;; esac ;;
     '') case "$line" in
         '{"id":'*)
           asked=$(printf '%s' "$line" | sed -n 's/^{"id":\([0-9]*\).*/\1/p')
@@ -187,6 +193,54 @@ fn its_questions_are_cards_and_a_request_mesa_does_not_know_is_refused() {
         c.to_string()
             .contains("Mesa does not answer Codex's request")
     });
+}
+
+#[test]
+fn a_bot_that_only_reads_has_mesas_own_reads_run_for_it() {
+    let live = home();
+    // The host runs Mesa by its path, which a case looks up among its tools.
+    let mesa_itself = format!("exec '{}' \"$@\"", env!("CARGO_BIN_EXE_mesa"));
+    live.tool("mesa", &mesa_itself);
+    scout(&live);
+    let set = [
+        "bots",
+        "set",
+        "scout",
+        "agent",
+        "codex",
+        "permissionMode",
+        "read",
+    ];
+    mesa(&live, &set, &[]);
+    let chat = mesa(
+        &live,
+        &["bots", "chats", "start", "scout", "harbourlist"],
+        &[],
+    );
+    let id = chat["session"].as_str().unwrap();
+    let lines = sent(&live, id, "contentItems");
+    let start = lines
+        .iter()
+        .find(|l| l["method"] == "thread/start")
+        .unwrap();
+    assert_eq!(start["params"]["dynamicTools"][0]["name"], "mesa_read");
+    let since = std::time::Instant::now();
+    let lines = loop {
+        let lines = sent(&live, id, "contentItems");
+        if [8, 9].iter().all(|n| lines.iter().any(|l| l["id"] == *n))
+            || since.elapsed().as_secs() > 10
+        {
+            break lines;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let answer = |n: i64| {
+        let found = lines.iter().find(|l| l["id"] == n);
+        &found.unwrap_or_else(|| panic!("no answer to {n}: {lines:?}"))["result"]
+    };
+    assert_eq!(answer(8)["success"], true, "{lines:?}");
+    assert!(answer(8).to_string().contains("lantern-cove"));
+    assert_eq!(answer(9)["success"], false);
 }
 
 /// The state the board shows for session `id`, once it is `state`.

@@ -143,7 +143,7 @@ export function SessionComposer(props: {
                 id="project-agent"
                 label="Agent"
                 framed
-                agents="session"
+                agents
                 defaultAgent={defaultAgent}
                 value={runsWith}
                 onChange={setRunsWith}

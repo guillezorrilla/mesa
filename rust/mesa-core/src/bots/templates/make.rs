@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use crate::agents::command::binary;
-use crate::agents::permission_modes::READ;
+use crate::agents::permission_modes::{self, READ};
 use crate::automations::{rules, scheduler};
 use crate::bots::advisor::advises;
 use crate::bots::command::shown;
@@ -47,8 +47,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
             fields.push((key.to_owned(), value));
         }
     }
-    // A template's `read` needs an agent that reads Mesa and its connectors in it: Codex's has no network,
-    // and Antigravity has none. The person's own choice stands.
+    // A template's `read` needs an agent that can be held to it. The person's own choice stands, and is refused.
     if let Some(at) = fields
         .iter()
         .position(|(key, mode)| key == "permissionMode" && mode == READ)
@@ -58,7 +57,7 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
         let agent = own("agent").map(|(_, agent)| (*agent).to_owned());
         let project = own("project").map(|(_, project)| *project);
         let agent = agent.or_else(|| create::default_agent(call, config, project).ok());
-        if agent.is_some_and(|agent| agent != "claude") {
+        if agent.is_some_and(|agent| permission_modes::refusal(&agent, Some(READ)).is_some()) {
             fields[at].1 = "ask".to_owned();
         }
     }

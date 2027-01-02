@@ -222,7 +222,6 @@ fn a_bot_made_like_one_starts_without_the_apps_that_one_may_not_use() {
     let said = done(&live, &["apps", "wren"]);
     assert_eq!(app(&said, "Tide Desk")["on"], false);
     let other = [
-        "bots",
         "create",
         "tern",
         "--like",
@@ -230,7 +229,8 @@ fn a_bot_made_like_one_starts_without_the_apps_that_one_may_not_use() {
         "--agent",
         "antigravity",
     ];
-    assert_eq!(refused(&live, &other, &[]).0, "usage");
+    done(&live, &other);
+    assert!(app(&done(&live, &["apps", "tern"]), "tide-desk")["on"] == false);
 }
 
 #[test]
@@ -254,33 +254,113 @@ fn a_session_that_was_not_told_is_told_the_next_time() {
     assert!(record(&live, &home)["appsOff"].is_array());
 }
 
+/// An agy that says whether it takes a folder of its own, and keeps the servers in it by session.
+fn agy(live: &Live, help: &str) {
+    let script = r#"case "$1 $2" in "acp --help") echo 'HELP'; exit 0 ;; esac
+case "$1" in --version) echo 1.6.7; exit 0 ;; --help) echo 'auto, plan'; exit 0 ;; acp) ;; *) exit 0 ;; esac
+while [ "$1" != --gemini-dir ]; do shift; done
+cat "$2/config/mcp_config.json" "$2/config/plugins/cove/mcp_config.json" > "$HOME/new-$MESA_SESSION_ID"
+mv "$HOME/new-$MESA_SESSION_ID" "$HOME/given-$MESA_SESSION_ID"
+exec cat"#;
+    live.tool("agy", &script.replace("HELP", help));
+}
+
 #[test]
-fn antigravity_has_no_switch_and_runs_no_bot_with_an_app_off() {
+fn an_app_off_is_not_in_the_folder_antigravity_starts_with() {
     let live = with_apps();
-    std::fs::create_dir_all(live.home.join(".gemini/config")).unwrap();
+    agy(&live, "");
+    let plugin = ".gemini/config/plugins/cove/mcp_config.json";
+    std::fs::create_dir_all(live.home.join(plugin).parent().unwrap()).unwrap();
+    let servers =
+        r#"{"mcpServers": {"reef.log": {"command": "true"}, "tides": {"command": "true"}}}"#;
+    live.write(".gemini/config/mcp_config.json", servers);
     live.write(
-        ".gemini/config/mcp_config.json",
-        r#"{"mcpServers": {"reef.log": {"command": "true"}}}"#,
+        plugin,
+        r#"{"mcpServers": {"cove-map": {"command": "true"}}}"#,
     );
+    set(&live, &["agent", "antigravity", "permissionMode", "ask"]);
+    done(&live, &["apps", "scout", "--off", "cove-map"]);
+    let said = done(&live, &["apps", "scout", "--off", "reef.log"]);
+    assert_eq!(app(&said, "reef.log")["on"], false);
+    assert_eq!(app(&said, "tides")["fixed"], Value::Null);
+    assert_eq!(app(&said, "cove-map")["servers"][0]["from"], "plugin");
+    let (code, why) = refused(&live, &["bots", "chat", "scout"], &[]);
+    assert_eq!(code, "agent_unavailable");
+    assert!(why.contains("1.6.7"), "{why}");
+
+    agy(&live, "--gemini-dir");
+    let (home, _) = chat(&live);
+    let id = worker(&live, &home, &[]);
+    for id in [home, id] {
+        let given = once(&live, &format!("given-{id}"), "tides");
+        assert!(
+            !given.contains("reef.log") && !given.contains("cove-map"),
+            "{given}"
+        );
+    }
+    assert_eq!(live.read(".gemini/config/mcp_config.json"), servers);
+    let open = [
+        "open",
+        "lantern-cove",
+        "--agent",
+        "antigravity",
+        "--view",
+        "terminal",
+    ];
+    let (home, _) = chat(&live);
+    let (code, why) = refused(&live, &open, &inside(&home));
+    assert_eq!(code, "agent_unavailable", "{why}");
+    assert!(why.contains("Structured view only"), "{why}");
+
+    live.write("note.md", "Carry on");
+    let note = live.home.join("note.md").display().to_string();
+    let next = mesa(&live, &["handoff", &home, "--note", &note], &[]);
+    let next = mesa(&live, &["show", next["to"].as_str().unwrap()], &[]);
+    assert_eq!(next["view"], "structured", "{next}");
+}
+
+#[test]
+fn an_app_of_the_projects_own_files_stays_on_for_antigravity_and_says_why() {
+    let live = with_apps();
+    agy(&live, "--gemini-dir");
+    let project = live.home.join("code/lantern-cove/.agents");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("mcp_config.json"),
+        r#"{"mcpServers": {"reef.log": {"command": "true"}}}"#,
+    )
+    .unwrap();
     set(&live, &["agent", "antigravity"]);
     let said = done(&live, &["apps", "scout"]);
-    assert_eq!(app(&said, "reef.log")["on"], true);
-    assert!(said["noSwitch"].as_str().unwrap().contains("Antigravity"));
+    let why = app(&said, "reef.log")["fixed"].as_str().unwrap().to_owned();
+    assert!(why.contains(".agents"), "{why}");
     let off = ["bots", "apps", "scout", "--off", "reef.log"];
-    assert_eq!(refused(&live, &off, &[]).0, "usage");
+    assert_eq!(refused(&live, &off, &[]), ("usage".to_owned(), why));
 
+    // Turned off on another agent, it is refused where it would be there all the same.
     set(&live, &["agent", "claude"]);
     done(&live, &["apps", "scout", "--off", "reef.log"]);
-    let back = ["bots", "set", "scout", "agent", "antigravity"];
-    assert!(
-        refused(&live, &back, &[])
-            .1
-            .contains("turn the bot's apps on")
-    );
-    let (home, _) = chat(&live);
-    let args = ["worker", "lantern-cove", "Round", "--agent", "antigravity"];
-    let (code, _) = refused(&live, &args, &inside(&home));
+    set(&live, &["agent", "antigravity"]);
+    let (code, _) = refused(&live, &["bots", "chat", "scout"], &[]);
     assert_eq!(code, "agent_unavailable");
+}
+
+#[test]
+fn a_codex_that_only_reads_forgets_what_its_apps_may_always_do() {
+    let live = with_apps();
+    let file = ".codex/config.toml";
+    let config = live.read(file);
+    let more = "default_tools_approval_mode = \"approve\"\n[mcp_servers.\"reef.log\".tools.write_note]\napproval_mode = \"approve\"\n[apps.tide]\ndefault_tools_approval_mode = \"approve\"\n";
+    live.write(file, &format!("{config}{more}"));
+    set(&live, &["agent", "codex", "permissionMode", "read"]);
+    let (home, _) = chat(&live);
+    let argv = once(&live, &format!("argv-{home}"), "mcp_servers=");
+    let undone = r#"mcp_servers={"reef.log"={default_tools_approval_mode="writes",tools={"write_note"={approval_mode="writes"}}}}"#;
+    assert!(argv.lines().any(|line| line == undone), "{argv}");
+    // A table given later would bring the web search back.
+    let at = |start: &str| argv.lines().position(|line| line.starts_with(start));
+    let search = at("apps.connector_openai_search_service.enabled=false");
+    assert!(at("apps={").unwrap() < search.unwrap(), "{argv}");
 }
 
 #[test]

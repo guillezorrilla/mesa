@@ -190,6 +190,9 @@ pub fn resume(
         }
     }
     fields.extend(crate::bots::crew::workers::carried(call, old));
+    if let Some(view) = crate::agents::command::needed_view(&fields) {
+        fields.insert("view".into(), json!(view));
+    }
     // The mode it was in, a bot's as its record says: that one goes when its bot is given another.
     let had = match old.get("permissionMode") {
         Some(_) => text("agentMode").map(str::to_owned),

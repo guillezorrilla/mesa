@@ -37,7 +37,7 @@ pub fn start(
         binding["hooks"] = hooks;
     }
     let folders: Vec<&str> = [Some(cwd), project].into_iter().flatten().collect();
-    match crate::agents::apps::denied("claude", &folders, record.get("appsOff")) {
+    match crate::agents::apps::denied("claude", &folders, record.get("appsOff"), false) {
         Ok(denied) => {
             if let Some(apps) = denied.claude {
                 binding["deniedMcpServers"] = apps;

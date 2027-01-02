@@ -10,14 +10,14 @@ export type BotApp = {
   signedIn: boolean | null;
   /** None when the agent no longer has it. */
   servers: { name: string; from: 'connector' | 'user' | 'local' | 'project' | 'plugin' }[];
+  /** Why it cannot be turned off for the bot. */
+  fixed: string | null;
 };
 
 export type BotApps = {
   bot: string;
   agent: Agent;
   apps: BotApp[];
-  /** Why none can be turned off for this agent. */
-  noSwitch: string | null;
   /** Why some may be missing: a file of the agent did not read. */
   problem: string | null;
   /** The sessions that keep what they started with until they stop. */

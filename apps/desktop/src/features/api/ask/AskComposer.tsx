@@ -127,13 +127,7 @@ export function AskComposer({
                     : `This checkout is in use. Your question will go to ${agentLabel(s.holder.agent)} in session ${s.holder.id}.`}
                 </p>
               ) : (
-                <ModelField
-                  compact
-                  {...s.agent}
-                  label="Agent"
-                  agents="session"
-                  disabled={s.acting}
-                />
+                <ModelField compact {...s.agent} label="Agent" agents disabled={s.acting} />
               )}
             </div>
           )}

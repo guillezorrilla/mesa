@@ -67,7 +67,9 @@ fn tool_instructions(bot: &Value) -> String {
     } else {
         String::new()
     };
-    let reading = if bot["agent"] == "claude" && crate::bots::home::reads::unasked(mode) {
+    let agent = bot["agent"].as_str().unwrap_or_default();
+    let holds = agent == "claude" || (agent == "antigravity" && mode == READ);
+    let reading = if holds && crate::bots::home::reads::unasked(mode) {
         let rest = match mode == READ {
             true => {
                 "are refused. You only read, and nobody is asked: you cannot change files, start workers or save to the vault, and a refusal is final, so say what you could not do. mesa tickets show <key> reads a ticket. Your connectors' tools that only read run too, and those that write are refused"
@@ -79,8 +81,12 @@ fn tool_instructions(bot: &Value) -> String {
             1 => "your project",
             _ => "your projects",
         };
+        let tools = match agent {
+            "claude" => "the Read, Grep and Glob tools",
+            _ => "the tools that read and search files",
+        };
         format!(
-            "\n- To answer a question, read without asking: the Read, Grep and Glob tools, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff or branches <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects {rest}. Files that hold secrets are closed to you; do not look for a way around it."
+            "\n- To answer a question, read without asking: {tools}, given full paths, work with no permission prompt in {whose} (mesa projects --json has the folders). For git use mesa git graph <project> [--path <file>] for the log, mesa git compare <project> <commit>^ <commit> for what a commit changed, and mesa git diff or branches <project>; for the rest mesa sessions --json, mesa usage --json, mesa tasks and mesa prs show. Run each by itself: cd, git in another folder, pipes and redirects {rest}. Files that hold secrets are closed to you; do not look for a way around it."
         )
     } else {
         String::new()

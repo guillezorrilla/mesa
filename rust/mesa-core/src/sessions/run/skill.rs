@@ -293,7 +293,10 @@ fn start(
         Ok(off) => off.filter(|_| !bare),
         Err(refused) => return Some(Err(refused)),
     };
-    let apps = match crate::agents::apps::denied(&agent, &[&folder], off.as_ref()) {
+    if let Some(why) = crate::agents::command::needs_chat(&agent, None, off.as_ref()) {
+        return Some(Err(Failure::new("agent_unavailable", why)));
+    }
+    let apps = match crate::agents::apps::denied(&agent, &[&folder], off.as_ref(), false) {
         Ok(denied) => denied,
         Err(refused) => return Some(Err(refused)),
     };

@@ -95,7 +95,7 @@ fn shown(call: &Call, bot: &Value) -> Result<(Value, String), Failure> {
     let agent = bot["agent"].as_str().unwrap_or_default();
     let found = listed(call, bot)?;
     let rows = rows(&found.apps, &bot["appsOff"]);
-    let why = apps::no_switch(agent);
+    let fixed = |row: &Row| row.apps.iter().find_map(|app| apps::fixed(agent, app));
     let crew = Crew::load(call)?;
     let waiting: Vec<&Value> = crew
         .live(name)
@@ -116,11 +116,11 @@ fn shown(call: &Call, bot: &Value) -> Result<(Value, String), Failure> {
         };
         let on = if row.on { "on" } else { "off" };
         text.push(format!("{on:<3}  {}  ({from}{sign_in})", row.name));
+        text.extend(fixed(row).map(|why| format!("     {why}")));
     }
     if rows.is_empty() {
         text.push(format!("{agent} has no connector or MCP server here"));
     }
-    text.extend(why.map(str::to_owned));
     let problem = found.problem.map(|problem| problem.message);
     text.extend(
         problem
@@ -140,11 +140,11 @@ fn shown(call: &Call, bot: &Value) -> Result<(Value, String), Failure> {
             let servers = row.apps.iter();
             let servers = servers.map(|app| json!({"name": app.name, "from": app.origin.word()}));
             json!({"name": row.name, "on": row.on, "signedIn": signed_in(&row.apps),
-                "servers": servers.collect::<Vec<_>>()})
+                "servers": servers.collect::<Vec<_>>(), "fixed": fixed(row)})
         })
         .collect();
-    let data = json!({"bot": name, "agent": agent, "apps": apps, "noSwitch": why,
-        "problem": problem, "waiting": waiting});
+    let data =
+        json!({"bot": name, "agent": agent, "apps": apps, "problem": problem, "waiting": waiting});
     Ok((data, text.join("\n")))
 }
 
@@ -152,9 +152,6 @@ fn shown(call: &Call, bot: &Value) -> Result<(Value, String), Failure> {
 /// sessions, which read theirs when their agent next starts.
 fn change(call: &Call, bot: &Value, off: &[&str], on: &[&str]) -> Result<(), Failure> {
     let agent = bot["agent"].as_str().unwrap_or_default();
-    if let Some(why) = apps::no_switch(agent).filter(|_| !off.is_empty()) {
-        return Err(Failure::usage(why));
-    }
     let found = listed(call, bot)?;
     let rows = rows(&found.apps, &bot["appsOff"]);
     let keys = |names: &[&str]| -> Result<Vec<String>, Failure> {
@@ -174,6 +171,13 @@ fn change(call: &Call, bot: &Value, off: &[&str], on: &[&str]) -> Result<(), Fai
     let (off, on) = (keys(off)?, keys(on)?);
     if let Some(both) = off.iter().find(|key| on.contains(key)) {
         return Err(Failure::usage(format!("{both} is given as on and as off")));
+    }
+    let stays = rows.iter().filter(|row| off.contains(&row.key));
+    if let Some(why) = stays
+        .flat_map(|row| &row.apps)
+        .find_map(|app| apps::fixed(agent, app))
+    {
+        return Err(Failure::usage(why));
     }
     let mut next: Vec<Value> = bot["appsOff"].as_array().cloned().unwrap_or_default();
     next.retain(|app| !on.contains(&apps::key(app["name"].as_str().unwrap_or_default())));
@@ -233,13 +237,6 @@ pub(crate) fn behind(bot: &Value, r: &Value) -> bool {
     bot["appsAt"]
         .as_str()
         .is_some_and(|at| started.unwrap_or_default() < at)
-}
-
-/// Why `agent` cannot run for a bot whose `appsOff` is `off`.
-pub(crate) fn refusal(agent: &str, off: Option<&Value>) -> Option<String> {
-    off?.as_array().filter(|off| !off.is_empty())?;
-    apps::no_switch(agent)
-        .map(|why| format!("{why}: turn the bot's apps on first, or use claude or codex"))
 }
 
 /// The `appsOff` of the bot whose session runs this mesa.

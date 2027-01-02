@@ -16,11 +16,17 @@ const apps: BotApps = {
       on: true,
       signedIn: false,
       servers: [{ name: 'claude.ai Harbour Mail', from: 'connector' }],
+      fixed: null,
     },
-    { name: 'lamp', on: false, signedIn: null, servers: [] },
-    { name: 'tide-desk', on: true, signedIn: null, servers: [{ name: 'tide-desk', from: 'user' }] },
+    { name: 'lamp', on: false, signedIn: null, servers: [], fixed: null },
+    {
+      name: 'tide-desk',
+      on: true,
+      signedIn: null,
+      servers: [{ name: 'tide-desk', from: 'user' }],
+      fixed: null,
+    },
   ],
-  noSwitch: null,
   problem: null,
   waiting: [],
 };
@@ -65,12 +71,15 @@ test('each app says where it is from and its sign-in, and a switch keeps it from
   expect(panel()?.textContent).toContain('1 running session keeps what it started with');
 });
 
-test('an agent without a way to keep an app off has no switch, and says why', async () => {
-  const noSwitch = 'Antigravity has no setting that keeps an app from one session';
-  await showPanel({}, { 'bots apps': () => envelope({ ...apps, agent: 'antigravity', noSwitch }) });
+test('an app that cannot be kept from the bot has no switch, and says why', async () => {
+  const fixed = "reef is in the project's own .agents folder";
+  const reef = { name: 'reef', on: true, signedIn: null, servers: [], fixed };
+  const held = { ...apps, agent: 'antigravity', apps: [...apps.apps, reef] };
+  await showPanel({}, { 'bots apps': () => envelope(held) });
   await openPage('Apps');
-  expect(panel()?.textContent).toContain(noSwitch);
-  expect(named('Apps')?.querySelectorAll('[role="switch"]')).toHaveLength(0);
+  expect(panel()?.textContent).toContain(`Cannot be turned off: ${fixed}.`);
+  expect(toggle('reef')).toBeUndefined();
+  expect(toggle('tide-desk')).toBeDefined();
 });
 
 test('a read that failed is said, and can be tried again', async () => {
