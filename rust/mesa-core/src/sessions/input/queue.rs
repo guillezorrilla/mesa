@@ -73,7 +73,10 @@ fn parse(file: &Path, read: Option<Option<Value>>) -> Result<Vec<Value>, String>
                     json!(m["person"].as_bool().ok_or_else(invalid)?),
                 );
             }
-            for k in ["uncertain", "given", "refused"] {
+            if let Some(at) = m.get("given") {
+                out.insert("given".into(), json!(at.as_str().ok_or_else(invalid)?));
+            }
+            for k in ["uncertain", "refused"] {
                 if let Some(flag) = m.get(k) {
                     out.insert(k.into(), json!(flag.as_bool().ok_or_else(invalid)?));
                 }
@@ -279,6 +282,38 @@ pub(crate) const TERMINAL: &str = "session-queue.json";
 
 const GIVEN: &str = "Claude Code has this message and reads it at its next step.";
 
+/// How long Claude Code may hold words of an idle session, whose own hooks run first.
+const HELD_MS: i64 = 60_000;
+
+/// Whether the mod took `m` within `ms`.
+fn given_within(m: &Value, ms: i64) -> bool {
+    m["given"]
+        .as_str()
+        .and_then(crate::shared::formats::schema::iso_ms)
+        .is_some_and(|at| (0..ms).contains(&(crate::shared::state::now_ms() - at)))
+}
+
+/// Whether a session with `m` in its queue may not sleep: it waits for a hook, or Claude Code has it now.
+pub(crate) fn keeps_awake(m: &Value) -> bool {
+    m["uncertain"] != true || given_within(m, HELD_MS)
+}
+
+/// Whether Claude Code still holds `m`: a long tool call keeps it back, and a session that ended lost it.
+fn with_claude(call: &Call, m: &Value) -> bool {
+    if m.get("given").is_none() {
+        return false;
+    }
+    let dir = context::path_of(call, "sessions");
+    let id = m["session"].as_str().unwrap_or_default();
+    super::send::find(Path::new(&dir), id)
+        .flatten()
+        .is_some_and(|r| {
+            r.get("endedAt").is_none()
+                && r.get("sleeping").is_none()
+                && (r["lastState"]["state"] != "idle" || given_within(m, HELD_MS))
+        })
+}
+
 pub fn terminal(call: &Call) -> PathBuf {
     Path::new(&context::path_of(call, "root")).join(TERMINAL)
 }
@@ -319,7 +354,7 @@ pub fn listed(call: &Call) -> Result<Vec<Value>, String> {
                 ));
                 m.as_object_mut().unwrap().remove("photoRevisions");
             }
-            let given = m["given"] == true;
+            let given = with_claude(call, &m);
             for k in ["person", "task", "yes", "sender", "given", "refused"] {
                 m.as_object_mut().unwrap().remove(k);
             }
@@ -348,12 +383,18 @@ pub fn cancel(call: &Call, id: &str) -> Result<bool, String> {
     }
     let visible = visible(call);
     change(&terminal(call), |mut held| {
+        let ours = |m: &Value| m["id"] == id && visible(&m["session"]);
+        if held.iter().any(|m| ours(m) && with_claude(call, m)) {
+            return (held, Err(TOO_LATE.to_owned()));
+        }
         let before = held.len();
-        held.retain(|m| m["id"] != id || !visible(&m["session"]));
+        held.retain(|m| !ours(m));
         let removed = held.len() != before;
-        (held, removed)
-    })
+        (held, Ok(removed))
+    })?
 }
+
+const TOO_LATE: &str = "Claude Code already has this message, so it cannot be taken back. Press Esc in the Terminal to stop its turn.";
 
 /// Claim the queued spec before launching a successor with it. A crash during launch must
 /// leave the attempt visible for inspection, never available to the old worker's hook.
@@ -413,6 +454,11 @@ pub fn deliver(
         });
         if outcome == Outcome::Accepted {
             record(call, session, &mut held, messages, true);
+            // The mod left these words behind the ones that were not for it.
+            if held.iter().any(|m| m["session"] == session && for_mod(m)) {
+                let dir = context::path_of(call, "sessions");
+                crate::hooks::rewake::notify(Path::new(&dir), session);
+            }
         }
         (held, false)
     })
@@ -421,10 +467,10 @@ pub fn deliver(
 
 /// The person's oldest words, for hooks/person.rs to have Claude Code submit, and their ids. They
 /// stay here as given until `given` says what became of them. None when the next are not for it.
-pub(crate) fn take(call: &Call, session: &str) -> Option<(Vec<String>, String)> {
+pub(crate) fn take(call: &Call, session: &str) -> Result<Option<(Vec<String>, String)>, String> {
     let file = terminal(call);
     if matches!(file.try_exists(), Ok(false)) || crate::signin::may_work().is_err() {
-        return None;
+        return Ok(None);
     }
     change(&file, |mut held| {
         let next = held.iter().find(|m| eligible(m, session, Whose::Person));
@@ -449,13 +495,11 @@ pub(crate) fn take(call: &Call, session: &str) -> Option<(Vec<String>, String)> 
             .collect();
         for m in &mut held {
             if ids.iter().any(|id| m["id"] == *id) {
-                m["given"] = json!(true);
+                m["given"] = json!(crate::shared::state::now_iso());
             }
         }
         (held, (!ids.is_empty()).then_some((ids, said)))
     })
-    .ok()
-    .flatten()
 }
 
 /// Claude Code took the words `take` gave, or refused them: then any hook may deliver them.
@@ -528,21 +572,26 @@ fn eligible(m: &Value, session: &str, whose: Whose) -> bool {
     }
 }
 
-fn for_mod(m: &Value) -> bool {
+/// Whether the mod may submit `m`, in a window that has it.
+fn submits(m: &Value) -> bool {
     std::env::var_os(crate::hooks::person::LOADED).is_some()
         && m["person"] == true
         && submittable(m)
+}
+
+fn for_mod(m: &Value) -> bool {
+    submits(m)
         && m["at"]
             .as_str()
             .and_then(crate::shared::formats::schema::iso_ms)
             .is_some_and(|at| (0..SETTLED_MS).contains(&(crate::shared::state::now_ms() - at)))
 }
 
-/// Whether words for `session` still wait for the mod.
-pub(crate) fn settling(call: &Call, session: &str) -> bool {
+/// Whether the next words for `session` still wait for the mod.
+pub(crate) fn settling(call: &Call, session: &str, whose: Whose) -> bool {
     all(&terminal(call)).is_ok_and(|held| {
-        held.iter()
-            .any(|m| eligible(m, session, Whose::Any) && for_mod(m))
+        let next = held.iter().find(|m| eligible(m, session, whose));
+        next.is_some_and(for_mod)
     })
 }
 
@@ -570,6 +619,7 @@ fn batch(
         if messages.first().is_some_and(|first: &Value| {
             first.get("sender") != message.get("sender")
                 || first.get("person") != message.get("person")
+                || submits(first) != submits(message)
         }) {
             break;
         }
@@ -684,4 +734,17 @@ fn a_relay_and_a_person_get_separate_turns() {
     }
     assert!(held.is_empty());
     std::fs::remove_file(file).unwrap();
+}
+
+#[test]
+fn a_session_stays_awake_while_claude_code_has_the_words() {
+    let at = |ms: i64| {
+        json!(crate::shared::state::iso(
+            crate::shared::state::now_ms() - ms
+        ))
+    };
+    let given = |ms: i64| json!({"uncertain": true, "given": at(ms)});
+    assert!(keeps_awake(&json!({})) && keeps_awake(&given(1_000)));
+    assert!(!keeps_awake(&given(HELD_MS + 1_000)));
+    assert!(!keeps_awake(&json!({"uncertain": true})));
 }

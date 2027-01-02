@@ -587,7 +587,7 @@ pub(crate) fn sleep_marked(
         if queue::all(&inbox)
             .ok()?
             .iter()
-            .any(|m| m["session"] == id && m["uncertain"] != true)
+            .any(|m| m["session"] == id && queue::keeps_awake(m))
         {
             return None;
         }

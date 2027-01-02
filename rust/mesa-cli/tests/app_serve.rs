@@ -320,3 +320,45 @@ esac"#,
     drop(serve.stdin.take());
     serve.wait().unwrap();
 }
+
+/// A machine sees only an ssh, so the Mac that reached it says whether a person ran the call.
+#[test]
+fn a_send_to_a_machine_is_the_persons_only_when_their_mac_says_so() {
+    let live = Live::new();
+    live.session("ab12cd34", json!({}));
+    live.tool(
+        "tmux",
+        r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@ab12cd34\t123\tagent\t/\t1\t0\t\t\tlatest\n' ;;
+esac"#,
+    );
+    live.tool(
+        "ps",
+        "echo \"$PPID 50 mesa serve\"; echo '50 1 sshd: ana@notty'",
+    );
+    let mut serve = live
+        .command(&["serve"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut asks = serve.stdin.take().unwrap();
+    let mut answers = BufReader::new(serve.stdout.take().unwrap()).lines();
+    for (says, person) in [
+        (json!(true), json!(true)),
+        (json!(false), Value::Null),
+        (Value::Null, Value::Null),
+    ] {
+        let call = json!({"id": 1, "ask": true, "person": says,
+            "args": ["send", "ab12cd34", "Go on", "--no-from", "--json"]});
+        writeln!(asks, "{call}").unwrap();
+        let answer = answers.next().unwrap().unwrap();
+        assert!(answer.contains(r#""code":0"#), "{answer}");
+        let held: Value =
+            serde_json::from_str(&live.read(".mesa/default/session-queue.json")).unwrap();
+        assert_eq!(held.as_array().unwrap().last().unwrap()["person"], person);
+    }
+    drop(asks);
+    serve.wait().unwrap();
+}

@@ -415,6 +415,15 @@ esac"#,
     let given = take().unwrap();
     assert_eq!(given["text"], "Yes,\ngo on");
     assert!(list()[0]["error"].as_str().unwrap().contains("next step"));
+    let (code, _, err) = live.run(
+        &["queue", "remove", list()[0]["id"].as_str().unwrap()],
+        "",
+        &[],
+    );
+    assert!(
+        code != Some(0) && err.contains("cannot be taken back"),
+        "{err}"
+    );
     // Once: neither the mod nor a hook has them again.
     assert!(take().is_err());
     assert_eq!(hook("FileChanged", json!({})), "");
@@ -432,8 +441,13 @@ esac"#,
     assert_eq!(last().unwrap()["labelled"], true);
     // So does what would start a command, and what no mod takes in time.
     live.json(&["send", id, " /compact", "--json"], &[]);
+    live.json(&["send", id, "Then yes", "--json"], &[]);
     assert!(take().is_err());
     assert_eq!(hook("FileChanged", json!({})), " /compact");
+    // What came after it is still the mod's.
+    let given = take().unwrap();
+    assert_eq!(given["text"], "Then yes");
+    hook("PersonGiven", json!({"ids": given["ids"], "sent": true}));
     live.json(&["send", id, "No mod", "--json"], &[]);
     assert_eq!(hook("FileChanged", json!({})), "No mod");
     assert_eq!(last().unwrap()["labelled"], true);
@@ -453,5 +467,13 @@ esac"#,
         assert_eq!(hook("FileChanged", json!({})), "Approved");
         assert_eq!(last().unwrap().get("labelled"), None);
     }
+    // Behind an open dialog the mod has them still, and no hook hands them over as its own.
+    live.tool("ps", PERSON);
+    let asks = json!({"state": "waiting-permission", "confidence": 0.9, "source": "hook",
+        "at": "2026-01-01T10:00:02.000Z"});
+    live.session(id, json!({"agentSessionId": native, "lastState": asks}));
+    live.json(&["send", id, "And go on", "--force", "--json"], &[]);
+    assert_eq!(hook("FileChanged", json!({})), "");
+    assert_eq!(take().unwrap()["text"], "And go on");
     assert!(!live.home.join("unexpected").exists());
 }

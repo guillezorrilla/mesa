@@ -216,8 +216,8 @@ fn answer(stream: &UnixStream, identity: &(String, String), running: &Mutex<Hash
     if call.0 != identity.0 || call.1 != identity.1 {
         return send(stream, &here);
     }
-    let (argv, mut caller) = (call.2, call.3);
-    caller.peer = peer(stream);
+    let (argv, caller) = (call.2, call.3);
+    let peer = peer(stream).unwrap_or(0);
     // What a process of its own cannot be given (a NUL), or a home not this server's (whose
     // profile core would read here): its caller runs it, as it would with no server.
     let nul = |s: &str| s.contains('\0');
@@ -269,8 +269,14 @@ fn answer(stream: &UnixStream, identity: &(String, String), running: &Mutex<Hash
             r.insert(pid);
         }
     };
-    let outcome =
-        crate::serve::call::run(&argv, Some(&caller), Input::Ask(Box::new(ask)), None, track);
+    let outcome = crate::serve::call::run(
+        &argv,
+        Some(&caller),
+        Some(peer),
+        Input::Ask(Box::new(ask)),
+        None,
+        track,
+    );
     // Ended: its number may be another process's by the time this server closes.
     if let (Some(pid), Ok(mut r)) = (started.get(), running.lock()) {
         r.remove(&pid);
@@ -336,7 +342,6 @@ fn forwarded(v: &Map<String, Value>) -> Option<(String, String, Vec<String>, Cal
             env,
             cwd: text("cwd")?,
             started_at,
-            peer: None,
         },
     ))
 }

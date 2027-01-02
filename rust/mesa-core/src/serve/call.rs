@@ -45,8 +45,6 @@ pub struct Caller {
     pub env: Vec<(String, String)>,
     pub cwd: String,
     pub started_at: f64,
-    /// The process at the other end of its socket, when the system says.
-    pub peer: Option<u32>,
 }
 
 static CALLS: AtomicU64 = AtomicU64::new(0);
@@ -60,12 +58,13 @@ impl Drop for Folder {
     }
 }
 
-/// `argv` run as one call; `started` gets the child's pid (so a closing server can stop it).
+/// `argv` run as one call for the process `peer`, 0 for one nobody can tell (serve/served.rs); `started` gets the child's pid (so a closing server can stop it).
 /// One that still runs after `limit`, when its caller has given it up, is stopped. `None` when it
 /// cannot start.
 pub fn run(
     argv: &[String],
     caller: Option<&Caller>,
+    peer: Option<u32>,
     input: Input,
     limit: Option<Duration>,
     started: impl FnOnce(u32),
@@ -99,10 +98,9 @@ pub fn run(
             crate::serve::served::STARTED,
             crate::shared::formats::js_json::number_text(caller.started_at),
         );
-        command.env(
-            crate::serve::served::PEER,
-            caller.peer.unwrap_or(0).to_string(),
-        );
+    }
+    if let Some(peer) = peer {
+        command.env(crate::serve::served::PEER, peer.to_string());
     }
     command
         .env(

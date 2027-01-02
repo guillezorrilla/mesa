@@ -422,6 +422,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
 
     let mut seen = 0;
     let mut slept = false;
+    let mut untold = Vec::new();
     let ended = loop {
         if let Some(message) = failed.lock().ok().and_then(|f| f.clone()) {
             break Err(message);
@@ -442,7 +443,7 @@ fn listen(call: &Call, profile: &str, end: End, paths: &Paths) -> Result<Option<
             let _ = live.kept.board(call);
         }
         watches.changed(None);
-        deliver(call);
+        deliver(call, &mut untold);
         let rest_at = now();
         let misses = live.misses.load(SeqCst);
         let longest = if misses > 0 {
@@ -514,12 +515,39 @@ fn row_changes(before: &[Value], after: &[Value]) -> Option<Value> {
         .then(|| json!({"kind": "update", "rows": rows, "gone": gone, "order": order}))
 }
 
+/// A queued reply that waits for a hook or the mod. Nobody waits for its answer on the phone, so one
+/// Claude gets as not the person's is listed there again with why.
+struct Untold {
+    message: Value,
+    chars: Value,
+    since: String,
+    at: Instant,
+}
+
+/// A label that comes later still is in the session's record only.
+const UNTOLD: Duration = Duration::from_secs(10 * 60);
+
+impl Untold {
+    /// Whether there is nothing more to wait for. The record's change wakes the loop that looks.
+    fn told(&self, call: &Call, file: &std::path::Path) -> bool {
+        let session = self.message["session"].as_str().unwrap_or_default();
+        match crate::phone::answer::took(call, session, &self.chars, &self.since) {
+            Ok(Some(true)) => {
+                crate::sessions::input::queue::keep_labelled(file, &self.message).is_ok()
+            }
+            Ok(None) => self.at.elapsed() >= UNTOLD,
+            _ => true,
+        }
+    }
+}
+
 /// Deliver one queued reply per session per pass. A session at work or waiting on a
 /// person keeps its replies. Never inspect the screen to decide whether to send.
-fn deliver(call: &Call) {
+fn deliver(call: &Call, untold: &mut Vec<Untold>) {
     let Ok(file) = crate::phone::answer::queue_file(call) else {
         return;
     };
+    untold.retain(|reply| !reply.told(call, &file));
     let Ok(held) = crate::sessions::input::queue::all(&file) else {
         return;
     };
@@ -559,7 +587,7 @@ fn deliver(call: &Call) {
             let photos = crate::sessions::input::queue::photos(item);
             if photos.is_empty() {
                 let sent = crate::phone::answer::send(call, session, text, yes)?;
-                if sent["waiting"] == "hook" && row["agent"] == "claude" {
+                if sent["waiting"] == "hook" {
                     chars = sent["chars"].clone();
                 }
                 Ok(sent)
@@ -567,11 +595,13 @@ fn deliver(call: &Call) {
                 crate::phone::answer::photos::send(call, row, text, yes, &photos, id)
             }
         });
-        // Nobody waits for this answer on the phone, so the reply stays listed there with why.
-        if !chars.is_null()
-            && crate::phone::answer::taken(call, session, &chars, &since) == Some(true)
-        {
-            let _ = crate::sessions::input::queue::keep_labelled(&file, message);
+        if !chars.is_null() {
+            untold.push(Untold {
+                message: message.clone(),
+                chars,
+                since,
+                at: Instant::now(),
+            });
         }
     }
 }

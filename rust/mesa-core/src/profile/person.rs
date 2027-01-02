@@ -14,11 +14,19 @@ pub(crate) fn started_this() -> bool {
         return false;
     }
     let ps = crate::shared::process::program("/bin/ps");
-    let Some(ran) = crate::shared::process::run(&ps, &["-axo", "pid=,ppid=,args="], 5) else {
+    // Whole lines, and nothing of the caller's: COLUMNS cuts them on Linux.
+    let listed = std::process::Command::new(ps)
+        .args(["-ww", "-axo", "pid=,ppid=,args="])
+        .env_clear()
+        .stdin(std::process::Stdio::null())
+        .output();
+    let Ok(ran) = listed else {
         return false;
     };
-    let all = parse(&ran.stdout);
-    // A forwarded call runs under `mesa serve`: its caller is at the other end of the socket.
+    let listed = String::from_utf8_lossy(&ran.stdout);
+    let all = parse(&listed);
+    // A forwarded call runs under `mesa serve`: its caller is at the other end of the socket, or on
+    // the Mac that reached this machine, which says so itself (machines/link.rs).
     let peer = match crate::serve::served::peer() {
         Some(peer) => by_person(&all, peer),
         None => true,

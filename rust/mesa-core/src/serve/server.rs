@@ -99,7 +99,8 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
             follow(server, open, id, args);
             continue;
         }
-        let input = if wants == Wants::Ask {
+        let peer = (wants == Wants::Ask { person: false }).then_some(0);
+        let input = if matches!(wants, Wants::Ask { .. }) {
             let (given, server, id) = (open.stdin(&id), server.clone(), id.clone());
             Input::Ask(Box::new(move || {
                 server.write(&json!({"id": id, "stdin": true}).to_string());
@@ -111,7 +112,7 @@ pub fn answer(call: &Call) -> Option<ExitCode> {
         // One that ended keeps its stack until its handle goes.
         calls.retain(|call| !call.is_finished());
         calls.push(std::thread::spawn(move || {
-            let outcome = crate::serve::call::run(&args, None, input, limit, |_| {});
+            let outcome = crate::serve::call::run(&args, None, peer, input, limit, |_| {});
             open.done(&id);
             match outcome {
                 Some(Outcome::Reply {

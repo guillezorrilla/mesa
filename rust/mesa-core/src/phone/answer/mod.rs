@@ -251,7 +251,6 @@ fn reply(call: &Call, asked: &Value) -> Result<Value, String> {
         }
         Ok(result)
             if result["waiting"] == "hook"
-                && row["agent"] == "claude"
                 && let Some(labelled) = taken(call, id, &result["chars"], &since) =>
         {
             Ok(match labelled {
@@ -288,29 +287,36 @@ const WAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// What the phone says of words that reached Claude as a hook's.
 pub(crate) const LABELLED: &str = "Claude has this message, but marked as not from you, because Claude Code did not take it as typed. If it approves something, answer in the Terminal.";
 
+/// `took`, waited for until the phone should have its answer.
+fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> Option<bool> {
+    let started = std::time::Instant::now();
+    loop {
+        match took(call, id, chars, since) {
+            Ok(None) if started.elapsed() < WAKE_WAIT => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            seen => return seen.ok().flatten(),
+        }
+    }
+}
+
 /// Whether Claude took the `chars` a person queued for `id` at `since` or later, and if so, whether
 /// labelled as not the person's: its record says so (sessions/input/send.rs `recorded`), and a
-/// message cancelled meanwhile leaves none there.
-pub(crate) fn taken(call: &Call, id: &str, chars: &Value, since: &str) -> Option<bool> {
-    let started = std::time::Instant::now();
+/// message cancelled meanwhile leaves none there. Any person's words count when `chars` is null, and
+/// another agent's record is an error, as it never says.
+pub(crate) fn took(call: &Call, id: &str, chars: &Value, since: &str) -> Result<Option<bool>, ()> {
     let dir = crate::profile::context::path_of(call, "sessions");
-    loop {
-        let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id);
-        let events = record.as_ref().and_then(|r| r.get("events")?.as_array());
-        let took = events.into_iter().flatten().find(|e| {
-            e["type"] == "send"
-                && e["from"].is_null()
-                && e["chars"] == *chars
-                && e["at"].as_str().is_some_and(|at| at >= since)
-        });
-        if let Some(event) = took {
-            return Some(event["labelled"] == true);
-        }
-        if started.elapsed() >= WAKE_WAIT {
-            return None;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    let record = crate::sessions::record::store::get(std::path::Path::new(&dir), id);
+    let record = record.filter(|r| r.get("agent") == Some(&json!("claude")));
+    let record = record.ok_or(())?;
+    let events = record.get("events").and_then(Value::as_array);
+    let took = events.into_iter().flatten().find(|e| {
+        e["type"] == "send"
+            && e["from"].is_null()
+            && (chars.is_null() || e["chars"] == *chars)
+            && e["at"].as_str().is_some_and(|at| at >= since)
+    });
+    Ok(took.map(|event| event["labelled"] == true))
 }
 
 /// screen.ts `sessionScreen`: the window held at the phone's size (resizeSession, hold), where

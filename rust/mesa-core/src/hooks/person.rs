@@ -81,9 +81,14 @@ pub(super) fn answer(
         }
         return ExitCode::SUCCESS;
     }
-    if super::rewake::eligible(call, r)
-        && let Some((ids, text)) = queue::take(call, id)
-    {
+    if !super::rewake::takes(call, r) {
+        return ExitCode::SUCCESS;
+    }
+    // The mod asks again after a failure.
+    let Ok(next) = queue::take(call, id) else {
+        return ExitCode::FAILURE;
+    };
+    if let Some((ids, text)) = next {
         let said = json!({"ids": ids, "text": text});
         if writeln!(out, "{said}").and_then(|_| out.flush()).is_err() {
             let _ = queue::given(

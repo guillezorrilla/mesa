@@ -4,6 +4,8 @@
 import type { Hook, Register } from 'claude-code';
 
 const EVERY_MS = 250;
+/** Looks left out after one that failed, so a Mesa that cannot answer is asked once a second. */
+const REST = 4;
 
 const start: Hook<'session.start'> = async ($, e, next) => {
   const started = await next(e);
@@ -12,32 +14,42 @@ const start: Hook<'session.start'> = async ($, e, next) => {
   if (!signal) return started;
   let seen = 0;
   let busy = false;
+  let rest = 0;
+  // What became of words Mesa gave, until it knows.
+  const told: { ids: string[]; sent: boolean }[] = [];
   const mesa = async (event: string, more = {}) => {
     const payload = { hook_event_name: event, session_id: await $.session.id(), ...more };
     const ran = await $.process.run(['mesa', 'hook', 'claude', '--continues'], {
       stdin: JSON.stringify(payload),
     });
+    if (ran.exitCode !== 0) throw new Error(`mesa hook: ${ran.stderr}`);
     return ran.stdout.trim();
   };
   const look = async () => {
+    for (let given = told[0]; given; given = told[0]) {
+      await mesa('PersonGiven', given);
+      told.shift();
+    }
     const { mtimeMs } = await $.fs.stat(signal);
     if (mtimeMs === seen) return;
     for (let said = await mesa('PersonTake'); said; said = await mesa('PersonTake')) {
       const { ids, text } = JSON.parse(said);
       // It resolves once the words are in a turn, which a long tool call can hold back.
-      const sent = $.prompt.submit({ text, asUser: true, wait: false }).then(
-        (got) => !('drop' in got),
-        () => false,
+      void $.prompt.submit({ text, asUser: true, wait: false }).then(
+        (got) => told.push({ ids, sent: !('drop' in got) }),
+        () => told.push({ ids, sent: false }),
       );
-      void sent.then((ok) => mesa('PersonGiven', { ids, sent: ok })).catch(() => undefined);
     }
     seen = mtimeMs;
   };
   $.clock.every(EVERY_MS, async () => {
-    if (busy) return;
+    if (busy || rest-- > 0) return;
     busy = true;
-    // What fails is tried at the next look; past a few seconds Mesa's own hook has it.
-    await look().catch(() => undefined);
+    // What fails is tried again; past a few seconds Mesa's own hook has the words not taken yet.
+    rest = await look().then(
+      () => 0,
+      () => REST,
+    );
     busy = false;
   });
   return started;

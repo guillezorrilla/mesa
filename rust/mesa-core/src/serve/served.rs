@@ -64,11 +64,10 @@ pub fn started_iso() -> Option<String> {
     Some(crate::shared::state::iso(served()?.started?.trunc() as i64))
 }
 
-/// The process that forwarded this call, 0 when its server could not tell; `None` when none did.
+/// The process that forwarded this call, 0 when its server could not tell or its Mac did not say that
+/// a person ran it; `None` when none did.
 pub fn peer() -> Option<u32> {
-    served()
-        .filter(|s| s.forwarded)
-        .map(|s| s.peer.unwrap_or(0))
+    served().and_then(|s| s.peer.or(s.forwarded.then_some(0)))
 }
 
 /// Under the server, the call handed back (`{"here":true}`): the original's, or its caller's.
