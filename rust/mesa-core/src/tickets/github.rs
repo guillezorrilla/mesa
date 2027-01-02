@@ -626,6 +626,9 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
     if raw["created_at"].is_string() {
         out["created"] = raw["created_at"].clone();
     }
+    if raw["updated_at"].is_string() {
+        out["updated"] = raw["updated_at"].clone();
+    }
     out["description"] = json!(raw["body"].as_str().unwrap_or_default());
     let said: Vec<Value> = comments
         .iter()
