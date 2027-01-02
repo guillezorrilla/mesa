@@ -34,6 +34,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("skills", NEXT),
     ("branchPrefix", NEXT),
     ("budgetUsdPerWeek", NOW),
+    ("staleDays", NOW),
     ("showInSessions", NOW),
     ("muted", NOW),
     ("overview", NOW),
@@ -67,6 +68,7 @@ const OPTIONAL: &[&str] = &[
     "skills",
     "branchPrefix",
     "budgetUsdPerWeek",
+    "staleDays",
     "showInSessions",
     "muted",
     "overview",
@@ -78,6 +80,7 @@ const OPTIONAL: &[&str] = &[
 ];
 /// More workers at once than this is a typing mistake.
 const MAX_WORKERS: u64 = 100;
+const MAX_STALE_DAYS: u64 = 365;
 
 /// When a change of `key` applies.
 pub(crate) fn applies(key: &str) -> &'static str {
@@ -163,6 +166,19 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
+        "staleDays" => match text.parse::<u64>() {
+            Ok(0) => {
+                record.shift_remove(key);
+                return Ok(());
+            }
+            Ok(days) if days <= MAX_STALE_DAYS => json!(days),
+            _ => {
+                let message = format!(
+                    "staleDays is a whole number of days up to {MAX_STALE_DAYS}, 0 for never, not {text}"
+                );
+                return Err(Failure::usage(message));
+            }
+        },
         "advisorMode" if !crate::bots::advisor::mode::MODES.contains(&text) => {
             return Err(Failure::usage(
                 "advisorMode takes questions, plans or lead on a session advisor",
@@ -228,6 +244,7 @@ pub(crate) fn settled(mut bot: Value) -> Value {
         "skills": [],
         "branchPrefix": BRANCH_PREFIX,
         "budgetUsdPerWeek": 0,
+        "staleDays": 0,
         "showInSessions": false,
         "muted": false,
         "overview": false,

@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
+import { forgetAnswer, useAnswerDraft } from '@/features/sessions/answer/answerDraft';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
 
@@ -22,10 +23,14 @@ export function GateOptions(props: {
   const { gate, typed } = props;
   const call = useCall();
   const { acting, act } = useAct();
-  const [typing, setTyping] = useState(typed === 'open');
+  const [kept] = useAnswerDraft(gate.id);
+  // An answer typed before shows again, and the keyboard goes to the box only on the button.
+  const [pressed, setPressed] = useState(false);
+  const typing = pressed || typed === 'open' || (typed && kept !== '');
   const resolve = (option: string, ownWords?: boolean) =>
     act(async () => {
       const resolved = await call('gates.resolve', { id: gate.id, option, ownWords });
+      if (resolved.ok) forgetAnswer(gate.id);
       await props.onDone(resolved.ok ? undefined : resolved.error.message);
       return undefined;
     });
@@ -49,17 +54,18 @@ export function GateOptions(props: {
           </Button>
         ))}
         {typed && !typing && (
-          <Button size="xs" variant="ghost" onClick={() => setTyping(true)}>
+          <Button size="xs" variant="ghost" onClick={() => setPressed(true)}>
             <Pencil aria-hidden /> Type your answer
           </Button>
         )}
       </fieldset>
       {typing && (
         <AnswerField
+          to={gate.id}
           label={`Answer ${gate.question}`}
           placeholder="Type your answer"
           replyingTo={typed === 'open' ? gate.question : undefined}
-          autoFocus={typed === 'button'}
+          autoFocus={pressed}
           onAnswer={(answer) => resolve(answer, true)}
         />
       )}

@@ -1,5 +1,5 @@
 import type { ItemGroup } from '@mesa/core';
-import { ListFilter, MoreHorizontal, Search, Settings } from 'lucide-react';
+import { ListFilter, MoreHorizontal, Search, Settings, SquareCheck } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import {
   DropdownMenu,
@@ -27,6 +27,8 @@ export function PanelHeader(props: {
   /** The groups of Home to leave; none where they do not show. */
   only?: readonly ItemGroup[];
   onOnly: (only: readonly ItemGroup[]) => void;
+  /** Starts a selection of Home's items; none where there is nothing to select. */
+  onSelect?: () => void;
   onSearch: () => void;
   onSettings: () => void;
 }) {
@@ -72,6 +74,9 @@ export function PanelHeader(props: {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+        )}
+        {props.onSelect && (
+          <IconButton label="Select items" icon={SquareCheck} onClick={props.onSelect} />
         )}
         <IconButton label="Settings" icon={Settings} onClick={props.onSettings} />
         <DropdownMenu>

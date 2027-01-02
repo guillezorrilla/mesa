@@ -23,6 +23,7 @@ const wordsOf = (bot: BotDetail) => ({
   workerEffort: bot.workerEffort ?? '',
   maxWorkers: String(bot.maxWorkers),
   budgetUsdPerWeek: String(bot.budgetUsdPerWeek),
+  staleDays: String(bot.staleDays),
   skills: bot.skills.join(','),
   branchPrefix: bot.branchPrefix,
   showInSessions: String(bot.showInSessions),

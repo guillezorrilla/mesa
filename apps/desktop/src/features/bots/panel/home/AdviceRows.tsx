@@ -7,6 +7,7 @@ import { FactList } from '@/components/lists/FactList';
 import { warningOf } from '@/components/status/Toast';
 import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
+import { forgetAnswer } from '@/features/sessions/answer/answerDraft';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { AdviceSubject, askerOf } from '../../advisor/AdviceSubject';
@@ -102,13 +103,17 @@ function AdviceDetail({ id, entry, work }: { id: string; entry: Advice; work: Bo
       )}
       {its && correcting && (
         <AnswerField
+          to={`${entry.id}.correct`}
           autoFocus
           label={`Correct ${entry.id}`}
           placeholder="Say what is right"
           onAnswer={(correction) =>
             act(async () => {
               const done = await run('advisor.correct', { id: entry.id, correction });
-              if (done) setCorrecting(false);
+              if (done) {
+                forgetAnswer(`${entry.id}.correct`);
+                setCorrecting(false);
+              }
               await work.refresh();
               return done && warningOf(done);
             })

@@ -770,7 +770,7 @@ Example: `mesa bots show scout`
 
 ### `mesa bots set <name> [pairs...] [--check] [--widen]`
 
-Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), usesWorkers (true, the default: it leaves code work to workers; false: it does it itself, in a worktree of its own and never in a shared checkout), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
+Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), usesWorkers (true, the default: it leaves code work to workers; false: it does it itself, in a worktree of its own and never in a shared checkout), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), staleDays (after how many days without a change an open item is marked stale, up to 365; 0, the default, is never; only a mark), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode
 
 - `--check`: Change nothing: say when each change would apply, and which need --widen
 - `--widen`: Agree to a change that lets the bot do more without asking: Team lead, more workers, any project, or a permissionMode nearer trust than the one chosen
@@ -1359,9 +1359,11 @@ One item, by its number or id: what done means, its workers, links, gates and wh
 
 Example: `mesa bots items show 41`
 
-### `mesa bots items set <id> <key> <value>`
+### `mesa bots items set <id> <key> <value> [--unanswered]`
 
-Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops
+Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops; one with a question you have not answered is not ended without --unanswered
+
+- `--unanswered`: End it though a question of it waits on an answer
 
 Example: `mesa bots items set 41 done "The chart and the table are in metres"`
 
@@ -1385,15 +1387,22 @@ Read the pull requests that fix a bot's open findings from GitHub or Bitbucket, 
 
 Example: `mesa bots items fixes scout`
 
-### `mesa bots items close <id> [--reason <string>] [--as <string>] [--of <string>]`
+### `mesa bots items close <id> [more...] [--reason <string>] [--as <string>] [--of <string>] [--unanswered]`
 
-Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended
+Close items as done, or with --reason as not done (cancelled); --as says how a finding ended. One with a question you have not answered stays open without --unanswered. Exits 2 when one of several stayed open
 
 - `--reason <string>`: Why it is closed without being done, or what shows it recovered
 - `--as <string>`: recovered (a later check passed; needs --reason), fixed (already fixed), or discarded as not-valid, wont-fix or duplicate
 - `--of <string>`: With --as duplicate: the finding that covers it, which takes over its links and fixes
+- `--unanswered`: Close it though a question of it waits on an answer
 
 Example: `mesa bots items close 41 --reason "the chart was removed"`
+
+### `mesa bots items move <to> <id> [more...]`
+
+Move open items to planned, finding or running (its bot works on it itself). One with a worker on it stays until the worker stops. Exits 2 when one of several stayed
+
+Example: `mesa bots items move planned 41 42`
 
 ### `mesa bots items reopen <id> [--reason <string>]`
 
@@ -1417,14 +1426,21 @@ Note that a check read an open finding's source and did not see it, with no proo
 
 Example: `mesa bots items unseen 41`
 
-### `mesa bots items comment <id> <text> [--yes] [--force]`
+### `mesa bots items comment <id> <text> [--file <string>] [--yes] [--force]`
 
-Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept
+Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept. Each --file goes along as a copy it can read, a picture or any other file
 
+- `--file <string>`: The path of a file up to 5 MiB to send with it; give it again for another
 - `--yes`: Send it when the guardrail would ask first
 - `--force`: Send it past a guardrail block
 
 Example: `mesa bots items comment 41 "Use metres in the table too"`
+
+### `mesa bots items attach <id>`
+
+Keep a file for a comment to come, as the app does with one pasted: JSON on stdin, {"name": "chart.png", "data": "<base64>"}, up to 5 MiB. Gives the path for mesa bots items comment --file
+
+Example: `mesa bots items attach 41 --json < chart.json`
 
 ### `mesa bots items hand <id> [--to <string>] [--person] [--note <string>] [--yes] [--force]`
 
@@ -1444,9 +1460,9 @@ Ask the bot to check one open finding now, without waiting for its schedule; it 
 
 Example: `mesa bots items check 41`
 
-### `mesa bots items snooze <id> [--days <string>] [--off]`
+### `mesa bots items snooze <id> [more...] [--days <string>] [--off]`
 
-Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command
+Put open items aside for some days: each is back by itself then, and at once when its bot asks something. It goes on as before, and checks of a finding too. Exits 2 when one of several failed. A person's command
 
 - `--days <string>`: For how many days, 1 to 90
 - `--off`: Bring it back now

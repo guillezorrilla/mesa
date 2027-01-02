@@ -1,8 +1,9 @@
-import { Archive, ChevronDown, FileText, Quote, Trash2, X } from 'lucide-react';
+import { Archive, ChevronDown, Quote, Trash2, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { FileChips } from './FileChips';
 import type { useDraft } from './useDraft';
 
 export function DraftChips({ state }: { state: ReturnType<typeof useDraft> }) {
@@ -28,20 +29,10 @@ export function DraftChips({ state }: { state: ReturnType<typeof useDraft> }) {
           <IconButton icon={X} label="Remove quote" onClick={() => update({ quote: undefined })} />
         </div>
       )}
-      {files.map((file) => (
-        <span
-          key={file.path}
-          className="inline-flex max-w-full items-center gap-1 rounded-lg bg-background pl-2"
-        >
-          <FileText aria-hidden className="size-3" />
-          <span className="truncate">{file.name}</span>
-          <IconButton
-            label={`Remove ${file.name}`}
-            icon={X}
-            onClick={() => update({ files: files.filter((f) => f !== file) })}
-          />
-        </span>
-      ))}
+      <FileChips
+        files={files}
+        onRemove={(file) => update({ files: files.filter((f) => f !== file) })}
+      />
       {pastes.map(({ token, body }) => (
         <Button
           type="button"

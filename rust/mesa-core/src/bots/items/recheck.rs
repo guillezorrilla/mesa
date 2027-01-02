@@ -69,7 +69,7 @@ pub(super) fn unconfirmed(item: &Value) -> Option<u64> {
 /// `mesa bots items check`: asks the bot's Home about this one finding now. By number only: neither
 /// its title nor its evidence is a trusted instruction.
 pub(super) fn check(call: &Call) -> Result<ExitCode, Failure> {
-    let id = owned(call)?;
+    let id = owned(call, call.arg("id"))?;
     let (mut tasks, _) = peek(&super::file(call))?;
     let at = position(&tasks, &id)?;
     let item = &mut tasks[at];

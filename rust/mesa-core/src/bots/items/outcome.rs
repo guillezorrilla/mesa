@@ -37,6 +37,23 @@ fn discarded(item: &Value) -> bool {
         .is_some_and(|(_, state, _)| *state == "cancelled")
 }
 
+/// Refuses to close `item` over a question in `gates` the person has not answered, unless they say so.
+pub(super) fn answered(item: &Value, gates: &[Value], call: &Call) -> Result<(), Failure> {
+    let open = |g: &&Value| g["task"] == item["id"] && g.get("resolvedAt").is_none();
+    match gates.iter().find(open) {
+        Some(gate) if !call.values.given("unanswered") => {
+            let asks = activity::line(&gate["question"]);
+            let mut why = format!("{} waits on your answer: {asks}", label(item));
+            // Of several, the reasons are a list for the person.
+            if call.rest("more").is_empty() {
+                why.push_str(" Answer it (mesa gates), or close it all the same with --unanswered");
+            }
+            Err(Failure::usage(why))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// `mesa bots items close`.
 pub(super) fn end(item: &mut Value, call: &Call) -> Result<(), Failure> {
     if !is_live(item) {
@@ -97,6 +114,7 @@ pub(crate) fn forget(item: &mut Value) {
             "confirmed",
             "unseen",
             "snoozedUntil",
+            "snoozedAt",
         ] {
             item.shift_remove(key);
         }
@@ -114,7 +132,7 @@ pub(super) fn reopen(call: &Call) -> Result<ExitCode, Failure> {
             "say what came back: --reason \"<the new evidence>\"",
         ));
     }
-    let id = super::owned(call)?;
+    let id = super::owned(call, call.arg("id"))?;
     crate::tasks::commands::change(call, &super::file(call), |mut tasks, gates| {
         let at = position(&tasks, &id)?;
         if !is_closed(&tasks[at]) {

@@ -4,6 +4,7 @@
 pub(crate) mod group;
 pub(crate) mod home;
 
+use std::collections::HashMap;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -35,6 +36,8 @@ pub(crate) struct View {
     board: Vec<Value>,
     /// What the bots wait for that holds an item up (bots/waits).
     waits: Vec<Value>,
+    /// After how many days without a change each bot's items are stale, by their graph.
+    stale: HashMap<String, i64>,
 }
 
 impl View {
@@ -64,7 +67,15 @@ impl View {
             Some(Err(message)) => return Err(Failure::new("invalid_config", message)),
             None => return Err(crate::profile::fresh::unread(file)),
         };
+        let bots = store::list(call)?;
+        let stale = bots.iter().filter_map(|bot| {
+            Some((
+                items::graph(bot),
+                bot["staleDays"].as_i64().filter(|n| *n > 0)?,
+            ))
+        });
         Ok(View {
+            stale: stale.collect(),
             tasks,
             gates,
             reports,
@@ -132,16 +143,39 @@ impl View {
         let needs = self.needs(item);
         let group = match item["state"].as_str() {
             _ if is_closed(item) => "closed",
-            _ if !needs.is_empty() => "needsYou",
+            _ if !needs.is_empty() && aside(item, &needs).is_none() => "needsYou",
             Some("running" | "queued") => "inProgress",
+            // One put aside with its gate open.
+            Some("blocked") if item["worker"].is_string() => "inProgress",
             _ if item["itemKind"] == "finding" => "findings",
             _ => "planned",
         };
         (group, needs)
     }
 
+    /// For how many days nothing changed on `item`, when its bot marks those stale: not one that
+    /// waits on something, is put aside, or is worked on.
+    fn stale(&self, item: &Value, row: &Value) -> Option<i64> {
+        let after = self.stale.get(item["graph"].as_str()?)?;
+        let held = ["snoozedUntil", "waiting"]
+            .iter()
+            .any(|key| row.get(key).is_some());
+        let works = self
+            .session(&item["worker"])
+            .is_some_and(|r| r["lastState"]["state"] == "working");
+        let quiet = matches!(
+            row["group"].as_str(),
+            Some("inProgress" | "findings" | "planned")
+        );
+        if !quiet || held || works || row["fix"]["state"] == "open" {
+            return None;
+        }
+        items::stale::days(item, *after)
+    }
+
     fn row(&self, item: &Value) -> Value {
         let (group, needs) = self.group(item);
+        let until = aside(item, &needs).map(str::to_owned);
         let mut row = json!({"id": item["id"], "number": item["number"], "title": item["title"],
             "group": group, "state": item["state"], "doneMeans": item["doneMeans"],
             "deps": item["deps"], "links": item.get("links").unwrap_or(&json!([])),
@@ -184,12 +218,26 @@ impl View {
             if let Some(missed) = items::recheck::unconfirmed(item) {
                 row["unconfirmed"] = json!(missed);
             }
-            if let Some(until) = items::snooze::until(item) {
-                row["snoozedUntil"] = json!(until);
-            }
+        }
+        if let Some(until) = until {
+            row["snoozedUntil"] = json!(until);
+        }
+        if let Some(days) = self.stale(item, &row) {
+            row["stale"] = json!(days);
         }
         row
     }
+}
+
+/// Until when the person put `item` aside: a prompt its worker waits on, or a question it asked since,
+/// brings it back meanwhile, as an ask its activity has does for good (tasks/activity.rs).
+fn aside<'a>(item: &'a Value, needs: &[Value]) -> Option<&'a str> {
+    let asks = |need: &Value| match need["kind"].as_str() {
+        Some("prompt") => true,
+        Some("question") => items::snooze::asked_since(item, &need["question"]),
+        _ => false,
+    };
+    items::snooze::until(item).filter(|_| !needs.iter().any(asks))
 }
 
 fn closed_at(item: &Value) -> Value {
@@ -218,6 +266,9 @@ fn line(row: &Value) -> String {
     }
     if let Some(until) = row["snoozedUntil"].as_str() {
         line.push_str(&format!("  (snoozed until {until})"));
+    }
+    if let Some(days) = row["stale"].as_i64() {
+        line.push_str(&format!("  (stale: no change for {days} days)"));
     }
     if let Some(missed) = row["unconfirmed"].as_u64() {
         line.push_str(&format!("  (not seen by the last {missed} checks)"));
@@ -253,8 +304,11 @@ pub(crate) fn glance(view: &View, bot: &Value, others: usize) -> (Value, Vec<Val
         if needs.iter().all(|need| need["kind"] == "prompt") {
             continue;
         }
-        count += 1;
-        sessions.extend(item["worker"].as_str());
+        // What one put aside asks is no thing of its own either.
+        if aside(item, &needs).is_none() {
+            count += 1;
+            sessions.extend(item["worker"].as_str());
+        }
         asked.extend(
             needs
                 .iter()

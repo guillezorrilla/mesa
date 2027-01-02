@@ -94,6 +94,7 @@ test('its question is pinned below and says what is replied to; its state is mov
   expect(asked('gates resolve')[0]).toEqual(expect.arrayContaining(['g-1', 'Only on iOS']));
   await click(named('State: Needs you'));
   await click(button('Cancelled', document.querySelector('[role="menu"]') ?? document));
+  await click(document.querySelector<HTMLElement>('[data-testid="close-all"]') ?? undefined);
   expect(asked('bots items set')[0]).toEqual(expect.arrayContaining(['cancelled']));
 });
 

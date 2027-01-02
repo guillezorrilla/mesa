@@ -21,6 +21,8 @@ export const PROJECT = [
   ['Go to file', FIXED_SHORTCUTS.goToFile],
   ['Filter the file tree', FIXED_SHORTCUTS.filterFiles],
   ["Find an item in a bot's panel", FIXED_SHORTCUTS.findItem],
+  ["Previous item in a bot's list", FIXED_SHORTCUTS.previousItem],
+  ["Next item in a bot's list", FIXED_SHORTCUTS.nextItem],
   ['Find in files', FIXED_SHORTCUTS.findInFiles],
   ['Start session from the goal box', FIXED_SHORTCUTS.startSession],
 ] as const;

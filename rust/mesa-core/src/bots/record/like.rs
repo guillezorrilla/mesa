@@ -27,6 +27,7 @@ const SETTINGS: &[&str] = &[
     "skills",
     "branchPrefix",
     "budgetUsdPerWeek",
+    "staleDays",
     "showInSessions",
     "muted",
     "advisor",

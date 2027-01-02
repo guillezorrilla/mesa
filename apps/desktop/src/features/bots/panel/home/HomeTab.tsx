@@ -6,6 +6,7 @@ import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { useScheduler } from '@/features/automations/scheduler/useScheduler';
 import { useNow } from '@/lib/time/useNow';
+import { ItemOrderContext } from '../../activity/openItem';
 import { BotScheduler } from '../../BotScheduler';
 import { atWork, botActivity, saysNow } from '../../botActivity';
 import type { OpenRun } from '../ChatsTab';
@@ -16,6 +17,7 @@ import type { BotWork } from '../useBotWork';
 import { AdviceRows } from './AdviceRows';
 import { AutomationLines } from './AutomationLines';
 import { ClosedItems } from './ClosedItems';
+import { homeItems, homeOrder } from './homeItems';
 import { ItemRow } from './ItemRow';
 import { NeedsYou } from './needs/NeedsYou';
 import { SuggestionRows } from './SuggestionRows';
@@ -25,7 +27,7 @@ import { WorkingRow } from './WorkingRow';
 
 /** How many recent sessions show before the rest is asked for. */
 const RECENT = 5;
-/** The findings put aside, out of sight until they are asked for. */
+/** The items put aside, out of sight until they are asked for. */
 const SNOOZED = 'Snoozed';
 
 /**
@@ -55,13 +57,14 @@ export function HomeTab(props: {
     now,
   );
   const active = [...(home ? [home] : []), ...chats, ...workers, ...threads].filter(atWork);
-  const inProgress = items?.inProgress ?? [];
+  const shownItems = homeItems(work, only);
+  const { inProgress, findings, planned, snoozed } = shownItems;
   // An item running with no worker is done in the chat it came from, the Home but for a separate one.
   const on = ({ worker, state, chat }: BotItem) => {
     const own = state === 'running' ? (chat?.session ?? home?.id) : undefined;
     return active.find(({ id }) => id === (worker ?? own));
   };
-  const shown = inProgress.map(on);
+  const shown = (items?.inProgress ?? []).map(on);
   // A bot may start work without adding an item for it.
   const working = active.filter((row) => !shown.includes(row));
   const rows = (list: readonly BotItem[]) => (
@@ -137,9 +140,7 @@ export function HomeTab(props: {
         ))}
       </ul>,
     ]);
-  const findings = items?.findings?.filter(({ snoozedUntil }) => !snoozedUntil) ?? [];
-  const snoozed = items?.findings?.filter(({ snoozedUntil }) => snoozedUntil) ?? [];
-  if (findings.length && shows('findings'))
+  if (findings.length)
     groups.push([
       'Findings',
       <div key="findings">
@@ -147,8 +148,8 @@ export function HomeTab(props: {
         {rows(findings)}
       </div>,
     ]);
-  if (snoozed.length && shows('findings')) groups.push([SNOOZED, rows(snoozed)]);
-  if (items?.planned.length && shows('planned')) groups.push(['Planned', rows(items.planned)]);
+  if (planned.length) groups.push(['Planned', rows(planned)]);
+  if (snoozed.length) groups.push([SNOOZED, rows(snoozed)]);
   if (items?.closedCount && shows('closed'))
     groups.push(['Closed', <ClosedItems key="c" items={items} />]);
   return (
@@ -167,11 +168,13 @@ export function HomeTab(props: {
         />
       )}
       {!items && !work.failed && <Muted>Loading its work...</Muted>}
-      {groups.map(([name, children]) => (
-        <FoldGroup key={name} name={name} folded={name === SNOOZED}>
-          {children}
-        </FoldGroup>
-      ))}
+      <ItemOrderContext value={homeOrder(shownItems)}>
+        {groups.map(([name, children]) => (
+          <FoldGroup key={name} name={name} folded={name === SNOOZED}>
+            {children}
+          </FoldGroup>
+        ))}
+      </ItemOrderContext>
       {items && !groups.length && (
         <Muted>
           {only.length

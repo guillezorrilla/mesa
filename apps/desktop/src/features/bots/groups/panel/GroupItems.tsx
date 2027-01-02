@@ -1,6 +1,7 @@
 import type { GroupItem } from '@mesa/core';
 import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
+import { ItemOrderContext } from '../../activity/openItem';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { saysNow } from '../../botActivity';
 import { botLabel } from '../../botName';
@@ -35,7 +36,7 @@ export function GroupItems({ items, bots }: { items: readonly GroupItem[]; bots:
     );
   };
   return (
-    <>
+    <ItemOrderContext value={[...open, ...closed].map(({ id }) => id)}>
       {open.length > 0 && (
         <FoldGroup name="Work items" count={open.length}>
           <ul>{open.map(row)}</ul>
@@ -46,6 +47,6 @@ export function GroupItems({ items, bots }: { items: readonly GroupItem[]; bots:
           <CappedList items={closed} cap={CLOSED} noun="closed items" render={row} />
         </FoldGroup>
       )}
-    </>
+    </ItemOrderContext>
   );
 }

@@ -6,6 +6,7 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
+import { ItemOrderContext } from '../activity/openItem';
 import { ItemRow } from './home/ItemRow';
 import { HOME_GROUPS } from './homeGroups';
 
@@ -53,16 +54,18 @@ function Found({ name, search }: { name: string; search: string }) {
   if (!data) return <Muted>{error?.message ?? 'Searching...'}</Muted>;
   if (!groups.length) return <Muted>No item has those words.</Muted>;
   return (
-    <div className="space-y-4">
-      {groups.map(([group, label]) => (
-        <FoldGroup key={group} name={label}>
-          <ul>
-            {data[group].map((item) => (
-              <ItemRow key={item.id} item={item} />
-            ))}
-          </ul>
-        </FoldGroup>
-      ))}
-    </div>
+    <ItemOrderContext value={groups.flatMap(([group]) => data[group].map(({ id }) => id))}>
+      <div className="space-y-4">
+        {groups.map(([group, label]) => (
+          <FoldGroup key={group} name={label}>
+            <ul>
+              {data[group].map((item) => (
+                <ItemRow key={item.id} item={item} />
+              ))}
+            </ul>
+          </FoldGroup>
+        ))}
+      </div>
+    </ItemOrderContext>
   );
 }

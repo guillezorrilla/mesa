@@ -14,6 +14,7 @@ export const testBot = (name: string, extra: Partial<Bot> = {}): Bot => ({
   skills: [],
   branchPrefix: 'bot/',
   budgetUsdPerWeek: 0,
+  staleDays: 0,
   showInSessions: false,
   muted: false,
   overview: false,

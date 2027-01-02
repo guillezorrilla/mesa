@@ -24,6 +24,7 @@ pub(crate) mod pins;
 pub(crate) mod projects;
 pub mod proposals;
 pub mod record;
+pub(crate) mod several;
 pub mod store;
 pub mod suggest;
 pub(crate) mod team;

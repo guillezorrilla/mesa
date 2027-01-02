@@ -144,16 +144,21 @@ pub(crate) fn read_image(path: &str) -> Result<(Vec<u8>, &'static str), Failure>
     if bytes.len() as u64 > MAX_IMAGE_BYTES {
         return Err(over());
     }
-    let mime = if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
-        "image/png"
-    } else if bytes.starts_with(&[255, 216, 255]) {
-        "image/jpeg"
-    } else if bytes.get(..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        "image/webp"
-    } else {
-        return Err(usage("choose a PNG, JPEG, or WebP image"));
-    };
+    let mime = mime(&bytes).ok_or_else(|| usage("choose a PNG, JPEG, or WebP image"))?;
     Ok((bytes, mime))
+}
+
+/// The type of the image `bytes` are; none when they are no PNG, JPEG or WebP.
+pub(super) fn mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+        Some("image/png")
+    } else if bytes.starts_with(&[255, 216, 255]) {
+        Some("image/jpeg")
+    } else if bytes.get(..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    }
 }
 
 /// readImage's catch: a missing or unreadable image in its words, anything else rethrown.

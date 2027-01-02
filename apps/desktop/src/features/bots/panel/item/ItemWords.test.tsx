@@ -92,3 +92,64 @@ test('an item is handed to another bot or to the person, and says what its worke
   );
   expect(asked('bots items hand')[0]).toEqual(expect.arrayContaining(['--to=reef', 't-41']));
 });
+
+const waits = (gate: string, question: string) => {
+  const asking = { id: gate, task: 't-41', question, options: ['yes', 'no'], at: '' };
+  return testItem(41, 'Pay button', {
+    group: 'needsYou',
+    needs: [{ kind: 'gate', gate: asking }],
+  } as Partial<BotItem>);
+};
+
+test('a comment not sent is kept for its item, and the keys go through the list', async () => {
+  const both = [planned, testItem(42, 'Tide chart')];
+  await show(
+    { items: both },
+    {
+      'bots items show': (args) =>
+        envelope(detail(both.find(({ id }) => args.includes(id)) ?? planned)),
+    },
+  );
+  const box = () => named('Comment') as HTMLTextAreaElement;
+  await click(button('#41', group('Planned') ?? document));
+  await fill(box(), 'Use metres');
+  await press(named('Item') ?? document.body, 'ArrowDown', { metaKey: true, altKey: true });
+  expect(named('Item')?.textContent).toContain('2 / 2');
+  expect(box().value).toBe('');
+  await click(button('Back to Scout'));
+  await click(button('#41', group('Planned') ?? document));
+  expect(box().value).toBe('Use metres');
+});
+
+test('an item that asks something ends from its state only once the person says so', async () => {
+  const item = waits('g1', 'Metres?');
+  const { asked } = await show(
+    { items: [item] },
+    {
+      'bots items show': () => envelope(detail(item)),
+      'bots items set': () => envelope(item),
+    },
+  );
+  await click(button('Pay button', group('Needs you') ?? document));
+  await click(named('State: Needs you'));
+  await click(button('Done', document.querySelector('[role="menu"]') ?? document));
+  expect(asked('bots items set')).toHaveLength(0);
+  await click(document.querySelector<HTMLElement>('[data-testid="close-all"]') ?? undefined);
+  expect(asked('bots items set')[0]).toEqual(expect.arrayContaining(['--unanswered', 'succeeded']));
+});
+
+test('an answer not sent is kept for its question, and never goes to another', async () => {
+  const answer = () =>
+    named('Item')?.querySelector<HTMLInputElement>('input, textarea') as HTMLInputElement;
+  const open = async (item: BotItem) => {
+    document.body.innerHTML = '';
+    await show({ items: [item] }, { 'bots items show': () => envelope(detail(item)) });
+    await click(button('Pay button', group('Needs you') ?? document));
+  };
+  await open(waits('g1', 'Metres?'));
+  await fill(answer(), 'In feet too');
+  await open(waits('g2', 'Which colour?'));
+  expect(answer().value).toBe('');
+  await open(waits('g1', 'Metres?'));
+  expect(answer().value).toBe('In feet too');
+});

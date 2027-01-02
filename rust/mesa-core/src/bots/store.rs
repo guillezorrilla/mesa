@@ -48,6 +48,8 @@ fn schema() -> S {
         ("appsAt", opt(Time)),
         ("branchPrefix", opt(line())),
         ("budgetUsdPerWeek", opt(num(0.0, f64::MAX))),
+        // After how many days without a change its items say so (bots/items/stale.rs).
+        ("staleDays", opt(int(1.0, 365.0))),
         ("showInSessions", opt(Bool)),
         // Its place among the pinned ones (bots/pins.rs).
         ("pin", opt(PosInt)),

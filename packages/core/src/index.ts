@@ -55,6 +55,7 @@ export type {
   ItemGroup,
   ItemHanded,
   ItemNeed,
+  ItemsChanged,
 } from './bots/items.js';
 export type { BotLook, LookEvery, LookSuggestion } from './bots/look.js';
 export type {

@@ -2,9 +2,15 @@ import { Send } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAnswerDraft } from './answerDraft';
 
-/** A typed answer and its Send, which waits for `onAnswer`. */
+/**
+ * A typed answer and its Send, which waits for `onAnswer`. What is typed is kept for the question
+ * `to` until the caller forgets it (forgetAnswer), once the answer is taken.
+ */
 export function AnswerField(props: {
+  /** The id of what it answers. */
+  to: string;
   /** The box's accessible name. */
   label: string;
   placeholder?: string;
@@ -13,7 +19,7 @@ export function AnswerField(props: {
   autoFocus?: boolean;
   onAnswer: (answer: string) => Promise<unknown>;
 }) {
-  const [answer, setAnswer] = useState('');
+  const [answer, setAnswer] = useAnswerDraft(props.to);
   const [sending, setSending] = useState(false);
   const form = (
     <form

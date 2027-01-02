@@ -1237,7 +1237,7 @@
     },
     {
       "name": "bots set",
-      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), usesWorkers (true, the default: it leaves code work to workers; false: it does it itself, in a worktree of its own and never in a shared checkout), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
+      "summary": "Change a bot: name, avatar (an id of mesa bots avatars), purpose, project (its main one, where its chat runs), otherProjects (the others it works on, comma-separated), onlyProjects (true: Mesa refuses it a worker, a rule or a ticket change in any other project, and keeps its vault searches in its own; its agent can still read other folders on this Mac), agent, model, effort, permissionMode (ask, read, edits, trust), usesWorkers (true, the default: it leaves code work to workers; false: it does it itself, in a worktree of its own and never in a shared checkout), workerModel, workerEffort, maxWorkers (0 is no limit), skills (comma-separated), branchPrefix, budgetUsdPerWeek (past it its Heartbeat, check-ins, monitors and other scheduled rules are skipped; 0 is none), staleDays (after how many days without a change an open item is marked stale, up to 365; 0, the default, is never; only a mark), showInSessions, muted (true: its notices stay unread in the Inbox with no banner, sound or phone push), asks and asks.<jira, github, clickup, linear or bitbucket> (on or off: whether the label bot:<name>, or a comment that starts with @mesa <name>, on a followed ticket or an open pull request asks it), askers (who may ask it there beside you, comma-separated: a login, an email or an account id, as github:pebble for one place only; clickup:tags takes every tag in ClickUp, which does not say who tagged), advisor (the advisor its sessions ask and check with), advisorChecks (plan, pull-request or both, the default), advisorMode (questions, plans or lead on a session advisor), advisorLines (makes it an advisor: the most changed lines it signs off by itself), advises (of an advisor, the projects it advises by itself: this, its own project; all; or projects comma-separated; a project's own advisor comes first); several at once, all or none. An empty value clears one. Says whether each applies now or from its next Home session, and which sessions keep their permission mode",
       "args": [
         "name",
         "pairs..."
@@ -2439,12 +2439,18 @@
     },
     {
       "name": "bots items set",
-      "summary": "Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops",
+      "summary": "Change an item's title, done (what done means), next (suggested step), kind (finding or planned) or state: pending (planned again), running (its bot works on it itself), succeeded, failed or cancelled. One with a worker on it keeps its state until the worker stops; one with a question you have not answered is not ended without --unanswered",
       "args": [
         "id",
         "key",
         "value"
       ],
+      "flags": {
+        "unanswered": {
+          "type": "boolean",
+          "description": "End it though a question of it waits on an answer"
+        }
+      },
       "example": "mesa bots items set 41 done \"The chart and the table are in metres\""
     },
     {
@@ -2481,9 +2487,10 @@
     },
     {
       "name": "bots items close",
-      "summary": "Close an item as done, or with --reason as not done (cancelled); --as says how a finding ended",
+      "summary": "Close items as done, or with --reason as not done (cancelled); --as says how a finding ended. One with a question you have not answered stays open without --unanswered. Exits 2 when one of several stayed open",
       "args": [
-        "id"
+        "id",
+        "more..."
       ],
       "flags": {
         "reason": {
@@ -2497,9 +2504,23 @@
         "of": {
           "type": "string",
           "description": "With --as duplicate: the finding that covers it, which takes over its links and fixes"
+        },
+        "unanswered": {
+          "type": "boolean",
+          "description": "Close it though a question of it waits on an answer"
         }
       },
       "example": "mesa bots items close 41 --reason \"the chart was removed\""
+    },
+    {
+      "name": "bots items move",
+      "summary": "Move open items to planned, finding or running (its bot works on it itself). One with a worker on it stays until the worker stops. Exits 2 when one of several stayed",
+      "args": [
+        "to",
+        "id",
+        "more..."
+      ],
+      "example": "mesa bots items move planned 41 42"
     },
     {
       "name": "bots items reopen",
@@ -2540,12 +2561,17 @@
     },
     {
       "name": "bots items comment",
-      "summary": "Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept",
+      "summary": "Say something on an open item, kept in its activity. Yours answers what the item asks, or else wakes its bot with it in the chat the item belongs to; a paused bot gets it on resume. A session's own is only kept. Each --file goes along as a copy it can read, a picture or any other file",
       "args": [
         "id",
         "text"
       ],
       "flags": {
+        "file": {
+          "type": "string",
+          "multiple": true,
+          "description": "The path of a file up to 5 MiB to send with it; give it again for another"
+        },
         "yes": {
           "type": "boolean",
           "description": "Send it when the guardrail would ask first"
@@ -2556,6 +2582,14 @@
         }
       },
       "example": "mesa bots items comment 41 \"Use metres in the table too\""
+    },
+    {
+      "name": "bots items attach",
+      "summary": "Keep a file for a comment to come, as the app does with one pasted: JSON on stdin, {\"name\": \"chart.png\", \"data\": \"<base64>\"}, up to 5 MiB. Gives the path for mesa bots items comment --file",
+      "args": [
+        "id"
+      ],
+      "example": "mesa bots items attach 41 --json < chart.json"
     },
     {
       "name": "bots items hand",
@@ -2597,9 +2631,10 @@
     },
     {
       "name": "bots items snooze",
-      "summary": "Put an open finding aside for some days, after which it is back by itself; checks go on. A person's command",
+      "summary": "Put open items aside for some days: each is back by itself then, and at once when its bot asks something. It goes on as before, and checks of a finding too. Exits 2 when one of several failed. A person's command",
       "args": [
-        "id"
+        "id",
+        "more..."
       ],
       "flags": {
         "days": {

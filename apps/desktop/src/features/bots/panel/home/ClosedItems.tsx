@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { ItemOrderContext, useItemOrder } from '../../activity/openItem';
+import { NEWEST } from './homeItems';
 import { ItemRow } from './ItemRow';
-
-/** How many closed items show before the rest is asked for. */
-const NEWEST = 3;
 
 /** The newest closed items, and the older ones once asked for. */
 export function ClosedItems({ items }: { items: BotItems }) {
@@ -37,11 +36,16 @@ export function ClosedItems({ items }: { items: BotItems }) {
 function AllClosed({ items }: { items: BotItems }) {
   const { data, refresh } = useCommand('bots.items', { name: items.bot, all: true });
   useSessionEvents(() => void refresh());
+  const { closed } = data ?? items;
+  // The newest are in Home's order already.
+  const order = [...new Set([...useItemOrder(), ...closed.map(({ id }) => id)])];
   return (
-    <ul>
-      {(data ?? items).closed.map((item) => (
-        <ItemRow key={item.id} item={item} />
-      ))}
-    </ul>
+    <ItemOrderContext value={order}>
+      <ul>
+        {closed.map((item) => (
+          <ItemRow key={item.id} item={item} />
+        ))}
+      </ul>
+    </ItemOrderContext>
   );
 }
