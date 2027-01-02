@@ -265,8 +265,13 @@ impl Runs {
     }
 
     pub(crate) fn last_run(&self, of: impl Fn(&Value) -> bool) -> Option<&Value> {
-        let mut runs = self.ledger["runs"].as_array().into_iter().flatten().rev();
-        runs.find(|r| of(&r["rule"]) && r["status"] != "queued" && r["status"] != "pending")
+        self.past(of).next()
+    }
+
+    /// The runs of the rule `of` finds, the newest first, those still to run left out.
+    pub(crate) fn past(&self, of: impl Fn(&Value) -> bool) -> impl Iterator<Item = &Value> {
+        let runs = self.ledger["runs"].as_array().into_iter().flatten().rev();
+        runs.filter(move |r| of(&r["rule"]) && r["status"] != "queued" && r["status"] != "pending")
     }
 
     pub(crate) fn went(run: &Value) -> Value {

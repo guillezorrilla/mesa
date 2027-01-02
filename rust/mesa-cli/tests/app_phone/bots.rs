@@ -8,23 +8,23 @@ use crate::common::bots::{chat, done, hook, inside, mesa, once, with_claude};
 use crate::common::phone::Phone;
 
 /// A key as the phone makes one for each send.
-fn key(name: &str) -> String {
+pub(super) fn key(name: &str) -> String {
     format!("{name:-<16}")
 }
 
-fn bot(phone: &mut Phone) -> Value {
+pub(super) fn bot(phone: &mut Phone) -> Value {
     let said = phone.call(json!({"method": "bots"}));
     assert_eq!(said["acts"], true);
     said["bots"][0].clone()
 }
 
 /// The result of a call that must work.
-fn result(reply: Value) -> Value {
+pub(super) fn result(reply: Value) -> Value {
     assert!(reply["error"].is_null(), "{reply}");
     reply["result"].clone()
 }
 
-fn error(reply: Value) -> String {
+pub(super) fn error(reply: Value) -> String {
     let error = reply["error"].as_str();
     error.unwrap_or_else(|| panic!("{reply}")).to_owned()
 }

@@ -157,6 +157,12 @@ test('a bot from an older Mac still reads, and its new calls are only for a Mac 
   expect(phoneCall.parse(start)).toEqual(start);
   expect(phoneCall.safeParse({ ...start, key: 'short' }).success).toBe(false);
   expect(phoneCall.safeParse({ ...start, text: '' }).success).toBe(false);
+  // One that takes those of a Schedule, a memory and a group says so with its groups.
+  expect(callResults.bots.parse({ ...older, acts: true, groups: [] }).groups).toEqual([]);
+  const post = { method: 'bot-group-post', id: 'g1', text: 'Hi', to: 'scout', key: start.key };
+  expect(phoneCall.parse(post)).toEqual(post);
+  expect(phoneCall.safeParse({ ...post, text: 'x'.repeat(8_001) }).success).toBe(false);
+  expect(phoneCall.safeParse({ ...post, key: undefined }).success).toBe(false);
 });
 
 test('every phone call has its own method name, as each family adds its calls to one union', () => {

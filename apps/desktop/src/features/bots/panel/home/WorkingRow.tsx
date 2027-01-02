@@ -1,8 +1,7 @@
-import { crewTitle, reportedState } from '@mesa/core/browser';
+import { checkWords, crewTitle, inTrouble, reportedState } from '@mesa/core/browser';
 import { AgoTime } from '@/components/figures/AgoTime';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { atWork, lastWords, saysNow } from '../../botActivity';
-import { checkWords, inTrouble } from '../../checkResult';
 import { type BotSession, useBotsContext } from '../../useBots';
 import type { OpenRun } from '../ChatsTab';
 import { HomeRow } from './HomeRow';

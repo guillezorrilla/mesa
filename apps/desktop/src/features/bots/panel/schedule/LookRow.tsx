@@ -1,4 +1,5 @@
 import type { Bot, BotLook, LookEvery } from '@mesa/core';
+import { lookRuns, lookWhen } from '@mesa/core/browser';
 import { ScanEye } from 'lucide-react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -11,7 +12,6 @@ import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useChange } from '@/lib/calls/useChange';
 import { SavedInput } from '../settings/SavedInput';
 import { useBotLook } from '../useBotLook';
-import { lookRuns, lookWhen } from './lookWords';
 import { WakeRow } from './WakeRow';
 
 const EVERY: readonly [LookEvery, string][] = [

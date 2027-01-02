@@ -1,4 +1,5 @@
 import type { BotMemory } from '@mesa/core';
+import { lineDay } from '@mesa/core/browser';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/controls/IconButton';
@@ -6,7 +7,6 @@ import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { Input } from '@/components/ui/input';
 import { MemoryRow } from './MemoryRow';
-import { lineDay } from './memoryWords';
 import type { Memory, ShownLine } from './useBotMemory';
 
 /** What the longest line may be (rust/mesa-core/src/bots/note/memory.rs). */

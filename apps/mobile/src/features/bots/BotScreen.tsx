@@ -1,6 +1,8 @@
 import { botLabel, type PhoneBot } from '@mesa/core/phone';
 import { router, Stack } from 'expo-router';
 import Bot from 'lucide-react-native/icons/bot';
+import Brain from 'lucide-react-native/icons/brain';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
 import MessageCircle from 'lucide-react-native/icons/message-circle';
 import { View } from 'react-native';
 import { BusyScreen } from '@/components/BusyScreen';
@@ -8,6 +10,7 @@ import { CardGroup } from '@/components/CardGroup';
 import { ErrorNote } from '@/components/ErrorNote';
 import { GroupHeader } from '@/components/GroupHeader';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
+import { LinkRow } from '@/components/LinkRow';
 import { Screen } from '@/components/Screen';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -97,6 +100,29 @@ function ChatBar({
   );
 }
 
+/** Where its schedule, and its purpose with its memory, are read. */
+function Pages({ bot, mac }: { bot: PhoneBot; mac: string }) {
+  const params = { bot: bot.id, name: bot.name, mac };
+  return (
+    <View className="mx-3 gap-2 pt-4">
+      <LinkRow
+        icon={CalendarClock}
+        title="Schedule"
+        line={
+          bot.paused ? 'Waits until you resume it.' : 'When it works by itself, and how that went.'
+        }
+        onPress={() => router.push({ pathname: '/agents/bots/schedule/[bot]', params })}
+      />
+      <LinkRow
+        icon={Brain}
+        title="Purpose and memory"
+        line="What it is for, and what it knows."
+        onPress={() => router.push({ pathname: '/agents/bots/memory/[bot]', params })}
+      />
+    </View>
+  );
+}
+
 /** Home stays on its own Mac, including after a gate or Chat returns. */
 export function BotScreen({ id, mac }: { id: string; mac: string }) {
   const { bots, macs } = useAgentsContext();
@@ -136,6 +162,12 @@ export function BotScreen({ id, mac }: { id: string; mac: string }) {
         <Items items={bot.needs} mac={mac} waiting />
         <Items items={bot.inProgress} mac={mac} />
         {acts ? <BotChats bot={id} mac={mac} /> : null}
+        {answer?.result?.groups ? <Pages bot={bot} mac={mac} /> : null}
+        {acts && !answer?.result?.groups ? (
+          <Text variant="muted" className="px-4 pt-4">
+            Update Mesa on {place.name} to see its schedule and memory here.
+          </Text>
+        ) : null}
       </Screen>
     </KeyboardScreen>
   );

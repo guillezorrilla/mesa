@@ -148,6 +148,19 @@ const CALLS: &[(&str, Fields)] = &[
         "bot-pause",
         &[("bot", ANY, false), ("paused", F::Bool, false)],
     ),
+    ("bot-schedule", &[("bot", ANY, false)]),
+    ("bot-memory", &[("bot", ANY, false)]),
+    ("bot-group", ID),
+    (
+        "bot-group-post",
+        &[
+            ("id", ANY, false),
+            ("text", F::Str(1, 8000), false),
+            ("to", F::Str(1, 400), true),
+            ("key", KEY, false),
+        ],
+    ),
+    ("bot-group-stop", &[("id", ANY, false), ("bot", SOME, true)]),
     ("gates", NONE),
     ("gate", ID),
     ("resolve", &[("id", ANY, false), ("option", ANY, false)]),
@@ -532,7 +545,21 @@ mod tests {
             ask.as_object_mut().unwrap().remove(field);
             assert!(call(&ask).is_none(), "{ask}");
         }
-        for name in ["bot-remove", "bot-set", "bot-create", "bot-hand"] {
+        let post = json!({"method": "bot-group-post", "id": "g1", "text": "Hi", "to": "scout", "key": key});
+        assert_eq!(call(&post).unwrap(), post);
+        assert!(with(&post, "text", json!("x".repeat(8_001))).is_none());
+        assert!(with(&post, "key", Value::Null).is_none());
+        let stop = json!({"method": "bot-group-stop", "id": "g1"});
+        assert_eq!(call(&stop).unwrap(), stop);
+        assert!(with(&stop, "bot", json!("")).is_none());
+        for name in [
+            "bot-remove",
+            "bot-set",
+            "bot-create",
+            "bot-hand",
+            "bot-memory-edit",
+            "bot-group-remove",
+        ] {
             assert!(with(&start, "method", json!(name)).is_none());
         }
     }

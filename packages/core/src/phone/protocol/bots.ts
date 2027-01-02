@@ -1,17 +1,10 @@
 // What the phone asks about the bots (ADR-0039): each one's Home, its chats and its items, and what the
 // person does there. rpc.ts adds these calls to phoneCall and their results.
 import { z } from 'zod';
-
-/** An open Home row. A decision gate takes precedence over the worker it holds. */
-const botItem = z.object({
-  id: z.string(),
-  title: z.string(),
-  detail: z.string().optional(),
-  gate: z.string().optional(),
-  session: z.string().nullish(),
-  /** The item's number; none on a row that is no item, or from a Mac with no item pages. */
-  number: z.number().optional(),
-});
+import { botGroupCalls, botGroupResults, botGroupRow } from './bot-groups.js';
+import { botPageCalls, botPageResults } from './bot-pages.js';
+import { botItem } from './bot-rows.js';
+import { botSaid, sendKey } from './said.js';
 
 const phoneBot = z.object({
   id: z.string(),
@@ -96,8 +89,6 @@ const phoneBotItem = z.object({
 });
 export type PhoneBotItem = z.infer<typeof phoneBotItem>;
 
-/** Names one send, so the same one asked again after a dropped connection is not done again. */
-const key = z.string().min(16).max(64);
 /** The longest comment, as `mesa bots items comment` allows. */
 const COMMENT_MAX = 4_000;
 
@@ -114,7 +105,7 @@ export const botCalls = [
     text: z.string().min(1).max(20_000),
     separate: z.boolean(),
     yes: z.boolean().optional(),
-    key,
+    key: sendKey,
   }),
   /** An option's words, or the person's own, for the gate or question `need` of item `id`. */
   z.object({
@@ -123,32 +114,31 @@ export const botCalls = [
     need: z.string().min(1),
     text: z.string().min(1).max(COMMENT_MAX),
     yes: z.boolean().optional(),
-    key,
+    key: sendKey,
   }),
   z.object({
     method: z.literal('bot-comment'),
     id: z.string(),
     text: z.string().min(1).max(COMMENT_MAX),
     yes: z.boolean().optional(),
-    key,
+    key: sendKey,
   }),
   z.object({ method: z.literal('bot-pause'), bot: z.string(), paused: z.boolean() }),
+  // Only to a Mac whose `bots` answer has `groups`.
+  ...botPageCalls,
+  ...botGroupCalls,
 ] as const;
 
-/**
- * What came of words to a bot: `held` until it is resumed, `stale` when the item asks something else by
- * now, `uncertain` when they may have arrived; `ask` and `blocked` are the guardrail's.
- */
-const botSaid = z.object({
-  status: z.enum(['started', 'sent', 'answered', 'held', 'stale', 'uncertain', 'ask', 'blocked']),
-  session: z.string().optional(),
-  reason: z.string().optional(),
-});
-export type BotSaid = z.infer<typeof botSaid>;
-
 export const botResults = {
-  /** `acts`: this Mac takes the other calls here; one from before them does not say so. */
-  bots: z.object({ bots: z.array(phoneBot), acts: z.boolean().optional() }),
+  /**
+   * `acts`: this Mac takes the other calls here; one from before them does not say so. `groups`: it
+   * takes those of a Schedule, a memory and a group too.
+   */
+  bots: z.object({
+    bots: z.array(phoneBot),
+    acts: z.boolean().optional(),
+    groups: z.array(botGroupRow).optional(),
+  }),
   'bot-chats': z.object({
     chats: z.array(
       z.object({
@@ -165,4 +155,6 @@ export const botResults = {
   'bot-answer': botSaid,
   'bot-comment': botSaid,
   'bot-pause': z.object({ paused: z.boolean() }),
+  ...botPageResults,
+  ...botGroupResults,
 };

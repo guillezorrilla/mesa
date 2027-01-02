@@ -1,4 +1,5 @@
 import type { GroupDetail } from '@mesa/core';
+import { groupRows } from '@mesa/core/browser';
 import { ArrowDown, Users } from 'lucide-react';
 import { CenteredState } from '@/components/status/CenteredState';
 import { Muted } from '@/components/text/Muted';
@@ -10,7 +11,6 @@ import { ItemNeedCard } from '../../panel/home/needs/SessionNeeds';
 import type { BotSession, Bots } from '../../useBots';
 import { itemOf, liveTurns } from '../groupActivity';
 import { GroupMessageRow } from './GroupMessageRow';
-import { groupRows } from './groupRows';
 import { TurnRow } from './TurnRow';
 import { useChatEnd } from './useChatEnd';
 

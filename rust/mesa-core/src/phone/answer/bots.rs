@@ -1,6 +1,11 @@
-//! The bots as the phone has them: each one's Home, its chats, one of its items, and what the person
-//! does there, a chat started, a question answered, a comment, a pause. Each through the command that
+//! The bots as the phone has them: each one's Home, its chats, one of its items, its Schedule and its
+//! memory, their groups, and what the person does there, a chat started, a question answered, a
+//! comment, a pause, a post in a group. Each through the command that
 //! does it, whose rules and refusals hold here too (`mesa bots`).
+
+mod groups;
+mod memory;
+mod schedule;
 
 use serde_json::{Value, json};
 
@@ -16,20 +21,22 @@ use crate::shared::formats::schema::iso_ms;
 const CHATS: usize = 30;
 const ENTRIES: usize = 50;
 
-/// The `bots` call. `acts` tells the phone that this Mac takes the calls below: one that does not
-/// know a call never answers it.
+/// The `bots` call. `acts` tells the phone that this Mac takes the calls below, and `groups` that it
+/// takes those of a Schedule, a memory and a group: one that does not know a call never answers it.
 pub(super) fn list(call: &Call, kept: &Kept) -> Result<Value, String> {
     let bots = store::list(call).map_err(|e| e.message)?;
-    let homes = match bots.is_empty() {
-        true => Vec::new(),
-        false => crate::bots::items::view::home::list(call, &bots, kept.board(call)?)
-            .map_err(|e| e.message)?,
-    };
-    Ok(json!({"bots": homes, "acts": true}))
+    if bots.is_empty() {
+        return Ok(json!({"bots": [], "acts": true, "groups": []}));
+    }
+    let board = kept.board(call)?;
+    let homes =
+        crate::bots::items::view::home::list(call, &bots, board.clone()).map_err(|e| e.message)?;
+    let groups = groups::list(call, &homes, &board)?;
+    Ok(json!({"bots": homes, "acts": true, "groups": groups}))
 }
 
-/// Answers a call about one bot; `None` for a method that is none.
-pub(super) fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>> {
+/// Answers a call about one bot or group; `None` for a method that is none.
+pub(super) fn answer(call: &Call, kept: &Kept, asked: &Value) -> Option<Result<Value, String>> {
     let text = |key: &str| asked[key].as_str().unwrap_or_default();
     let key = text("key");
     Some(match asked["method"].as_str()? {
@@ -40,6 +47,11 @@ pub(super) fn answer(call: &Call, asked: &Value) -> Option<Result<Value, String>
         // Only a comment: the person has not read what the item may ask by now.
         "bot-comment" => once(call, key, || comment(call, asked, "none")),
         "bot-pause" => pause(call, text("bot"), asked["paused"] == true),
+        "bot-schedule" => schedule::of(call, text("bot")),
+        "bot-memory" => memory::of(call, text("bot")),
+        "bot-group" => groups::show(call, kept, text("id")),
+        "bot-group-post" => groups::post(call, asked),
+        "bot-group-stop" => groups::stop(call, asked),
         _ => return None,
     })
 }

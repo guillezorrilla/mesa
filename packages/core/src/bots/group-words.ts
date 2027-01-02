@@ -1,6 +1,37 @@
-import type { GroupDetail, GroupEntry, GroupMessage } from '@mesa/core';
-import { telling } from '../../activity/entryWords';
-import { botLabel } from '../../botName';
+import { botLabel } from '../sessions/record/labels.js';
+import type { GroupDetail, GroupEntry, GroupMessage } from './groups.js';
+import { telling } from './item-words.js';
+import { mentioned } from './mentions.js';
+
+// What a group's chat says, the same on the desktop and the phone: whom a message is for, and the rows
+// of what was said. Pure.
+
+export const EVERYONE = 'everyone';
+
+/** Bots by name as words: "Scout, Reef and Gull". */
+export const listed = (names: readonly string[]) => {
+  const words = names.map((name) => (name === EVERYONE ? 'everyone' : botLabel(name)));
+  return words.length < 2
+    ? (words[0] ?? '')
+    : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+};
+
+/** Whom `text` names of the group: everyone, some of its bots, or nobody. */
+export function namedIn(text: string, group: { members: readonly string[] }): string[] {
+  const names = [EVERYONE, ...group.members].map((name) => ({ name }));
+  const all = mentioned(text, names).map(({ name }) => name);
+  return all.includes(EVERYONE) ? [EVERYONE] : all;
+}
+
+/** Who of a group works, as "Scout and Reef are working". */
+export const workingWords = (names: readonly string[]) =>
+  `${listed(names)} ${names.length > 1 ? 'are' : 'is'} working`;
+
+/** Who leads a group of `count` bots; one named for its role needs no more words. */
+export const leadWords = (lead: string | null, count: number) => {
+  if (!lead) return 'No bots left';
+  return lead === 'lead' ? `${count} bots` : `${botLabel(lead)} leads`;
+};
 
 /** A row of a group's chat: what was said, or what happened to an item between. */
 type ToldRow =

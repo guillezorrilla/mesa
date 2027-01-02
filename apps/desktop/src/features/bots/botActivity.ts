@@ -1,8 +1,10 @@
 import type { Bot, TreeRow } from '@mesa/core';
 import {
   activeSession,
+  checkWords,
   crewTitle,
   doingNow,
+  inTrouble,
   isInternalSession,
   plainLine,
   queued,
@@ -10,7 +12,6 @@ import {
   reportedState,
   waitingForInput,
 } from '@mesa/core/browser';
-import { checkWords, inTrouble } from './checkResult';
 import { type BotSession, chatsOf, closedChat, homeOf, threadsOf } from './useBots';
 import { since } from './when';
 

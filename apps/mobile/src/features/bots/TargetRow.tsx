@@ -22,7 +22,7 @@ export function TargetRow({
       disabled={!target}
       accessibilityRole={target ? 'button' : 'text'}
       onPress={() => target && router.push(target)}
-      className="min-h-14 flex-row items-center gap-3 px-4 py-3 focus:outline-2 focus:outline-ring active:bg-accent disabled:bg-muted"
+      className="min-h-14 flex-row items-center gap-3 px-4 py-3 focus:outline-2 focus:outline-ring active:bg-accent"
     >
       <StateDot color={color} />
       <View className="flex-1 gap-0.5">
