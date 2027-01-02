@@ -20,7 +20,9 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
   const { entry, asker } = props;
   const { change, acting } = useChange(props.onDone);
   const [typing, setTyping] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [details, setDetails] = useState(false);
+  // Only a question's buttons say what the advisor recommends: what it says of the others is read first.
+  const open = details || entry.kind !== 'question';
   const words = WORDS[entry.kind];
   const answer = (of: { answer?: string; because?: string }) =>
     change('advisor.answer', { id: entry.id, ...of });
@@ -68,8 +70,8 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
             <Pencil aria-hidden /> {words.typed}
           </Button>
         )}
-        {(entry.recommendation || why) && (
-          <DetailsButton open={open} onToggle={() => setOpen(!open)} />
+        {entry.kind === 'question' && why && (
+          <DetailsButton open={open} onToggle={() => setDetails(!open)} />
         )}
       </div>
       {typing && (

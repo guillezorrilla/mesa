@@ -30,7 +30,7 @@ export type BotMenuProps = {
   bot: Bot;
   bots: Bots;
   activity: BotActivity;
-  /** Reads again what shows the bot, once it is resumed here. */
+  /** Reads again what shows the bot, once it is changed here. */
   onChanged?: () => Promise<unknown>;
 };
 
@@ -53,7 +53,7 @@ export function BotMenuItems({
 }) {
   const { name } = bot;
   const { resume } = usePauses(bots);
-  const { change } = useChange(bots.refresh);
+  const { change } = useChange(() => Promise.all([bots.refresh(), onChanged?.()]));
   const library = useOptional('library.status').data;
   const marks = useUnreadContext();
   const { home, chats, workers, threads } = activity;

@@ -55,7 +55,8 @@ export function AppList(props: { name: string; data: BotApps; refresh: () => Pro
       {!found.length && <Muted>No app matches</Muted>}
       {appGroups(found).map(([group, held]) => (
         <FoldGroup
-          key={group}
+          // Open while it holds what was searched for, though it was folded before.
+          key={`${group}${words && ' found'}`}
           name={group}
           count={held.length}
           action={!words && <TurnAll {...shared} of={group} apps={held} />}

@@ -8,11 +8,12 @@ import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../../../botName';
 import { WidenTick } from '../../../edit/SettingLine';
 import { DetailsButton, NeedCard } from './NeedCard';
-import { couldThen, leftWords, proposalTitle, proposalWords } from './proposalWords';
+import { couldThen, leftWords, proposalTitle, proposalWords, titleSaysAll } from './proposalWords';
 
 /**
  * A change the bot asks for, and the person's answer. How it is, how it would be and why open under
- * it. One that lets the bot do more unasked opens them first, with what it could then do to agree to.
+ * it. One whose title is not the whole change opens them first, and so does one that lets the bot do
+ * more unasked, with what it could then do to agree to.
  */
 export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promise<void> }) {
   const now = useNow();
@@ -23,14 +24,13 @@ export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promi
   const bot = botLabel(proposal.bot);
   const { id } = proposal;
   const widens = proposal.widens && !proposal.stale;
+  const review = widens || (!proposal.stale && !titleSaysAll(proposal));
   const title = proposalTitle(proposal);
   return (
     <NeedCard
       mark={<Lightbulb aria-hidden />}
       label={`${bot} proposes ${title}`}
-      title={
-        <span className="line-clamp-3 min-w-0 break-words text-foreground">Proposes {title}</span>
-      }
+      title={<span className="min-w-0 break-words text-foreground">Proposes {title}</span>}
       aside={`expires ${leftWords(proposal.expiresAt, now)}`}
     >
       {proposal.stale && (
@@ -39,7 +39,7 @@ export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promi
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        {widens && !open ? (
+        {review && !open ? (
           <Button size="xs" onClick={() => setOpen(true)}>
             Review
           </Button>
@@ -60,7 +60,7 @@ export function ProposalCard(props: { proposal: BotProposal; onDone: () => Promi
         >
           Decline
         </Button>
-        {(!widens || open) && <DetailsButton open={open} onToggle={() => setOpen(!open)} />}
+        {(!review || open) && <DetailsButton open={open} onToggle={() => setOpen(!open)} />}
       </div>
       {open && (
         <>

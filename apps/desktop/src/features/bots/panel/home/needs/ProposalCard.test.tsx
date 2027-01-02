@@ -46,6 +46,36 @@ test('a proposal that widens is applied only once its tick is on', async () => {
   expect(asked('bots apply')).toEqual([['bots', 'apply', '--widen', '--', 'p1']]);
 });
 
+test('one whose title is not the whole change is read before it can be applied', async () => {
+  const goal = {
+    from: { id: 'g1', text: 'Charts stay right' },
+    to: { id: 'g1', text: 'No charts' },
+  };
+  const { byTestId } = await showPanel(
+    {},
+    {
+      'bots proposals': () =>
+        envelope([
+          proposal({ kind: 'goal', widens: false, ...goal }),
+          proposal({
+            id: 'p2',
+            kind: 'model',
+            widens: false,
+            from: { model: null },
+            to: { model: 'opus' },
+          }),
+        ]),
+    },
+  );
+  const card = byTestId('need-card')[0];
+  expect(card?.textContent).toContain('a change to the goal "Charts stay right"');
+  expect(button('Apply', card)).toBeUndefined();
+  await click(button('Review', card));
+  expect(card?.textContent).toContain('ProposedNo charts');
+  expect((button('Apply', card) as HTMLButtonElement).disabled).toBe(false);
+  expect(button('Apply', named('Scout proposes another model, opus'))).toBeDefined();
+});
+
 test('a side the bot never had is said, and a model reads as it is written', () => {
   expect(proposalWords('heartbeat', { heartbeat: null })).toBe('Heartbeat off');
   expect(proposalWords('permission-mode', { permissionMode: null })).toBe(

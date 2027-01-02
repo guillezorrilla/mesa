@@ -133,7 +133,7 @@ export function SettingsList({
         )}
       </Group>
       <Group name="What it can use">
-        {row('apps', Blocks, bot.appsOff?.length ? `${bot.appsOff.length} off` : 'All on')}
+        {row('apps', Blocks, bot.appsOff?.length ? 'Some off' : 'All on')}
         {row('others', Waypoints, othersWords(bot))}
       </Group>
       <Group name="In Mesa">

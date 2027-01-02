@@ -146,6 +146,13 @@ export function proposalTitle(proposal: BotProposal): string {
   }
 }
 
+/** Whether the title of `proposal` is the whole change, so it can be answered with no more read. */
+export function titleSaysAll({ kind, from, to }: BotProposal): boolean {
+  if (kind === 'goal') return !from || !to;
+  if (kind === 'rule') return !to;
+  return kind !== 'milestones' && kind !== 'new-bot';
+}
+
 /** What a proposal that widens would let its bot do, in the words the person agrees to. */
 export function couldThen({ kind, bot, to }: BotProposal): string {
   const label = botLabel(bot);
