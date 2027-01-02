@@ -4,10 +4,10 @@ Subcommands:
   bots chats start <name> <text>        Start another chat with the bot for one job, with its first message: it has the bot's purpose, memory, goals and settings. A person's command; refused while the bot is paused
   bots chats close <session> [more...]  Close separate chats: the agent of each quits and its history stays; mesa wake, or a message to it, opens it again. One in a turn, or with a worker at work, stays open. Exits 2 when one of several did. A person's command
 
-The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended
+The separate chats with a bot, each for one job with a context of its own beside its Home, newest first: open, closed or ended. With --search, its Home, separate chats, Slack threads and workers that have the words, in their title first, then in what was said
 
 Flags:
-  (none)
+  --search <string>  Only the chats and workers with each of these words in their title or in one message, ended ones included; reads the last 2 MiB of each of the 200 newest
 
 Global flags:
   --profile <string>  Select the profile (default: MESA_PROFILE, else "default")

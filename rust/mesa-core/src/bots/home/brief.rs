@@ -218,7 +218,7 @@ pub(crate) fn purpose_changed(config: &Value, bot: &Value, goal: &str) -> bool {
     let Ok(body) = note::body(config, bot["name"].as_str().unwrap_or_default()) else {
         return false;
     };
-    differs(goal, note::text::purpose(&body), mode::instructions(bot))
+    differs(goal, note::text::purpose(&body), &mode::instructions(bot))
 }
 
 fn differs(goal: &str, purpose: &str, role: &str) -> bool {
@@ -360,7 +360,7 @@ fn with_memory(
                 own = "Make the changes to what you were handed in this session's folder, on its branch. ".to_owned();
             }
             format!(
-                "Do code changes yourself, never in a project's shared checkout. {own}For {} make a worktree with mesa worktrees create <project> <branch>, {kept}, and work in the folder it names. Start a worker only when the person asks for one: mesa worker <project> \"<task>\"{limit}. Its report comes as your next prompt.",
+                "Do code changes yourself, never in a project's shared checkout. {own}For {} make a worktree with mesa worktrees create <project> <branch>, {kept}, and work in the folder it names. You cannot start a worker: only the person does, and its report then comes as your next prompt.",
                 if own.is_empty() {
                     "each change"
                 } else if handed {
@@ -635,14 +635,17 @@ mod tests {
                 &["metres"],
             )
             .0;
-            assert!(!differs(&brief, "Watch the tides.\nBoth.", role), "{brief}");
+            assert!(
+                !differs(&brief, "Watch the tides.\nBoth.", &role),
+                "{brief}"
+            );
             for other in [
                 "Watch the tides.",
                 "Watch",
                 "",
                 "Watch the tides.\nBoth. More",
             ] {
-                assert!(differs(&brief, other, role), "{other}");
+                assert!(differs(&brief, other, &role), "{other}");
             }
         }
         assert!(!differs(

@@ -545,6 +545,19 @@ fn a_bot_that_only_reads_is_held_to_it_with_nobody_asked() {
     assert!(!kept.contains("command(*)"), "{kept}");
     let hooks = std::fs::read_to_string(own.join("config/hooks.json")).unwrap();
     assert!(hooks.contains("hook plan-guard"), "{hooks}");
+    let decides = |command: &str| {
+        let args = json!({"CommandLine": command});
+        let used = json!({"name": "run_command", "args": args});
+        let payload = json!({"toolCall": used, "conversationId": "c1", "cwd": live.cwd});
+        let env = [("MESA_SESSION_ID", id)];
+        live.run(&["hook", "plan-guard"], &payload.to_string(), &env)
+            .1
+    };
+    let page = r#"mesa tickets --json --tracker github --after '{"github":"2"}'"#;
+    for lists in ["mesa tickets --json", page] {
+        assert_eq!(decides(lists).trim(), "{}", "{lists}");
+    }
+    assert!(decides("mesa tickets comment github:cove/tides#1 hi").contains("deny"));
 
     // Its brief has the word wait.
     chat_says(&live, id, "Waiting");

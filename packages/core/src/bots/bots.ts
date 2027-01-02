@@ -11,6 +11,9 @@ import type { AdvisorCheck } from './advice.js';
 /** What a bot may do unasked, from the one that asks most. */
 export type BotMode = 'ask' | 'read' | 'edits' | 'trust';
 
+/** What a notice of a bot is about: a question or a permission, work that is done, or what failed. */
+export type BotNotice = 'needs-you' | 'finished' | 'failed';
+
 /** A bot's record with its settings' defaults filled in, as `mesa bots list` gives it. */
 export type Bot = {
   id: string;
@@ -47,6 +50,8 @@ export type Bot = {
   pin?: number;
   /** Its notices stay unread in the Inbox with no banner, sound or phone push. */
   muted: boolean;
+  /** The kinds of notices that make one while it is not muted. */
+  notices: BotNotice[];
   /** The person lets it see how their other bots stand, in titles and states. */
   overview: boolean;
   /** The bots it may pass a request to, by id. */

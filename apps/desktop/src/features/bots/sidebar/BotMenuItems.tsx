@@ -7,6 +7,7 @@ import {
   CopyPlus,
   FileOutput,
   GitPullRequestArrow,
+  Link,
   Mail,
   MailOpen,
   MessageCirclePlus,
@@ -19,12 +20,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
+import { useToast } from '@/components/status/Toast';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { useChange } from '@/lib/calls/useChange';
 import { useOptional } from '@/lib/calls/useCommand';
 import type { BotActivity } from '../botActivity';
+import { botLabel } from '../botName';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
+import { useCopyBotLink } from '../useCopyBotLink';
 
 export type BotMenuProps = {
   bot: Bot;
@@ -54,6 +58,8 @@ export function BotMenuItems({
   const { name } = bot;
   const { resume } = usePauses(bots);
   const { change } = useChange(() => Promise.all([bots.refresh(), onChanged?.()]));
+  const toast = useToast();
+  const copyLink = useCopyBotLink();
   const library = useOptional('library.status').data;
   const marks = useUnreadContext();
   const { home, chats, workers, threads } = activity;
@@ -91,7 +97,11 @@ export function BotMenuItems({
         </Item>
       )}
       <Item
-        onSelect={() => void change('bots.set', { name, change: [['muted', String(!bot.muted)]] })}
+        onSelect={async () => {
+          const set = await change('bots.set', { name, change: [['muted', String(!bot.muted)]] });
+          if (set?.muted)
+            toast(`${botLabel(name)} is muted. Its questions wait in Needs you.`, 'confirmation');
+        }}
       >
         {bot.muted ? <Bell aria-hidden /> : <BellOff aria-hidden />}
         {bot.muted ? 'Unmute notifications' : 'Mute notifications'}
@@ -117,6 +127,9 @@ export function BotMenuItems({
       </Item>
       <Item onSelect={() => bots.openDialog({ kind: 'export', name })}>
         <FileOutput aria-hidden /> Export
+      </Item>
+      <Item onSelect={() => void copyLink({ kind: 'bot', id: bot.id })}>
+        <Link aria-hidden /> Copy link
       </Item>
       {library?.joined && (
         <Item onSelect={() => bots.openDialog({ kind: 'propose', name })}>

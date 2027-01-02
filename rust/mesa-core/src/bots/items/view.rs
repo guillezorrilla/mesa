@@ -444,6 +444,7 @@ pub(crate) fn show(call: &Call) -> Result<ExitCode, Failure> {
     }
     let mut data = view.row(item);
     data["bot"] = json!(bot);
+    data["link"] = json!(crate::bots::link::of(call, "bot-item", &item["id"]));
     if let Some(project) = items::findings::fix_project(&view.crew, item, owner.as_ref()) {
         data["fixProject"] = json!(project);
     }

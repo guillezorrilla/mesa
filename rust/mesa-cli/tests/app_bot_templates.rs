@@ -52,6 +52,9 @@ fn the_list_says_what_a_project_is_missing() {
             "release-assistant",
             "release-watcher",
             "ticket-triage",
+            "backlog-cleanup",
+            "feedback-digest",
+            "spec-drafts",
             "docs-upkeep",
             "chief-of-staff",
             "daily-standup",
@@ -181,10 +184,10 @@ fn the_newer_templates_make_a_bot_whose_every_rule_is_off() {
     let optional = |t: &&Value| t["rules"][0]["optional"] == true;
     let newer: Vec<&Value> = listed["templates"].as_array().unwrap().iter().collect();
     let newer: Vec<&Value> = newer.into_iter().filter(optional).collect();
-    assert_eq!(newer.len(), 15);
+    assert_eq!(newer.len(), 18);
     for template in newer {
         let id = template["id"].as_str().unwrap();
-        let args = ["create", id, "--template", id];
+        let args = ["create", id, "--template", id, "--connect-later"];
         let made = match template["general"] == true {
             true => done(&live, &args),
             false => done(&live, &[&args[..], &COVE].concat()),

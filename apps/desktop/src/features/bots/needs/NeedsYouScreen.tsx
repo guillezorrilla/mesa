@@ -22,15 +22,17 @@ import { useListKeys } from './useListKeys';
 
 type NeedItem = { bot: string; id: string };
 
-/** What every bot waits on the person for, the oldest first, each answered where it is. */
-export function NeedsYouScreen() {
+/** What every bot waits on the person for, the oldest first, each answered where it is; or the item a link `opened`. */
+export function NeedsYouScreen({ opened }: { opened?: NeedItem }) {
   const bots = useBotsContext();
   const { data, error, refresh } = useCommand('bots.needs');
   useSessionEvents(() => void refresh());
   const needs = data?.needs ?? [];
   const keys = useListKeys(needs.map(keyOf).join('\n'));
   // The item read whole, in the place of the list.
-  const [item, setItem] = useState<{ bot: string; id: string; among: readonly NeedItem[] }>();
+  const [item, setItem] = useState<(NeedItem & { among: readonly NeedItem[] }) | undefined>(
+    opened && { ...opened, among: [] },
+  );
   const shown = item && bots?.named(item.bot);
   const items = needs.flatMap((need) =>
     need.kind === 'item' ? [{ bot: need.bot, id: need.item.id }] : [],
@@ -54,6 +56,8 @@ export function NeedsYouScreen() {
           back="Needs you"
           onBack={() => {
             setItem(undefined);
+            // So the same link opens it again.
+            if (opened) bots.openView({ kind: 'needs-you' });
             void onDone();
           }}
         />

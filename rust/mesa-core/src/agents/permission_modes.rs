@@ -225,7 +225,7 @@ pub(crate) const CODEX_SANDBOX_NOTE: &str = "Your sandbox has no network and can
 pub(crate) const ANTIGRAVITY_SANDBOX_NOTE: &str = "In auto mode your sandbox has no network and cannot write .git or Mesa's own files. Run git commit, git push, gh, mesa and any command that needs the network with run_command's BypassSandbox set to true; Could not resolve host or Operation not permitted is the sandbox, not a real result.";
 
 /// What a Codex session of a bot in `READ` is told in its place.
-const CODEX_READ_NOTE: &str = "Your sandbox only reads, with no network, and nobody is asked for more: a refusal, a DNS failure or Operation not permitted is the sandbox and final. Answer from the files you can read and from your connectors' tools that only read. Run mesa commands with the mesa_read tool when you have it: mesa tickets show <key> reads a ticket. Say what you could not do, and never try it another way.";
+const CODEX_READ_NOTE: &str = "Your sandbox only reads, with no network, and nobody is asked for more: a refusal, a DNS failure or Operation not permitted is the sandbox and final. Answer from the files you can read and from your connectors' tools that only read. Run mesa commands with the mesa_read tool when you have it: mesa tickets show <key> reads a ticket, and mesa tickets --json lists them. Say what you could not do, and never try it another way.";
 
 /// The note of a bot's Codex session in `mode`.
 pub(crate) fn codex_note(mode: &str) -> &'static str {

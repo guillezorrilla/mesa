@@ -89,6 +89,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let asks = crate::bots::asks::show::block(call, &bot)?;
     let waits = crate::bots::waits::rows(call, &bot)?;
     let mut data = shown(&config, bot)?;
+    data["link"] = json!(crate::bots::link::of(call, "bot", &data["id"]));
     data["asks"] = asks;
     data["waiting"] = json!(waiting);
     data["waits"] = json!(waits);
@@ -102,7 +103,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
     let runs = Runs::load(call)?;
     for rule in &mut rules {
         crate::automations::monitor::checks::describe(rule, &data, &runs.ledger);
-        rule["next"] = json!(runs.next(rule));
+        rule["next"] = json!(runs.next(&data, rule));
         let last = runs.last_run(|of| of["name"] == rule["name"]);
         rule["last"] = json!(last.map(Runs::went));
         if let Some(run) = last.filter(|r| rule.get("monitor").is_some() && r["status"] == "done") {

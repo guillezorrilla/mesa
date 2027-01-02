@@ -11,6 +11,7 @@ use crate::bots::advisor::review::hold;
 use crate::bots::advisor::review::pull::{Pull, runner, runs_on, same_model};
 use crate::bots::advisor::store::{self, REASON_CHARS, said};
 use crate::bots::crew::Crew;
+use crate::bots::record::fields::uses_workers;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, add_warning, say_data};
 
@@ -89,6 +90,12 @@ impl Case {
 
     /// How to have a review that does not run on what `author` ran on.
     fn another(&self, author: &Value) -> String {
+        if !uses_workers(&self.advisor) {
+            return format!(
+                "the author ran on {} too, and you start no workers, so record needs-you: a person decides",
+                runs_on(author)
+            );
+        }
         let model = author["model"].as_str().unwrap_or_default();
         let model = match (author["agent"].as_str(), model.contains("opus")) {
             (Some("claude"), true) => "--agent claude --model sonnet",

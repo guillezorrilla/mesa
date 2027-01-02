@@ -70,6 +70,7 @@ export function ProactiveRows({
           scheduler={scheduler}
           runs={heartbeat}
           on={wakes(heartbeat)}
+          paused={!!bot.paused}
           disabled={disabled}
           onSwitch={(on) => change('bots.heartbeat', { name, on })}
           control={
@@ -100,6 +101,7 @@ export function ProactiveRows({
           scheduler={scheduler}
           runs={proactive.daily}
           on={wakes(proactive.daily)}
+          paused={!!bot.paused}
           disabled={disabled}
         />
         <WakeRow
@@ -109,6 +111,7 @@ export function ProactiveRows({
           scheduler={scheduler}
           runs={weekly}
           on={wakes(weekly)}
+          paused={!!bot.paused}
           disabled={disabled}
           control={
             wakes(weekly) &&
@@ -139,6 +142,7 @@ export function ProactiveRows({
           scheduler={scheduler}
           runs={proactive.monthly}
           on={wakes(proactive.monthly)}
+          paused={!!bot.paused}
           disabled={disabled}
         />
       </ul>

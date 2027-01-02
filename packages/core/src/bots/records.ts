@@ -33,6 +33,18 @@ export type BotEach = {
   )[];
 };
 
+/** A chat or worker that `mesa bots chats <name> --search` found; `said` is where, when not in its title. */
+export type FoundChat = {
+  id: string;
+  name?: string;
+  what: 'home' | 'chat' | 'thread' | 'worker';
+  at: string;
+  endedAt?: string;
+  said?: { role: string; at: string | null; excerpt: string };
+};
+/** `truncated`: some text, or some of those it found, was left out. */
+export type FoundChats = { bot: string; chats: FoundChat[]; truncated: boolean };
+
 /** What closing several separate chats did, each by its session. */
 export type ChatsClosed = {
   items: (

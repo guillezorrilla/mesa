@@ -404,6 +404,7 @@ impl Store<'_> {
                 let map = e.as_object_mut()?;
                 map.shift_remove("fingerprint");
                 map.shift_remove("bot");
+                map.shift_remove("tells");
                 if muted {
                     map.insert("muted".into(), json!(true));
                 }

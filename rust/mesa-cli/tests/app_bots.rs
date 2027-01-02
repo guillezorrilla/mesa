@@ -865,6 +865,7 @@ fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
         "--permission-mode\ndontAsk\n",
         "--disallowedTools=Edit,Write,NotebookEdit,",
         "Bash(mesa slack reply:*)",
+        "Bash(mesa tickets --json),",
         "|WebFetch|WebSearch|mcp__.*",
         "Read(//**/.env*)",
         &format!("--add-dir={reef}\n"),
@@ -883,6 +884,8 @@ fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
     for command in [
         "git log --oneline | head -5",
         "mesa slack reply a1b2c3d4 hi",
+        "mesa tickets --json",
+        r#"mesa tickets --json --tracker github --after '{"github":"2"}'"#,
     ] {
         let (status, _, err) = guard("Bash", json!({"command": command}));
         assert_eq!(status, Some(0), "{command}: {err}");
@@ -897,6 +900,14 @@ fn a_bot_that_only_reads_is_refused_the_rest_and_asks_nobody() {
             json!({"command": "mesa worker lantern-cove 'count the boats'"}),
         ),
         ("Bash", json!({"command": "mesa usage reset --yes"})),
+        (
+            "Bash",
+            json!({"command": "mesa tickets comment github:cove/tides#1 hi"}),
+        ),
+        (
+            "Bash",
+            json!({"command": "mesa tickets --json --tracker github follow lantern-cove all"}),
+        ),
         ("WebFetch", json!({"url": "https://example.com"})),
         ("Write", json!({"file_path": scratch})),
         ("mcp__tides__post", json!({"text": "hi"})),
@@ -980,4 +991,81 @@ fn a_terminal_home_with_many_projects_and_a_long_purpose_still_starts() {
     );
     let (id, _) = chat(&live);
     assert!(argv(&live, &id).contains("--add-dir="));
+}
+
+#[test]
+fn a_bot_that_uses_no_workers_starts_none_and_the_person_still_can() {
+    let live = with_claude();
+    let (home, _) = chat(&live);
+    set(&live, &["usesWorkers", "false"]);
+    let under = json!({"parent": home, "permissionMode": "trust", "agentSessionId": "5f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e11"});
+    live.session("work0001", under.clone());
+    let mut over = under;
+    over["endedAt"] = json!("2026-01-01T10:00:00.000Z");
+    live.session("work0002", over);
+    let outside = "0f0c6a52-27a4-4f4e-9d1e-3c1b2f0a9e12";
+    for args in [
+        vec!["worker", "lantern-cove", "count the boats"],
+        vec!["open", "lantern-cove", "--goal", "count the boats"],
+        vec!["open", "--general", "--goal", "count the boats"],
+        vec!["fork", "work0001"],
+        vec!["resume", "work0002"],
+        vec!["handoff", "work0001", "--keep", "--note", "go on"],
+        vec!["adopt", outside],
+    ] {
+        // Its workers are the bot's too.
+        for session in [home.as_str(), "work0001"] {
+            let (code, message) = refused(&live, &args, &inside(session));
+            assert_eq!(code, "usage", "{args:?}: {message}");
+            for part in [
+                "uses no workers",
+                "Uses workers for code",
+                "usesWorkers true",
+            ] {
+                assert!(message.contains(part), "{args:?}: {message}");
+            }
+        }
+    }
+    let task = ["worker", "lantern-cove", "count the boats", "--full"];
+    let person = [&task[..], &["--parent", &home]].concat();
+    let worker = live.json(&[&person[..], &["--json"]].concat(), &[])["data"].clone();
+    assert_eq!(worker["parent"], json!(home), "{worker}");
+    live.session("mine0001", json!({}));
+    common::bots::mesa(&live, &task, &inside("mine0001"));
+    set(&live, &["usesWorkers", "true"]);
+    common::bots::mesa(&live, &task, &inside(&home));
+}
+
+#[test]
+fn a_paused_bot_has_no_next_run() {
+    let live = Live::new();
+    scout(&live);
+    common::bots::scheduled(&live);
+    common::bots::done(&live, &["goals", "add", "scout", "Know every tide"]);
+    common::bots::done(&live, &["heartbeat", "scout", "on"]);
+    let next = || common::bots::done(&live, &["show", "scout"])["proactive"]["heartbeat"].clone();
+    assert!(next()["next"].is_string(), "{}", next());
+    common::bots::done(&live, &["pause", "scout"]);
+    assert!(
+        next()["next"].is_null() && next()["on"] == true,
+        "{}",
+        next()
+    );
+    let rules = common::bots::done(&live, &["show", "scout"])["rules"].clone();
+    assert!(
+        rules
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["next"].is_null()),
+        "{rules}"
+    );
+    common::bots::done(&live, &["resume", "scout"]);
+    assert!(next()["next"].is_string());
+    let shown = common::bots::done(&live, &["show", "scout"]);
+    let link = format!(
+        "mesa://bot/{}?profile=default",
+        shown["id"].as_str().unwrap()
+    );
+    assert_eq!(shown["link"], link);
 }

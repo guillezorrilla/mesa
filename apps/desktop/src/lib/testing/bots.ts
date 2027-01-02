@@ -17,6 +17,7 @@ export const testBot = (name: string, extra: Partial<Bot> = {}): Bot => ({
   staleDays: 0,
   showInSessions: false,
   muted: false,
+  notices: ['needs-you', 'finished', 'failed'],
   overview: false,
   passTo: [],
   ...extra,

@@ -1,6 +1,7 @@
 import { FIXED_SHORTCUTS } from '@mesa/core/browser';
-import { ArrowLeft, House } from 'lucide-react';
+import { ArrowLeft, House, Link } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { IconButton } from '@/components/controls/IconButton';
 import { ABOVE_TOAST } from '@/components/status/Toast';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { pressed } from '@/lib/keyboard/shortcutKeys';
 import { cn } from '@/lib/utils';
 import { botLabel } from '../../botName';
 import type { Bots } from '../../useBots';
+import { useCopyBotLink } from '../../useCopyBotLink';
 import type { OpenRun } from '../ChatsTab';
 import { CloseAskingDialog } from '../pick/CloseAskingDialog';
 import type { BotWork } from '../useBotWork';
@@ -43,6 +45,7 @@ export function ItemView(props: {
 }) {
   const { bots, work, id, steps } = props;
   const view = useRef<HTMLElement>(null);
+  const copyLink = useCopyBotLink();
   // The row it was opened by is gone, and so is a field that had the keyboard: its keys still work.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each item is looked at again
   useEffect(() => {
@@ -73,6 +76,11 @@ export function ItemView(props: {
         </Button>
         <span className="flex-1" />
         {steps && <ItemStepper steps={steps} />}
+        <IconButton
+          label="Copy link"
+          icon={Link}
+          onClick={() => void copyLink({ kind: 'bot-item', id })}
+        />
         <Button
           size="sm"
           variant="ghost"

@@ -27,6 +27,7 @@ export type {
   BotGoalState,
   BotMilestone,
   BotMode,
+  BotNotice,
   BotPlace,
   BotPlaceGap,
   BotPreset,
@@ -77,6 +78,8 @@ export type {
   BotUsage,
   ChatsClosed,
   DashboardVersion,
+  FoundChat,
+  FoundChats,
   HandedWork,
 } from './bots/records.js';
 export type { BotTeam, TeamMember } from './bots/team.js';

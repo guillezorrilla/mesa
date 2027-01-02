@@ -37,6 +37,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("staleDays", NOW),
     ("showInSessions", NOW),
     ("muted", NOW),
+    ("notices", NOW),
     ("overview", NOW),
     ("passTo", NOW),
     ("advisor", NOW),
@@ -71,6 +72,7 @@ const OPTIONAL: &[&str] = &[
     "staleDays",
     "showInSessions",
     "muted",
+    "notices",
     "overview",
     "passTo",
     "advisor",
@@ -193,6 +195,7 @@ pub(crate) fn put(bot: &mut Value, key: &str, text: &str) -> Result<(), Failure>
                 return Err(Failure::usage(message));
             }
         },
+        "notices" => crate::notifications::muted::parsed(text)?,
         "advisorChecks" => json!(crate::bots::advisor::link::checks(text)?),
         "advises" | "otherProjects" => crate::bots::advisor::advises::parsed(text),
         "budgetUsdPerWeek" => match text.parse::<f64>() {
@@ -247,6 +250,7 @@ pub(crate) fn settled(mut bot: Value) -> Value {
         "staleDays": 0,
         "showInSessions": false,
         "muted": false,
+        "notices": crate::notifications::muted::KINDS,
         "overview": false,
         "passTo": [],
         "goals": [],

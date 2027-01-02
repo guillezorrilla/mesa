@@ -32,10 +32,11 @@ export type WorkspaceView =
         | 'onboarding'
         | 'company'
         | 'office'
-        | 'needs-you'
         | 'usage'
         | 'inbox';
     }
+  /** What every bot waits for, or one item of a bot in its place, as a link opens it. */
+  | { kind: 'needs-you'; item?: { bot: string; id: string } }
   /** The rules and runs of every project, or of one. */
   | { kind: 'automations'; project?: string }
   /** Every project's pull requests, or one's, with none picked. */

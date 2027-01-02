@@ -28,6 +28,7 @@ const wordsOf = (bot: BotDetail) => ({
   branchPrefix: bot.branchPrefix,
   showInSessions: String(bot.showInSessions),
   muted: String(bot.muted),
+  notices: bot.notices.join(',') || 'none',
   overview: String(bot.overview),
   passTo: bot.passTo.join(','),
   advisorMode: bot.advisorMode ?? ('' as const),

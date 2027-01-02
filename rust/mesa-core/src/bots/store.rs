@@ -56,6 +56,11 @@ fn schema() -> S {
         // One of a team, whose work only the person merges (bots/team).
         // Its notices make no banner, sound or phone push (notifications/muted.rs).
         ("muted", opt(Bool)),
+        // The kinds of notices that do, all when it does not say.
+        (
+            "notices",
+            opt(List(Box::new(Enum(crate::notifications::muted::KINDS)))),
+        ),
         // Whether it may see how the person's other bots stand, and by id those it may pass work to.
         ("overview", opt(Bool)),
         ("passTo", opt(List(Box::new(line())))),

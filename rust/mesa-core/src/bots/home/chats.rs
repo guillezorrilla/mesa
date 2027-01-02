@@ -42,6 +42,9 @@ fn standing(r: &Value) -> &'static str {
 /// as the session it goes on in; an archived one is left out.
 fn list(call: &Call) -> Result<ExitCode, Failure> {
     let bot = store::get(call, call.arg("name"))?;
+    if let Some(words) = call.values.value("search") {
+        return super::chat_search::search(call, &bot, words);
+    }
     let crew = Crew::load(call)?;
     let board = crew::board(call)?;
     let own = |r: &&Value| {

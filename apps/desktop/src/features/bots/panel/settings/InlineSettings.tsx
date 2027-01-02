@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Bell, BellOff, CircleDollarSign, GitBranch, Hourglass, List } from 'lucide-react';
+import { CircleDollarSign, GitBranch, Hourglass, List } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { SettingLine } from '../../edit/SettingLine';
@@ -104,25 +104,6 @@ export function SessionsRow({ draft }: RowProps) {
           id="bot-show-in-sessions"
           checked={draft.words.showInSessions === 'true'}
           onCheckedChange={(on) => draft.edit({ showInSessions: String(on) })}
-        />
-      }
-    />
-  );
-}
-
-export function NotificationsRow({ draft }: RowProps) {
-  const on = draft.words.muted !== 'true';
-  return (
-    <Row
-      icon={on ? Bell : BellOff}
-      label="Notifications"
-      htmlFor="bot-notifications"
-      hint="Banners, sounds and phone pushes. With them off, what is new still shows as unread."
-      control={
-        <Switch
-          id="bot-notifications"
-          checked={on}
-          onCheckedChange={(next) => draft.edit({ muted: String(!next) })}
         />
       }
     />
