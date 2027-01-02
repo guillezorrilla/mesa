@@ -1,4 +1,4 @@
-import type { PhoneBot } from '@mesa/core/phone';
+import type { PhoneBot, PhoneGroupMember } from '@mesa/core/phone';
 import type { OnMac, RowFilter } from '../sessions/agentRows';
 
 /** Search, project and Unread are session filters. The Mac picker applies to every list. */
@@ -31,3 +31,9 @@ export function botTarget(
   if (gate) return { pathname: '/agents/gates/[id]', params: { mac, id: gate } } as const;
   if (session) return { pathname: '/agents/[id]', params: { mac, id: session } } as const;
 }
+
+/** Where a bot of a group opens: what it asks, else its chat. */
+export const memberTarget = (
+  mac: string,
+  { need, session }: Pick<PhoneGroupMember, 'need' | 'session'>,
+) => botTarget(mac, need ?? { session });

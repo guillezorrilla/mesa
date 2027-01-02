@@ -24,9 +24,12 @@ pub(crate) fn run_within(args: &[&str], seconds: u64) -> Option<Result<Value, Re
 /// The pull requests of `repo` that `which` asks for.
 pub(crate) fn listed(repo: &str, which: &[&str]) -> Result<Value, ReadFailure> {
     let query = ["bitbucket", "pull-requests", "query", "--repo", repo];
-    let mut raw = twg(&[&query[..], which].concat())?;
-    // twg wraps the list once there is more of it.
-    Ok(raw.get_mut("values").map(Value::take).unwrap_or(raw))
+    twg(&[&query[..], which].concat()).map(unwrapped)
+}
+
+/// The list of a query, which twg wraps when it is asked by the time of a merge.
+pub(crate) fn unwrapped(mut raw: Value) -> Value {
+    raw.get_mut("values").map(Value::take).unwrap_or(raw)
 }
 
 /// The reason of a read that Bitbucket refused as Mesa asked too much (429).

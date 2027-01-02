@@ -94,6 +94,7 @@ const commands = {
   profiles: 'profile backup config',
   bots: 'bots',
   slack: 'slack',
+  'bot-setups': 'bots',
   'bot-work': 'bots',
   goals: 'bots',
   automations: 'automations',

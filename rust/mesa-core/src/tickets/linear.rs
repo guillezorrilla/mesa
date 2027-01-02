@@ -765,7 +765,7 @@ pub fn key(input: &str) -> Result<String, Failure> {
 pub fn show(s: &Sources, key: &str) -> Got<Value> {
     let what = format!("Linear issue {key}");
     let query = format!(
-        "query TicketIssue($id: String!, $after: String) {{ issue(id: $id) {{ {LISTED}\n      description createdAt creator {{ name }} estimate labels {{ nodes {{ name color }} }} cycle {{ {CYCLE} }} project {{ name }}\n      team {{ key name }} {COMMENTS} }} }}"
+        "query TicketIssue($id: String!, $after: String) {{ issue(id: $id) {{ {LISTED}\n      description createdAt updatedAt creator {{ name }} estimate labels {{ nodes {{ name color }} }} cycle {{ {CYCLE} }} project {{ name }}\n      team {{ key name }} {COMMENTS} }} }}"
     );
     // Read together, as Promise.all does: both are asked whatever the other answers.
     let issue = linear(s, &query, json!({"id": key}), &what, |d| {
@@ -773,6 +773,7 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
         issue_ok(i)
             && nullish(i, "description")
             && nullish(i, "createdAt")
+            && nullish(i, "updatedAt")
             && maybe(i, "creator", |c| c.is_object() && text_of(c, "name"))
             && maybe(i, "estimate", Value::is_number)
             && i["labels"].is_object()
@@ -828,6 +829,9 @@ pub fn show(s: &Sources, key: &str) -> Got<Value> {
     }
     if i["createdAt"].is_string() {
         out["created"] = i["createdAt"].clone();
+    }
+    if i["updatedAt"].is_string() {
+        out["updated"] = i["updatedAt"].clone();
     }
     out["description"] = json!(s_of(&i["description"]));
     let said: Vec<Value> = comments

@@ -446,7 +446,8 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
     // reports.ts MESSAGE_CHARS.
     let short =
         |text: &str, max| crate::shared::text::untrusted::short(text, max).unwrap_or_default();
-    let report = json!({
+    let offered = gate["options"].as_array();
+    let mut report = json!({
         "id": format!("{parent}:gate:{id}"),
         "parent": parent,
         "child": parent,
@@ -458,6 +459,9 @@ fn report_gate(call: &Call, gate: &Value, coordinator: &str) -> Result<(), Failu
         "task": gate["task"],
         "option": short(s(&gate["option"]), 2_000),
     });
+    if !offered.is_some_and(|all| all.contains(&gate["option"])) {
+        report["ownWords"] = json!(true);
+    }
     let file = crate::profile::context::path_of(call, "reports");
     let added = crate::reports::ledger::change(Path::new(&file), |mut state| {
         let pending = state["pending"].as_array().cloned().unwrap_or_default();

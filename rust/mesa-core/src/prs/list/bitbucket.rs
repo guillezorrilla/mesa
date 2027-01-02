@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use crate::prs::list::pr::{DONE_DAYS, Listed, Pr, Read, Thread};
-use crate::prs::reach::bitbucket::{BATCH, batch, me, number_of, run};
+use crate::prs::reach::bitbucket::{BATCH, batch, me, number_of, run, unwrapped};
 use crate::prs::reach::failure::ReadFailure;
 use crate::prs::reach::fields::{int, nullish, obj, optional, person, text, user};
 use crate::prs::show::bitbucket_comments::root_of;
@@ -24,7 +24,7 @@ pub(super) fn found(repo: &str, state: &str) -> Option<Result<Vec<Value>, ReadFa
         _ => query.extend(["--updated-since", &days]),
     }
     let found = run(&query)?;
-    Some(found.and_then(|raw| match raw {
+    Some(found.and_then(|raw| match unwrapped(raw) {
         // Each has its number.
         Value::Array(all) if all.iter().all(|pr| number_of(pr).is_some()) => Ok(all),
         _ => Err(("invalid-data", None)),

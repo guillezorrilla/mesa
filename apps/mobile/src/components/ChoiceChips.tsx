@@ -9,22 +9,28 @@ export function ChoiceChips<T extends string>({
   label,
   choices,
   value,
+  disabled,
   onChange,
 }: {
   /** What is being chosen, for VoiceOver. */
   label: string;
   choices: readonly (readonly [T, string])[];
-  value: T | undefined;
+  /** Several when something else than a press chose them. */
+  value: T | readonly T[] | undefined;
+  /** Whether a press would change nothing now. */
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
+  const chosen = (choice: T) => (Array.isArray(value) ? value.includes(choice) : choice === value);
   return (
     <View accessibilityLabel={label} className="flex-row flex-wrap gap-2">
       {choices.map(([choice, words]) => (
         <Chip
           key={choice}
           label={words}
-          selected={choice === value}
-          changes={choice !== value}
+          selected={chosen(choice)}
+          changes={!chosen(choice)}
+          disabled={disabled}
           onPress={() => onChange(choice)}
         />
       ))}

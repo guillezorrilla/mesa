@@ -12,12 +12,14 @@ export function Chip({
   count,
   selected,
   changes = true,
+  disabled,
   onPress,
 }: {
   label: string;
   count?: number;
   selected: boolean;
   changes?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
@@ -25,7 +27,8 @@ export function Chip({
       size="sm"
       variant={selected ? 'default' : 'secondary'}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={() => {
         if (changes) haptic('selection');
         onPress();

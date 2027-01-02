@@ -254,13 +254,13 @@ fn answer(path: &str, query: &str) -> Option<Value> {
         json!({"id": "8a7f", "name": "Export the berths", "team_id": "9",
             "url": "https://app.clickup.com/t/8a7f",
             "status": {"status": status, "type": "custom"}, "assignees": [],
-            "creator": {"id": 81, "username": "Rowan Tide"}, "date_created": "1764493200000",
+            "creator": {"id": 81, "username": "Rowan Tide"}, "date_created": "1764493200000", "date_updated": "1764752400000",
             "list": {"id": "l1", "name": "Berths"}})
     } else if query.contains("query TicketIssue(") {
         json!({"data": {"issue": {"identifier": "FRN-27", "title": "Changelog page",
             "url": "https://linear.app/tide/issue/FRN-27", "priority": 0,
             "priorityLabel": "No priority", "state": {"name": "Backlog", "type": "backlog"},
-            "createdAt": "2026-11-30T09:00:00Z", "creator": {"name": "Rowan Tide"},
+            "createdAt": "2026-11-30T09:00:00Z", "updatedAt": "2026-12-01T10:00:00Z", "creator": {"name": "Rowan Tide"},
             "team": {"key": "FRN", "name": "Docs"}, "labels": {"nodes": []},
             "comments": {"nodes": [], "pageInfo": {"hasNextPage": false}}}}})
     } else if query.contains("query TicketColumns") {

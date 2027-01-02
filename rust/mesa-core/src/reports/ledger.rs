@@ -48,6 +48,8 @@ fn report_schema() -> S {
         ("task", opt(text())),
         ("heldTask", opt(text())),
         ("option", opt(text())),
+        // The option is none the gate offers: the person typed it.
+        ("ownWords", opt(Bool)),
         // A bot's proposal the person answered, and the bot's id.
         ("proposal", opt(text())),
         ("bot", opt(text())),

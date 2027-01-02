@@ -824,6 +824,9 @@ pub fn show(src: &Sources, key: &str, at: Option<&str>) -> Got<Value> {
     if let Some(created) = iso(&raw["date_created"])? {
         out["created"] = json!(created);
     }
+    if let Some(updated) = iso(&raw["date_updated"])? {
+        out["updated"] = json!(updated);
+    }
     let folder = if raw["folder"]["hidden"] == true {
         &Value::Null
     } else {

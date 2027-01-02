@@ -131,7 +131,7 @@ export const groups = [
   ],
   [
     'Bots and Slack',
-    ['bots', 'templates', 'slack', 'goals', 'bot-work', 'automations'].map(chapter),
+    ['bots', 'bot-setups', 'templates', 'slack', 'goals', 'bot-work', 'automations'].map(chapter),
   ],
   [
     'Sessions and workers',

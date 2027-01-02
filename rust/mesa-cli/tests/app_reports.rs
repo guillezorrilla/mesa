@@ -594,20 +594,20 @@ mod parent_news {
         }
     }
 
+    /// The window of the parent in Chat view; typing into it is unexpected.
+    const HOSTED: &str = r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@p1a2b3c4\t123\tmesa\t/\t1\t0\t\t\tlatest\n' ;;
+  *show-hooks*|*set-hook*) exit 0 ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#;
+
     #[test]
     fn structured_parent_takes_each_providers_reports_once() {
         use super::common::phone::{host, request};
         use std::io::Write;
         for agent in ["codex", "claude", "antigravity"] {
             let live = reporting_family(agent, "structured");
-            live.tool(
-                "tmux",
-                r#"case "$*" in
-  *list-windows*) printf 'mesa\t0\t@p1a2b3c4\t123\tmesa\t/\t1\t0\t\t\tlatest\n' ;;
-  *show-hooks*|*set-hook*) exit 0 ;;
-  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
-esac"#,
-            );
+            live.tool("tmux", HOSTED);
             let event = |name: &str, asked: bool| {
                 let line = json!({
                     "event":name,"at":super::common::now(),"agent":agent,"agentSessionId":NATIVE,
@@ -644,6 +644,46 @@ esac"#,
             assert_eq!(deliver(&live), json!([]));
             assert!(!live.home.join("unexpected").exists());
         }
+    }
+
+    #[test]
+    fn the_person_s_own_answer_does_not_wait_behind_the_question_it_answers() {
+        use super::common::phone::{host, request};
+        use std::io::Write;
+        let live = Live::new();
+        live.tool("claude", "echo '[]'");
+        live.tool("tmux", HOSTED);
+        let now = super::common::now();
+        let last = json!({"state":"idle","confidence":0.8,"source":"hook","at":now});
+        live.session(
+            PARENT,
+            json!({"agent":"claude","agentSessionId":NATIVE,"view":"structured","lastState":last}),
+        );
+        let gate = json!({
+            "id":"p1a2b3c4:gate:g-1234","parent":PARENT,"child":PARENT,"childName":"gate g-1234",
+            "kind":"gate","at":now,"message":"Which chart?","gate":"g-1234","task":"t-a1","option":"Buoys"
+        });
+        let done = json!({
+            "id":"c3c3c3c3:done","parent":PARENT,"child":"c3c3c3c3","childName":"Charts",
+            "kind":"done","at":now,"message":"Merged","outcome":"succeeded"
+        });
+        live.session("c3c3c3c3", json!({"parent":PARENT}));
+        let ledger = json!({"since":now,"pending":[done, gate]});
+        live.write(".mesa/default/reports.json", &ledger.to_string());
+        let stop = json!({"event":"Stop","agent":"claude","agentSessionId":NATIVE,"at":now,
+            "mesaSessionId":PARENT,"payload":{"session_id":NATIVE},"asksPerson":true});
+        live.write(LOG, &format!("{stop}\n"));
+        let socket = host(&live, PARENT);
+        let response = std::thread::spawn(move || {
+            let (mut stream, body) = request(&socket);
+            writeln!(stream, "{{\"ok\":true}}").unwrap();
+            body
+        });
+        let sent = deliver(&live);
+        assert_eq!(sent[0]["status"], "delivered", "{sent}");
+        let told = response.join().unwrap()["text"].to_string();
+        assert!(told.contains("Buoys") && !told.contains("Merged"), "{told}");
+        assert_eq!(pending(&live), 1);
     }
 
     #[test]

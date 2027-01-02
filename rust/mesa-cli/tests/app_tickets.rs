@@ -244,16 +244,18 @@ fn tickets_preview_of_a_long_repo_stops_at_a_hundred() {
 }
 
 #[test]
-fn tickets_show_says_who_opened_it_and_when() {
+fn tickets_show_says_who_opened_it_when_and_when_it_last_changed() {
     let live = Live::new();
     let trackers = Trackers::start(&live, None);
-    for (id, by) in [
-        ("github:tide-co/quay#12", "rowan-tide"),
-        ("clickup:8a7f", "Rowan Tide"),
-        ("linear:FRN-27", "Rowan Tide"),
+    for (id, by, changed) in [
+        ("github:tide-co/quay#12", "rowan-tide", "2026-12-01"),
+        ("clickup:8a7f", "Rowan Tide", "2025-12-03"),
+        ("linear:FRN-27", "Rowan Tide", "2026-12-01"),
     ] {
         let shown = trackers.json(&live, &["tickets", "show", id]);
         assert_eq!(shown["reporter"], by, "{id}: {shown}");
+        let updated = shown["updated"].as_str().unwrap_or_default();
+        assert!(updated.starts_with(changed), "{id}: {shown}");
         assert!(
             shown["created"].as_str().unwrap().starts_with("2025-11-30")
                 || shown["created"].as_str().unwrap().starts_with("2026-11-30"),
