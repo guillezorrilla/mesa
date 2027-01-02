@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 use crate::notifications::items::{automation_item, of_bot};
+use crate::notifications::muted::NEEDS_YOU;
 use crate::shared::formats::schema::iso_ms;
 
 const MOST: usize = 3;
@@ -80,7 +81,7 @@ pub(crate) fn items(runs: &[Value]) -> Vec<Value> {
             fingerprint,
             "automations",
         );
-        items.push(of_bot(item, &run["rule"]["bot"]));
+        items.push(of_bot(item, &run["rule"]["bot"], NEEDS_YOU));
     }
     items
 }

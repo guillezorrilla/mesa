@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type { AutomationRun } from '@mesa/core';
+import { act } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { click, envelope, failure, fill, managedRow } from '@/lib/testing';
 import { button, group, home, named, openTab, panel, showPanel as show } from './panelTesting';
@@ -203,4 +204,39 @@ test('a check opens its own transcript from Home and Chats even after it sleeps'
     { kind: 'session', id: check.id },
     { kind: 'session', id: 'dddddddd' },
   ]);
+});
+
+test('a chat or a worker is found by its title or by what was said, and opened', async () => {
+  const { asked, views } = await show(
+    {},
+    {
+      'bots chats': () =>
+        envelope({
+          bot: 'scout',
+          truncated: true,
+          chats: [
+            { id: 'eeeeeeee', name: 'Tide sources', what: 'chat', at: '2026-12-14T09:00:00.000Z' },
+            {
+              id: 'bbbbbbbb',
+              name: 'Fix the clock',
+              what: 'worker',
+              at: '2026-12-13T09:00:00.000Z',
+              said: { role: 'assistant', at: null, excerpt: 'The tide table is off' },
+            },
+          ],
+        }),
+    },
+  );
+  await openTab('Chats');
+  await fill(named('Find a chat or a worker') as HTMLInputElement, 'tide');
+  await act(() => new Promise((done) => setTimeout(done, 350)));
+  expect(asked('bots chats')).toEqual([['bots', 'chats', '--search=tide', '--', 'scout']]);
+  const found = named('Chats found');
+  expect([...(found?.querySelectorAll('li') ?? [])].map((row) => row.textContent)).toEqual([
+    expect.stringContaining('Separate chat'),
+    expect.stringContaining('The tide table is off'),
+  ]);
+  expect(panel()?.textContent).toContain('were not searched');
+  await click(button('Fix the clock', found));
+  expect(views).toEqual([{ kind: 'session', id: 'bbbbbbbb' }]);
 });

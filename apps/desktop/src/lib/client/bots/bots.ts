@@ -12,6 +12,7 @@ import type {
   BotTemplates,
   BotUsage,
   ChatsClosed,
+  FoundChats,
   HandedWork,
   PersonNeed,
   SessionRecord,
@@ -232,6 +233,10 @@ export const botsCommands = {
     name,
     text,
   ]),
+  /** Its chats and workers with each of these words, in their title or in what was said. */
+  'bots.chatsFind': commandWith<{ name: string; search: string }, FoundChats>(
+    ({ name, search }) => ['bots', 'chats', `--search=${search}`, '--', name],
+  ),
   /** Another chat with it, for one job, given its first message. */
   'bots.chatStart': commandWith<
     { name: string; text: string; title?: string; yes?: boolean },

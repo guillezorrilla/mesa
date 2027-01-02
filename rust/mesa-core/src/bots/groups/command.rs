@@ -184,6 +184,7 @@ fn show(call: &Call) -> Result<ExitCode, Failure> {
         .collect();
     let mut data = named(&group, &team);
     data["open"] = json!(open(&state, &team));
+    data["link"] = json!(crate::bots::link::of(call, "bot-group", &group["id"]));
     let members: Vec<&Value> = (team.members.iter())
         .filter_map(|(id, _)| bots::by_id(&bots, &json!(id)))
         .collect();

@@ -67,7 +67,7 @@ pub(crate) fn shown(call: &Call, config: &Value, bot: &Value) -> Result<Value, F
     let installed = crate::automations::scheduler::installed(call).unwrap_or(false);
     let since = entry["since"].as_str().and_then(iso_ms).unwrap_or_default();
     let next = upkeep::cron_of(&entry)
-        .filter(|_| installed)
+        .filter(|_| installed && !crate::bots::store::is_paused(bot))
         .and_then(|cron| cron::next(cron, since.max(crate::shared::state::now_ms())))
         .map(crate::shared::state::iso);
     let archived = archive::lines(note::vault(config), name)?;

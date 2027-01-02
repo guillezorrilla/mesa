@@ -4,6 +4,9 @@
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+/// What the Inbox calls a worktree whose Setup failed; muted.rs tells it by this.
+pub(crate) const SETUP_TITLE: &str = "Worktree setup failed";
+
 /// agents/hooks.ts `SETUP_FAILED`.
 const SETUP_FAILED: &str = "SetupFailed";
 
@@ -45,7 +48,7 @@ pub fn hook_item(session: &str, e: &Map<String, Value>) -> Option<Option<Value>>
             return Some(None);
         };
     let title = match kind {
-        _ if setup_failed => "Worktree setup failed",
+        _ if setup_failed => SETUP_TITLE,
         "input-required" if question => "Question needs an answer",
         "input-required" => "Session needs permission",
         "finished" => "Session turn finished",

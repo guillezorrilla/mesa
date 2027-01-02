@@ -15,7 +15,9 @@ pub(super) fn shown(call: &Call, bot: &Value) -> Result<Value, Failure> {
     let now = crate::shared::state::now_ms();
     let installed = crate::automations::scheduler::installed(call).unwrap_or(false);
     let cron = store::cron_of(&entry);
-    let next = cron.as_deref().filter(|_| installed);
+    let next = cron
+        .as_deref()
+        .filter(|_| installed && !crate::bots::store::is_paused(bot));
     let next = next.and_then(|cron| cron::next(cron, now));
     Ok(json!({
         "bot": bot["name"],

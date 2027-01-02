@@ -13,6 +13,7 @@ pub mod goals;
 pub(crate) mod groups;
 pub mod home;
 pub mod items;
+pub(crate) mod link;
 pub mod list;
 pub mod look_around;
 pub mod memory;

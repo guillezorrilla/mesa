@@ -35,10 +35,11 @@ async function show(bot: Bot = scout, check: object = {}, answers: Answers = {})
         for (let at = 0; at < words.length; at += 2)
           detail = {
             ...detail,
-            [words[at] as keyof BotDetail]:
-              words[at] === 'advises' || words[at] === 'passTo'
-                ? words[at + 1]?.split(',')
-                : words[at + 1],
+            [words[at] as keyof BotDetail]: ['advises', 'passTo', 'notices'].includes(
+              words[at] ?? '',
+            )
+              ? words[at + 1]?.split(',')
+              : words[at + 1],
           };
         return envelope({ ...detail, changes: [], widens: [], receipt: null, ...check });
       },
@@ -75,7 +76,7 @@ test('the gear opens the settings in the panel: each with its value, a page of i
   expect(button('Project', panel())?.textContent).toBe('Projectlantern-cove');
   // One value or one switch has no page: it is changed here.
   expect((document.getElementById('bot-budget') as HTMLInputElement).value).toBe('8');
-  expect(document.getElementById('bot-notifications')?.getAttribute('aria-checked')).toBe('true');
+  expect(button('Notifications', panel())?.textContent).toBe('NotificationsAll on');
   await click(button('Workers', panel()));
   expect(title()).toBe('Workers');
   expect(document.activeElement?.textContent).toBe('Workers');
@@ -209,7 +210,7 @@ test('a change taken back while it is being saved is saved back too', async () =
       },
     },
   );
-  await click(named('Settings'));
+  await openPage('Notifications');
   const notifications = document.getElementById('bot-notifications') ?? undefined;
   await click(notifications);
   await click(notifications);
@@ -217,6 +218,23 @@ test('a change taken back while it is being saved is saved back too', async () =
   first.resolve(envelope({ ...scout, changes: [], widens: [], receipt: null }));
   await settled();
   expect(sent).toEqual(['true', 'false']);
+});
+
+test('a bot sends the notices it is set to, and says when a question goes unheard', async () => {
+  const { saved } = await show({ ...scout, notices: ['needs-you', 'failed'] });
+  await openPage('Notifications');
+  const at = (kind: string) => document.getElementById(`bot-notices-${kind}`) ?? undefined;
+  const unheard = () => panel()?.textContent?.includes('You will not hear when it asks');
+  expect(at('finished')?.getAttribute('aria-checked')).toBe('false');
+  expect(unheard()).toBe(false);
+  await click(at('needs-you'));
+  expect(unheard()).toBe(true);
+  expect(saved()).toEqual([['--', 'scout', 'notices', 'failed']]);
+
+  await show({ ...scout, muted: true });
+  await openPage('Notifications');
+  expect(at('failed')?.hasAttribute('disabled')).toBe(true);
+  expect(unheard()).toBe(true);
 });
 
 test('an advisor is picked with what it checks; an advisor has its mode and its projects', async () => {

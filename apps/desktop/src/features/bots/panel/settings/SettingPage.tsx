@@ -13,6 +13,7 @@ import { AppsPage } from './AppsPage';
 import { AskersPage } from './AskersPage';
 import type { SettingsWork } from './BotSettings';
 import { ModelPage } from './ModelPage';
+import { NoticesPage } from './NoticesPage';
 import { OthersPage } from './OthersPage';
 import { PermissionsPage } from './PermissionsPage';
 import { ProjectPage } from './ProjectPage';
@@ -53,6 +54,7 @@ const PAGES: Record<
   advisor: AdvisorPage,
   others: OthersPage,
   skills: SkillsPage,
+  notices: NoticesPage,
 };
 
 function SavedPage({ bots, work, page }: Omit<PageProps, 'draft'> & { page: keyof typeof PAGES }) {

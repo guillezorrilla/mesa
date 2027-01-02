@@ -162,6 +162,10 @@ export function useAppShell() {
         tab: 'files',
         file: { checkout, path, line },
       }),
+    bot: (to) =>
+      'view' in to
+        ? navigateLatest(to.view)
+        : bots.openDialog({ kind: 'settings', id: to.settings }),
     clone: dialogs.openClone,
     share: dialogs.openShare,
     library: dialogs.openInvitation,

@@ -270,6 +270,7 @@ const OFFERS = [
   'Fresh start',
   'New bot like this one',
   'Export',
+  'Copy link',
   'Remove',
 ];
 

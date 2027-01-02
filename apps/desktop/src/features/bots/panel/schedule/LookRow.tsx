@@ -59,6 +59,7 @@ function Row(props: {
           scheduler={props.scheduler}
           runs={lookRuns(look)}
           on={on}
+          paused={!!bot.paused}
           disabled={setting.acting || (!look.readsOnly && !on)}
           onSwitch={(next) => set({ every: next ? 'morning' : 'off' })}
           control={

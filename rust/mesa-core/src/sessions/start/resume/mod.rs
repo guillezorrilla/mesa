@@ -32,7 +32,8 @@ pub fn resume(
         ));
     }
     if old.get("bot").is_none()
-        && let Err(failure) = crate::bots::crew::workers::place(call, old)
+        && let Err(failure) = crate::bots::crew::workers::uses(call)
+            .and_then(|()| crate::bots::crew::workers::place(call, old))
     {
         return Some(Err((failure.code, failure.message)));
     }

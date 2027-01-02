@@ -19,15 +19,15 @@ import { BotItemView } from '../panel/item/BotItemView';
 import { type BotSession, type Bots, useBotsContext } from '../useBots';
 import { useListKeys } from './useListKeys';
 
-/** What every bot waits on the person for, the oldest first, each answered where it is. */
-export function NeedsYouScreen() {
+/** What every bot waits on the person for, the oldest first, each answered where it is; or the item a link `opened`. */
+export function NeedsYouScreen({ opened }: { opened?: { bot: string; id: string } }) {
   const bots = useBotsContext();
   const { data, error, refresh } = useCommand('bots.needs');
   useSessionEvents(() => void refresh());
   const needs = data?.needs ?? [];
   const keys = useListKeys(needs.map(keyOf).join('\n'));
   // The item read whole, in the place of the list.
-  const [item, setItem] = useState<{ bot: string; id: string }>();
+  const [item, setItem] = useState(opened);
   const shown = item && bots?.named(item.bot);
   const onDone = async () => {
     await Promise.all([refresh(), bots?.refresh()]);
@@ -42,6 +42,8 @@ export function NeedsYouScreen() {
           back="Needs you"
           onBack={() => {
             setItem(undefined);
+            // So the same link opens it again.
+            if (opened) bots.openView({ kind: 'needs-you' });
             void onDone();
           }}
         />

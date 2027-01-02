@@ -1,6 +1,8 @@
 import type { BotDetail } from '@mesa/core';
 import { AGENT_LABELS, effortLabel, modelLabel } from '@mesa/core/browser';
 import {
+  Bell,
+  BellOff,
   Blocks,
   Bot as BotIcon,
   Brain,
@@ -30,7 +32,8 @@ import { peopleWords } from '../connectors/placeWords';
 import { HomeRow, RowValue } from '../home/HomeRow';
 import { wakes } from '../runWords';
 import type { SettingsWork } from './BotSettings';
-import { BranchRow, BudgetRow, NotificationsRow, SessionsRow } from './InlineSettings';
+import { BranchRow, BudgetRow, SessionsRow } from './InlineSettings';
+import { noticesWords } from './noticeKinds';
 import { PAGE_TITLES, type SettingsPage } from './pages';
 import { useSettingsDraft } from './useSettingsDraft';
 
@@ -137,7 +140,7 @@ export function SettingsList({
         {row('others', Waypoints, othersWords(bot))}
       </Group>
       <Group name="In Mesa">
-        <NotificationsRow work={work} draft={draft} />
+        {row('notices', bot.muted ? BellOff : Bell, noticesWords(bot))}
         <SessionsRow work={work} draft={draft} />
       </Group>
       {draft.refused && <ErrorLine>{draft.refused}</ErrorLine>}

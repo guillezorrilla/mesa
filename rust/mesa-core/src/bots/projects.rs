@@ -3,7 +3,6 @@
 
 use serde_json::{Value, json};
 
-use crate::bots::crew::Crew;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
@@ -94,19 +93,7 @@ pub(crate) fn outside(bot: &Value, what: &str) -> Failure {
 
 /// The bot whose session runs this mesa, when it is kept to its projects.
 pub(crate) fn kept_caller(call: &Call) -> Result<Option<Value>, Failure> {
-    if crate::profile::context::window_id().is_none() {
-        return Ok(None);
-    }
-    let mut bots = store::list(call)?;
-    bots.retain(only);
-    if bots.is_empty() {
-        return Ok(None);
-    }
-    let crew = Crew::load(call)?;
-    let at = crew
-        .caller_bot()
-        .and_then(|own| store::position(&bots, own));
-    Ok(at.map(|at| bots.swap_remove(at)))
+    crate::bots::crew::caller(call, only)
 }
 
 /// Refuses the bot whose session runs this mesa as `keep` does.

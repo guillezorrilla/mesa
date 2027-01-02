@@ -30,6 +30,8 @@ export function WakeRow(props: {
   control?: ReactNode;
   runs: BotRuns;
   on: boolean;
+  /** Its bot is paused, so nothing runs. */
+  paused: boolean;
   scheduler: Scheduler;
   disabled: boolean;
   onSwitch: (on: boolean) => void;
@@ -94,7 +96,7 @@ export function WakeRow(props: {
           {props.sentence && <p>{props.sentence}</p>}
           {!offering && (
             <p>
-              {[(on || runs.last) && runWords(runs, now), costWords(runs)]
+              {[(on || runs.last) && runWords(runs, now, on && props.paused), costWords(runs)]
                 .filter(Boolean)
                 .join(' · ') || 'Off'}
             </p>

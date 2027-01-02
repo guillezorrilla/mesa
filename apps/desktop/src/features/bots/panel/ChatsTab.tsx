@@ -1,12 +1,15 @@
 import type { AutomationRun } from '@mesa/core';
 import { crewTitle, upperFirst } from '@mesa/core/browser';
 import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
+import { useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { CappedList } from '@/components/lists/CappedList';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { TRIGGERS } from '@/features/automations/rules/triggers';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import type { RunTab } from '../activity/useChatTabs';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
@@ -14,6 +17,7 @@ import { ChatLine } from '../chats/ChatLine';
 import { SeparateChats } from '../chats/SeparateChats';
 import { checkWords, inTrouble } from '../checkResult';
 import { type BotSession, type Bots, threadsOf } from '../useBots';
+import { ChatSearch } from './ChatSearch';
 import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
 
@@ -32,6 +36,8 @@ export function ChatsTab(props: {
 }) {
   const { bots, work, onRun } = props;
   const { bot, home } = work;
+  const [words, setWords] = useState('');
+  const search = useDebouncedValue(words.trim(), 300);
   const { data, refresh } = useCommand('automations.status');
   useSessionEvents(() => void refresh());
   const checks = new Map<string, BotSession>();
@@ -97,8 +103,36 @@ export function ChatsTab(props: {
       </li>
     );
   };
+  const open = (id: string) => {
+    onRun?.(id);
+    bots.openView({ kind: 'session', id });
+  };
+  const field = (
+    <FilterField
+      label="Find a chat or a worker"
+      placeholder="Title, or words that were said"
+      value={words}
+      onChange={setWords}
+    />
+  );
+  if (words.trim())
+    return (
+      <div className="space-y-3 px-2 py-3">
+        {field}
+        {search && (
+          <ChatSearch
+            key={search}
+            name={bot.name}
+            search={search}
+            shown={props.shownRun ? undefined : props.shown}
+            onOpen={open}
+          />
+        )}
+      </div>
+    );
   return (
     <div className="space-y-3 px-2 py-3">
+      {field}
       <ChatLine
         current={!props.shownRun && props.shown === home?.id}
         icon={<BotAvatar avatar={bot.avatar} size={24} />}
@@ -111,10 +145,7 @@ export function ChatsTab(props: {
         bots={bots}
         bot={bot}
         shown={props.shownRun ? undefined : props.shown}
-        onOpen={(id) => {
-          onRun?.(id);
-          bots.openView({ kind: 'session', id });
-        }}
+        onOpen={open}
       />
       {threads.length > 0 && (
         <FoldGroup name="Slack threads" count={threads.length} className="px-2">
@@ -133,10 +164,7 @@ export function ChatsTab(props: {
                   title={crewTitle(row)}
                   said={lastWords(row)}
                   at={row.lastState.at}
-                  onOpen={() => {
-                    onRun?.(row.id);
-                    bots.openView({ kind: 'session', id: row.id });
-                  }}
+                  onOpen={() => open(row.id)}
                 />
               </li>
             )}
