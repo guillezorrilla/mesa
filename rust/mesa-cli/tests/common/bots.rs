@@ -291,6 +291,16 @@ pub fn answers(live: &Live, answer: &Value) {
     live.write("answer.json", &result.to_string());
 }
 
+/// The last turn of each entry of `file` long ago, so that its next is due.
+pub fn due(live: &Live, file: &str) {
+    let log = live.read(file);
+    let at = log
+        .lines()
+        .find(|l| l.trim_start().starts_with("since:"))
+        .unwrap();
+    live.write(file, &log.replace(at, "  since: 2026-01-01T10:00:00.000Z"));
+}
+
 /// scout, which leads, and reef in the group Launch crew.
 pub fn crew() -> Live {
     let live = with_claude();

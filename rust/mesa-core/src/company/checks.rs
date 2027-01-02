@@ -9,6 +9,7 @@ use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
 use crate::library::setup::invitation::Invitation;
 use crate::library::setup::join::{By, enter};
+use crate::shared::text::listed::listed;
 
 /// Tries `part` for real: what was found, and one sentence of it. Nothing on this Mac changes.
 pub(super) fn tried(call: &Call, draft: &Draft, part: Part) -> Result<(Value, String), Failure> {
@@ -54,7 +55,7 @@ fn server(about: &Value) -> String {
     let names: Vec<&str> = sources.filter_map(|s| s["label"].as_str()).collect();
     let tools = match names.is_empty() {
         true => "none yet".to_owned(),
-        false => super::welcome::told::listed(&names),
+        false => listed(&names),
     };
     let shares = match about["shareMaxBytes"].as_u64() {
         Some(most) => format!("up to {} KB each", most / 1000),

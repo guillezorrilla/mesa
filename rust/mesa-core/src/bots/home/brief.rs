@@ -10,6 +10,7 @@ use crate::bots::record::fields::uses_workers;
 use crate::bots::{goals, groups, note, projects, proposals};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
+use crate::shared::text::listed::listed;
 
 /// How long the brief may be as a word of the one shell line tmux takes (launch.rs
 /// `command_refusal`, 12,000 bytes), so the agent's flags and a handoff's note line fit beside it.
@@ -326,12 +327,12 @@ fn with_memory(
     let others = projects::others(bot);
     let place = match others.is_empty() {
         true => place,
-        false => format!("{place} You work on {} too.", projects::listed(&others)),
+        false => format!("{place} You work on {} too.", listed(&others)),
     };
     let kept = match projects::only(bot) {
         true => format!(
             "in {} only: Mesa refuses you a worker, a rule or a ticket change in any other project, and your vault searches stay in yours",
-            projects::listed(&projects::of(bot))
+            listed(&projects::of(bot))
         ),
         false => "in any registered project (mesa projects), yours or not".to_owned(),
     };

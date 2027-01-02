@@ -80,3 +80,10 @@ export const plainLine = (text: string) =>
 
 /** `text` as a sentence starts it: its first letter a capital. */
 export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Words in a sentence: "a, b and c". */
+export const andList = (words: readonly string[]) =>
+  words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+/** `text` as it reads inside a sentence: its first letter small. */
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);

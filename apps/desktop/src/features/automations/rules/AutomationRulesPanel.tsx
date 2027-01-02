@@ -1,5 +1,5 @@
 import type { AutomationRule } from '@mesa/core';
-import { describeAutomation } from '@mesa/core/browser';
+import { describeAutomation, stamp } from '@mesa/core/browser';
 import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { BotMark } from '@/features/bots/avatar/BotMark';
 import { useBotsContext } from '@/features/bots/useBots';
-import { stamp } from '@/features/bots/when';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';

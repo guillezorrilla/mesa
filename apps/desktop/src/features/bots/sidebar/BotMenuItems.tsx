@@ -24,7 +24,7 @@ import { useToast } from '@/components/status/Toast';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { useChange } from '@/lib/calls/useChange';
 import { useOptional } from '@/lib/calls/useCommand';
-import type { BotActivity } from '../botActivity';
+import { type BotActivity, sessionsOf } from '../botActivity';
 import { botLabel } from '../botName';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
@@ -62,11 +62,8 @@ export function BotMenuItems({
   const copyLink = useCopyBotLink();
   const library = useOptional('library.status').data;
   const marks = useUnreadContext();
-  const { home, chats, workers, threads } = activity;
-  const unread = [home, ...chats, ...workers, ...threads].filter(
-    (row) => row && marks?.unread(row),
-  );
-  const mark = unread.length ? unread : [home];
+  const unread = sessionsOf(activity).filter((row) => marks?.unread(row));
+  const mark = unread.length ? unread : [activity.home];
   const ids = mark.flatMap((row) => (row ? [row.id] : []));
   const pinned = bots.places.order.pinned.map((each) => each.name);
   const isPinned = pinned.includes(name);

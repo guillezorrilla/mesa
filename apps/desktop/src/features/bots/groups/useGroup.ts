@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
+import { useEvery } from '@/lib/time/useEvery';
 
 /** How often a group with a turn under way is looked at: what a turn leads to starts just after its hook. */
 const LOOK_MS = 2_000;
@@ -15,14 +16,8 @@ export function useGroup(id: string) {
   const [shown, setShown] = useState(group.data);
   if (group.data && group.data !== shown) setShown(group.data);
   useSessionEvents(() => void group.refresh());
-  const look = useEffectEvent(() => void group.refresh());
   const data = group.data ?? shown;
-  const runs = Boolean(data?.open.length);
-  useEffect(() => {
-    if (!runs) return;
-    const timer = window.setInterval(() => look(), LOOK_MS);
-    return () => window.clearInterval(timer);
-  }, [runs]);
+  useEvery(group.refresh, data?.open.length ? LOOK_MS : undefined);
   return {
     ...group,
     data,

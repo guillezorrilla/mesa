@@ -6,7 +6,7 @@ import { useCommand, useCommandWhen, useOptional, useRun } from '@/lib/calls/use
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { botLabel, botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
-import { useCompanyBots } from './useCompanyBots';
+import { useCompanyBots } from './company/useCompanyBots';
 
 /** The template the bots tour opens New bot on. */
 const GUIDED = 'pr-review';

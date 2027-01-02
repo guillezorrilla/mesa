@@ -37,9 +37,7 @@ export type {
 } from './bots/bots.js';
 export type {
   BotGroup,
-  GroupChat,
   GroupDetail,
-  GroupEntry,
   GroupItem,
   GroupMessage,
   GroupRow,
@@ -63,8 +61,6 @@ export type {
   BotMemory,
   MemoryChange,
   MemoryEvery,
-  MemoryLine,
-  MemoryTook,
 } from './bots/memory.js';
 export type { PersonNeed } from './bots/needs.js';
 export type { BotProposal, ProposalKind } from './bots/proposals.js';

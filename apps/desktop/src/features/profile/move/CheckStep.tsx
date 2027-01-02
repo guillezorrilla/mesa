@@ -1,9 +1,9 @@
 import type { MovePlan, MoveReason } from '@mesa/core';
-import { upperFirst } from '@mesa/core/browser';
+import { andList, upperFirst } from '@mesa/core/browser';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { type Listed, MoveList } from './MoveList';
-import { alongWords, kindIcon, kindName, listed, NOT_ENDED, projectWords } from './moveWords';
+import { alongWords, kindIcon, kindName, NOT_ENDED, projectWords } from './moveWords';
 import { PickList } from './PickList';
 import { ProfileName } from './ProfileName';
 
@@ -108,7 +108,7 @@ export function CheckStep(props: {
         <MoveList name="Set by your company" open items={ruled(plan, asked)} />
         <FoldGroup name="Good to know" folded>
           <ul className="list-disc space-y-1 py-1 pl-10 text-xs leading-5 text-muted-foreground">
-            {plan.connect.length > 0 && <li>Sign in there again to {listed(plan.connect)}.</li>}
+            {plan.connect.length > 0 && <li>Sign in there again to {andList(plan.connect)}.</li>}
             <li>Bots arrive paused, and Automations off.</li>
             <li>Keys and sign-ins are never copied.</li>
             <li>The folders with your code stay where they are.</li>

@@ -4,8 +4,8 @@
 use crate::common;
 
 use common::bots::{
-    HEADLESS, SONNET, answers, done, inside, mesa, record, refused, row, scheduled, scout, set,
-    tick, used,
+    HEADLESS, SONNET, answers, done, due, inside, mesa, record, refused, row, scheduled, scout,
+    set, tick, used,
 };
 use common::trackers::Trackers;
 use common::{Live, case};
@@ -378,7 +378,7 @@ fn looking_around_is_off_until_it_is_turned_on_and_runs_when_due() {
         !live.home.join("ran").exists(),
         "its first time has not come"
     );
-    due(&live);
+    due(&live, LOOK);
     tick(&live);
     tick(&live);
     assert_eq!(live.read("ran").lines().count(), 1);
@@ -394,19 +394,9 @@ fn looking_around_is_off_until_it_is_turned_on_and_runs_when_due() {
     assert!(week["estimatedCostUsd"].as_f64() > Some(0.0), "{week}");
 
     done(&live, &["look", "schedule", "scout", "off"]);
-    due(&live);
+    due(&live, LOOK);
     tick(&live);
     assert_eq!(live.read("ran").lines().count(), 1);
-}
-
-/// The last turn of every look long ago.
-fn due(live: &Live) {
-    let log = live.read(LOOK);
-    let at = log
-        .lines()
-        .find(|l| l.trim_start().starts_with("since:"))
-        .unwrap();
-    live.write(LOOK, &log.replace(at, "  since: 2026-01-01T10:00:00.000Z"));
 }
 
 #[test]

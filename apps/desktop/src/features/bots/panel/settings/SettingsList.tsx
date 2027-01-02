@@ -1,5 +1,5 @@
 import type { BotDetail } from '@mesa/core';
-import { AGENT_LABELS, effortLabel, modelLabel } from '@mesa/core/browser';
+import { AGENT_LABELS, counted, effortLabel, modelLabel } from '@mesa/core/browser';
 import {
   Bell,
   BellOff,
@@ -31,10 +31,10 @@ import type { Bots } from '../../useBots';
 import { peopleWords } from '../connectors/placeWords';
 import { HomeRow, RowValue } from '../home/HomeRow';
 import { wakes } from '../runWords';
-import type { SettingsWork } from './BotSettings';
 import { BranchRow, BudgetRow, SessionsRow, StaleRow } from './InlineSettings';
-import { noticesWords } from './noticeKinds';
+import { noticesWords } from './page/noticeKinds';
 import { PAGE_TITLES, type SettingsPage } from './pages';
+import type { SettingsWork } from './settingsWork';
 import { useSettingsDraft } from './useSettingsDraft';
 
 /**
@@ -73,7 +73,7 @@ export function SettingsList({
   ].filter(Boolean);
   const on = wakes(bot).length;
   const waits = bot.waits.length;
-  const schedule = [on && `${on} on`, waits && `${waits} ${waits === 1 ? 'wait' : 'waits'} set`]
+  const schedule = [on && `${on} on`, waits && `${counted(waits, 'wait')} set`]
     .filter(Boolean)
     .join(', ');
   return (

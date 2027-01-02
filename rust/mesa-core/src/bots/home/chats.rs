@@ -59,13 +59,8 @@ fn list(call: &Call) -> Result<ExitCode, Failure> {
     let rows: Vec<Value> = chats
         .into_iter()
         .map(|r| {
-            let mut now = board
-                .iter()
-                .find(|b| b["id"] == r["id"])
-                .unwrap_or(r)
-                .clone();
-            now["managed"] = json!(true);
-            let mut row = crate::cli::commands::agent_row(&now);
+            let now = board.iter().find(|b| b["id"] == r["id"]).unwrap_or(r);
+            let mut row = crate::bots::command::session_row(now);
             row["chat"] = json!(standing(r));
             row
         })
@@ -256,7 +251,7 @@ fn closed(call: &Call, id: &str) -> Result<(Value, String), Failure> {
     if chat.get("sleeping").is_none() {
         let row = rows.iter().find(|row| row["id"] == id).unwrap_or(chat);
         let state = &row["lastState"];
-        if to_bot::just_asked(chat, row) || state["state"] == "working" || send::waiting(row) {
+        if to_bot::just_asked(chat, row) || crew::at_work(row) {
             return refuse("it is in a turn or waits on you");
         }
         if is_up(call, chat)? {
@@ -296,7 +291,7 @@ pub(crate) fn rest(call: &Call, crew: &Crew, id: &str) -> Result<(), Failure> {
         return Ok(());
     };
     let state = &row["lastState"];
-    let busy = state["state"] == "working" || send::waiting(row) || crew.at_work_under(id, &rows);
+    let busy = crew::at_work(row) || crew.at_work_under(id, &rows);
     let known = chat["agentSessionId"]
         .as_str()
         .is_some_and(|s| !s.is_empty());

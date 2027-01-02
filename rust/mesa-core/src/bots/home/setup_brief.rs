@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::bots::projects;
+use crate::shared::text::listed::listed;
 
 /// The active goal of `bot` its setup is about, the first.
 fn goal(bot: &Value) -> Option<&Value> {
@@ -31,7 +32,7 @@ pub(crate) fn steps(bot: &Value) -> String {
         [project] => format!("{project}: its README, its tests and CI, its open issues"),
         [_, ..] => format!(
             "{}: the README, the tests and CI and the open issues of each",
-            projects::listed(&projects::of(bot))
+            listed(&projects::of(bot))
         ),
         [] => "what the goal is about, with what you can read from here".to_owned(),
     };

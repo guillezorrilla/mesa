@@ -61,7 +61,7 @@ fn schedule(call: &Call, _: &Value, bot: &Value) -> Result<(String, Recorded), F
         let message = format!("upkeep is off, nightly or weekly, not {every}");
         return Err(Failure::usage(message));
     }
-    log::update(call, bot, |entry| {
+    log::KEPT.update(call, bot, |entry| {
         entry["every"] = json!(every);
         entry["since"] = json!(crate::shared::state::now_iso());
     })?;
@@ -75,7 +75,7 @@ fn schedule(call: &Call, _: &Value, bot: &Value) -> Result<(String, Recorded), F
 fn tidy(call: &Call, config: &Value, bot: &Value) -> Result<(String, Recorded), Failure> {
     let name = bot["name"].as_str().unwrap_or_default();
     let (last, recorded) = upkeep::tidy(call, config, bot)?;
-    let entry = log::of(call, bot)?;
+    let entry = log::KEPT.of(call, bot)?;
     let text = match last["outcome"].as_str() {
         Some("tidied") => {
             let changes = entry["changes"].as_array().into_iter().flatten();

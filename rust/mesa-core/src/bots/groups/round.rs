@@ -22,7 +22,8 @@ impl Team {
         of.map_or("a bot that was removed", |(_, name)| name)
     }
 
-    fn id(&self, name: &str) -> Option<&str> {
+    /// The member called `name`, in any case.
+    pub fn id(&self, name: &str) -> Option<&str> {
         let of = |(_, member): &&(String, String)| member.eq_ignore_ascii_case(name);
         self.members.iter().find(of).map(|(id, _)| id.as_str())
     }

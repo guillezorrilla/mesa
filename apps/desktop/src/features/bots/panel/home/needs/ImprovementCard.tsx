@@ -1,4 +1,5 @@
 import type { BotImprovement, BotImprovements } from '@mesa/core';
+import { since } from '@mesa/core/browser';
 import { Building2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { FactList } from '@/components/lists/FactList';
@@ -10,7 +11,6 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../../../botName';
-import { since } from '../../../when';
 import { improvementCounts, improvementTitle, improvementYes, spends } from './improvementWords';
 import { DetailsButton, NeedCard } from './NeedCard';
 

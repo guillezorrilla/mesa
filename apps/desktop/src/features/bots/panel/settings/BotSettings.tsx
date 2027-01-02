@@ -1,4 +1,3 @@
-import type { Bot } from '@mesa/core';
 import { ArrowLeft } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { RetryState } from '@/components/status/RetryState';
@@ -87,9 +86,3 @@ export function BotSettings(props: {
     </div>
   );
 }
-
-/** What a page of settings is given: the bot as it was read, and how to read it again. */
-export type SettingsWork = Pick<BotWork, 'bot' | 'refresh'> & {
-  bot: Bot;
-  detail: NonNullable<BotWork['detail']>;
-};

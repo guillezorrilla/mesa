@@ -1,12 +1,11 @@
 import type { BotItemDetail } from '@mesa/core';
+import { linkName, stamp } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { StateIcon } from '@/features/sessions/state/StateIcon';
 import { useNow } from '@/lib/time/useNow';
 import { useNavigate } from '@/lib/window/useNavigate';
-import { linkName } from '../../activity/entryWords';
 import { LinkIcon } from '../../activity/LinkIcon';
-import { stamp } from '../../when';
 import { ItemSection } from './ItemSection';
 
 const ROW =

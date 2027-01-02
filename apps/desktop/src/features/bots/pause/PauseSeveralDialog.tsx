@@ -2,11 +2,9 @@ import type { Bot } from '@mesa/core';
 import { useState } from 'react';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
-import { BotAvatar } from '../avatar/BotAvatar';
-import { botLabel } from '../botName';
+import { BotTick } from '../BotTick';
 import type { Bots } from '../useBots';
 import { eachSaid } from './usePauses';
 
@@ -60,21 +58,18 @@ export function PauseSeveralDialog({ bots }: { bots: Bots }) {
       <ul aria-label="Bots" className="space-y-1">
         {all.map((bot) => (
           <li key={bot.id}>
-            {/* biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is the control */}
-            <label className="flex items-center gap-2.5 py-1 text-sm has-disabled:text-muted-foreground">
-              <Checkbox
-                disabled={acting || !fits(bot)}
-                checked={fits(bot) && picked.includes(bot.name)}
-                onCheckedChange={(on) =>
-                  setPicked(on ? [...picked, bot.name] : picked.filter((each) => each !== bot.name))
-                }
-              />
-              <BotAvatar avatar={bot.avatar} size={24} />
-              <span className="min-w-0 flex-1 truncate">{botLabel(bot.name)}</span>
+            <BotTick
+              bot={bot}
+              disabled={acting || !fits(bot)}
+              checked={fits(bot) && picked.includes(bot.name)}
+              onCheckedChange={(on) =>
+                setPicked(on ? [...picked, bot.name] : picked.filter((each) => each !== bot.name))
+              }
+            >
               <span role="status" className="text-muted-foreground text-xs">
                 {results[bot.name] ?? (bot.paused ? 'Is paused' : '')}
               </span>
-            </label>
+            </BotTick>
           </li>
         ))}
       </ul>

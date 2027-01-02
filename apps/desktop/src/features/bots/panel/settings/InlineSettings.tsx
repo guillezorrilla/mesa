@@ -4,8 +4,8 @@ import type { ComponentProps } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { SettingLine } from '../../edit/SettingLine';
 import type { BotDraft } from '../../edit/useBotChange';
-import type { SettingsWork } from './BotSettings';
 import { SavedInput } from './SavedInput';
+import type { SettingsWork } from './settingsWork';
 
 type RowProps = { work: SettingsWork; draft: BotDraft };
 

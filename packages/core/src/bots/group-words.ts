@@ -1,3 +1,4 @@
+import { andList } from '../lib/format.js';
 import { botLabel } from '../sessions/record/labels.js';
 import type { GroupDetail, GroupEntry, GroupMessage } from './groups.js';
 import { telling } from './item-words.js';
@@ -9,12 +10,8 @@ import { mentioned } from './mentions.js';
 export const EVERYONE = 'everyone';
 
 /** Bots by name as words: "Scout, Reef and Gull". */
-export const listed = (names: readonly string[]) => {
-  const words = names.map((name) => (name === EVERYONE ? 'everyone' : botLabel(name)));
-  return words.length < 2
-    ? (words[0] ?? '')
-    : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
-};
+export const listed = (names: readonly string[]) =>
+  andList(names.map((name) => (name === EVERYONE ? 'everyone' : botLabel(name))));
 
 /** Whom `text` names of the group: everyone, some of its bots, or nobody. */
 export function namedIn(text: string, group: { members: readonly string[] }): string[] {

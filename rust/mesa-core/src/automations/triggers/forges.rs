@@ -209,10 +209,10 @@ fn checks_passed(on: &PrRef, head: &Value) -> Value {
     event("checks-passed", on, head, on.url.clone()).into()
 }
 
-/// What gh reads of a pull request for its events.
 /// The outcomes of a GitHub check that passed.
 pub(super) const PASSED: [&str; 3] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 
+/// What gh reads of a pull request for its events.
 pub(super) const FIELDS: &str = "number,url,headRefName,headRefOid,updatedAt,isCrossRepository,statusCheckRollup,reviews,comments";
 
 /// gh's open pull requests with their checks, reviews and comments, in one call.

@@ -9,7 +9,7 @@ use crate::bots::crew::Crew;
 use crate::bots::record::remove;
 use crate::bots::{groups, note, store};
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, add_warning, say_data};
+use crate::cli::output::{Failure, add_warning, joined, say_data};
 use crate::shared::formats::js_json::usd;
 
 pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
@@ -120,8 +120,7 @@ fn create(call: &Call) -> Result<ExitCode, Failure> {
     if let Some(missing) = crate::automations::scheduler::missing(call, false) {
         warnings.push(missing);
     }
-    let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
-    add_warning(&mut data, &mut text, warning);
+    add_warning(&mut data, &mut text, joined(&warnings));
     Ok(say_data(call.json, &data, &text))
 }
 
@@ -167,10 +166,6 @@ fn take_away(call: &Call) -> Result<ExitCode, Failure> {
         "removed {name} and {}; their notes stay in the vault",
         names.join(", ")
     );
-    add_warning(
-        &mut data,
-        &mut text,
-        (!warnings.is_empty()).then(|| warnings.join("; ")),
-    );
+    add_warning(&mut data, &mut text, joined(&warnings));
     Ok(say_data(call.json, &data, &text))
 }

@@ -134,11 +134,7 @@ pub(super) fn denied(
     off: &[Value],
     only_reads: bool,
 ) -> Result<Vec<String>, Failure> {
-    let found = listed(folders);
-    if let Some(problem) = found.problem {
-        let message = format!("its apps cannot be turned off: {}", problem.message);
-        return Err(Failure::new(problem.code, message));
-    }
+    let found = listed(folders).whole()?;
     let keys: Vec<String> = names(off).map(key).collect();
     let met = found.apps.iter().any(|app| app.origin == Origin::Connector);
     // A connector of another agent that the copies do not have may be one added since.

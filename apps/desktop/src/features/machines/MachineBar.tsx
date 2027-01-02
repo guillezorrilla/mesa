@@ -1,3 +1,4 @@
+import { clock } from '@mesa/core/browser';
 import { ArrowLeftRight, Unplug } from 'lucide-react';
 import { said } from '@/components/status/Toast';
 import { WorkspaceBar } from '@/components/status/WorkspaceBar';
@@ -5,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { usePlace } from '@/lib/place/usePlace';
-import { clock } from '@/lib/time/clock';
 
 /** Over the workspace while the shown machine is away, or has another Mesa than this Mac. */
 export function MachineBar() {

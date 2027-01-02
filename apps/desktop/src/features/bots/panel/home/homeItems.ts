@@ -1,17 +1,18 @@
 import type { BotItem, ItemGroup } from '@mesa/core';
 import type { BotWork } from '../useBotWork';
+import { groupShows } from './homeGroups';
 
 /** How many closed items show before the rest is asked for. */
 export const NEWEST = 3;
 
 /** The groups of Home that hold items, in its order. */
 const GROUPS = ['needsYou', 'inProgress', 'findings', 'planned', 'snoozed', 'closed'] as const;
-export type HomeItems = Record<(typeof GROUPS)[number], readonly BotItem[]>;
+type HomeItems = Record<(typeof GROUPS)[number], readonly BotItem[]>;
 
 /** The items Home shows, by its groups; `only` leaves the groups the person picked. */
 export function homeItems(work: BotWork, only: readonly ItemGroup[]): HomeItems {
   const { items } = work;
-  const shows = (group: ItemGroup) => !only.length || only.includes(group);
+  const shows = (group: ItemGroup) => groupShows(only, group);
   const of = (group: 'inProgress' | 'findings' | 'planned') =>
     shows(group) ? (items?.[group] ?? []) : [];
   const open = [...of('inProgress'), ...of('findings'), ...of('planned')];

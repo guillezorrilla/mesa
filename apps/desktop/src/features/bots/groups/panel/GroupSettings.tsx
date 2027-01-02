@@ -43,7 +43,6 @@ export function GroupSettings(props: {
           saved={group.name}
           needed="A group needs a name."
           onSave={(name) => void set('name', name)}
-          onRevert={() => {}}
         />
       </div>
       <MemberSettings
@@ -96,7 +95,6 @@ export function GroupSettings(props: {
                 saved={String(budget)}
                 needed="Type an amount, or choose No limit."
                 onSave={(dollars) => void set('budget', dollars)}
-                onRevert={() => {}}
               />
               a week
             </span>

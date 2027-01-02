@@ -42,7 +42,6 @@ export {
 } from './automations/monitor.js';
 export {
   EVERYONE,
-  type GroupRow,
   groupRows,
   leadWords,
   listed,

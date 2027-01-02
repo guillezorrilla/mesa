@@ -2,27 +2,23 @@ import type { ReactNode } from 'react';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { SettingLine } from '../../edit/SettingLine';
 import { SkillsField } from '../../edit/SkillsField';
-import type { BotDraft } from '../../edit/useBotChange';
 import type { Bots } from '../../useBots';
 import { ConnectorsTab } from '../connectors/ConnectorsTab';
 import { MemoryPage } from '../memory/MemoryPage';
 import { ScheduleTab } from '../schedule/ScheduleTab';
-import { AboutPage } from './AboutPage';
-import { AdvisorPage } from './AdvisorPage';
-import { AppsPage } from './AppsPage';
-import { AskersPage } from './AskersPage';
-import type { SettingsWork } from './BotSettings';
-import { ModelPage } from './ModelPage';
-import { NoticesPage } from './NoticesPage';
-import { OthersPage } from './OthersPage';
-import { PermissionsPage } from './PermissionsPage';
-import { ProjectPage } from './ProjectPage';
+import { AppsPage } from './apps/AppsPage';
+import { AboutPage } from './page/AboutPage';
+import { AdvisorPage } from './page/AdvisorPage';
+import { AskersPage } from './page/AskersPage';
+import { ModelPage } from './page/ModelPage';
+import { NoticesPage } from './page/NoticesPage';
+import { OthersPage } from './page/OthersPage';
+import { PermissionsPage } from './page/PermissionsPage';
+import { ProjectPage } from './page/ProjectPage';
+import { WorkersPage } from './page/WorkersPage';
 import type { SettingsPage } from './pages';
+import type { PageProps, SettingsWork } from './settingsWork';
 import { useSettingsDraft } from './useSettingsDraft';
-import { WorkersPage } from './WorkersPage';
-
-/** What the page of a saved setting is given. */
-export type PageProps = { bots: Bots; work: SettingsWork; draft: BotDraft };
 
 /** One page of a bot's settings. What keeps a list of its own saves that itself. */
 export function SettingPage(props: {

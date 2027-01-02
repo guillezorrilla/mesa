@@ -241,16 +241,5 @@ pub(crate) fn behind(bot: &Value, r: &Value) -> bool {
 
 /// The `appsOff` of the bot whose session runs this mesa.
 pub(crate) fn of_caller(call: &Call) -> Result<Option<Value>, Failure> {
-    if crate::profile::context::window_id().is_none() {
-        return Ok(None);
-    }
-    let bots = store::list(call)?;
-    if bots.is_empty() {
-        return Ok(None);
-    }
-    let crew = Crew::load(call)?;
-    let at = crew
-        .caller_bot()
-        .and_then(|name| store::position(&bots, name));
-    Ok(at.and_then(|at| bots[at].get("appsOff").cloned()))
+    Ok(crew::caller(call, |_| true)?.and_then(|bot| bot.get("appsOff").cloned()))
 }

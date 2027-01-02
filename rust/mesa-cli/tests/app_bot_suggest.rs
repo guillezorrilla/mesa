@@ -2,7 +2,7 @@
 
 use crate::common;
 
-use common::bots::{done, inside, refused};
+use common::bots::{HEADLESS, done, inside, refused};
 use common::{Live, ago, case};
 use serde_json::{Value, json};
 
@@ -11,21 +11,12 @@ fn bots_suggest_help() {
     case("bots-suggest-help", &["bots", "suggest", "--help"], 0);
 }
 
-/// A claude whose headless run keeps what it was asked and answers with `answer.json`.
-const CLAUDE: &str = r#"case "$1" in
-  --version) echo '2.1.400 (Claude Code)'; exit 0 ;;
-  agents) echo '[]'; exit 0 ;;
-  --help) echo '(choices: "acceptEdits", "auto", "manual")'; exit 0 ;;
-  -p) cat > "$HOME/asked"; printf '%s\n' "$@" > "$HOME/argv"; cat "$HOME/answer.json"; exit 0 ;;
-esac
-exec cat
-"#;
 const SECRET: &str = "Ship the winter timetable";
 
 /// Twelve sessions of the last days, the first six of them the same ask.
 fn twelve() -> Live {
     let live = Live::new();
-    live.tool("claude", CLAUDE);
+    live.tool("claude", HEADLESS);
     let other = [
         SECRET,
         "Draw the harbour map",

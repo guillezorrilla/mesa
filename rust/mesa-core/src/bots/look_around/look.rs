@@ -5,12 +5,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::automations::cron;
 use crate::bots::look_around::{gather, reply, store};
 use crate::bots::{note, own_run, store as bots, usage};
 use crate::cli::dispatch::Call;
 use crate::cli::output::Failure;
-use crate::shared::formats::schema::iso_ms;
 use crate::shared::state::{Lock, now_iso};
 
 /// The most of one source that the agent is shown.
@@ -38,9 +36,9 @@ pub(crate) fn look(call: &Call, config: &Value, bot: &Value) -> Result<Value, Fa
         return ended(call, bot, "skipped", Some(why), &[]);
     }
     // Before the run, so one that is cut off is not started again at the next tick.
-    store::update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
+    store::KEPT.update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
     let waiting = gather::waiting(call, bot);
-    let entry = store::update(call, bot, |entry| {
+    let entry = store::KEPT.update(call, bot, |entry| {
         pass(entry, &waiting);
         entry.clone()
     })?;
@@ -60,7 +58,7 @@ pub(crate) fn look(call: &Call, config: &Value, bot: &Value) -> Result<Value, Fa
     let started = |session: &str| {
         let ran = json!({"at": now_iso(), "session": session});
         // Without it only what a look costs stays unknown.
-        let _ = store::update(call, bot, |entry| entry["ran"] = ran);
+        let _ = store::KEPT.update(call, bot, |entry| entry["ran"] = ran);
     };
     let found = own_run::answer(call, config, bot, SKILL, input, &started)
         .and_then(|answer| reply::read(&answer, &things, room))
@@ -68,7 +66,7 @@ pub(crate) fn look(call: &Call, config: &Value, bot: &Value) -> Result<Value, Fa
     // Removed while the agent thought.
     bots::by_id(&bots::list(call)?, &bot["id"]).ok_or_else(|| bots::unknown(name))?;
     let outcome = if found.is_empty() { "nothing" } else { "found" };
-    store::update(call, bot, |entry| store::add(entry, found))?;
+    store::KEPT.update(call, bot, |entry| store::add(entry, found))?;
     ended(call, bot, outcome, None, &waiting.unread)
 }
 
@@ -160,45 +158,15 @@ fn ended(
     if !unread.is_empty() {
         last["unread"] = json!(unread);
     }
-    store::update(call, bot, |entry| {
+    store::KEPT.update(call, bot, |entry| {
         entry["since"] = last["at"].clone();
         entry["last"] = last.clone();
     })?;
     Ok(last)
 }
 
-/// The scheduler's turn: the first bot whose look is due has it, and the next ones at the next ticks,
-/// so that no rule waits for more than one run.
+/// The scheduler's turn.
 pub(crate) fn scheduled(call: &Call) {
-    if !store::file(call).is_file() || !own_run::may_start(call) {
-        return;
-    }
-    if let Err(failure) = turn(call) {
-        eprintln!("Look around: {}", failure.message);
-    }
-}
-
-fn turn(call: &Call) -> Result<(), Failure> {
-    let config = crate::profile::config::opened(call)?;
-    let (all, now) = (bots::list(call)?, crate::shared::state::scheduler_now());
-    for entry in store::all(call)? {
-        let Some(bot) = bots::by_id(&all, &entry["bot"]) else {
-            continue;
-        };
-        let since = entry["since"].as_str().and_then(iso_ms).unwrap_or(now);
-        let due = store::cron_of(&entry).and_then(|cron| cron::due(&cron, since, now));
-        if due.flatten().is_none() {
-            continue;
-        }
-        match look(call, &config, bot) {
-            Ok(last) if last["outcome"] == "skipped" => {}
-            Ok(_) => break,
-            Err(failure) => {
-                // One that cannot look waits for its next time, and holds up no other bot.
-                store::update(call, bot, |entry| entry["since"] = json!(now_iso()))?;
-                return Err(failure);
-            }
-        }
-    }
-    Ok(())
+    let looked = |config: &Value, bot: &Value| look(call, config, bot);
+    own_run::scheduled(call, "Look around", &store::KEPT, store::cron_of, looked);
 }

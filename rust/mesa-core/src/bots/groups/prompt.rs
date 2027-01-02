@@ -8,7 +8,7 @@ use crate::git::recipes::data_fence;
 use crate::shared::text::untrusted::typeable;
 
 /// The code fence another bot's words are quoted in.
-const FENCE: &str = "another-bots-words";
+pub(crate) const FENCE: &str = "another-bots-words";
 /// The most characters of one message, and of all a turn brings.
 const MESSAGE_CHARS: usize = 6_000;
 const ALL_CHARS: usize = 20_000;

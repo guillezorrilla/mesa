@@ -12,7 +12,6 @@ use crate::bots::home::chats;
 use crate::bots::{store as bots, usage};
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
-use crate::sessions::input::send;
 use crate::shared::formats::schema::{iso_ms, js_trim};
 use crate::shared::state::{now_iso, now_ms};
 
@@ -206,7 +205,7 @@ pub(crate) fn settled(call: &Call, group: &Value) -> Result<Value, Failure> {
     let busy = |turn: &Value| {
         let session = crew.heir(turn["session"].as_str().unwrap_or_default());
         let row = rows.iter().find(|row| row["id"] == session);
-        row.is_some_and(|row| row["lastState"]["state"] == "working" || send::waiting(row))
+        row.is_some_and(crew::at_work)
     };
     let why = |turn: &Value| {
         if turn["state"] == "waiting" {
@@ -266,8 +265,7 @@ pub(crate) fn stop(
         None => log::change(call, group, round::stop)?,
         Some(name) => {
             let team = store::team(group, &bots::list(call)?);
-            let named = |(_, member): &&(String, String)| member.eq_ignore_ascii_case(name);
-            let (id, _) = (team.members.iter().find(named))
+            let id = (team.id(name))
                 .ok_or_else(|| Failure::usage(format!("{name} is not in {}", group["name"])))?;
             let (ran, waits) = log::change(call, group, |state| {
                 (

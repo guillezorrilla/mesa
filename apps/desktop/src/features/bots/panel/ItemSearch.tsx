@@ -7,8 +7,8 @@ import { Muted } from '@/components/text/Muted';
 import { useOptional } from '@/lib/calls/useCommand';
 import { useDebouncedValue } from '@/lib/time/useDebouncedValue';
 import { ItemOrderContext } from '../activity/openItem';
+import { HOME_GROUPS } from './home/homeGroups';
 import { ItemRow } from './home/ItemRow';
-import { HOME_GROUPS } from './homeGroups';
 
 /** Finds the bot's items by number, title and text, the closed ones too, in the place of the tabs. */
 export function ItemSearch(props: {

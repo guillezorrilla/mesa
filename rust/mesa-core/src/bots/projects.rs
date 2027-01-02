@@ -125,15 +125,6 @@ pub(crate) fn stopped(bot: &Value, rules: &[Value]) -> Vec<String> {
         .collect()
 }
 
-/// `names` as a sentence lists them.
-pub(crate) fn listed(names: &[&str]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [all @ .., last] => format!("{} and {last}", all.join(", ")),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -4,11 +4,11 @@
 use serde_json::{Value, json};
 
 use super::{command, name};
-use crate::bots::checks;
+use crate::automations::words::when_words;
 use crate::bots::crew::Crew;
 use crate::bots::goals::proactive::Runs;
+use crate::bots::{checks, goals};
 use crate::cli::dispatch::Call;
-use crate::profile::fresh::when_words;
 
 /// The last runs of each rule that are sent.
 const RUNS: usize = 5;
@@ -19,17 +19,9 @@ pub(super) fn of(call: &Call, bot: &str) -> Result<Value, String> {
     let look = command(call, &["bots", "look"], &[&name])?;
     let runs = Runs::load(call).map_err(|e| e.message)?;
     let crew = Crew::load(call).map_err(|e| e.message)?;
-    let went = |rule: &Value, run: &Value| {
-        let mut went = Runs::went(run);
-        if rule.get("monitor").is_some() && run["status"] == "done" {
-            went["checked"] = checks::of_run(&crew, &name, &run["id"]).clone();
-        }
-        went
-    };
     let paused = bot["paused"].is_object();
     // Without a goal at work its Heartbeat and check-ins wake nothing.
-    let goals = bot["goals"].as_array().into_iter().flatten();
-    let aimed = goals.into_iter().any(|goal| goal["state"] == "active");
+    let aimed = goals::any(&bot);
     let rules = bot["rules"].as_array().into_iter().flatten();
     let rules: Vec<Value> = rules
         .map(|rule| {
@@ -39,7 +31,7 @@ pub(super) fn of(call: &Call, bot: &str) -> Result<Value, String> {
                 "when": when_words(rule),
                 "timed": rule["when"] == "cron" || rule.get("changes").is_some(),
                 "next": if on { &rule["next"] } else { &Value::Null }, "last": rule["last"],
-                "runs": past.map(|run| went(rule, run)).collect::<Vec<Value>>()})
+                "runs": past.map(|run| checks::went(&crew, &name, rule, run)).collect::<Vec<Value>>()})
         })
         .collect();
     Ok(

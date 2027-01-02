@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { ActionDialog } from '@/components/layout/ActionDialog';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAct } from '@/lib/calls/useAct';
 import { useCall } from '@/lib/calls/useCommand';
-import { BotAvatar } from '../avatar/BotAvatar';
+import { BotTick } from '../BotTick';
 import { botLabel } from '../botName';
 import type { Bots } from '../useBots';
 import { FEWEST, MOST } from './limits';
@@ -67,25 +66,20 @@ export function GroupDialog({ bots }: { bots: Bots }) {
         {(bots.bots ?? []).map((bot) => {
           const on = members.includes(bot.name);
           return (
-            // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is the control
-            <label
+            <BotTick
               key={bot.id}
-              className="flex items-center gap-2.5 py-1 text-sm has-disabled:text-muted-foreground"
+              bot={bot}
+              data-testid={`member-${bot.name}`}
+              checked={on}
+              disabled={!on && members.length >= MOST}
+              onCheckedChange={(add) =>
+                setMembers(
+                  add ? [...members, bot.name] : members.filter((each) => each !== bot.name),
+                )
+              }
             >
-              <Checkbox
-                data-testid={`member-${bot.name}`}
-                checked={on}
-                disabled={!on && members.length >= MOST}
-                onCheckedChange={(add) =>
-                  setMembers(
-                    add ? [...members, bot.name] : members.filter((each) => each !== bot.name),
-                  )
-                }
-              />
-              <BotAvatar avatar={bot.avatar} size={24} />
-              <span className="min-w-0 flex-1 truncate">{botLabel(bot.name)}</span>
               <span className="text-muted-foreground text-xs">{bot.project ?? 'General'}</span>
-            </label>
+            </BotTick>
           );
         })}
       </fieldset>

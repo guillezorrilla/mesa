@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bots::cost::Costs;
 use crate::bots::crew::Crew;
+use crate::bots::groups::store as groups;
 use crate::bots::store;
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
@@ -33,13 +34,8 @@ pub(crate) fn week_usd(costs: &Costs, crew: &Crew, name: &str) -> Option<f64> {
 /// it shares.
 pub(crate) fn over_budget(call: &Call, bot: &Value) -> Result<bool, Failure> {
     let limit = |of: &Value| of["budgetUsdPerWeek"].as_f64().filter(|b| *b > 0.0);
-    let mut groups = crate::bots::groups::store::list(call)?;
-    groups.retain(|g| {
-        limit(g).is_some()
-            && g["members"]
-                .as_array()
-                .is_some_and(|m| m.contains(&bot["id"]))
-    });
+    let mut groups = groups::list(call)?;
+    groups.retain(|g| limit(g).is_some() && groups::has(g, &bot["id"]));
     if limit(bot).is_none() && groups.is_empty() {
         return Ok(false);
     }

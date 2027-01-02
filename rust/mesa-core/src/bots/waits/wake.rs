@@ -111,22 +111,14 @@ fn idle(call: &Call, chat: &Value) -> Result<(), Failure> {
 
 /// `text` typed into `chat`, a session of the bot that is not its Home.
 pub(crate) fn tell(call: &Call, chat: &Value, text: &str, approved: bool) -> Done {
-    let id = chat["id"].as_str().unwrap_or_default();
     let flags = send::Flags {
         yes: approved,
         no_from: true,
         ..Default::default()
     };
-    let at = crate::shared::state::now_iso();
-    let sent = send::sent_with(call, id, text, None, flags)
-        .ok_or_else(|| Failure::internal(format!("could not send to session {id}")))?;
-    match sent {
-        Ok(sent) => {
-            let data = json!({"session": id, "at": at, "receipt": sent.receipt});
-            Ok((data, sent.warning))
-        }
-        Err(send::Refused::Failed(failure)) => Err(failure),
-    }
+    let asked = crate::bots::home::typed_in(call, chat, text, flags)?;
+    let data = json!({"session": asked.session, "at": asked.at, "receipt": asked.sent.receipt});
+    Ok((data, asked.sent.warning))
 }
 
 #[cfg(test)]

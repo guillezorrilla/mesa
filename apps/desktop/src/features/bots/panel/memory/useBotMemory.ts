@@ -5,6 +5,9 @@ import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { useSessionEvents } from '@/lib/calls/useSessionEvents';
 
+/** What the longest line may be (rust/mesa-core/src/bots/note/memory.rs). */
+export const FACT_CHARS = 500;
+
 export type ShownLine = BotMemory['lines'][number];
 
 /** The memory of the bot `name`, read again as its sessions go on, and what the person does with it. */

@@ -1,13 +1,11 @@
 import type { BotDetail } from '@mesa/core';
-import { counted } from '@mesa/core/browser';
+import { clock, counted, since } from '@mesa/core/browser';
 import { CirclePause } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
-import { clock } from '@/lib/time/clock';
 import { useNow } from '@/lib/time/useNow';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
-import { since } from '../when';
 
 /** How much the pause holds back, in words. */
 function waits(waiting: BotDetail['waiting']) {

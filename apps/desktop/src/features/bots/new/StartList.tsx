@@ -8,6 +8,9 @@ import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { Choice, NewBot } from './useNewBot';
 
+const START =
+  'flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80';
+
 /** New bot's left column: From scratch, From my sessions with what was found there, From the company, then the templates by group. */
 export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) {
   const { choice, templates, suggestions, broken, company } = bot;
@@ -28,10 +31,7 @@ export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) 
         data-start={id ?? to.kind}
         aria-current={current || undefined}
         onClick={() => bot.choose(to)}
-        className={cn(
-          'flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80',
-          current && 'bg-picked font-semibold hover:bg-picked',
-        )}
+        className={cn(START, current && 'bg-picked font-semibold hover:bg-picked')}
       >
         {icon}
         <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -60,12 +60,7 @@ export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) 
           ))}
         </ul>
       )}
-      <button
-        type="button"
-        data-testid="new-bot-team"
-        onClick={onTeam}
-        className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/80"
-      >
+      <button type="button" data-testid="new-bot-team" onClick={onTeam} className={START}>
         <Users aria-hidden className={glyph} /> A team
       </button>
       {company.bots.length > 0 &&

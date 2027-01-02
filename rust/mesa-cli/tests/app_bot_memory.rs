@@ -3,8 +3,8 @@
 use crate::common;
 
 use common::bots::{
-    HEADLESS, SONNET, answers, done, inside, mesa, record, refused, row, scheduled, scout, set,
-    tick, used,
+    HEADLESS, SONNET, answers, done, due, inside, mesa, record, refused, row, scheduled, scout,
+    set, tick, used,
 };
 use common::{Live, case};
 use serde_json::{Value, json};
@@ -278,7 +278,7 @@ fn upkeep_is_off_until_it_is_turned_on_and_runs_when_due() {
         !live.home.join("ran").exists(),
         "its first night has not come"
     );
-    due(&live);
+    due(&live, ".mesa/default/bot-memory.yaml");
     tick(&live);
     assert_eq!(
         done(&live, &["memory", "scout"])["upkeep"]["last"]["outcome"],
@@ -286,17 +286,6 @@ fn upkeep_is_off_until_it_is_turned_on_and_runs_when_due() {
     );
     tick(&live);
     assert_eq!(live.read("ran").lines().count(), 1);
-}
-
-/// The last turn of every upkeep long ago.
-fn due(live: &Live) {
-    let file = ".mesa/default/bot-memory.yaml";
-    let log = live.read(file);
-    let at = log
-        .lines()
-        .find(|l| l.trim_start().starts_with("since:"))
-        .unwrap();
-    live.write(file, &log.replace(at, "  since: 2026-01-01T10:00:00.000Z"));
 }
 
 #[test]

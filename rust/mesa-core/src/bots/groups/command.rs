@@ -9,7 +9,7 @@ use super::round::{self, Team};
 use super::{log, store, turns};
 use crate::bots::store as bots;
 use crate::cli::dispatch::Call;
-use crate::cli::output::{Failure, add_warning, say_data};
+use crate::cli::output::{Failure, add_warning, joined, say_data};
 use crate::shared::formats::schema::js_trim;
 
 /// How many messages a look at a group gives, the newest, unless it asks for another number.
@@ -61,10 +61,6 @@ pub(crate) fn answer(call: &Call) -> Result<ExitCode, Failure> {
 
 fn name(group: &Value) -> &str {
     group["name"].as_str().unwrap_or_default()
-}
-
-fn joined(warnings: &[String]) -> Option<String> {
-    (!warnings.is_empty()).then(|| warnings.join("; "))
 }
 
 /// `group` with its bots by name, as they are called now.
@@ -241,10 +237,9 @@ fn post(call: &Call) -> Result<ExitCode, Failure> {
             to = round::EVERYONE.to_vec();
             break;
         }
-        let member = |(_, name): &&(String, String)| name.eq_ignore_ascii_case(asked);
-        let (id, _) = (team.members.iter().find(member))
+        let id = (team.id(asked))
             .ok_or_else(|| Failure::usage(format!("{asked} is not in {}", name(&group))))?;
-        if !to.contains(&id.as_str()) {
+        if !to.contains(&id) {
             to.push(id);
         }
     }
