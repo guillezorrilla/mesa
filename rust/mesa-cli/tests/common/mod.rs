@@ -82,7 +82,9 @@ const REFUSED: [&str; 8] = [
 // Keychain (keychain/mac.rs's JXA get and delete find no item, errSecItemNotFound), and a launchd
 // that holds no Mesa agent yet and takes bootstrap and bootout (the runner's real one did);
 // anything else they are asked is refused.
-const SCRIPTED: [(&str, &str); 3] = [
+const SCRIPTED: [(&str, &str); 4] = [
+    // What started a call is a person, as on CI, never the agent that runs these cases.
+    ("ps", "echo \"$PPID 1 mesa\"\n"),
     (
         "launchctl",
         "case \"$1\" in\n\

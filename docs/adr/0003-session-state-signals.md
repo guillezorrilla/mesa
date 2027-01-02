@@ -1,6 +1,6 @@
 # ADR-0003: Session state comes from agent hooks first, agent listings second, tmux tail last
 
-Status: accepted, amended 2026-12-15 (a coordinator answers its worker's prompt, #1349; Codex's rollout and pane over its last hook, #1469)
+Status: accepted, amended 2026-12-15 (a coordinator answers its worker's prompt, #1349; Codex's rollout and pane over its last hook, #1469), 2027-01-02 (the person's words arrive as theirs)
 Date: 2026-09-24
 
 ## Context
@@ -250,3 +250,23 @@ Two kinds of idle Terminal kept every message queued.
 A reply from the phone waits up to three seconds for the Claude hook to take it and then reads as sent. A message the person cancels in that time stays reported as queued. A person's words that a wake hook handed over show in the chat as said, where Claude Code keeps them as a hook error.
 
 Claude Code itself frames those words to the model as a system notification that is not the user's approval. An instruction sent this way starts a turn, but an approval may be asked for again.
+
+## Amendment 2027-01-02: the person's words arrive as the person's
+
+The owner answered "shall I go on?" from the phone and Claude refused, as the answer came through the wake hook. Reproduced with Claude Code 2.1.358 and Haiku on a throwaway profile. Idle and mid-turn alike, the model got `Stop hook blocking error from command "FileChanged": yes, go on` inside a task notification, and said it was not the user's approval.
+
+**Decision.** Mesa starts a foreground Claude Code Terminal (2.1.358 or later) with a small mod of its own, `rust/mesa-core/templates/claude-mod`, written to the profile's `claude-mod` folder and given with `--plugin-dir`. Its timer looks at the session's signal file, takes the person's oldest words from the queue and submits them with `$.prompt.submit({ text, asUser: true, wait: false })`, documented as the person's own words, read bare. The same runs then did the work, with the draft still in the box.
+
+- **Nothing is typed.** The draft is never read, moved or submitted, so a person typing at the Mac is not disturbed. Orca reads the draft off the screen, clears the box, pastes and submits: that can race the person, so it was not chosen.
+- **Once.** The words are marked in the queue, under its lock, before the mod has them, and removed when Claude Code says they are in a turn. A crash between the two leaves them marked uncertain and never sends them again.
+- **Fallback.** The hooks leave fresh words to the mod for three seconds. What it did not take, and what Claude Code refused, goes the old way. Words Claude Code has cannot be taken back, and keep an idle session awake. The record's `send` event then says `labelled`, and the phone says Claude has the message marked as not from the person. Claude Code refuses text that starts with `/`, and any text after the person pressed Esc until they type there again. Mesa does not work around either.
+- **Dialogs.** With a question or permission dialog open the mod still has the words, and Claude Code keeps them behind it: they answer nothing.
+- **Limits of the mod.** On a Team plan Claude Code keeps personal mods out of the settings hooks' own events, so the mod hooks only `session.start`. Claude Code's transcript and screen still name the mod. Its documentation says a text that enters a running turn "speaks for no person" to its own checks: in one run auto mode still asked before a write that the person had approved mid-turn. The phone holds a reply to a working session until the turn ends, where the same approval passed.
+
+**Whose words.** Only the commands a person writes text with, and only when a person started the call (`profile/person.rs`): no agent variable is set, and no process above the call is an agent, Mesa's tmux server, or a Mesa command that ran a shell. A call through the Command socket is judged by the process at its other end. On a machine, the Mac that reached it says whether a person ran the call; an older Mesa does not say, so its words are labelled. When it cannot be told, the words are not the person's. Another session, a bot, a report, news, an automation, a pull request notice and review notes stay labelled. So does a bot group's turn, which carries other bots' messages beside the person's.
+
+This is no wall against a hostile process of the same user. One that an agent detached to launchd, ran in another tmux server, or started over ssh looks like a person's, and any process of this user can write the queue file or press keys in the Terminal.
+
+**Other agents.** A Chat (Structured) session and an idle Codex Terminal already take the words as user input. A working Codex Terminal and every Antigravity Terminal get them as hook context, which their models may not count as the person's.
+
+This replaces the last paragraph of the 2026-12-30 amendment, and its three seconds for the phone are now five.

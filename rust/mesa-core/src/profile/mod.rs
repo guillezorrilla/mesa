@@ -9,5 +9,6 @@ pub mod init;
 pub mod keyed;
 pub mod managed;
 pub mod moves;
+pub(crate) mod person;
 pub mod profiles;
 pub mod prompts;

@@ -104,7 +104,9 @@ impl Link {
         stdin: impl FnOnce() -> String,
     ) -> Result<Option<Reply>, Failure> {
         let mut stdin = Some(stdin);
-        let request = json!({"id": 1, "args": args, "stdin": null, "ask": true});
+        // Mesa there sees only an ssh, so this says whether a person ran it (profile/person.rs).
+        let person = crate::profile::person::started_this();
+        let request = json!({"id": 1, "args": args, "stdin": null, "ask": true, "person": person});
         let sent = self.write(&request);
         while sent.is_ok() {
             let Some(reply) = next(&mut self.lines, 1) else {

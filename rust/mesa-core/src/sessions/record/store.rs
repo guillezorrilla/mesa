@@ -332,6 +332,7 @@ fn event(e: &Value) -> bool {
             ("chars", num(f64::MIN, f64::MAX)),
             ("from", opt(Matches(is_session_id))),
             ("task", opt(text())),
+            ("labelled", opt(Bool)),
         ],
         Some("exited") => vec![
             at(),

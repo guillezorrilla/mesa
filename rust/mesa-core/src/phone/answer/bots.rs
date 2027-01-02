@@ -88,8 +88,9 @@ fn start(call: &Call, asked: &Value) -> Result<Value, String> {
     if asked["yes"] == true {
         words.push("--yes");
     }
+    let since = crate::shared::state::now_iso();
     let started = run(call, &words, &[&name, text], &[("via", "phone")]);
-    said(started.map(|data| ("started", data)))
+    said(started.map(|data| ("started", arrived(call, data, &since))))
 }
 
 /// The words `asked` has for an item, as the answer to `need` or to `none`.
@@ -100,6 +101,7 @@ fn comment(call: &Call, asked: &Value, need: &str) -> Result<Value, String> {
     if asked["yes"] == true {
         words.push("--yes");
     }
+    let since = crate::shared::state::now_iso();
     let kept = run(
         call,
         &words,
@@ -113,8 +115,19 @@ fn comment(call: &Call, asked: &Value, need: &str) -> Result<Value, String> {
         } else {
             "sent"
         };
-        (done, comment)
+        (done, arrived(call, comment, &since))
     }))
+}
+
+/// `data` of a send since `since`, its `waiting` `labelled` when Claude got the words as not the person's.
+fn arrived(call: &Call, mut data: Value, since: &str) -> Value {
+    if data["waiting"] == "hook"
+        && let Some(session) = data["session"].as_str()
+        && super::taken(call, session, &data["chars"], since) == Some(true)
+    {
+        data["waiting"] = json!("labelled");
+    }
+    data
 }
 
 /// What came of words given to a bot: `held` while it is paused, `stale` when what they answer was
@@ -127,6 +140,9 @@ fn said(done: Result<(&str, Value), Value>) -> Result<Value, String> {
             &data["session"],
             &json!(crate::sessions::input::handoff::UNCERTAIN),
         ),
+        Ok((_, data)) if data["waiting"] == "labelled" => {
+            ("uncertain", &data["session"], &json!(super::LABELLED))
+        }
         Ok((done, data)) => (*done, &data["session"], &Value::Null),
         Err(e) if e["details"]["stale"] == true => ("stale", &Value::Null, &Value::Null),
         Err(e) if e["details"]["session"].is_string() || e["details"]["sent"] == true => {
@@ -237,6 +253,11 @@ mod tests {
             json!({"session": "home0001", "as": "message"}),
         )));
         assert_eq!(sent, Ok(json!({"status": "sent", "session": "home0001"})));
+        // Claude got them in a Terminal as not the person's.
+        let labelled = json!({"session": "home0001", "waiting": "labelled"});
+        let labelled = said(Ok(("answered", labelled))).unwrap();
+        assert_eq!(labelled["status"], "uncertain");
+        assert_eq!(labelled["reason"], super::super::LABELLED);
         let held = said(Ok(("started", json!({"waiting": "paused"}))));
         assert_eq!(held, Ok(json!({"status": "held"})));
         let error = |code: &str, details: Value| {

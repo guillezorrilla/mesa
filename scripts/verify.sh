@@ -95,7 +95,7 @@ if [ "$stage" = rust-mac ]; then
     app_sign_in app_sign_in_lock \
     app_managed app_managed_agents app_managed_egress app_managed_share app_library_managed app_profile_move_managed \
     app_about app_installs app_update app_whats_new \
-    app_open app_panel app_ports app_resize app_send app_sessions app_type app_view app_windows
+    app_open app_panel app_ports app_resize app_send app_serve app_sessions app_type app_view app_windows
   echo "rust-mac: mesa-core and $*"
   others=0
   cargo test --quiet --manifest-path rust/Cargo.toml --package mesa-core --lib || others=$?

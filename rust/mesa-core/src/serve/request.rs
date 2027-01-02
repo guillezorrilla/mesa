@@ -19,7 +19,7 @@ pub struct Request {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Wants {
     Answer,
-    Ask,
+    Ask { person: bool },
     Follow,
     Events,
 }
@@ -63,7 +63,10 @@ pub fn parse_request(line: &str) -> Option<Request> {
     let wants = match () {
         () if is("events") => Wants::Events,
         () if is("follow") => Wants::Follow,
-        () if is("ask") => Wants::Ask,
+        // Only `mesa --machine` asks: an agent may have run it, and an older one does not say.
+        () if is("ask") => Wants::Ask {
+            person: is("person"),
+        },
         () => Wants::Answer,
     };
     let number = |key: &str| map.get(key).and_then(Value::as_u64);

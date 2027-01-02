@@ -157,7 +157,7 @@ jobs:
                 rust/mesa-core/src/usage/claude_poll.rs|rust/mesa-core/src/decisions/related.rs|\
                 rust/mesa-core/src/profile/managed/*|rust/mesa-core/src/signin/*|\
                 rust/mesa-core/src/shared/keychain/*|rust/mesa-core/src/shared/launch_agent/*|\
-                rust/mesa-core/src/shared/system.rs|rust/mesa-core/src/shared/process.rs|\
+                rust/mesa-core/src/shared/system.rs|rust/mesa-core/src/shared/process.rs|rust/mesa-core/src/serve/socket.rs|\
                 rust/mesa-core/src/shared/text_file.rs|rust/mesa-core/src/sessions/preview/*|\
                 rust/mesa-core/src/sessions/window/ports.rs|rust/mesa-core/src/sessions/window/tmux.rs)
                   rust=1 ;;

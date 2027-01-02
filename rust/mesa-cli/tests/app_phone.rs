@@ -141,7 +141,7 @@ esac"#,
 }
 
 #[test]
-fn a_reply_the_wake_hook_takes_reads_as_sent() {
+fn a_reply_reads_as_sent_only_when_claude_got_it_as_the_persons() {
     use common::{bots::inside, phone::Phone, until};
     use serde_json::json;
 
@@ -163,18 +163,38 @@ esac"#,
     let mut phone = Phone::connect(&live);
     let mut send = |text: &str| phone.call(json!({"method":"send","id":id,"text":text}));
     let wake = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
+    let hook = |payload: serde_json::Value| {
+        let args = ["hook", "claude", "--continues"];
+        let (code, out, err) = live.run(&args, &payload.to_string(), &inside(id));
+        assert!(matches!(code, Some(0 | 2)), "{err}");
+        out
+    };
+    let take = || hook(json!({"hook_event_name":"PersonTake","session_id":native}));
     let sent = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            until("the wake signal", || wake.exists());
+            let given: serde_json::Value = serde_json::from_str(&take()).unwrap();
+            assert_eq!(given["text"], "Check the tide");
+            hook(json!({"hook_event_name":"PersonGiven","session_id":native,
+                "ids":given["ids"],"sent":true}));
+        });
+        send("Check the tide")
+    });
+    assert_eq!(sent, json!({"status": "sent"}));
+    // Claude Code tells the model that what a hook says is not the person: the phone says so.
+    std::fs::remove_file(&wake).unwrap();
+    let labelled = std::thread::scope(|scope| {
         scope.spawn(|| {
             until("the wake signal", || wake.exists());
             let changed =
                 json!({"hook_event_name":"FileChanged","session_id":native,"file_path":wake});
-            let args = ["hook", "claude", "--continues"];
-            let (code, out, err) = live.run(&args, &changed.to_string(), &inside(id));
-            assert_eq!((code, out.as_str()), (Some(2), "Check the tide"), "{err}");
+            assert_eq!(hook(changed), "Go on");
         });
-        send("Check the tide")
+        send("Go on")
     });
-    assert_eq!(sent["status"], "sent", "{sent}");
+    assert_eq!(labelled["status"], "uncertain", "{labelled}");
+    let reason = labelled["reason"].as_str().unwrap();
+    assert!(reason.contains("marked as not from you"), "{reason}");
     // No hook answers this one, and taking it back is not a delivery.
     let kept = std::thread::scope(|scope| {
         scope.spawn(|| {
@@ -189,6 +209,16 @@ esac"#,
         send("Then the wind")
     });
     assert_eq!(kept["status"], "queued", "{kept}");
+    // A listener an agent started speaks for no person.
+    live.tool("ps", "echo \"$PPID 50 zsh\"; echo '50 1 claude'");
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let list = || live.json(&["queue", "list", id, "--json"], &[])["data"].clone();
+            until("the queued reply", || list()[0]["id"].is_string());
+            assert_eq!(take(), "");
+        });
+        send("Approved")
+    });
 }
 
 #[test]

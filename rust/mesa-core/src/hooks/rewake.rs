@@ -42,10 +42,14 @@ pub(crate) fn install(ctx: &Ctx, id: &str, hooks: &mut Value) {
 }
 
 pub(crate) fn eligible(call: &Call, r: &Value) -> bool {
+    !send::waiting(r) && takes(call, r)
+}
+
+/// Whether the mod may submit words in `r`'s Terminal. Behind an open dialog they wait, and answer nothing.
+pub(crate) fn takes(call: &Call, r: &Value) -> bool {
     r["agent"] == "claude"
         && r["kind"] == "interactive"
         && r["view"] != "structured"
-        && !send::waiting(r)
         && r["agentSessionId"].as_str().is_some_and(|s| !s.is_empty())
         && ["endedAt", "sleeping", "switching", "backgroundId"]
             .iter()
@@ -77,9 +81,29 @@ pub(super) fn deliver(
     {
         return ExitCode::SUCCESS;
     }
-    let mut code = ExitCode::SUCCESS;
     let events = crate::profile::context::path_of(call, "events");
-    let person_only = crate::reports::delivery::asked(Path::new(&events), id).is_some();
+    let asked = || crate::reports::delivery::asked(Path::new(&events), id).is_some();
+    // Nobody waits for this hook, so the mod has its time first. The session may go on meanwhile.
+    let waits = || {
+        let whose = if asked() {
+            queue::Whose::Person
+        } else {
+            queue::Whose::Any
+        };
+        queue::settling(call, id, whose)
+    };
+    while waits() {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let now = send::find(dir, id).flatten();
+    let Some(r) = now
+        .as_ref()
+        .filter(|r| eligible(call, r) && payload["session_id"] == r["agentSessionId"])
+    else {
+        return ExitCode::SUCCESS;
+    };
+    let mut code = ExitCode::SUCCESS;
+    let person_only = asked();
     let mut write = |text: &str| {
         let ok = out
             .write_all(text.as_bytes())
@@ -92,7 +116,12 @@ pub(super) fn deliver(
         };
         ok
     };
-    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, person_only, &mut write);
+    let whose = if person_only {
+        queue::Whose::Person
+    } else {
+        queue::Whose::Any
+    };
+    let empty = queue::deliver(call, id, queue::CONTEXT_CHARS, whose, &mut write);
     if empty
         && !person_only
         && let Some(turn) = idle_reports(call, dir, id, r, Path::new(&events))

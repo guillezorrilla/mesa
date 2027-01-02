@@ -64,6 +64,7 @@ fn refresh(call: &Call) {
     let _ = crate::serve::call::run(
         &args,
         None,
+        None,
         Input::Given(String::new()),
         Some(LIMIT),
         |_| {},

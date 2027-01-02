@@ -310,6 +310,14 @@ fn idle_claude_worker_gets_terminal_delivery_once() {
                 .unwrap(),
         )
         .unwrap();
+        let folder = argv
+            .lines()
+            .find_map(|s| s.strip_prefix("--plugin-dir="))
+            .unwrap();
+        for file in [".claude-plugin/plugin.json", "hooks/hooks.json"] {
+            let text = std::fs::read(format!("{folder}/{file}")).unwrap();
+            serde_json::from_slice::<Value>(&text).unwrap();
+        }
         let notify = &settings["hooks"]["FileChanged"][0]["hooks"][0];
         assert_eq!(notify["asyncRewake"], true);
         assert!(

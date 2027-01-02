@@ -265,6 +265,17 @@ pub fn sender(call: &Call, dir: &Path, flags: &Flags) -> Option<Result<Sender, F
     }))
 }
 
+/// The commands whose text a person wrote, when a person runs them. Others send what Mesa, a bot, an
+/// automation or a file says, and `review send` notes that do not say who wrote them.
+const PERSON_WRITES: [&str; 6] = [
+    "send",
+    "image send",
+    "bots ask",
+    "bots chats start",
+    "bots items comment",
+    "reports reply",
+];
+
 /// `sent` with its options given.
 pub fn sent_with(
     call: &Call,
@@ -592,7 +603,9 @@ pub fn sent_with(
             super::queue::Origin {
                 sender: sender_id,
                 task: follow,
-                person: !agent && (call.name == "send" || follow.is_some()),
+                person: !agent
+                    && (PERSON_WRITES.contains(&call.name.as_str()) || follow.is_some())
+                    && crate::profile::person::started_this(),
             },
             native,
         ) {
@@ -613,7 +626,7 @@ pub fn sent_with(
     let accepted = outcome == Outcome::Accepted;
     let chars = typed.chars().count();
     let problems = if accepted {
-        recorded(dir, id, sender_id, chars, None).1
+        recorded(dir, id, sender_id, chars, None, false).1
     } else {
         Vec::new()
     };
@@ -718,12 +731,17 @@ pub(super) fn recorded(
     sender: Option<&str>,
     chars: usize,
     task: Option<&str>,
+    labelled: bool,
 ) -> (bool, Vec<String>) {
     let at = crate::shared::state::now_iso();
     let mut problems = Vec::new();
     let mut event = json!({"type":"send", "at":at, "chars":chars});
     if let Some(task) = task {
         event["task"] = json!(task);
+    }
+    // The person's words, which the agent was told are not the person's.
+    if labelled {
+        event["labelled"] = json!(true);
     }
     if let Some(sender) = sender {
         event["from"] = json!(sender);

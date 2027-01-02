@@ -574,6 +574,7 @@ fn open_started(
     if let Some(why) = needs_chat.filter(|_| !structured) {
         return Some(Err(("agent_unavailable", why)));
     }
+    let mut with_mod = false;
     let command = if structured {
         // Without exec some shells stay the window's command, and a prompt is refused as for a shell.
         format!("exec {} host {id}", words(&ctx.me))
@@ -596,10 +597,15 @@ fn open_started(
         ) {
             crate::hooks::rewake::install(ctx, id, &mut hooks);
         }
+        let installs = hooks.get("FileChanged").is_some();
         if hooks.is_object() {
             settings.insert("hooks".into(), hooks);
         }
-        let command = (start.command)(&given)?;
+        let mut command = (start.command)(&given)?;
+        let folder = Path::new(&ctx.bin).with_file_name("claude-mod");
+        if installs && let Some(with) = crate::hooks::person::with_mod(&command, &folder) {
+            (command, with_mod) = (with, true);
+        }
         if let Some(apps) = denied.claude {
             let apps = Map::from_iter([("deniedMcpServers".to_owned(), apps)]);
             if let Some(refusal) = apps_refusal(&with_settings(&command, &apps)) {
@@ -619,11 +625,18 @@ fn open_started(
         }
     };
     let path = mesa_on_path(ctx)?;
-    let env = vec![
+    let mut env = vec![
         ("MESA_SESSION_ID".to_owned(), id.to_owned()),
         ("MESA_PROFILE".to_owned(), ctx.profile.clone()),
         ("PATH".to_owned(), path),
     ];
+    if with_mod {
+        let signal = crate::hooks::rewake::signal(Path::new(&ctx.sessions), id);
+        env.push((
+            crate::hooks::person::LOADED.to_owned(),
+            signal.display().to_string(),
+        ));
+    }
     let log = if ctx.config["sessions"]["log"] == true {
         std::fs::DirBuilder::new()
             .recursive(true)

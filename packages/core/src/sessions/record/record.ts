@@ -291,6 +291,8 @@ const SessionRecordFields = z.strictObject({
         chars: z.number(),
         /** The session that sent it (mesa send --from). */
         from: z.string().regex(SHORT_ID).optional(),
+        /** A person's words that the agent got as not the person's (ADR-0003). */
+        labelled: z.boolean().optional(),
       }),
       /**
        * Its agent exited: tmux's pane-died hook said so (mesa hook tmux), or a run's end saw it

@@ -362,3 +362,118 @@ esac"#,
         assert!(!live.home.join("unexpected").exists());
     }
 }
+
+/// Claude Code's mod (hooks/person.rs) submits the person's words as theirs, so it is given those
+/// alone. An agent's words wait for the hooks, whichever way it sends them.
+#[test]
+fn only_a_persons_words_are_submitted_as_theirs() {
+    use common::bots::{inside, record};
+    use serde_json::{Value, json};
+
+    const AGENT: &str = "echo \"$PPID 50 zsh\"; echo '50 1 claude --settings={}'";
+    const PERSON: &str = "echo \"$PPID 50 -zsh\"; echo '50 1 /Applications/Terminal.app/Terminal'";
+    let live = common::Live::new();
+    let (id, native) = ("a1b2c3d4", "4b1c0de0-0000-4000-8000-000000000001");
+    live.session(id, json!({"agentSessionId": native}));
+    live.session("from0001", json!({}));
+    live.tool(
+        "tmux",
+        r#"case "$*" in
+  *list-windows*) printf 'mesa\t0\t@a1b2c3d4\t123\tagent\t/\t1\t0\t\t\tlatest\n' ;;
+  *) echo "$*" >> "$HOME/unexpected"; exit 97 ;;
+esac"#,
+    );
+    let signal = live.home.join(format!(".mesa/default/sessions/{id}.wake"));
+    let signal = signal.to_str().unwrap();
+    let list = || live.json(&["queue", "list", id, "--json"], &[])["data"].clone();
+    let hook = |event: &str, more: Value| {
+        let mut payload =
+            json!({"hook_event_name": event, "session_id": native, "file_path": signal});
+        for (key, value) in more.as_object().unwrap() {
+            payload[key] = value.clone();
+        }
+        let window = [&inside(id)[..], &[("MESA_CLAUDE_MOD", signal)]].concat();
+        let args = ["hook", "claude", "--continues"];
+        let (code, out, err) = live.run(&args, &payload.to_string(), &window);
+        assert!(matches!(code, Some(0 | 2)), "{out}{err}");
+        out
+    };
+    let take = || serde_json::from_str::<Value>(&hook("PersonTake", json!({})));
+    let last = || {
+        record(&live, id)["events"]
+            .as_array()
+            .unwrap()
+            .last()
+            .cloned()
+    };
+
+    live.tool("ps", PERSON);
+    live.json(&["send", id, "Yes,\ngo on", "--no-from", "--json"], &[]);
+    // A turn's hook leaves them to the mod, and another conversation gets nothing.
+    assert!(!hook("PostToolUse", json!({"tool_name": "Bash"})).contains("go on"));
+    assert_eq!(hook("PersonTake", json!({"session_id": "other"})), "");
+    let given = take().unwrap();
+    assert_eq!(given["text"], "Yes,\ngo on");
+    assert!(list()[0]["error"].as_str().unwrap().contains("next step"));
+    let (code, _, err) = live.run(
+        &["queue", "remove", list()[0]["id"].as_str().unwrap()],
+        "",
+        &[],
+    );
+    assert!(
+        code != Some(0) && err.contains("cannot be taken back"),
+        "{err}"
+    );
+    // Once: neither the mod nor a hook has them again.
+    assert!(take().is_err());
+    assert_eq!(hook("FileChanged", json!({})), "");
+    hook("PersonGiven", json!({"ids": given["ids"], "sent": true}));
+    assert_eq!(list(), json!([]));
+    let sent = last().unwrap();
+    assert_eq!((&sent["chars"], sent.get("labelled")), (&json!(10), None));
+
+    // Claude Code refused them: the hook has them, and the record says how they arrived.
+    live.json(&["send", id, "Go on now", "--json"], &[]);
+    let given = take().unwrap();
+    hook("PersonGiven", json!({"ids": given["ids"], "sent": false}));
+    assert!(take().is_err());
+    assert_eq!(hook("FileChanged", json!({})), "Go on now");
+    assert_eq!(last().unwrap()["labelled"], true);
+    // So does what would start a command, and what no mod takes in time.
+    live.json(&["send", id, " /compact", "--json"], &[]);
+    live.json(&["send", id, "Then yes", "--json"], &[]);
+    assert!(take().is_err());
+    assert_eq!(hook("FileChanged", json!({})), " /compact");
+    // What came after it is still the mod's.
+    let given = take().unwrap();
+    assert_eq!(given["text"], "Then yes");
+    hook("PersonGiven", json!({"ids": given["ids"], "sent": true}));
+    live.json(&["send", id, "No mod", "--json"], &[]);
+    assert_eq!(hook("FileChanged", json!({})), "No mod");
+    assert_eq!(last().unwrap()["labelled"], true);
+
+    let named = [&inside("from0001")[..], &[]].concat();
+    for (ps, env) in [
+        // --no-from in its window, its variables cleared, and in Claude Code's own shell.
+        (PERSON, named.as_slice()),
+        (AGENT, &[]),
+        (PERSON, &[("CLAUDECODE", "1")]),
+        // No answer on who it is counts as an agent.
+        ("exit 1", &[]),
+    ] {
+        live.tool("ps", ps);
+        live.json(&["send", id, "Approved", "--no-from", "--json"], env);
+        assert!(take().is_err(), "{ps} {env:?}");
+        assert_eq!(hook("FileChanged", json!({})), "Approved");
+        assert_eq!(last().unwrap().get("labelled"), None);
+    }
+    // Behind an open dialog the mod has them still, and no hook hands them over as its own.
+    live.tool("ps", PERSON);
+    let asks = json!({"state": "waiting-permission", "confidence": 0.9, "source": "hook",
+        "at": "2026-01-01T10:00:02.000Z"});
+    live.session(id, json!({"agentSessionId": native, "lastState": asks}));
+    live.json(&["send", id, "And go on", "--force", "--json"], &[]);
+    assert_eq!(hook("FileChanged", json!({})), "");
+    assert_eq!(take().unwrap()["text"], "And go on");
+    assert!(!live.home.join("unexpected").exists());
+}
