@@ -12,7 +12,7 @@ const TRIGGER_FIELDS = {
   cron: ['cron'],
   file: ['file'],
   state: ['state'],
-  pr: ['pr', 'again'],
+  pr: ['pr', 'again', 'author', 'label', 'into'],
   ticket: ['view', 'savedView', 'changes'],
   // A bot asked on a ticket or a pull request: a run's rule, never one of the person's.
   asked: [],
@@ -36,6 +36,7 @@ export const PR_EVENTS = [
   'review-asked',
   'review',
   'comment',
+  'conflicted',
   'merged',
   'released',
 ] as const;
@@ -93,6 +94,10 @@ export const AutomationRuleSchema = z
       .string()
       .regex(/^\d{1,2}(,\d{1,2}){0,5}$/)
       .optional(),
+    // The pull requests it is limited to: who opened it, a label on it and its target branch.
+    author: text.max(255).optional(),
+    label: text.max(255).optional(),
+    into: text.max(255).optional(),
     // One followed ticket view by name; none watches every view the project follows.
     view: text.max(60).optional(),
     savedView: text.max(60).optional(),
@@ -140,6 +145,13 @@ export const AutomationRuleSchema = z
         path: ['again'],
         message: 'again goes with pr: merged or released',
       });
+    for (const key of ['author', 'label', 'into'] as const)
+      if (rule.pr === 'released' && rule[key])
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} goes with a pull request, which a release or tag is not`,
+        });
     if (rule.savedView && rule.view)
       ctx.addIssue({
         code: 'custom',
@@ -192,6 +204,22 @@ export const AutomationRuleSchema = z
   });
 
 export type AutomationRule = z.infer<typeof AutomationRuleSchema>;
+
+/** What `mesa automations pulls` says of a project's open pull requests, for the limits of a rule. */
+export type OpenPulls = {
+  provider: 'github' | 'bitbucket' | null;
+  /** `ready` when they were read. */
+  state: string;
+  hasLabels?: boolean;
+  /** How many there are, and how many are within the limits asked about. */
+  open?: number;
+  matches?: number;
+  /** There are more than one read lists. */
+  more?: boolean;
+  authors?: string[];
+  labels?: string[];
+  targets?: string[];
+};
 
 /** Read-only projection. Never write counters back to a rule. */
 export type ListedAutomation = AutomationRule & {

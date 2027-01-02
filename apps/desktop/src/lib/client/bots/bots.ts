@@ -12,6 +12,7 @@ import type {
   BotTemplates,
   BotUsage,
   ChatsClosed,
+  HandedWork,
   PersonNeed,
   SessionRecord,
 } from '@mesa/core';
@@ -245,13 +246,33 @@ export const botsCommands = {
     name,
     text,
   ]),
-  /** Another chat with it, given a ticket by its id or a pull request by its URL. */
-  'bots.send': commandWith<
-    { name: string; task: string; site?: string; note?: string; yes?: boolean },
-    { session: string; title: string; warning?: string }
-  >(({ name, task, site, note, yes }) => [
+  /** What it would get with a session or a worktree, and what would stop. */
+  'bots.sendPreview': commandWith<{ name: string; task: string }, HandedWork>(({ name, task }) => [
     'bots',
     'send',
+    '--preview',
+    '--',
+    name,
+    task,
+  ]),
+  /**
+   * Another chat with it, given a ticket by its id, a pull request by its URL, or a session, whose work
+   * goes on there; `stop` names those that work.
+   */
+  'bots.send': commandWith<
+    {
+      name: string;
+      task: string;
+      site?: string;
+      note?: string;
+      yes?: boolean;
+      stop?: readonly string[];
+    },
+    { session: string; title: string; warning?: string }
+  >(({ name, task, site, note, yes, stop }) => [
+    'bots',
+    'send',
+    ...(stop?.length ? [`--stop=${stop.join(',')}`] : []),
     ...(site ? [`--site=${site}`] : []),
     ...(note ? [`--note=${note}`] : []),
     ...(yes ? ['--yes'] : []),

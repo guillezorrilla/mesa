@@ -3,6 +3,7 @@
 
 pub mod bitbucket;
 mod changed;
+mod conflicts;
 pub mod github;
 pub(in crate::prs) mod kept;
 mod last;
@@ -10,6 +11,7 @@ pub mod pr;
 mod project;
 mod text;
 
+pub(crate) use conflicts::conflicts;
 pub(crate) use text::could_not_read;
 
 use std::process::ExitCode;

@@ -58,3 +58,19 @@ export type BotFile = {
 export type BotExport = { bot: string; file: string; contents: BotFile; written: boolean };
 /** A bot's file before a bot is made of it, and what this Mesa has no use for. */
 export type BotImportPlan = { name: string; contents: BotFile; skipped: string[]; made: false };
+
+/** What a bot gets with a session or a worktree it is handed, and what stops for it. */
+export type HandedWork = {
+  bot: string;
+  project: string;
+  folder: string;
+  /** None for a folder on no branch, which gets a new one. */
+  branch: string | null;
+  /** How many files are not committed, and the first of them. */
+  changed: number;
+  changes: string[];
+  /** The conversation that led here, which the bot can read. */
+  conversation: { session: string; title: string; agent: string } | null;
+  /** The sessions in that folder; `asks` for one the person is asked about first. */
+  stops: { session: string; title: string; agent: string; asks: boolean; doing: string }[];
+};

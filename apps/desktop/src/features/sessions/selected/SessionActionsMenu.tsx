@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useBotsContext } from '@/features/bots/useBots';
 import { cn } from '@/lib/utils';
 import type { OpenDialog } from '../dialogs/SessionDialogs';
 import type { SessionCommands } from '../useSessionCommands';
@@ -45,6 +46,7 @@ export function SessionActionsMenu({
   onDialog: (dialog: OpenDialog) => void;
 }) {
   const { check, checking } = useRunCheck();
+  const bots = useBotsContext();
   const trigger = useRef<HTMLButtonElement>(null);
   /** Send a message was picked: the keyboard goes to its box, not back to the button. */
   const toBox = useRef(false);
@@ -58,6 +60,7 @@ export function SessionActionsMenu({
         row,
         commands,
         sharingOff,
+        bots: Boolean(bots?.bots?.length) && !bots?.off,
         checking,
         onCheck: () => void check({ ...row, project: row.project }),
         onMessage: toMessages,

@@ -23,6 +23,7 @@ import {
   Play,
   RotateCcw,
   ScrollText,
+  Send,
   Share2,
   Square,
   TerminalSquare,
@@ -43,6 +44,13 @@ export type SessionAction = {
   danger?: boolean;
 };
 
+/** Why no bot can take the work of `row`, as `mesa bots send` says too. */
+function keptFromBots(row: ManagedRow) {
+  if (!row.worktree) return 'It shares its folder: only one in a worktree can go to a bot';
+  if (row.additional) return 'It works in several projects';
+  if (row.takenOver?.length) return 'Another session has its folder now';
+}
+
 /**
  * What a person can do with a managed session, in the groups its menu shows: go on, take it
  * elsewhere, start beside it, work with it, and keep or end it. One that cannot apply is left out;
@@ -53,6 +61,8 @@ export function sessionActions(props: {
   commands: SessionCommands;
   /** Why it may not be shared, if it may not. */
   sharingOff?: string;
+  /** There is a bot to send it to. */
+  bots: boolean;
   checking: boolean;
   onCheck: () => void;
   onMessage: () => void;
@@ -110,6 +120,17 @@ export function sessionActions(props: {
           label: 'Hand off',
           blocked: row.goal ? undefined : 'It has no goal to hand off',
           onSelect: () => onDialog({ kind: 'handoff', row }),
+        },
+      props.bots &&
+        agent &&
+        row.agent !== 'terminal' &&
+        project &&
+        !row.bot &&
+        !waits && {
+          icon: Send,
+          label: 'Send to bot',
+          blocked: keptFromBots(row),
+          onSelect: () => onDialog({ kind: 'bot', row }),
         },
     ],
     [

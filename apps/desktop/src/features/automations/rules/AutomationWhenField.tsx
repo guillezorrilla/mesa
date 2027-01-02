@@ -1,9 +1,6 @@
 import type { AutomationRule } from '@mesa/core';
 import { AGENT_STATES } from '@mesa/core/browser';
-import { GitFork } from 'lucide-react';
-import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
-import { SectionLabel } from '@/components/layout/SectionLabel';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,8 +8,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCommand } from '@/lib/calls/useCommand';
 import { cn } from '@/lib/utils';
+import { PullRequestField } from './PullRequestField';
 import { SchedulePicker } from './SchedulePicker';
-import { landed, PR_EVENTS, type PrEvent, TRIGGERS, type When } from './triggers';
+import { type PrEvent, TRIGGERS, type When } from './triggers';
 
 /**
  * The rule dialog's When list: one row per trigger, the chosen one opening in place on its
@@ -61,53 +59,7 @@ export function AutomationWhenField(props: {
         </NativeSelect>
       </div>
     ),
-    pr: (
-      <div className="space-y-2">
-        <SectionLabel>Event</SectionLabel>
-        <RadioGroupPrimitive.Root
-          aria-label="Pull request event"
-          value={props.pr}
-          onValueChange={(picked) => {
-            const found = PR_EVENTS.find(([value]) => value === picked);
-            if (found) props.onPr(found[0]);
-          }}
-          className="flex flex-wrap gap-2"
-        >
-          {PR_EVENTS.map(([value, label, Icon]) => (
-            <RadioGroupPrimitive.Item
-              key={value}
-              id={`automation-pr-${value}`}
-              value={value}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/80 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
-            >
-              <Icon aria-hidden className="size-3.5" />
-              {label}
-            </RadioGroupPrimitive.Item>
-          ))}
-        </RadioGroupPrimitive.Root>
-        {landed(props.pr) && (
-          <div className="space-y-1">
-            <Label htmlFor="automation-again" className="text-xs text-muted-foreground">
-              Look again, hours later (optional)
-            </Label>
-            <Input
-              id="automation-again"
-              name="again"
-              placeholder="2, 8, 24"
-              pattern="\s*\d{1,2}(\s*,\s*\d{1,2}){0,5}\s*"
-              title="Up to six hours, 1 to 72, the soonest first: 2, 8, 24"
-              defaultValue={rule?.again}
-            />
-          </div>
-        )}
-        <p className="flex gap-2 text-xs text-muted-foreground">
-          <GitFork aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {landed(props.pr)
-            ? "Read from the project's origin. Only what is new after the first look triggers."
-            : "Read from the project's origin. Pull requests from forks never trigger."}
-        </p>
-      </div>
-    ),
+    pr: <PullRequestField project={props.project} pr={props.pr} onPr={props.onPr} rule={rule} />,
     // Keyed by project, so a view picked for another project is not saved with this one.
     ticket: (
       <TicketViewField
