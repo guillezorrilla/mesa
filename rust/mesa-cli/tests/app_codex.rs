@@ -18,6 +18,10 @@ item() { printf '{"method":"item/completed","params":{"item":%s}}\n' "$1"; }
 say() { item "{\"type\":\"agentMessage\",\"id\":\"m$n\",\"text\":\"$1\"}"; }
 end() { echo '{"method":"turn/completed","params":{"turn":{"id":"t1","status":"completed"}}}'; }
 ask() { printf '{"id":%s,"method":"%s","params":%s}\n' "$1" "$2" "$3"; }
+reads() {
+  ask 8 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa projects --json"}}'
+  ask 9 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa vault save note"}}'
+}
 n=0
 while IFS= read -r line; do
   n=$((n+1))
@@ -46,13 +50,12 @@ while IFS= read -r line; do
           printf '{"at":"%s","agent":"codex","event":"PermissionRequest","mesaSessionId":"%s","agentSessionId":"t","payload":{"tool_name":"Bash"}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$MESA_SESSION_ID" >> "$log"
           ask 6 item/commandExecution/requestApproval '{"itemId":"c3","command":"rm oars.txt"}'
           ask 7 item/tool/requestUserInput '{"itemId":"q3","questions":[{"id":"oar","header":"Oar","question":"Which oar?","options":[{"label":"Left"},{"label":"Right"}]}]}' ;;
-        *harbourlist*)
-          ask 8 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa projects --json"}}'
-          ask 9 item/tool/call '{"tool":"mesa_read","arguments":{"command":"mesa vault save note"}}' ;;
+        *harbourlist*) reads ;;
         *strange*) ask 3 item/tool/call '{}' ;;
         *) say "Counted 3 boats"; end ;;
       esac ;;
-    turn/steer*) say 'Heard it'; end ;;
+    # A message can come before the turn in front of it ends.
+    turn/steer*) case "$line" in *harbourlist*) reads ;; *) say 'Heard it'; end ;; esac ;;
     '') case "$line" in
         '{"id":'*)
           asked=$(printf '%s' "$line" | sed -n 's/^{"id":\([0-9]*\).*/\1/p')
@@ -231,7 +234,10 @@ fn a_bot_that_only_reads_has_mesas_own_reads_run_for_it() {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    let answer = |n: i64| &lines.iter().find(|l| l["id"] == n).unwrap()["result"];
+    let answer = |n: i64| {
+        let found = lines.iter().find(|l| l["id"] == n);
+        &found.unwrap_or_else(|| panic!("no answer to {n}: {lines:?}"))["result"]
+    };
     assert_eq!(answer(8)["success"], true, "{lines:?}");
     assert!(answer(8).to_string().contains("lantern-cove"));
     assert_eq!(answer(9)["success"], false);
