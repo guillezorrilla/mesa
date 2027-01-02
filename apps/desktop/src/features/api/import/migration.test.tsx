@@ -203,14 +203,23 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
       new File(['bay'], 'bay.json'),
       new File(['bad'], 'bad.txt'),
     ]);
-    expect(find('api-import')[0]?.textContent).toContain(
-      '1 unsupported, 1 failed, 2 preserved inertly, 1 requires access',
-    );
+    // What is secondary stays behind Details until it is asked for.
+    expect(find('api-import')[0]?.textContent).toContain('1 warning');
+    expect(find('api-import')[0]?.textContent).not.toContain('Skipped scripts.');
+    expect(find('api-import')[0]?.textContent).toContain('Already here as Fleet.');
+    expect(find('api-import')[0]?.textContent).toContain('Same name as Bay');
     expect(find('api-import')[0]?.textContent).toContain('Bay (2)');
     expect(find('api-import')[0]?.textContent).toContain('2 of 2 selected');
-    await click(button('Compare with Fleet'));
+    await click(button('Details'));
+    expect(find('api-import')[0]?.textContent).toContain('Skipped scripts.');
+    expect(find('api-import')[0]?.textContent).toContain('Saved examples (1)');
+    expect(find('api-import')[0]?.textContent).toContain('Requires access');
     expect(find('api-import')[0]?.textContent).toContain('Request order changed');
-    await click(button('Compare with Bay'));
+    await click(
+      document.querySelectorAll<HTMLElement>(
+        '[data-group="Details"] button[aria-expanded="false"]',
+      )[0],
+    );
     expect(find('api-import')[0]?.textContent).toContain('Local variable only: host');
     expect(find('api-import')[0]?.textContent).not.toContain('local-canary');
     expect(button('Add to workspace')?.disabled).toBe(true);
@@ -232,7 +241,7 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
   await preview();
   await click(document.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
   await click(radio('Merge'));
-  expect(find('api-import')[0]?.textContent).toContain('Add 0 requests and 1 variable');
+  expect(find('api-import')[0]?.textContent).toContain('Adds 0 requests and 1 variable');
   await click(button('Add to workspace'));
   expect(description()?.value).toBe('Unsaved edits');
   await click(button('Undo import'));
@@ -245,7 +254,10 @@ test('migration roundtrip previews, cancels, replaces and restores the prior dra
     labelled('Import Bay from 2. bay.json')?.querySelector<HTMLElement>('[value="skip"]') ??
       undefined,
   );
-  expect(find('api-import')[0]?.textContent).toContain('1 replaced, 1 skipped');
+  expect(find('api-import')[0]?.textContent).toContain('1 of 2 selected');
+  expect(find('api-import')[0]?.textContent).toContain(
+    'Overwrites Fleet, including your local edits. You can undo the import until you edit it.',
+  );
   await click(radio('Replace'));
   expect(writes).toEqual([]);
   await click(button('Apply replacements'));
@@ -432,7 +444,7 @@ test('migration roundtrip plans each destination separately and undoes both in o
   expect(writes).toHaveLength(0);
   await click(button('Try again'));
   await attached();
-  expect(document.body.textContent).toContain('1 missing');
+  expect(document.body.textContent).toContain('Missing');
   expect(document.body.textContent).toContain('This Postman index lists no resources.');
   expect(document.body.textContent).not.toContain('No definitions found.');
   expect(document.body.textContent).toContain('Requires access');
