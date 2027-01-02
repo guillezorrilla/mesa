@@ -1,6 +1,10 @@
 import type { BotItem, Question } from '@mesa/core';
 import { crewTitle } from '@mesa/core/browser';
+import { Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { PendingPromptCard } from '@/features/sessions/answer/PendingPromptCard';
+import { useAct } from '@/lib/calls/useAct';
+import { useRun } from '@/lib/calls/useCommand';
 import { botLabel } from '../../../botName';
 import type { BotSession } from '../../../useBots';
 import { needOf } from '../../item/itemNeed';
@@ -37,7 +41,29 @@ export function ItemNeedCard(
       {item.needs.map((need) => (
         <NeedAnswer key={needOf(need).id} need={need} onDone={props.onDone} />
       ))}
+      {item.needs.some(({ kind }) => kind === 'handed') && <HandedActions {...props} />}
     </NeedCard>
+  );
+}
+
+/** What the person does with an item that is theirs: ends it, or says something to its bot. */
+function HandedActions({ item, onDone, onOpen }: Done & { item: BotItem; onOpen: () => void }) {
+  const run = useRun();
+  const { act, acting } = useAct();
+  const end = () =>
+    void act(async () => {
+      if (await run('bots.itemState', { id: item.id, state: 'succeeded' })) await onDone();
+      return undefined;
+    });
+  return (
+    <div className="flex gap-2">
+      <Button size="sm" variant="outline" disabled={acting} onClick={end}>
+        <Check aria-hidden /> Mark done
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onOpen}>
+        Reply or hand on
+      </Button>
+    </div>
   );
 }
 

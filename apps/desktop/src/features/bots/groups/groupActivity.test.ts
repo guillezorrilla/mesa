@@ -7,6 +7,7 @@ const at = '2026-12-31T09:00:00.000Z';
 const row = (id: string, state: string, more: object) => ({
   id,
   managed: true,
+  alive: true,
   bot: 'reef',
   lastState: { state, at },
   ...more,

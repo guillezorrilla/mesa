@@ -63,6 +63,7 @@ async function show(group: object = DETAIL) {
   const views: WorkspaceView[] = [];
   const { bridge, calls } = fakeBridge({
     'bots list': () => envelope([testBot('scout'), testBot('reef'), testBot('gull')]),
+    'bots items': () => envelope(ITEM),
     'bots groups': ([, , , verb]) => {
       if (verb === 'show') return envelope(group);
       if (verb === 'create') return envelope({ ...GROUP, id: 'g2' });
@@ -91,7 +92,7 @@ async function show(group: object = DETAIL) {
   const byTestId = await renderWithMesa(<Screen />, bridge);
   const asked = (verb: string) =>
     calls.filter((args) => args[2] === 'groups' && args[3] === verb).map((args) => args.slice(4));
-  return { byTestId, views, asked };
+  return { byTestId, views, asked, calls };
 }
 
 const box = () => document.querySelector('[aria-label="Message"]') as HTMLTextAreaElement;
@@ -138,6 +139,19 @@ test('each bot answers under its name, what it did on an item is between, and a 
   ]);
   await click(byTestId('sidebar-bot-group')[0]);
   expect(views).toEqual([{ kind: 'bot-group', id: 'g1' }]);
+});
+
+test('what a bot hands the person is ended from the chat', async () => {
+  const needs = [{ kind: 'handed', at, text: 'Ready to merge' }];
+  const handed = { ...ITEM, group: 'needsYou', assignee: 'person', needs };
+  const { byTestId, calls } = await show({ ...DETAIL, open: [], items: [handed] });
+  const card = byTestId('need-card')[0];
+  expect(card?.textContent).toContain('Ready to merge');
+  const end = [...(card?.querySelectorAll('button') ?? [])].find((b) =>
+    b.textContent?.includes('Mark done'),
+  );
+  await click(end as HTMLElement);
+  expect(calls.some((args) => args.slice(2).join(' ').includes('state succeeded'))).toBe(true);
 });
 
 test('a group is made of two bots or more, the first leading, and opens', async () => {
