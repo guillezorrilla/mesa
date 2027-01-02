@@ -2097,7 +2097,7 @@
   {
     "title": "CLI reference / mesa bots items attach",
     "href": "/docs/cli#mesa-bots-items-attach",
-    "text": "mesa bots items attach <id> Keep a file for a comment to come, as the app does with one pasted: JSON on stdin, {\"name\": \"chart.png\", \"data\": \"<base64>\"}, up to 5 MiB. Gives the path for mesa bots items comment --file Example: mesa bots items attach 41 --json < chart.json"
+    "text": "mesa bots items attach <id> Keep a file for a comment to come, as the app does with one pasted: JSON on stdin, {\"name\": \"chart.png\", \"data\": \"<base64>\"}, up to 5 MiB. Gives the path for mesa bots items comment --file Example: mesa bots items attach 41 --json"
   },
   {
     "title": "CLI reference / mesa bots items hand",

@@ -2589,7 +2589,7 @@
       "args": [
         "id"
       ],
-      "example": "mesa bots items attach 41 --json < chart.json"
+      "example": "mesa bots items attach 41 --json"
     },
     {
       "name": "bots items hand",

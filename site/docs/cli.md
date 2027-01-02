@@ -1440,7 +1440,7 @@ Example: `mesa bots items comment 41 "Use metres in the table too"`
 
 Keep a file for a comment to come, as the app does with one pasted: JSON on stdin, {"name": "chart.png", "data": "<base64>"}, up to 5 MiB. Gives the path for mesa bots items comment --file
 
-Example: `mesa bots items attach 41 --json < chart.json`
+Example: `mesa bots items attach 41 --json`
 
 ### `mesa bots items hand <id> [--to <string>] [--person] [--note <string>] [--yes] [--force]`
 
