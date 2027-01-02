@@ -1,5 +1,7 @@
-import type { BotMemory, MemoryChange } from '@mesa/core';
-import { nextAt, stamp } from '../../when';
+import { nextAt, stamp } from '../lib/when.js';
+import type { BotMemory, MemoryChange } from './memory.js';
+
+// What a bot's memory says of itself, the same on the desktop and the phone. Pure.
 
 /** A line's day, with its year once that is not this one. */
 export function lineDay(date: string) {
@@ -19,7 +21,7 @@ export const factOf = (line: string) => line.replace(/^\d{4}-\d{2}-\d{2}: /, '')
 const plural = (count: number) => (count === 1 ? 'line' : 'lines');
 
 /** What a tidy-up did, in a sentence. */
-export function tidied({ summary }: MemoryChange) {
+export function tidied({ summary }: Pick<MemoryChange, 'summary'>) {
   if (!summary) return '';
   const { learned, merged, replaced, moved } = summary;
   const parts = [
@@ -38,8 +40,21 @@ const SKIPPED: Record<string, string> = {
   unchanged: 'nothing was added since the last time',
 };
 
+/** Why the last tidy-up did not happen, when it failed. */
+export const upkeepFailure = ({ last }: Pick<BotMemory['upkeep'], 'last'>, now: number) =>
+  last?.outcome === 'failed' ? `Could not tidy, ${stamp(last.at, now)}: ${last.reason}` : undefined;
+
 /** How the last tidy-up went, and when the next is. */
-export function upkeepWords({ upkeep, changes }: BotMemory, now: number) {
+export function upkeepWords(
+  {
+    upkeep,
+    changes,
+  }: {
+    upkeep: Pick<BotMemory['upkeep'], 'last' | 'next'>;
+    changes: readonly Pick<MemoryChange, 'id' | 'summary'>[];
+  },
+  now: number,
+) {
   const { last, next } = upkeep;
   const words: string[] = [];
   if (last) {

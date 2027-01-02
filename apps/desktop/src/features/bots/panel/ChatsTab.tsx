@@ -1,5 +1,5 @@
 import type { AutomationRun } from '@mesa/core';
-import { crewTitle, upperFirst } from '@mesa/core/browser';
+import { checkWords, crewTitle, ENDS, inTrouble, upperFirst } from '@mesa/core/browser';
 import { CircleX, Clock, Hash, MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import { FilterField } from '@/components/controls/FilterField';
@@ -15,10 +15,8 @@ import { BotAvatar } from '../avatar/BotAvatar';
 import { lastWords } from '../botActivity';
 import { ChatLine } from '../chats/ChatLine';
 import { SeparateChats } from '../chats/SeparateChats';
-import { checkWords, inTrouble } from '../checkResult';
 import { type BotSession, type Bots, threadsOf } from '../useBots';
 import { ChatSearch } from './ChatSearch';
-import { ENDS } from './runWords';
 import type { BotWork } from './useBotWork';
 
 /** Opens a run beside the chat of `session`, or with none that chat itself. */

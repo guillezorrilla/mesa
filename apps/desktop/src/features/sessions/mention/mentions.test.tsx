@@ -1,3 +1,4 @@
+import { mentioned } from '@mesa/core/browser';
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -12,7 +13,7 @@ import {
   testBot,
 } from '@/lib/testing';
 import { ChatComposer } from '../chat/composer/ChatComposer';
-import { complete, mentioned, mentionQuery } from './mentions';
+import { complete, mentionQuery } from './mentions';
 import { useAskMentioned } from './useAskMentioned';
 
 const bots = [testBot('scout'), testBot('tide-watch')];

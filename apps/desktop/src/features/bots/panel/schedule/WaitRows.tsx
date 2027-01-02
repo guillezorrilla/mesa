@@ -1,4 +1,5 @@
 import type { BotDetail } from '@mesa/core';
+import { waitWords } from '@mesa/core/browser';
 import { Clock, GitPullRequest } from 'lucide-react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,6 @@ import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { HomeRow } from '../home/HomeRow';
-import { waitWords } from './waitWords';
 
 /** What the bot waits for once: what it will do then, and what it waits for. None shows nothing. */
 export function WaitRows({ bot, onChanged }: { bot: BotDetail; onChanged: () => Promise<void> }) {

@@ -1,8 +1,8 @@
+import { mentioned } from '@mesa/core/browser';
 import type { Message } from '@/components/status/Toast';
 import { botLabel } from '@/features/bots/botName';
 import { useBotsContext } from '@/features/bots/useBots';
 import { useCall } from '@/lib/calls/useCommand';
-import { mentioned } from './mentions';
 
 /**
  * Asks each bot a prompt sent to session `id` mentions, as `mesa bots ask` does, and says which;

@@ -1,4 +1,5 @@
 import type { BotItem } from '@mesa/core';
+import { waitReason } from '@mesa/core/browser';
 import type { ReactNode } from 'react';
 import { AgoTime } from '@/components/figures/AgoTime';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -7,7 +8,6 @@ import { useItemOrder, useOpenItem } from '../../activity/openItem';
 import { UnreadDot } from '../../unread/UnreadDot';
 import { findingNote } from '../item/fixWords';
 import { itemMark } from '../item/itemState';
-import { waitReason } from '../schedule/waitWords';
 import { HomeRow, RowValue } from './HomeRow';
 
 /** Its tick, where several items are selected: the row sets that and opens nothing. */

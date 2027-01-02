@@ -1,5 +1,5 @@
 import type { BotDetail } from '@mesa/core';
-import { upperFirst } from '@mesa/core/browser';
+import { PRESETS, upperFirst } from '@mesa/core/browser';
 import { CalendarCheck, CalendarDays, CalendarRange, HeartPulse } from 'lucide-react';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
@@ -9,7 +9,7 @@ import type { Scheduler } from '@/features/automations/scheduler/useScheduler';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
 import type { CallArgs, CommandName } from '@/lib/client';
-import { EVERY, PRESETS } from '../runWords';
+import { EVERY } from '../runWords';
 import { WakeRow } from './WakeRow';
 
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
