@@ -54,6 +54,23 @@ pub(crate) fn pick(name: &str, taken: &[&str]) -> String {
     free_animal.or_else(free_pair).unwrap_or_else(|| at(0)).1
 }
 
+/// The avatar of a new bot called `name`: the one `wanted` for it while no other bot has its animal,
+/// or while each animal is taken and no other bot has this pair; else one picked for the name.
+pub(crate) fn free(wanted: Option<&str>, name: &str, taken: &[String]) -> String {
+    let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
+    let used = |avatar: &str| {
+        let animal = parts(avatar).map(|(animal, _)| animal);
+        taken.iter().any(|t| parts(t).map(|(a, _)| a) == animal)
+    };
+    let picked = pick(name, &taken);
+    match wanted {
+        Some(wanted) if !used(wanted) || (used(&picked) && !taken.contains(&wanted)) => {
+            wanted.to_owned()
+        }
+        _ => picked,
+    }
+}
+
 /// The avatar `bot` shows: its own, or its name's when it has none this version knows.
 pub(crate) fn of(bot: &Value) -> String {
     match bot["avatar"].as_str().filter(|a| parts(a).is_some()) {
@@ -129,6 +146,18 @@ mod tests {
         }
         let all: Vec<&str> = taken.iter().map(String::as_str).collect();
         assert_eq!(pick("scout", &all), pick("scout", &[]));
+    }
+
+    #[test]
+    fn a_wanted_avatar_gives_way_while_another_bot_has_its_animal() {
+        let taken = ["owl-red".to_owned()];
+        assert_eq!(free(Some("owl-green"), "scout", &[]), "owl-green");
+        assert_eq!(free(Some("fox-green"), "scout", &taken), "fox-green");
+        assert!(!free(Some("owl-green"), "scout", &taken).starts_with("owl"));
+        assert_eq!(free(None, "scout", &[]), pick("scout", &[]));
+        let all: Vec<String> = ANIMALS.iter().map(|a| format!("{a}-red")).collect();
+        assert_eq!(free(Some("owl-green"), "scout", &all), "owl-green");
+        assert_ne!(free(Some("owl-red"), "scout", &all), "owl-red");
     }
 
     #[test]

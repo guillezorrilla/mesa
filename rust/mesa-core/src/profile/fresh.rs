@@ -274,6 +274,17 @@ fn ticket_words(view: Option<&str>, project: &str) -> String {
     }
 }
 
+/// describe.ts `dayTime`: a time of the day as the app says every other one, 9:00 AM.
+fn day_time(hour: &str, minute: &str) -> String {
+    let hour = hour.parse::<u64>().unwrap_or(0);
+    let half = if hour % 24 < 12 { "AM" } else { "PM" };
+    let of_twelve = match hour % 12 {
+        0 => 12,
+        hour => hour,
+    };
+    format!("{of_twelve}:{minute:0>2} {half}")
+}
+
 /// describe.ts `cronWords`: a cron schedule's common shapes in words, else its expression.
 fn cron_words(expression: &str) -> String {
     let parts: Vec<&str> = crate::shared::formats::schema::js_trim(expression)
@@ -286,13 +297,8 @@ fn cron_words(expression: &str) -> String {
         at(4).unwrap_or(""),
     );
     let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let two = |s: &str| format!("{s:0>2}");
     if parts.get(2..) == Some(&["1", "*", "*"][..]) && number(hour) && number(minute) {
-        return format!(
-            "On the first of every month at {}:{}",
-            two(hour),
-            two(minute)
-        );
+        return format!("On the first of every month at {}", day_time(hour, minute));
     }
     if at(2) == Some("*") && at(3) == Some("*") {
         if matches!(weekday, "1-5" | "0,6") && (hour == "*" || hour.starts_with("*/")) {
@@ -314,7 +320,7 @@ fn cron_words(expression: &str) -> String {
                 return format!("Every {n} minutes");
             }
             if number(minute) {
-                return format!("Every hour at :{}", two(minute));
+                return format!("Every hour at :{minute:0>2}");
             }
         }
         if minute == "0"
@@ -343,7 +349,7 @@ fn cron_words(expression: &str) -> String {
             && number(minute)
             && number(hour)
         {
-            return format!("{days} at {}:{}", two(hour), two(minute));
+            return format!("{days} at {}", day_time(hour, minute));
         }
     }
     format!("On cron {expression}")
@@ -434,12 +440,14 @@ mod tests {
         assert_eq!(cron_words("*/5 * * * *"), "Every 5 minutes");
         assert_eq!(cron_words("7 * * * *"), "Every hour at :07");
         assert_eq!(cron_words("0 */6 * * *"), "Every 6 hours");
-        assert_eq!(cron_words("30 9 * * 1-5"), "Weekdays at 09:30");
-        assert_eq!(cron_words("0 8 * * 7"), "Sundays at 08:00");
+        assert_eq!(cron_words("30 9 * * 1-5"), "Weekdays at 9:30 AM");
+        assert_eq!(cron_words("0 8 * * 7"), "Sundays at 8:00 AM");
         assert_eq!(
             cron_words("0 9 1 * *"),
-            "On the first of every month at 09:00"
+            "On the first of every month at 9:00 AM"
         );
+        assert_eq!(cron_words("5 0 * * *"), "Every day at 12:05 AM");
+        assert_eq!(cron_words("30 12 * * *"), "Every day at 12:30 PM");
         assert_eq!(cron_words("0 8 1 2 *"), "On cron 0 8 1 2 *");
     }
 }

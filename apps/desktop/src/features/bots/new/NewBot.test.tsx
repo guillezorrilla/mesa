@@ -27,7 +27,7 @@ const template = (id: string, extra: Partial<BotTemplate> = {}): BotTemplate => 
     },
     {
       name: 'weekly',
-      says: 'Mondays at 09:00',
+      says: 'Mondays at 9:00 AM',
       note: 'Lists the flakes',
       when: 'cron',
       checkIn: true,
@@ -75,7 +75,7 @@ const suggestion = {
     rules: [
       {
         name: 'ask',
-        says: 'Wednesdays at 09:00',
+        says: 'Wednesdays at 9:00 AM',
         note: 'Checks them',
         when: 'cron',
         checkIn: false,
@@ -121,8 +121,15 @@ async function opened(answers: Parameters<typeof show>[2] = {}, names: string[] 
 }
 const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 
-test('it opens on a template that fills the bot in, its work on and its check-in off', async () => {
+test('it opens from scratch, and a template found by a word fills the bot in, its check-in off', async () => {
   const { byTestId, asked } = await opened();
+  expect([value('new-bot-name'), value('new-bot-goal')]).toEqual(['', '']);
+  await fill(named('Search templates') as HTMLInputElement, 'no such thing');
+  expect(document.body.textContent).toContain('No template matches');
+  await fill(named('Search templates') as HTMLInputElement, 'ci fail');
+  expect(byTestId('new-bot-start')).toHaveLength(3);
+  await click(byTestId('new-bot-start')[2]);
+  await fill(named('Search templates') as HTMLInputElement, '');
   const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
   expect(groups.map(({ dataset }) => dataset.group)).toEqual(['Code', 'Releases', 'Planning']);
   expect(
@@ -138,7 +145,7 @@ test('it opens on a template that fills the bot in, its work on and its check-in
   ]);
   expect(byTestId('bot-rule').map((each) => each.textContent)).toEqual([
     'When a check failsExplains it',
-    'Mondays at 09:00Lists the flakes',
+    'Mondays at 9:00 AMLists the flakes',
   ]);
   const switches = [...document.querySelectorAll('[role="switch"]')];
   expect(switches.map((each) => each.getAttribute('aria-checked'))).toEqual(['true', 'false']);
@@ -151,10 +158,11 @@ test('it opens on a template that fills the bot in, its work on and its check-in
 test('a template that only reads says when its agent would stop and ask', async () => {
   const reads = template('ci-failures', { permissionMode: 'read' });
   const why = 'it needs Antigravity CLI 1.6.7 or later';
-  const { dialog } = await opened({
+  const { dialog, start } = await opened({
     'bots templates': () => envelope({ templates: [reads], broken: [] }),
     agents: () => envelope({ claude: { bots: { read: { chatOnly: false, why } } } }),
   });
+  await start('ci-failures');
   expect(dialog()?.textContent).toContain('Its runs may stop and wait for you');
   expect(dialog()?.textContent).toContain(why);
 });
@@ -166,7 +174,7 @@ test('a template of no project starts in General, says what it reads, and waits 
     rules: [
       {
         name: 'morning-brief',
-        says: 'Weekdays at 07:30',
+        says: 'Weekdays at 7:30 AM',
         note: 'Writes your brief',
         when: 'cron',
         schedule: '30 7 * * 1-5',
@@ -191,13 +199,15 @@ test('a template of no project starts in General, says what it reads, and waits 
 });
 
 test('the sidebar has the local catalog while a project connection is still being checked', async () => {
-  const { byTestId, create } = await opened({
+  const { start, create } = await opened({
     'bots templates': (args) =>
       args.some((arg) => arg.startsWith('--project='))
         ? new Promise<never>(() => {})
         : envelope({ templates: TEMPLATES, broken: [] }),
   });
-  expect(byTestId('new-bot-start').some((el) => el.dataset.start === 'ci-failures')).toBe(true);
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
+  expect(groups.map(({ dataset }) => dataset.group)).toContain('Releases');
+  await start('ci-failures');
   expect(create().disabled).toBe(true);
 });
 
@@ -237,7 +247,7 @@ test('a monitoring starter checks the chosen sources together on its default sch
 
 test('a rule that is on with no scheduler installs it on Create, and a failed install makes no bot', async () => {
   let fails = true;
-  const { byTestId, asked } = await opened(
+  const { byTestId, asked, start } = await opened(
     {
       'automations status': () => envelope({ installed: false, loaded: false, runs: [] }),
       'automations install': () =>
@@ -245,6 +255,7 @@ test('a rule that is on with no scheduler installs it on Create, and a failed in
     },
     ['ci-failures'],
   );
+  await start('ci-failures');
   const create = () => byTestId('new-bot-create')[0];
   const rule = () =>
     byTestId('bot-rule')[0]?.querySelector<HTMLElement>('[role="switch"]') ?? undefined;
@@ -253,7 +264,7 @@ test('a rule that is on with no scheduler installs it on Create, and a failed in
   expect(create()?.textContent).toBe('Create bot');
   await click(rule());
   await click(create());
-  expect(byTestId('scheduler-step')[0]?.textContent).toContain('launchctl refused');
+  expect(byTestId('new-bot-dialog')[0]?.textContent).toContain('launchctl refused');
   expect(asked('bots create')).toHaveLength(0);
   fails = false;
   await click(create());
@@ -261,7 +272,8 @@ test('a rule that is on with no scheduler installs it on Create, and a failed in
 });
 
 test('Create makes the bot with only the rules switched on, and opens its chat', async () => {
-  const { byTestId, asked, views, create } = await opened({}, ['ci-failures']);
+  const { byTestId, asked, views, create, start } = await opened({}, ['ci-failures']);
+  await start('ci-failures');
   expect(value('new-bot-name')).toBe('CI failures 2');
   await fill('new-bot-goal', 'No red check waits');
   await click(create());
@@ -287,7 +299,7 @@ test('a template with a missing need says which, links to the fix, and can be ma
   const { byTestId, start, create, asked } = await opened();
   await start('ticket-triage');
   expect(byTestId('new-bot-missing')[0]?.textContent).toContain(
-    'starts watching once you connect Tracker',
+    'starts watching once you connect a tracker',
   );
   await click(create());
   expect(asked('bots create')[0]).toEqual(
@@ -363,7 +375,9 @@ test('a look at the sessions says what it reads and costs, then lists the bots i
   expect(byTestId('scheduler-step')).toHaveLength(0);
   await click(byTestId('look-at-sessions')[0]);
   expect(byTestId('found-bot').map((each) => each.textContent)).toEqual([
-    expect.stringMatching(/Fixture keeper.*harbour-lights.*4 sessions since.*Wednesdays at 09:00/),
+    expect.stringMatching(
+      /Fixture keeper.*harbour-lights.*4 sessions since.*Wednesdays at 9:00 AM/,
+    ),
   ]);
   await click(byTestId('found-bot')[0]);
   expect(byTestId('new-bot-reason')[0]?.textContent).toContain(
@@ -457,7 +471,7 @@ test('with no bots the group shows two to start from, each opening New bot on it
   await click(button('Cancel'));
   await click(button('All templates'));
   await settled();
-  expect(value('new-bot-name')).toBe('CI failures');
+  expect(value('new-bot-name')).toBe('');
   expect(asked('bots create')).toEqual([]);
 });
 
@@ -519,17 +533,17 @@ test('an Advisor keeps its selected projects when its chat moves to General', as
     rules: [],
     needs: [],
   });
-  const { start, create, asked } = await opened({
+  const { start, create, asked, byTestId } = await opened({
     'bots templates': () => envelope({ templates: [...TEMPLATES, advisor], broken: [] }),
   });
   await start('ci-failures');
   expect(document.getElementById('new-bot-advises')).toBeNull();
   await start('advisor');
-  expect(button('Questions only')?.getAttribute('aria-checked')).toBe('true');
+  expect(byTestId('choice-questions')[0]?.getAttribute('aria-checked')).toBe('true');
   expect(document.body.textContent).not.toContain('Comes with');
-  await click(button('Plan review'));
-  expect(document.body.textContent).toContain('checks plans before work starts');
-  await click(button('Team lead'));
+  await click(byTestId('choice-plans')[0]);
+  expect(document.body.textContent).toContain('checks each plan before the work starts');
+  await click(byTestId('choice-lead')[0]);
   const field = document.getElementById('new-bot-advises') as HTMLSelectElement;
   expect(field.value).toBe('this');
   await choose(field, 'chosen');
@@ -558,7 +572,7 @@ test('Ticket triage watches a saved view with daily checks on and ticket edits o
       {
         name: 'related-changes',
         when: 'ticket',
-        says: 'Every day at 09:00',
+        says: 'Every day at 9:00 AM',
         note: 'Related',
         checkIn: false,
         schedule: '0 9 * * *',

@@ -5,6 +5,8 @@ import {
   CirclePause,
   CirclePlay,
   CopyPlus,
+  FileOutput,
+  GitPullRequestArrow,
   Mail,
   MailOpen,
   MessageCirclePlus,
@@ -19,17 +21,25 @@ import {
 import type { ComponentType, ReactNode } from 'react';
 import { useUnreadContext } from '@/features/sessions/useUnread';
 import { useChange } from '@/lib/calls/useChange';
+import { useOptional } from '@/lib/calls/useCommand';
 import type { BotActivity } from '../botActivity';
 import { usePauses } from '../pause/usePauses';
 import type { Bots } from '../useBots';
 
-export type BotMenuProps = { bot: Bot; bots: Bots; activity: BotActivity };
+export type BotMenuProps = {
+  bot: Bot;
+  bots: Bots;
+  activity: BotActivity;
+  /** Reads again what shows the bot, once it is changed here. */
+  onChanged?: () => Promise<unknown>;
+};
 
-/** What can be done with a bot from its row, drawn with its menu's own `Item` and `Separator`. */
+/** What can be done with a bot, in every menu of it, drawn with the menu's own `Item` and `Separator`. */
 export function BotMenuItems({
   bot,
   bots,
   activity,
+  onChanged,
   Item,
   Separator,
 }: BotMenuProps & {
@@ -43,7 +53,8 @@ export function BotMenuItems({
 }) {
   const { name } = bot;
   const { resume } = usePauses(bots);
-  const { change } = useChange(bots.refresh);
+  const { change } = useChange(() => Promise.all([bots.refresh(), onChanged?.()]));
+  const library = useOptional('library.status').data;
   const marks = useUnreadContext();
   const { home, chats, workers, threads } = activity;
   const unread = [home, ...chats, ...workers, ...threads].filter(
@@ -71,7 +82,7 @@ export function BotMenuItems({
       </Item>
       <Separator />
       {bot.paused ? (
-        <Item onSelect={() => void resume(name)}>
+        <Item onSelect={() => void resume(name).then(() => onChanged?.())}>
           <CirclePlay aria-hidden /> Resume
         </Item>
       ) : (
@@ -100,9 +111,18 @@ export function BotMenuItems({
       <Item onSelect={() => bots.openDialog({ kind: 'fresh', name })}>
         <RotateCcw aria-hidden /> Fresh start
       </Item>
+      <Separator />
       <Item onSelect={() => bots.openDialog({ kind: 'like', name })}>
         <CopyPlus aria-hidden /> New bot like this one
       </Item>
+      <Item onSelect={() => bots.openDialog({ kind: 'export', name })}>
+        <FileOutput aria-hidden /> Export
+      </Item>
+      {library?.joined && (
+        <Item onSelect={() => bots.openDialog({ kind: 'propose', name })}>
+          <GitPullRequestArrow aria-hidden /> Propose to {library.name}
+        </Item>
+      )}
       <Separator />
       <Item variant="destructive" onSelect={() => bots.openDialog({ kind: 'remove', name })}>
         <Trash2 aria-hidden /> Remove

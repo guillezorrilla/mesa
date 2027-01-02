@@ -1,4 +1,4 @@
-import { cronFields, cronWords } from '@mesa/core/browser';
+import { cronFields, cronWords, dayTime } from '@mesa/core/browser';
 export const WEEKDAYS = [
   ['1', 'Monday'],
   ['2', 'Tuesday'],
@@ -74,17 +74,18 @@ export function describeTiming(t: Timing) {
     }
   }
   const [hour, minute] = time.split(':').map(Number);
+  const said = time && dayTime(String(hour), String(minute));
   if (mode !== 'interval' && !time) return { error: 'Choose a time.' };
   if (mode === 'monthly') {
     if (!Number.isInteger(+date) || +date < 1 || +date > 31)
       return { error: 'Enter a day from 1 to 31.' };
     return {
       expression: `${minute} ${hour} ${+date} * *`,
-      summary: `Day ${+date} of each month at ${time}`,
+      summary: `Day ${+date} of each month at ${said}`,
     };
   }
   if (mode === 'daily')
-    return { expression: `${minute} ${hour} * * *`, summary: `Every day at ${time}` };
+    return { expression: `${minute} ${hour} * * *`, summary: `Every day at ${said}` };
   if (!days) return { error: 'Choose at least one day.' };
   const ids = dayIds(days);
   const daysLabel =
@@ -93,7 +94,7 @@ export function describeTiming(t: Timing) {
       .map(([, name]) => (ids.length === 1 ? `${name}s` : name.slice(0, 3)))
       .join(', ');
   if (mode === 'weekly')
-    return { expression: `${minute} ${hour} * * ${days}`, summary: `${daysLabel} at ${time}` };
+    return { expression: `${minute} ${hour} * * ${days}`, summary: `${daysLabel} at ${said}` };
   const n = Number(amount);
   const minutes = unit === 'minutes';
   // A step that does not divide the clock repeats early at the next hour or midnight.

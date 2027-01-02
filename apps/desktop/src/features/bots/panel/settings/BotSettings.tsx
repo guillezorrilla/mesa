@@ -74,7 +74,7 @@ export function BotSettings(props: {
         </h2>
         {detail ? (
           view === 'all' ? (
-            <SettingsList bots={bots} detail={detail} onPage={onView} />
+            <SettingsList bots={bots} work={{ ...work, detail }} onPage={onView} />
           ) : (
             <SettingPage bots={bots} work={{ ...work, detail }} page={view} onPage={onView} />
           )

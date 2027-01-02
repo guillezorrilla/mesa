@@ -48,7 +48,7 @@ function useFix(props: FixProps) {
 export function ConnectNeed(props: FixProps) {
   const fix = useFix(props);
   return fix ? (
-    <Button type="button" size="sm" onClick={fix.go}>
+    <Button type="button" size="sm" variant="outline" onClick={fix.go}>
       {fix.label}
     </Button>
   ) : null;

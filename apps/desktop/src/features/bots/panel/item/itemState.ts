@@ -26,7 +26,7 @@ export const MARKS: Record<BotItem['state'], Mark> = {
   cancelled: { label: 'Cancelled', icon: CircleSlash, ink: 'text-muted-foreground' },
 };
 
-const FINDING: Mark = { label: 'Finding', icon: Search, ink: 'text-muted-foreground' };
+export const FINDING: Mark = { label: 'Finding', icon: Search, ink: 'text-muted-foreground' };
 
 /** In progress with a worker at it: the ring is open and turns. */
 const AT_WORK: Mark = {

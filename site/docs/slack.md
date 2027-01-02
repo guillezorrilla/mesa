@@ -4,7 +4,7 @@ Use a Slack mention to ask a bot a question in its project. The Slack app belong
 
 ## Create your Slack app
 
-1. On the Mac that will receive requests, open the bot's settings with the gear, then **Connectors**. Choose **Connect** beside Slack.
+1. On the Mac that will receive requests, open the bot's settings with the gear, then **Where it can be asked**. Choose **Connect** beside Slack.
 2. Select **Open Slack**, sign in to the right workspace and create the app from the manifest. If the page is empty, expand the fallback in Mesa and paste the manifest.
 3. Create an app-level token with `connections:write`. Copy it into Mesa. Follow the setup step for messages received while your Mac sleeps.
 4. Install the app to the workspace. Paste the bot token from **OAuth & Permissions** into Mesa. Tokens stay in the Mac's Keychain. Keep them out of conversations and shell history.

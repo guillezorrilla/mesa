@@ -269,6 +269,7 @@ const OFFERS = [
   'Settings',
   'Fresh start',
   'New bot like this one',
+  'Export',
   'Remove',
 ];
 

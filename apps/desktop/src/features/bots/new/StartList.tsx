@@ -1,15 +1,21 @@
 import { Building2, PencilLine, Sparkles, Users } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
+import { FilterField } from '@/components/controls/FilterField';
 import { FoldGroup } from '@/components/lists/FoldGroup';
 import { Muted } from '@/components/text/Muted';
 import { cn } from '@/lib/utils';
 import { DEFAULT_AVATAR } from '../avatar/avatarId';
 import { BotAvatar } from '../avatar/BotAvatar';
-import { type Choice, FIRST, type NewBot } from './useNewBot';
+import type { Choice, NewBot } from './useNewBot';
 
 /** New bot's left column: From scratch, From my sessions with what was found there, From the company, then the templates by group. */
 export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) {
   const { choice, templates, suggestions, broken, company } = bot;
+  const [search, setSearch] = useState('');
+  const words = search.trim().toLowerCase();
+  const found = templates.filter(({ name, group, pitch, does }) =>
+    [name, group, pitch, ...does].join('\n').toLowerCase().includes(words),
+  );
   const entry = (to: Choice, icon: ReactNode, label: string, extra?: ReactNode) => {
     const id = 'id' in to ? to.id : undefined;
     const current =
@@ -33,9 +39,9 @@ export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) 
       </button>
     );
   };
-  const at = choice && 'id' in choice ? choice.id : FIRST;
+  const at = choice && 'id' in choice ? choice.id : undefined;
   const start = templates.find(({ id }) => id === at)?.group;
-  const groups = [...new Set(templates.map(({ group }) => group))];
+  const groups = [...new Set(found.map(({ group }) => group))];
   const glyph = 'mx-1 size-4 shrink-0';
   return (
     <nav aria-label="Start from" className="-mx-2 space-y-0.5">
@@ -71,17 +77,29 @@ export function StartList({ bot, onTeam }: { bot: NewBot; onTeam: () => void }) 
       {templates.length > 0 && (
         <section aria-label="Templates" className="!mt-2 border-t pt-2">
           <h3 className="px-2 font-semibold text-[13px]">Templates</h3>
+          <FilterField
+            label="Search templates"
+            placeholder="Search templates"
+            className="mx-2 my-1.5"
+            value={search}
+            onChange={setSearch}
+          />
+          {!found.length && (
+            <Muted size="xs" className="px-2 py-1">
+              No template matches
+            </Muted>
+          )}
           {groups.map((group) => (
             <FoldGroup
-              // Opens once what the dialog starts on is known.
-              key={`${group}${choice ? '' : ' reading'}`}
+              // Opens once what the dialog starts on is known, and while it holds what was searched for.
+              key={`${group}${choice ? '' : ' reading'}${words && ' found'}`}
               name={group}
-              count={templates.filter((template) => template.group === group).length}
-              folded={group !== start}
+              count={found.filter((template) => template.group === group).length}
+              folded={!words && group !== start}
               className="px-2 pt-1"
             >
               <div className="-mx-2 space-y-0.5">
-                {templates
+                {found
                   .filter((template) => template.group === group)
                   .map((template) => (
                     <Fragment key={template.id}>

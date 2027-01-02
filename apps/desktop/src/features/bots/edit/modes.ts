@@ -14,7 +14,7 @@ export const widened = (bot: string, mode: BotMode): [string, string] => {
     case 'read':
       return [
         `${bot} will answer without asking you`,
-        'It reads your projects and your connectors, and answers whoever you let ask it, in Slack too, without your yes to each answer. It cannot change files or run programs.',
+        'It reads your projects and the apps it can use, and answers whoever you let ask it, in Slack too, without your yes to each answer. It cannot change files or run programs.',
       ];
     case 'edits':
       return [

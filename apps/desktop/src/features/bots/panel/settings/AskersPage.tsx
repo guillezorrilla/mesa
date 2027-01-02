@@ -19,7 +19,10 @@ export function AskersPage(props: { work: SettingsWork; onConnectors: () => void
   const inSlack = slack.data?.connected ? slack.data : undefined;
   return (
     <div className="space-y-5 px-4 pt-1">
-      <Muted>You always can. {botLabel(bot.name)} answers nobody else until you add them.</Muted>
+      <Muted>
+        {botLabel(bot.name)} answers only you until you add others. What they ask runs on this Mac
+        with your access.
+      </Muted>
       {inSlack && (
         <SlackAskersField slack={inSlack} change={slackChange.change} acting={slackChange.acting} />
       )}
@@ -36,9 +39,9 @@ export function AskersPage(props: { work: SettingsWork; onConnectors: () => void
       ))}
       {!inSlack && !places.length && (
         <div className="space-y-2">
-          <Muted>It can be asked in its chat only, as no connector is ready for it.</Muted>
+          <Muted>It can be asked in its chat only: no other place is ready yet.</Muted>
           <Button type="button" size="sm" variant="outline" onClick={props.onConnectors}>
-            See connectors
+            See where it can be asked
           </Button>
         </div>
       )}

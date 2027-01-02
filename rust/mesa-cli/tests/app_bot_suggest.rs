@@ -89,7 +89,10 @@ fn a_repeated_ask_is_one_suggestion_with_its_sessions() {
         .map(|s| s["id"].as_str().unwrap())
         .collect();
     assert_eq!(sessions, ids(0, 6));
-    assert_eq!(found[0]["template"]["rules"][0]["says"], "Mondays at 09:00");
+    assert_eq!(
+        found[0]["template"]["rules"][0]["says"],
+        "Mondays at 9:00 AM"
+    );
     // It read goals, as data, and kept none of them in the receipt.
     let asked = live.read("asked");
     assert!(

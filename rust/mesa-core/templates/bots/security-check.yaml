@@ -1,31 +1,31 @@
 id: security-check
 group: Code
 name: Security check
-pitch: Looks for known holes, leaked secrets and risky changes.
+pitch: Looks for known vulnerabilities, leaked secrets and risky changes.
 purpose: >-
   Find the security problems of this project before someone else does, and give each a severity, a
   place and one fix. Keep findings in this chat and your items only, never show a secret's value,
   and change nothing without my yes.
 does:
-  - Checks dependencies for known holes
+  - Checks dependencies for known vulnerabilities
   - Looks for secrets committed by mistake, and never shows their value
   - Reads the risky changes merged since it last looked
 goals:
-  - text: No known hole stays open without a decision
+  - text: No known vulnerability stays open without a decision
     milestones:
       - text: Every serious finding has a decision within a week
         measure: serious findings with no decision
         target: "0"
 rules:
   - name: weekly-check
-    note: Looks for holes, secrets and risky changes
+    note: Looks for vulnerabilities, secrets and risky changes
     optional: true
     when: cron
     cron: 0 9 * * 1
     prompt: >-
       Check the security of this project, using only tools the project and this Mac already have;
-      install nothing. First, dependencies with known holes, with the audit command of its package
-      tools. Second, secrets committed by mistake, in the files and in the commits since you last
+      install nothing. First, dependencies with known vulnerabilities, with the audit command of its
+      package tools. Second, secrets committed by mistake, in the files and in the commits since you last
       looked: name the file, the line and the kind of secret, and never print, quote or store any
       part of its value, so search in a way that outputs file names and line numbers only. Third,
       what merged since you last looked that touches sign-in, permissions, input handling,

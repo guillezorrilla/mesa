@@ -41,6 +41,10 @@ export function TemplatePanel(props: {
   const connectors = template.connectors ?? [];
   const pickView = bot.tickets && !bot.view && bot.project === GENERAL_PROJECT;
   const missing = template.needs.filter((need) => !need.ready && !pickView);
+  const asksFirst =
+    template.permissionMode === 'read' &&
+    props.noRead &&
+    `It will ask first instead of only reading: ${props.noRead}.`;
   const timed = template.rules.some(({ checkIn, when }) => !checkIn && when === 'cron');
   return (
     <div className="space-y-4" data-testid="new-bot-template">
@@ -71,6 +75,7 @@ export function TemplatePanel(props: {
         <Button
           type="button"
           size="sm"
+          variant="outline"
           onClick={() => {
             props.onLeave();
             props.bots.openView({ kind: 'tasks' });
@@ -90,7 +95,12 @@ export function TemplatePanel(props: {
                 ? 'You can create this bot now. Turn on scheduled work after connecting '
                 : 'This bot starts watching once you connect '
               : 'Choose a project below to connect '}
-            {missing.map((need) => need.label).join(', ')}.
+            {missing
+              .map(({ need, label }) =>
+                need === 'tracker' && label === 'Tracker' ? 'a tracker' : label,
+              )
+              .join(', ')}
+            .
           </p>
           {missing.map((need) => (
             <ConnectNeed
@@ -103,11 +113,15 @@ export function TemplatePanel(props: {
           ))}
         </div>
       )}
-      {template.permissionMode === 'read' && props.noRead && (
-        <Notice tone="warning" title="Its runs may stop and wait for you">
-          <p>It will ask first instead of only reading: {props.noRead}.</p>
-        </Notice>
-      )}
+      {/* One box at a time: under what it still needs, this is a line. */}
+      {asksFirst &&
+        (missing.length > 0 ? (
+          <Muted size="xs">Its runs may stop and wait for you. {asksFirst}</Muted>
+        ) : (
+          <Notice tone="warning" title="Its runs may stop and wait for you">
+            <p>{asksFirst}</p>
+          </Notice>
+        ))}
       {monitor && !suggestion && (
         <div className="space-y-1">
           <MonitorScope
@@ -195,8 +209,8 @@ export function TemplatePanel(props: {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-sm">{connectors.join(', ')}</p>
                   <Muted size="xs">
-                    Read with the connectors your agent has. It says which are missing and works
-                    without them.
+                    Read with the apps your agent has. It says which are missing and works without
+                    them.
                   </Muted>
                 </div>
               </li>

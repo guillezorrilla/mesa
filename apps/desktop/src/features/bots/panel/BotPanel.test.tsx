@@ -339,7 +339,7 @@ test('without a goal it is not proactive; with one, its Heartbeat and check-ins 
   await click(button('Heartbeat'));
   expect(panel()?.textContent).toContain('skipped, busy · $1.20 a week');
   await choose(named('Heartbeat interval'), '2h');
-  expect(button('Monthly check-in')?.textContent).toContain('Day 1 of each month at 12:30');
+  expect(button('Monthly check-in')?.textContent).toContain('Day 1 of each month at 12:30 PM');
   await click(named('Monthly check-in'));
   expect(asked('automations enable')[0]).toContain('scout monthly');
   await click(named('Weekly check-in'));
@@ -407,9 +407,9 @@ test('its rules read as sentences with a switch, and Add makes one that asks it'
     },
   );
   await openPage('Schedule');
-  expect(button('morning-digest')?.textContent).toBe('morning-digestEvery day at 09:00');
+  expect(button('morning-digest')?.textContent).toBe('morning-digestEvery day at 9:00 AM');
   await click(button('morning-digest'));
-  expect(panel()?.textContent).toContain('Every day at 09:00, ask scout, runs without asking');
+  expect(panel()?.textContent).toContain('Every day at 9:00 AM, ask scout, runs without asking');
   await click(named('morning-digest'));
   expect(asked('automations disable')).toHaveLength(1);
   await click(button('Add'));
@@ -552,7 +552,7 @@ test('a monitor uses the bot connection and edits keep its switch off', async ()
   await click(button('Apply schedule'));
   await click(button('Back', byTestId('monitor-dialog')[0]));
   await next();
-  expect(byTestId('change-schedule')[0]?.textContent).toContain('Weekdays at 06:00');
+  expect(byTestId('change-schedule')[0]?.textContent).toContain('Weekdays at 6:00 AM');
   expect(byTestId('monitor-dialog')[0]?.textContent).toContain(
     'Up to 1 agent turn per scheduled day',
   );
@@ -633,7 +633,7 @@ test('Home ends with its automations, and the header names the run that comes ne
   expect(groups.at(-1)?.dataset.group).toBe('Automations');
   expect(
     [...(group('Automations')?.querySelectorAll('li') ?? [])].map((line) => line.textContent),
-  ).toEqual(['Morning digestEvery day at 09:00', 'Tide reportOff']);
+  ).toEqual(['Morning digestEvery day at 9:00 AM', 'Tide reportOff']);
   await click(button('Morning digest', group('Automations') ?? undefined));
   expect(document.querySelector('[data-testid="bot-settings"] h2')?.textContent).toBe('Schedule');
   await click(button('Back to Scout'));

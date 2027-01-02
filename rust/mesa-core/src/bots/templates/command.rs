@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
+use crate::bots::record::avatar;
 use crate::bots::record::create::New;
 use crate::bots::templates::needs::{self, Needs};
 use crate::bots::templates::{catalog, make};
@@ -62,8 +63,14 @@ pub(crate) fn list(call: &Call) -> Result<ExitCode, Failure> {
     let mut lines = Vec::new();
     let mut group = Value::Null;
     let mut templates = Vec::new();
+    let taken = avatar::taken(&crate::bots::store::list(call)?);
     for mut template in all {
         apply_view(call, &mut template);
+        // As the bot it makes would have it.
+        if let Some(wanted) = template["avatar"].as_str() {
+            let id = template["id"].as_str().unwrap_or_default();
+            template["avatar"] = json!(avatar::free(Some(wanted), id, &taken));
+        }
         let needs = states.of(&template);
         let text = |key: &str| template[key].as_str().unwrap_or_default();
         if template["group"] != group {

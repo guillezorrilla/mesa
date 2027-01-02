@@ -21,17 +21,20 @@ export function BotDialogs(props: {
   projects: readonly ProjectRow[] | undefined;
   /** The project in view. */
   project?: string;
+  /** The session in view: with one of a bot, a new bot starts on that bot's project. */
+  session?: string;
 }) {
   const bots = useBotsContext();
   const open = bots?.dialog;
   if (!open) return null;
+  const project = bots.ofSession(props.session)?.project ?? props.project;
   if (open.kind === 'new')
     return (
       <NewBotDialog
         bots={bots}
         projects={props.projects}
         template={open.template}
-        project={open.project ?? props.project}
+        project={open.project ?? project}
       />
     );
   if (open.kind === 'import') return <ImportBotDialog bots={bots} projects={props.projects} />;
@@ -39,9 +42,7 @@ export function BotDialogs(props: {
   if (open.kind === 'group') return <GroupDialog bots={bots} />;
   if (open.kind === 'group-remove') return <RemoveGroupDialog bots={bots} id={open.id} />;
   if (open.kind === 'team')
-    return (
-      <TeamDialog bots={bots} projects={props.projects} project={open.project ?? props.project} />
-    );
+    return <TeamDialog bots={bots} projects={props.projects} project={open.project ?? project} />;
   if (open.kind === 'settings') {
     const bot = bots.bots?.find(({ id }) => id === open.id);
     return bot ? <BotSettingsDialog bots={bots} bot={bot} page={open.page} /> : null;

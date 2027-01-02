@@ -33,14 +33,47 @@ test('a proposal that widens is applied only once its tick is on', async () => {
     },
   );
   expect(byTestId('bot-counts')[0]?.textContent).toContain('1 needs you');
-  const card = named('Scout proposes: heartbeat on (2h)');
-  expect(card?.textContent).toContain('Scout proposes a change to its Heartbeat');
+  const card = named('Scout proposes Heartbeat every 2 hours');
   expect(card?.textContent).toContain('expires in 23h');
+  // A row at first: what it could then do is read before it can be applied.
+  expect(button('Apply', card)).toBeUndefined();
+  await click(button('Review', card));
+  expect(card?.textContent).toContain('Scout could then start work by itself');
   expect(card?.textContent).toContain('NowHeartbeat offProposedHeartbeat every 2 hoursWhyThree');
   expect((button('Apply', card) as HTMLButtonElement).disabled).toBe(true);
   await click(card?.querySelector<HTMLElement>('[role="checkbox"]') ?? undefined);
   await click(button('Apply', card));
   expect(asked('bots apply')).toEqual([['bots', 'apply', '--widen', '--', 'p1']]);
+});
+
+test('one whose title is not the whole change is read before it can be applied', async () => {
+  const goal = {
+    from: { id: 'g1', text: 'Charts stay right' },
+    to: { id: 'g1', text: 'No charts' },
+  };
+  const { byTestId } = await showPanel(
+    {},
+    {
+      'bots proposals': () =>
+        envelope([
+          proposal({ kind: 'goal', widens: false, ...goal }),
+          proposal({
+            id: 'p2',
+            kind: 'model',
+            widens: false,
+            from: { model: null },
+            to: { model: 'opus' },
+          }),
+        ]),
+    },
+  );
+  const card = byTestId('need-card')[0];
+  expect(card?.textContent).toContain('a change to the goal "Charts stay right"');
+  expect(button('Apply', card)).toBeUndefined();
+  await click(button('Review', card));
+  expect(card?.textContent).toContain('ProposedNo charts');
+  expect((button('Apply', card) as HTMLButtonElement).disabled).toBe(false);
+  expect(button('Apply', named('Scout proposes another model, opus'))).toBeDefined();
 });
 
 test('a side the bot never had is said, and a model reads as it is written', () => {
@@ -109,8 +142,8 @@ test('a title says the kind, and a goal by its text, never its id', () => {
   );
   expect(
     proposalTitle(proposal({ kind: 'model', from: { model: null }, to: { model: 'opus' } })),
-  ).toBe('another model');
+  ).toBe('another model, opus');
   expect(proposalTitle(proposal({ kind: 'new-bot', from: null, to: { name: 'gull' } }))).toBe(
-    'a new bot, gull',
+    'a new bot, Gull',
   );
 });

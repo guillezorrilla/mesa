@@ -70,7 +70,7 @@ async function show(
     },
     platform,
   );
-  await openPage('Connectors');
+  await openPage('Where it can be asked');
   return {
     ...shown,
     sent,
@@ -272,7 +272,6 @@ test('connected and listening: how to ask, who may, and the last asks', async ()
   await click(named('Copy @harbor scout'));
   expect(platform.pasteboard).toEqual(['@harbor scout']);
   expect(named('Who can ask in Slack')?.textContent).toBe('YouPebbleU0PEBBLE Add a member id');
-  expect(row()?.textContent).toContain('Asks run on this Mac with your access.');
 
   const shown = named('Recent asks from Slack')?.querySelectorAll(':scope > li');
   expect(shown).toHaveLength(10);

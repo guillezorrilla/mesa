@@ -38,7 +38,7 @@ const template = {
     },
     {
       name: 'weekly',
-      says: 'Fridays at 09:00',
+      says: 'Fridays at 9:00 AM',
       note: 'Writes to you',
       when: 'cron',
       checkIn: true,
@@ -134,14 +134,14 @@ test('the tour makes the first bot, gives it a routine, and shows Slack and pull
   expect(document.querySelector<HTMLInputElement>('#automation-name')?.value).toBe(
     'ci-failures morning',
   );
-  expect(button('Weekdays at 09:00')).toBeDefined();
+  expect(button('Weekdays at 9:00 AM')).toBeDefined();
   await click(button('Add rule'));
   const rule = JSON.parse(String(ran('automations add')[0]?.at(-1)));
   expect(rule).toMatchObject({ bot: 'ci-failures', cron: '0 9 * * 1-5', run: 'ask' });
   expect(note()).toContain('Its routine is set');
 
   await click(button('Continue'));
-  expect(page()).toBe('Connectors');
+  expect(page()).toBe('Where it can be asked');
   expect(note()).toContain('@Mesa ci-failures');
   await click(button('Connect Slack'));
   expect(document.querySelector('[data-testid="slack-setup"]')).not.toBeNull();

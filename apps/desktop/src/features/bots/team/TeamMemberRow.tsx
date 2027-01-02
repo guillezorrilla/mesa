@@ -1,4 +1,5 @@
 import type { TeamMember } from '@mesa/core';
+import { upperFirst } from '@mesa/core/browser';
 import { X } from 'lucide-react';
 import { IconButton } from '@/components/controls/IconButton';
 import { ErrorLine } from '@/components/status/ErrorLine';
@@ -11,6 +12,10 @@ import { botLabel } from '../botName';
 
 /** The name of a role, as its row and its way back in say it. */
 export const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
+
+/** The role of a bot called `name`; none when its name says it already. */
+export const roleBeside = (role: string | undefined, name: string) =>
+  role && roleLabel(role) !== botLabel(name) ? roleLabel(role) : undefined;
 
 /** One bot of a new team: its picture and name, what it does, and the agent and model it runs on. */
 export function TeamMemberRow(props: {
@@ -25,6 +30,7 @@ export function TeamMemberRow(props: {
   onRemove?: () => void;
 }) {
   const { member, onRemove } = props;
+  const role = roleBeside(member.role, props.typed ?? member.name);
   return (
     <li
       data-testid={`team-${member.role}`}
@@ -39,7 +45,9 @@ export function TeamMemberRow(props: {
           onChange={({ target }) => props.onRename(target.value)}
         />
         <Muted size="xs">
-          {roleLabel(member.role)}: {member.does.charAt(0).toLowerCase() + member.does.slice(1)}
+          {role
+            ? `${role}: ${member.does.charAt(0).toLowerCase()}${member.does.slice(1)}`
+            : upperFirst(member.does)}
         </Muted>
         {member.problem && <ErrorLine>{member.problem}</ErrorLine>}
       </div>

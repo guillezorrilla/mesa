@@ -13,7 +13,7 @@ import { ModelField } from '@/features/models/ModelField';
 import { useChange } from '@/lib/calls/useChange';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { botLabel } from '../../botName';
-import { roleLabel } from '../../team/TeamMemberRow';
+import { roleBeside } from '../../team/TeamMemberRow';
 import type { Bots } from '../../useBots';
 import { FEWEST, MOST } from '../limits';
 
@@ -91,6 +91,7 @@ function Member(props: {
 }) {
   const { bot, role, leads } = props;
   const label = botLabel(bot.name);
+  const does = leads ? 'Leads, and gives the final answer' : roleBeside(role, bot.name);
   const { change } = useChange(props.onChanged);
   return (
     <li className="space-y-2 p-3">
@@ -105,9 +106,7 @@ function Member(props: {
           >
             {label}
           </button>
-          <Muted size="xs">
-            {leads ? 'Leads, and gives the final answer' : role ? roleLabel(role) : 'Member'}
-          </Muted>
+          {does && <Muted size="xs">{does}</Muted>}
         </div>
         {!leads && (
           <IconButton

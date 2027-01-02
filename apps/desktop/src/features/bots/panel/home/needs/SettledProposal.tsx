@@ -3,15 +3,16 @@ import { Check, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAct } from '@/lib/calls/useAct';
 import { useRun } from '@/lib/calls/useCommand';
+import { proposalTitle } from './proposalWords';
 
 /** An answered proposal in one line: applied, to undo, or expired, to ask again. */
 export function SettledProposal(props: { proposal: BotProposal; onDone: () => Promise<void> }) {
-  const { id, state, summary } = props.proposal;
+  const { id, state } = props.proposal;
   const run = useRun();
   const { act, acting } = useAct();
   const applied = state === 'applied';
   const Icon = applied ? Check : Hourglass;
-  const said = `${applied ? 'Applied' : 'Expired'}: ${summary}`;
+  const said = `${applied ? 'Applied' : 'Expired'}: ${proposalTitle(props.proposal)}`;
   return (
     <div data-testid="settled-proposal" className="flex min-h-8 items-center gap-2.5 text-sm">
       <Icon

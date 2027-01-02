@@ -14,7 +14,7 @@ test('a rule reads as its trigger, action and guardrail', () => {
       skill: 'standup',
       guardrail: 'ask',
     }),
-  ).toBe('Weekdays at 09:00, run skill standup, asks first');
+  ).toBe('Weekdays at 9:00 AM, run skill standup, asks first');
   expect(
     describeAutomation({
       ...base,
@@ -49,7 +49,7 @@ test('a rule of a bot names the bot it asks', () => {
     prompt: 'Read the tides',
     guardrail: 'allow',
   });
-  expect(describeAutomation(rule)).toBe('Every day at 09:00, ask scout, runs without asking');
+  expect(describeAutomation(rule)).toBe('Every day at 9:00 AM, ask scout, runs without asking');
   expect(AutomationRuleSchema.safeParse({ ...rule, bot: undefined }).success).toBe(false);
   expect(AutomationRuleSchema.safeParse({ ...rule, run: 'send' }).success).toBe(false);
 });
@@ -108,9 +108,9 @@ test('common cron shapes read as words, any other as the expression', () => {
   expect(when('*/15 * * * *')).toBe('Every 15 minutes');
   expect(when('30 * * * *')).toBe('Every hour at :30');
   expect(when('0 */6 * * *')).toBe('Every 6 hours');
-  expect(when('5 18 * * *')).toBe('Every day at 18:05');
-  expect(when('0 10 * * 0,6')).toBe('Weekends at 10:00');
-  expect(when('0 8 * * 1')).toBe('Mondays at 08:00');
-  expect(when('0 9 1 * *')).toBe('On the first of every month at 09:00');
+  expect(when('5 18 * * *')).toBe('Every day at 6:05 PM');
+  expect(when('0 10 * * 0,6')).toBe('Weekends at 10:00 AM');
+  expect(when('0 8 * * 1')).toBe('Mondays at 8:00 AM');
+  expect(when('0 9 1 * *')).toBe('On the first of every month at 9:00 AM');
   expect(when('0 8 1 2 *')).toBe('On cron 0 8 1 2 *');
 });

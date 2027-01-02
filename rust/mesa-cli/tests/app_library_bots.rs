@@ -144,7 +144,7 @@ fn the_list_has_the_suggested_ones_first_and_nothing_runs() {
     assert_eq!(first["skills"], json!(["tide-check"]));
     assert_eq!(
         first["wakes"][0],
-        json!({"name": "Morning check", "when": "Weekdays at 09:00"})
+        json!({"name": "Morning check", "when": "Weekdays at 9:00 AM"})
     );
     let (_, said, _) = company.live.run(&["library", "bots"], "", &[]);
     assert!(said.contains("runs on your plan"), "{said}");
@@ -377,7 +377,7 @@ fn what_the_person_changed_stays_theirs_and_the_newer_one_is_offered() {
     let time = time.unwrap();
     assert_eq!(
         (&time["yours"], &time["theirs"]),
-        (&json!("Weekdays at 08:30"), &json!("Weekdays at 07:00"))
+        (&json!("Weekdays at 8:30 AM"), &json!("Weekdays at 7:00 AM"))
     );
 
     // A yes is to the text that was read: a session changed the bot's since.

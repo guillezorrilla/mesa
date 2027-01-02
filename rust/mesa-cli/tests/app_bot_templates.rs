@@ -89,7 +89,7 @@ fn the_list_says_what_a_project_is_missing() {
         json!([
             {"name": "failed-check", "says": "When a check fails on a pull request in lantern-cove",
              "note": "Explains it in its chat", "when": "pr", "checkIn": false},
-            {"name": "weekly", "says": "Mondays at 09:00",
+            {"name": "weekly", "says": "Mondays at 9:00 AM",
              "note": "Looks at its goals and writes to you, weekly", "when": "cron", "checkIn": true, "schedule":"0 9 * * 1"},
         ])
     );
@@ -143,6 +143,17 @@ fn a_bot_comes_with_its_goal_and_rules_that_are_off() {
         (&json!("owl-green"), &json!("trust"))
     );
     assert!(shown.get("setup").is_none(), "{shown}");
+    // Another from it is another animal, as the list says before it is made.
+    let listed = done(&live, &[&["templates"], &COVE[..]].concat());
+    let next = template(&listed, "ci-failures")["avatar"].clone();
+    assert!(!next.as_str().unwrap().starts_with("owl"), "{next}");
+    let args = [
+        &["create", "ci-two", "--template", "ci-failures"][..],
+        &COVE,
+    ]
+    .concat();
+    let second = done(&live, &args)["avatar"].clone();
+    assert!(!second.as_str().unwrap().starts_with("owl"), "{second}");
     assert!(shown["purpose"].as_str().unwrap().contains("flake"));
     let goal = &shown["goals"][0];
     assert_eq!(goal["text"], "A red check always means something is broken");

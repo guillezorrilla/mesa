@@ -39,6 +39,7 @@ test('a question the advisor left to the person is a card, answered by its recom
   ]);
   const card = named('Chart the tide asks');
   expect(card?.textContent).toContain('Metres or feet?');
+  await click(button('Details', card));
   expect(card?.textContent).toContain('The charts say nothing');
   await click(button('metres', card));
   expect(asked('advisor answer')).toEqual([['advisor', 'answer', '--', 'a1', 'metres']]);
@@ -46,7 +47,7 @@ test('a question the advisor left to the person is a card, answered by its recom
 
 test('a plan gets the go, or what to change; a pull request is done with', async () => {
   const { asked } = await show([
-    entry('a2', { kind: 'plan', text: 'Round the heights' }),
+    entry('a2', { kind: 'plan', text: 'Round the heights', recommendation: 'Keep them exact' }),
     entry('a3', { kind: 'pull-request', pr: 7, title: 'Tide clock', url: 'https://x.test/7' }),
     // Reviewed again since: the last review is the one that waits.
     entry('a0', { kind: 'pull-request', pr: 7, title: 'Tide clock', url: 'https://x.test/7' }),
@@ -55,6 +56,8 @@ test('a plan gets the go, or what to change; a pull request is done with', async
   expect(group('Decided')?.textContent).toContain('Replaced');
   expect(group('Decided')?.textContent).not.toContain('You decided');
   const plan = named('Chart the tide has a plan');
+  // Read before Go, not behind a button.
+  expect(plan?.textContent).toContain('Keep them exact');
   await click(button('Go', plan));
   await click(button('Say what to change', plan));
   await fill(plan?.querySelector('input') as HTMLInputElement, 'Keep one decimal');

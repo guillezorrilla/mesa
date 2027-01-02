@@ -108,9 +108,7 @@ pub(crate) fn record(
         bot["onlyProjects"] = json!(true);
     }
     if bot.get("avatar").is_none() {
-        let taken = avatar::taken(bots);
-        let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-        bot["avatar"] = json!(avatar::pick(&name, &taken));
+        bot["avatar"] = json!(avatar::free(None, &name, &avatar::taken(bots)));
     }
     if let Some(goal) = new.goal {
         goals::change(&mut bot, |goals| goals::add(goals, goal, "active"))?;

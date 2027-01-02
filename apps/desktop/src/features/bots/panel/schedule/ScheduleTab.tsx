@@ -13,7 +13,7 @@ export function ScheduleTab({ work }: { work: Pick<BotWork, 'bot' | 'detail' | '
   const scheduler = useScheduler();
   return (
     <div className="space-y-4 px-4 pt-3 pb-4">
-      <BotScheduler scheduler={scheduler} onInstalled={() => void refresh()} />
+      <BotScheduler full scheduler={scheduler} onInstalled={() => void refresh()} />
       {detail ? (
         <div className={bot.paused ? 'space-y-4 opacity-60' : 'space-y-4'}>
           <AutomationRows bot={detail} scheduler={scheduler} onChanged={refresh} />

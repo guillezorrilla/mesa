@@ -137,7 +137,7 @@ function Panel(props: BotPanelProps & { bots: Bots; bot: Bot }) {
             <PanelHeader
               bots={bots}
               work={work}
-              only={only}
+              only={tab === 'home' && words === undefined ? only : undefined}
               onOnly={setOnly}
               onSearch={find}
               onSettings={() => setOver({ settings: 'all' })}

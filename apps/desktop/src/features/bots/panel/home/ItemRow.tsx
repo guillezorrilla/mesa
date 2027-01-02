@@ -6,6 +6,7 @@ import { useOpenItem } from '../../activity/openItem';
 import { UnreadDot } from '../../unread/UnreadDot';
 import { findingNote } from '../item/fixWords';
 import { itemMark } from '../item/itemState';
+import { waitReason } from '../schedule/waitWords';
 import { HomeRow } from './HomeRow';
 
 /**
@@ -33,7 +34,9 @@ export function ItemRow({
         number={item.number}
         title={item.title}
         note={
-          doing ?? item.waiting?.reason ?? (item.assignee ? 'Yours now' : findingNote(item, now))
+          doing ??
+          (item.waiting && waitReason(item.waiting, now)) ??
+          (item.assignee ? 'Yours now' : findingNote(item, now))
         }
         quiet={item.group === 'closed'}
         onClick={() => openItem?.(item.id)}

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { AnswerField } from '@/features/sessions/answer/AnswerField';
 import { useChange } from '@/lib/calls/useChange';
 import { AdviceSubject } from '../../../advisor/AdviceSubject';
-import { NeedCard, NeedTitle } from './NeedCard';
+import { DetailsButton, NeedCard, NeedTitle } from './NeedCard';
 
 /** The card's words by what it is about: who does what, and what a typed answer is. */
 const WORDS = {
@@ -20,6 +20,9 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
   const { entry, asker } = props;
   const { change, acting } = useChange(props.onDone);
   const [typing, setTyping] = useState(false);
+  const [details, setDetails] = useState(false);
+  // Only a question's buttons say what the advisor recommends: what it says of the others is read first.
+  const open = details || entry.kind !== 'question';
   const words = WORDS[entry.kind];
   const answer = (of: { answer?: string; because?: string }) =>
     change('advisor.answer', { id: entry.id, ...of });
@@ -33,12 +36,6 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
   return (
     <NeedCard label={title} title={<NeedTitle>{title}</NeedTitle>} at={entry.at}>
       <AdviceSubject entry={entry} />
-      <FactList
-        facts={[
-          ['Recommends', entry.recommendation],
-          ['Why it asks you', why],
-        ]}
-      />
       <div className="flex flex-wrap gap-1.5">
         {entry.kind === 'plan' && (
           <Button size="xs" disabled={acting} onClick={() => void answer({ answer: 'go' })}>
@@ -73,6 +70,9 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
             <Pencil aria-hidden /> {words.typed}
           </Button>
         )}
+        {entry.kind === 'question' && why && (
+          <DetailsButton open={open} onToggle={() => setDetails(!open)} />
+        )}
       </div>
       {typing && (
         <AnswerField
@@ -82,6 +82,14 @@ export function AdviceCard(props: { entry: Advice; asker: string; onDone: () => 
           onAnswer={(typed) =>
             answer(entry.kind === 'plan' ? { answer: 'change', because: typed } : { answer: typed })
           }
+        />
+      )}
+      {open && (
+        <FactList
+          facts={[
+            ['Recommends', entry.recommendation],
+            ['Why it asks you', why],
+          ]}
         />
       )}
     </NeedCard>

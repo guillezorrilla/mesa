@@ -31,7 +31,7 @@ export type * from './api/investigation.js';
 export type * from './api/library.js';
 export type * from './api/runner.js';
 export { cronFields } from './automations/cron.js';
-export { cronWords, describeAutomation } from './automations/describe.js';
+export { cronWords, dayTime, describeAutomation } from './automations/describe.js';
 export {
   MONITOR_CHANNEL,
   MONITOR_NAME,

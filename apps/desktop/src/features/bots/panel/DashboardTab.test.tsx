@@ -54,5 +54,5 @@ test('with none yet it says so, and a discarded first draft leaves none', async 
   expect(named('Version')).toBeUndefined();
   await click(button('Discard'));
   expect(byTestId('bot-dashboard')).toHaveLength(0);
-  expect(panel()?.textContent).toContain('Scout has no dashboard yet');
+  expect(panel()?.textContent).toContain('No dashboard yet');
 });

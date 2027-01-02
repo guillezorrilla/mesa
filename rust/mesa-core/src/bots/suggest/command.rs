@@ -214,12 +214,10 @@ fn waiting(
         let Ok(mut template) = idea::as_template(&own, templates) else {
             continue;
         };
-        if template.get("avatar").is_none() {
-            let taken: Vec<&str> = avatars.iter().map(String::as_str).collect();
-            let picked = avatar::pick(template["id"].as_str().unwrap_or_default(), &taken);
-            avatars.push(picked.clone());
-            template["avatar"] = json!(picked);
-        }
+        let id = template["id"].as_str().unwrap_or_default();
+        let picked = avatar::free(template["avatar"].as_str(), id, &avatars);
+        avatars.push(picked.clone());
+        template["avatar"] = json!(picked);
         let titled = |id: &Value| {
             let record = id.as_str().and_then(|id| {
                 crate::sessions::record::store::get(std::path::Path::new(&sessions), id)

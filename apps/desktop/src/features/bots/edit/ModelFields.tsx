@@ -18,7 +18,7 @@ export function ModelFields(props: {
 }) {
   const bot = props.of === 'bot';
   return (
-    <div className="flex w-full max-w-92 flex-wrap gap-2">
+    <div className="flex w-full max-w-100 flex-wrap gap-2">
       <div className="min-w-60 flex-1">
         <ModelField
           id={props.id}
@@ -30,13 +30,13 @@ export function ModelFields(props: {
           onChange={props.onModel}
         />
       </div>
-      <div className="w-24 shrink-0">
+      <div className="w-36 shrink-0">
         <NativeSelect
           aria-label={bot ? 'Effort' : 'Worker effort'}
           value={props.effort}
           onChange={(event) => props.onEffort(event.target.value)}
         >
-          <NativeSelectOption value="">Default</NativeSelectOption>
+          <NativeSelectOption value="">Default effort</NativeSelectOption>
           {startEfforts(props.agent).map(({ id, label }) => (
             <NativeSelectOption key={id} value={id}>
               {label}

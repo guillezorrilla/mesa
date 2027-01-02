@@ -6,9 +6,9 @@ import { useNavigate } from '@/lib/window/useNavigate';
 
 /**
  * The step that closes `gap`, in the flow that has it already: signing in to the Source, the
- * project's pull request setup, or Tasks, whose Saved views says which projects follow each. On
- * GitHub or Bitbucket, a project with no origin is offered to be put there too. None when there is
- * nothing to do here.
+ * project's pull request setup, or Tasks, whose Saved views says which projects follow each. A
+ * project with no origin is offered to be put on GitHub, in GitHub's row. None when there is nothing
+ * to do here.
  */
 export function GapAction(props: {
   gap: BotPlaceGap;
@@ -18,7 +18,6 @@ export function GapAction(props: {
 }) {
   const { gap, project } = props;
   const navigate = useNavigate();
-  const forge = props.place === 'github' || props.place === 'bitbucket';
   const step = gap.connect ? (
     <ConnectButton
       source={{ id: gap.connect, connected: gap.state === 'needs-reconnect' }}
@@ -43,7 +42,7 @@ export function GapAction(props: {
   );
   return (
     <span className="flex gap-2">
-      {forge && <PutOnGitHub project={project} shape="button" />}
+      {props.place === 'github' && <PutOnGitHub project={project} shape="button" />}
       {step}
     </span>
   );

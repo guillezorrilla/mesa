@@ -39,6 +39,7 @@ const MESSAGES = [
   { n: 1, at, from: 'person', to: ['everyone'], text: 'Are we ready?' },
   { n: 2, at, from: 'bot', bot: 'reef', text: 'The charts are **built**.', took: 72_000 },
   { n: 3, at, from: 'mesa', text: 'gull did not answer: it is paused' },
+  { n: 4, at, from: 'mesa', text: 'tide-lead did not answer: you stopped it' },
 ];
 
 const DETAIL = {
@@ -109,7 +110,7 @@ test('each bot answers under its name, what it did on an item is between, and a 
     'Reef',
     'worked 1m12s',
     'The charts are built.',
-    'gull did not',
+    'Gull did not answer: it is paused. Tide lead: you stopped it',
     'from Scout to Reef',
     'In metres, please',
   ])

@@ -1,5 +1,5 @@
 import type { BotItem } from '@mesa/core';
-import { ChevronDown, Send } from 'lucide-react';
+import { AlarmClock, AlarmClockOff, ChevronDown, RefreshCw, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -11,7 +11,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { itemMark, MARKS } from './itemState';
+import { FINDING, itemMark, MARKS } from './itemState';
 import type { ItemActions } from './useItemActions';
 
 /** The states a person moves an item to; `pending` is planned again. */
@@ -59,13 +59,13 @@ export function StateMenu(props: {
       <DropdownMenuContent align="start">
         {props.item.group === 'planned' && (
           <DropdownMenuItem onSelect={() => actions.kind('finding')}>
-            Move to Findings
+            <FINDING.icon aria-hidden className={FINDING.ink} /> Move to Findings
           </DropdownMenuItem>
         )}
         {states.map(([state, mark]) =>
           state === 'pending' && props.item.group === 'findings' ? (
             <DropdownMenuItem key={state} onSelect={() => actions.kind('planned')}>
-              Move to Planned
+              <mark.icon aria-hidden className={mark.ink} /> Move to Planned
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem
@@ -91,12 +91,18 @@ export function StateMenu(props: {
               <MARKS.cancelled.icon aria-hidden className={MARKS.cancelled.ink} /> Discard...
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={actions.check}>Check again now</DropdownMenuItem>
+            <DropdownMenuItem onSelect={actions.check}>
+              <RefreshCw aria-hidden className="text-muted-foreground" /> Check again now
+            </DropdownMenuItem>
             {props.item.snoozedUntil ? (
-              <DropdownMenuItem onSelect={() => actions.snooze()}>End snooze</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.snooze()}>
+                <AlarmClockOff aria-hidden className="text-muted-foreground" /> End snooze
+              </DropdownMenuItem>
             ) : (
               <DropdownMenuSub>
-                <DropdownMenuSubTrigger>Snooze</DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger>
+                  <AlarmClock aria-hidden className="text-muted-foreground" /> Snooze
+                </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   {SNOOZES.map(([days, label]) => (
                     <DropdownMenuItem key={days} onSelect={() => actions.snooze(days)}>
