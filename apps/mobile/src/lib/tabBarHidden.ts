@@ -2,6 +2,8 @@
 const BAR_SCREENS = new Set([
   'agents/[id]',
   'agents/bots/[bot]',
+  'agents/bots/chat/[bot]',
+  'agents/bots/items/[item]',
   'agents/diff',
   'agents/quote',
   'agents/start',
@@ -9,7 +11,8 @@ const BAR_SCREENS = new Set([
 
 /**
  * Whether the tab bar hides for the route `segments` (expo-router's useSegments): on a session's
- * screen (its reply bar), on a bot (Open chat), on a diff or a quote (their note form), on the new session form (its
+ * screen (its reply bar), on a bot (Open chat), its new chat or its item (their
+ * own bars), on a diff or a quote (their note form), on the new session form (its
  * Start bar), as Messages hides it in a chat.
  */
 export const tabBarHidden = (segments: readonly string[]) => BAR_SCREENS.has(segments.join('/'));

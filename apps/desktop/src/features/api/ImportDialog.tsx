@@ -63,7 +63,6 @@ export function ImportDialog({
   const replace = changes.some((s) => s.replaced);
   const split = (summaries?.length ?? 0) > 1;
   const rows = summaries?.flatMap((summary) => summary.groups.flatMap((group) => group.rows));
-  const selected = rows?.filter((row) => row.outcome !== 'skip').length;
   const merging = rows?.some((row) => row.changes);
   const label = planning
     ? 'Planning...'
@@ -92,8 +91,8 @@ export function ImportDialog({
       description={
         preview
           ? split
-            ? 'Review each workspace. Save all applies the whole import together.'
-            : `Review drafts for ${first?.workspace.name ?? workspace.name}. Changes stay local until Save all.`
+            ? 'Review each workspace. Nothing is saved until you choose Save all.'
+            : `Add to ${first?.workspace.name ?? workspace.name}. Nothing is saved until you choose Save all.`
           : selection.files.length > 0
             ? selection.mode === 'migration' || choices.length > 1
               ? 'Review the contents before adding anything to a workspace.'
@@ -152,19 +151,15 @@ export function ImportDialog({
           <ImportSourceField {...selection} />
         ) : first ? (
           <div inert={pending} className="grid min-w-0 gap-3">
-            {summaries && !planning && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {changes.length ? (
-                    <strong className="text-foreground tabular-nums">
-                      {selected} of {rows?.length} selected
-                    </strong>
-                  ) : (
-                    `Nothing selected. ${merging ? 'Accept a change, choose' : 'Choose'} Copy or go back to change files.`
-                  )}
-                </span>
-                <CopyReport report={batchReport(summaries)} preview />
-              </div>
+            {!planning && !changes.length && (
+              <p role="status" className="text-muted-foreground text-xs">
+                Nothing to add yet.{' '}
+                {merging
+                  ? 'Accept a change or choose Copy.'
+                  : rows?.length
+                    ? 'Choose what to import.'
+                    : 'Go back to change files.'}
+              </p>
             )}
             {failed > 0 && failed < (preview?.length ?? 0) && (
               <Label>
@@ -178,7 +173,11 @@ export function ImportDialog({
             {summaries?.map((summary) => (
               <section className="grid gap-2" key={summary.workspace.id}>
                 {split && <h2 className="font-semibold">{summary.workspace.name}</h2>}
-                <ImportPreviewPanel {...summary} />
+                <ImportPreviewPanel
+                  {...summary}
+                  alone={rows?.length === 1}
+                  named={(preview?.length ?? 0) > 1}
+                />
               </section>
             ))}
           </div>
@@ -187,10 +186,14 @@ export function ImportDialog({
         ) : (
           <Working>Planning import</Working>
         )}
-        <p className="text-muted-foreground text-xs">
-          Remove sensitive data first. Saved definitions, including raw bodies, are stored as plain
-          text. Mesa never runs commands or scripts during import.
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-muted-foreground text-xs">
+            {preview
+              ? 'Saved requests are stored as plain text. Remove sensitive data first.'
+              : 'Remove sensitive data first. Saved definitions, including raw bodies, are stored as plain text. Mesa never runs commands or scripts during import.'}
+          </p>
+          {summaries && !planning && <CopyReport report={batchReport(summaries)} preview />}
+        </div>
       </div>
     </ActionDialog>
   );

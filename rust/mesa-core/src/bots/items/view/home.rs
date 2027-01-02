@@ -78,7 +78,8 @@ impl Waits {
             let chat = items::findings::chat(&view.crew, item);
             let chat = chat.as_ref().and_then(|chat| chat["session"].as_str());
             let session = worker.or(chat).or(home);
-            let mut row = json!({"id": item["id"], "title": item["title"], "session": session});
+            let mut row = json!({"id": item["id"], "number": item["number"],
+                "title": item["title"], "session": session});
             // View puts gates first, then questions, then a pending prompt.
             if let Some(first) = reasons.first() {
                 covered.extend(worker);
@@ -233,7 +234,7 @@ pub(crate) fn needs(call: &Call) -> Result<ExitCode, Failure> {
     Ok(say_data(call.json, &json!({"needs": needs}), &text))
 }
 
-fn prompt(state: &Value) -> &'static str {
+pub(crate) fn prompt(state: &Value) -> &'static str {
     if state == "waiting-permission" {
         "Asks permission"
     } else {
@@ -249,7 +250,8 @@ fn home(waits: &Waits, bot: &Value, body: &str) -> Value {
         need.retain(|key, _| !CARD.contains(&key.as_str()));
     }
     json!({"id": bot["id"], "name": name, "purpose": first_line_of(note::text::purpose(body)),
-        "home": home, "needsYou": needs.len(), "needs": needs, "inProgress": progress})
+        "home": home, "paused": store::is_paused(bot), "needsYou": needs.len(), "needs": needs,
+        "inProgress": progress})
 }
 
 #[cfg(test)]
@@ -308,6 +310,9 @@ mod tests {
         assert_eq!(row["needsYou"], 5);
         // What the app answers it with stays off the phone.
         assert!(row["needs"][0].get("item").is_none() && row["needs"][0].get("at").is_none());
+        // Its number tells the phone which rows are items.
+        assert_eq!(row["needs"][0]["number"], 1);
+        assert!(row["needs"][2].get("number").is_none() && row["paused"] == false);
         assert_eq!(row["needs"][2]["session"], "helper01");
         assert_eq!(row["needs"][3]["session"], "home0001");
         assert_eq!(row["needs"][0]["gate"], "g1");

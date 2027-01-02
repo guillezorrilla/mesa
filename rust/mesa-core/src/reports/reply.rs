@@ -9,10 +9,19 @@ use serde_json::{Value, json};
 
 use crate::cli::dispatch::Call;
 use crate::cli::output::{Failure, say_data};
+use crate::sessions::input::send::Flags;
 
 pub fn answer(call: &Call) -> Option<ExitCode> {
     Some(
-        match replied(call, call.one("question")?, call.one("answer")?)? {
+        match replied(
+            call,
+            call.one("question")?,
+            call.one("answer")?,
+            Flags {
+                asks: true,
+                ..Default::default()
+            },
+        )? {
             Ok((data, text)) => say_data(call.json, &data, &text),
             Err(failure) => failure.answer(call.json),
         },
@@ -24,6 +33,7 @@ pub(crate) fn replied(
     call: &Call,
     id: &str,
     answer: &str,
+    flags: Flags,
 ) -> Option<Result<(Value, String), Failure>> {
     let reports = crate::profile::context::path(call, "reports")?;
     let file = Path::new(&reports);
@@ -113,10 +123,6 @@ pub(crate) fn replied(
         Some(Err(message)) => return Some(Err(Failure::new("invalid_config", message))),
     };
     let prompt = format!("[mesa] answer to your question {id}:\n{answer}");
-    let flags = crate::sessions::input::send::Flags {
-        asks: true,
-        ..Default::default()
-    };
     let refused = match crate::sessions::input::send::sent_with(call, &child, &prompt, None, flags)?
     {
         Ok(sent) => {

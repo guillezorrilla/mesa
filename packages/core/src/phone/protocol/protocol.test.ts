@@ -128,6 +128,37 @@ test("a listed row's agent and parent are optional, so an older Mac's row still 
   expect(callResults.sessions.parse({ rows: [row, crewed] }).rows).toEqual([row, crewed]);
 });
 
+test('a bot from an older Mac still reads, and its new calls are only for a Mac that says it takes them', () => {
+  const row = { id: 't1', title: 'Pay button', gate: 'g1' };
+  const older = {
+    bots: [
+      {
+        id: 'b1',
+        name: 'scout',
+        purpose: '',
+        home: null,
+        needsYou: 1,
+        needs: [row],
+        inProgress: [],
+      },
+    ],
+  };
+  expect(callResults.bots.parse(older)).toEqual(older);
+  expect(callResults.bots.parse({ ...older, acts: true }).acts).toBe(true);
+  const gate = { id: 'g1', question: 'Ship?', options: [], task: 'Pay', coordinator: null };
+  expect(callResults.gates.parse({ gates: [gate] }).gates).toEqual([gate]);
+  const start = {
+    method: 'bot-start',
+    bot: 'b1',
+    text: 'Hi',
+    separate: false,
+    key: 'k'.repeat(36),
+  };
+  expect(phoneCall.parse(start)).toEqual(start);
+  expect(phoneCall.safeParse({ ...start, key: 'short' }).success).toBe(false);
+  expect(phoneCall.safeParse({ ...start, text: '' }).success).toBe(false);
+});
+
 test('every phone call has its own method name, as each family adds its calls to one union', () => {
   const methods = phoneCall.options.map((call) => call.shape.method.value);
   expect(methods.filter((m, i) => methods.indexOf(m) !== i)).toEqual([]);

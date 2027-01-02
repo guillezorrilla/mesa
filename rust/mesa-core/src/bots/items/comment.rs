@@ -35,11 +35,21 @@ pub(super) fn comment(call: &Call) -> Result<ExitCode, Failure> {
     // Sent before it is kept: one that is refused leaves nothing behind.
     let (said, entry, warning) = match activity::actor() == PERSON {
         true => passed(call, item, &id, &text)?,
+        false if call.values.given("answers") => {
+            return Err(Failure::usage(
+                "only the person answers what an item asks them",
+            ));
+        }
         false => (
             json!({"as": "note"}),
             Some(json!({"kind": "comment"})),
             None,
         ),
+    };
+    // It went already: a failure from here on says so, and a repeat would be a second one.
+    let went = |failure: Failure| match said["as"] == "note" {
+        true => failure,
+        false => failure.with(json!({"sent": true, "session": said["session"]})),
     };
     if let Some(mut entry) = entry {
         entry["at"] = json!(crate::shared::state::now_iso());
@@ -49,9 +59,10 @@ pub(super) fn comment(call: &Call) -> Result<ExitCode, Failure> {
             let at = position(&tasks, &id)?;
             keep(&mut tasks[at], entry);
             Ok((tasks, gates, ()))
-        })?;
+        })
+        .map_err(went)?;
     }
-    let (mut data, mut line) = view::row_of(call, &id)?;
+    let (mut data, mut line) = view::row_of(call, &id).map_err(went)?;
     line.push_str(match (said["as"].as_str(), said["waiting"] == "paused") {
         (Some("answer"), _) => "\nit answers what the item asked",
         (Some("message"), true) => "\nits bot is paused and gets it on resume",
@@ -65,18 +76,47 @@ pub(super) fn comment(call: &Call) -> Result<ExitCode, Failure> {
 
 /// The person's `text` given to what `item` asks, else to its bot.
 fn passed(call: &Call, item: &Value, id: &str, text: &str) -> Result<Passed, Failure> {
-    for need in view::needs_of(call, id)? {
+    let needs = view::needs_of(call, id)?;
+    let asks = |need: &Value| {
+        let of = need["gate"]["id"]
+            .as_str()
+            .or(need["question"]["id"].as_str());
+        of.map(str::to_owned)
+    };
+    let only = call.values.value("answers");
+    let asked = |only: &str| needs.iter().any(|n| asks(n).as_deref() == Some(only));
+    let stale = match only {
+        Some("none") if needs.iter().any(|n| asks(n).is_some()) => Some("asks something now"),
+        Some("none") | None => None,
+        Some(only) => (!asked(only)).then_some("no longer waits for that answer"),
+    };
+    if let Some(why) = stale {
+        let message = format!(
+            "{} {why}; see mesa bots items show {}",
+            label(item),
+            item["number"]
+        );
+        return Err(Failure::usage(message).with(json!({"stale": true})));
+    }
+    for need in needs {
+        if only.is_some() && asks(&need).as_deref() != only {
+            continue;
+        }
         if let Some(gate) = need["gate"]["id"].as_str() {
             let file = super::file(call);
             resolved(call, &file, gate, text, true)?;
             return Ok((json!({"as": "answer", "gate": gate}), None, None));
         }
         if let Some(question) = need["question"]["id"].as_str() {
-            let (sent, _) = crate::reports::reply::replied(call, question, text)
+            let (sent, _) = crate::reports::reply::replied(call, question, text, send::flags(call))
                 .ok_or_else(|| Failure::internal("the reports do not read"))??;
             let entry = json!({"kind": "answered", "question": question});
             let warning = sent["warning"].as_str().map(str::to_owned);
-            let said = json!({"as": "answer", "question": question});
+            let mut said = json!({"as": "answer", "question": question,
+                "session": need["question"]["child"]});
+            if let Some(waiting) = sent["sent"]["waiting"].as_str() {
+                said["waiting"] = json!(waiting);
+            }
             return Ok((said, Some(entry), warning));
         }
     }

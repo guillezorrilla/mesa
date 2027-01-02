@@ -265,12 +265,11 @@ test('workspace sharing reviews a stale export, copies only the handoff and rest
   expect(panel?.textContent).toContain('Method changed');
   expect(panel?.textContent).toContain('Local only, kept');
   expect(panel?.textContent).not.toContain(secret);
-  expect(panel?.textContent).toContain('Copy as Fleet (2)');
+  expect(panel?.textContent).toContain('Adds a copy as Fleet (2)');
   expect(radio('Replace')).toBeUndefined();
   expect(radio('Merge')).toBeTruthy();
-  await click(radio('Skip'));
-  expect(button('Add to workspace')?.disabled).toBe(true);
-  await click(radio('Copy'));
+  // Skipping the only item is what Cancel does.
+  expect(radio('Skip')).toBeUndefined();
   const revisions = () =>
     calls.filter((args) => args.includes('api') && args.includes('list')).length;
   const before = revisions();
