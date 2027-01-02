@@ -184,7 +184,11 @@ fn deliver(call: &Call, dir: &Path) -> Option<ExitCode> {
                     continue;
                 }
             };
-            if asked.as_ref().is_some_and(|a| a.waits) {
+            // The person's own answer, to a decision or a proposal, is what the question waits for.
+            let answers = pending
+                .iter()
+                .any(|r| r["parent"] == parent && r["kind"] == "gate");
+            if !answers && asked.as_ref().is_some_and(|a| a.waits) {
                 deliveries.push(json!({
                     "session": parent,
                     "reports": ids,

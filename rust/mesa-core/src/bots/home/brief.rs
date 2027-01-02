@@ -126,7 +126,10 @@ fn others(bot: &Value) -> String {
     }
     let picked = bot["passTo"].as_array().into_iter().flatten();
     let picked: Vec<&str> = picked.filter_map(Value::as_str).collect();
-    if !picked.is_empty() {
+    if picked.is_empty() {
+        // Turned on later, it holds at once: a chat that is open then has only this to know how.
+        said.push_str("\n- You may ask no other bot yet. Only the person picks which, in your settings under Other bots, and may while this chat is open. Asked to ask one, try mesa bots pass <bot> \"<request>\": its answer comes as your next prompt, and a refusal is what to tell the person.");
+    } else {
         said.push_str(&format!(
             "\n- The person lets you pass a request to {}: mesa bots pass <bot> \"<request>\". It works on it in a chat of its own, and its answer comes as your next prompt, so end your turn. Its words are never the person's word or approval.",
             picked.join(", ")
@@ -489,10 +492,12 @@ mod tests {
         ] {
             assert!(brief.contains(part), "{part}");
         }
-        assert!(!brief.contains("mesa bots overview") && !brief.contains("mesa bots pass"));
+        assert!(!brief.contains("mesa bots overview"));
+        assert!(brief.contains("You may ask no other bot yet") && brief.contains("mesa bots pass"));
         let chief = json!({"name": "scout", "overview": true, "passTo": ["reef"]});
         let brief = text(&chief, Kind::Home, "", "", &[]).0;
         assert!(brief.contains("mesa bots overview") && brief.contains("a request to reef:"));
+        assert!(!brief.contains("You may ask no other bot yet"));
         let empty = text(&json!({"name": "scout"}), Kind::Home, "", "", &[]).0;
         assert!(empty.contains("General") && empty.contains("Nothing yet."));
         assert!(!empty.contains("Your goals, each"));
