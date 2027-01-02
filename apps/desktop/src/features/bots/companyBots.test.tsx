@@ -18,7 +18,7 @@ const shelf: CompanyBots = {
       name: 'tide-watch',
       suggested: true,
       purpose: 'Says when the tide is too low',
-      wakes: [{ name: 'Morning check', when: 'Weekdays at 09:00' }],
+      wakes: [{ name: 'Morning check', when: 'Weekdays at 9:00 AM' }],
       skills: ['tide-check'],
       avatar: 'fox-blue',
       installed: [],
@@ -74,7 +74,7 @@ test('the bots of the company are in New bot, and one is installed as exactly wh
   await settled();
   await click(byTestId('new-bot-start').find((each) => each.dataset.start === 'company'));
   expect(byTestId('company-bot').map((row) => row.textContent)).toEqual([
-    'Tide watchSuggestedSays when the tide is too low Weekdays at 09:00 Needs tide-checkLook at it',
+    'Tide watchSuggestedSays when the tide is too low Weekdays at 9:00 AM Needs tide-checkLook at it',
     'GullHere as GCounts gulls Works when you ask itLook at it',
   ]);
   const create = () => byTestId('new-bot-create')[0] as HTMLButtonElement;
@@ -88,7 +88,7 @@ test('the bots of the company are in New bot, and one is installed as exactly wh
   await click(button('All bots of Lantern Cove'));
   await click(named('Look at Tide watch'));
   await settled();
-  expect(text()).toContain('Morning check (Weekdays at 09:00): Read the tide table');
+  expect(text()).toContain('Morning check (Weekdays at 9:00 AM): Read the tide table');
   expect(text()).toContain('budget: this Mesa does not know it');
   // The library's text changed after it was read: it is shown again before a second try.
   changed = true;
@@ -121,7 +121,7 @@ const friday = {
   part: 'rule:Friday summary',
   title: 'When Friday summary runs',
   yours: null,
-  theirs: 'Fridays at 16:00',
+  theirs: 'Fridays at 4:00 PM',
   asks: 'Sum up the week',
   known: true,
 };
@@ -147,8 +147,8 @@ const news: BotImprovements = {
       id: 'k1',
       part: 'rule:Morning check',
       title: 'When Morning check runs',
-      yours: 'Weekdays at 08:30',
-      theirs: 'Weekdays at 09:00',
+      yours: 'Weekdays at 8:30 AM',
+      theirs: 'Weekdays at 9:00 AM',
       asks: null,
     },
   ],
@@ -169,10 +169,13 @@ async function card(of: BotImprovements) {
 
 test('an improvement says what changed, what was kept, and asks a yes for each thing that runs more', async () => {
   const last = await card(news);
+  // A row until it is opened.
+  expect(named('Changed by itself')).toBeUndefined();
+  await click(button('Review'));
   expect(text()).toContain('From ada, approved by cy, today');
   expect(named('Changed by itself')?.textContent).toContain('What it is for');
-  expect(named('Yours, kept')?.textContent).toContain('Weekdays at 08:30');
-  expect(text()).toContain('A new rule: Friday summary (Fridays at 16:00)');
+  expect(named('Yours, kept')?.textContent).toContain('Weekdays at 8:30 AM');
+  expect(text()).toContain('A new rule: Friday summary (Fridays at 4:00 PM)');
   expect(text()).toContain('Sum up the week');
   // What this Mesa does not know can only be left out.
   expect(named('No, leave it out: budget')).toBeDefined();

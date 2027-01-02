@@ -15,7 +15,7 @@ export function NeedsYou({ work }: { work: BotWork }) {
   const { waits, refresh, sessions } = work;
   const openItem = useOpenItem();
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {waits.items.map((item) => (
         <ItemNeedCard
           key={item.id}

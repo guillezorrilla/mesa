@@ -68,6 +68,11 @@ export function groupActivity(group: BotGroup, bots: Bots, now: number) {
       : working.length
         ? `${listed(working)} ${verb} working`
         : undefined,
-    rest: group.lead ? `${botLabel(group.lead)} leads` : 'No bots left',
+    // One named for its role needs no more words.
+    rest: !group.lead
+      ? 'No bots left'
+      : group.lead === 'lead'
+        ? `${members.length} bots`
+        : `${botLabel(group.lead)} leads`,
   };
 }

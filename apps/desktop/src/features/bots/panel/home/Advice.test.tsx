@@ -39,6 +39,7 @@ test('a question the advisor left to the person is a card, answered by its recom
   ]);
   const card = named('Chart the tide asks');
   expect(card?.textContent).toContain('Metres or feet?');
+  await click(button('Details', card));
   expect(card?.textContent).toContain('The charts say nothing');
   await click(button('metres', card));
   expect(asked('advisor answer')).toEqual([['advisor', 'answer', '--', 'a1', 'metres']]);

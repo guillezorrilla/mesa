@@ -171,7 +171,7 @@ mod tests {
         toggle(&read(), false).unwrap();
         let row = read();
         assert_eq!(row["enabled"], false);
-        assert_eq!(row["when"], "Every day at 09:00");
+        assert_eq!(row["when"], "Every day at 9:00 AM");
         assert!(!row.to_string().contains("DROP"));
         let run = |yes| {
             ask(

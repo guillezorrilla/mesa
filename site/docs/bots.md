@@ -10,7 +10,7 @@ In the first chat, review the milestones your bot proposes. Open **Home** to see
 
 ## Connect Slack
 
-For the guided setup, open **Connectors > Slack > Connect** and follow [Connect Slack](/docs/slack). Or use the CLI:
+For the guided setup, open **Where it can be asked > Slack > Connect** and follow [Connect Slack](/docs/slack). Or use the CLI:
 
 1. Run `mesa slack manifest --link` and use the link to create your own Slack app. Install it in the workspace. Create an app-level token with **connections:write** and copy the bot token from OAuth & Permissions.
 2. Copy your Slack member ID from your profile. Run `mesa slack connect --me YOUR_MEMBER_ID` on the Mac that will run your bot. Paste the two tokens only at the hidden prompts. Mesa checks them and saves them in Keychain.

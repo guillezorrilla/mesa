@@ -14,6 +14,8 @@ export function ChoiceCards<Id extends string>(props: {
   /** None is picked yet when it is undefined. */
   value: Id | undefined;
   choices: readonly (readonly [id: Id, label: string, line?: string])[];
+  /** The choices that cannot be picked now; their line says why. */
+  off?: readonly Id[];
   onChange: (id: Id) => void;
 }) {
   const base = useId();
@@ -30,6 +32,7 @@ export function ChoiceCards<Id extends string>(props: {
           htmlFor={`${base}-${id}`}
           className={cn(
             CHOICE_CARD,
+            props.off?.includes(id) && 'cursor-not-allowed opacity-60',
             'flex items-start gap-3 py-2 font-normal leading-normal has-[[data-state=unchecked]]:hover:bg-accent',
           )}
         >
@@ -37,6 +40,7 @@ export function ChoiceCards<Id extends string>(props: {
             data-testid={`choice-${id}`}
             id={`${base}-${id}`}
             value={id}
+            disabled={props.off?.includes(id)}
             className="mt-0.5"
           />
           <span>

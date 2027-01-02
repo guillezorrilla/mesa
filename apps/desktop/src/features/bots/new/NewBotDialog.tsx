@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
-import { SchedulerStep } from '@/features/automations/scheduler/SchedulerStep';
+import { InstallFailure } from '@/features/automations/scheduler/SchedulerStep';
 import { ModelField } from '@/features/models/ModelField';
 import type { RunsWith } from '@/features/models/modelItems';
 import { useDefaultAgent } from '@/features/models/useDefaultAgent';
 import { ProjectField } from '@/features/sessions/fields/ProjectField';
+import { PlaceText } from '@/lib/place/PlaceText';
 import { BotDialogFrame } from '../BotDialogFrame';
 import { TourNote } from '../tour/TourNote';
 import { useBotsTourContext } from '../tour/useBotsTour';
@@ -81,6 +82,17 @@ export function NewBotDialog(props: {
       footer={
         looks ? undefined : (
           <>
+            {installs &&
+              (scheduler.failed ? (
+                <InstallFailure message={scheduler.failed} />
+              ) : (
+                <Muted size="xs" className="w-full">
+                  <PlaceText>
+                    To work by itself it needs Mesa's scheduler, one small background job on this
+                    Mac, which this also installs.
+                  </PlaceText>
+                </Muted>
+              ))}
             <Muted size="xs" className="w-full">
               {bot.advisor
                 ? 'Chat in General or in a project. Choose the projects this bot advises above.'
@@ -150,7 +162,6 @@ export function NewBotDialog(props: {
           </Muted>
         </TourNote>
       )}
-      {!looks && !company && <SchedulerStep scheduler={scheduler} className="mb-5" />}
       {bot.failure && choice?.kind === 'template' ? (
         <RetryAlert
           title="Could not check the template"

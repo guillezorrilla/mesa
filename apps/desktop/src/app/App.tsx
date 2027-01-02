@@ -204,7 +204,11 @@ function AppShell() {
                 <BotsTourDialog />
               )}
               <TourReturn />
-              <BotDialogs projects={projects.data} project={project?.name} />
+              <BotDialogs
+                projects={projects.data}
+                project={project?.name}
+                session={view.kind === 'session' ? view.id : undefined}
+              />
               <WorkspaceDialogs
                 dialogs={dialogs}
                 projects={projects}

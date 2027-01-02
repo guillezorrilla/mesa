@@ -1,6 +1,7 @@
 import type { BotProposal, ProposalKind } from '@mesa/core';
-import { describeAutomation, upperFirst } from '@mesa/core/browser';
-import { MODES } from '../../../edit/modes';
+import { AGENT_LABELS, type Agent, describeAutomation, upperFirst } from '@mesa/core/browser';
+import { botLabel } from '../../../botName';
+import { MODES, widened } from '../../../edit/modes';
 import { EVERY } from '../../runWords';
 
 type Fields = Record<string, unknown>;
@@ -24,6 +25,38 @@ function preset([name, choice]: [string, unknown]) {
   const often = EVERY.find(([each]) => each === every)?.[1].toLowerCase();
   const when = often ? ` ${often}` : weekday ? ` on ${upperFirst(text(weekday))}` : '';
   return `${PRESETS[name] ?? name}${when || ' on'}`;
+}
+
+const presets = (side: BotProposal['to']) =>
+  Object.entries((side ?? {}) as Fields)
+    .map(preset)
+    .join(', ');
+// None set is the default, trust (rust/mesa-core/src/bots/store.rs).
+const modeOf = (side: BotProposal['to']) =>
+  MODES.find(([mode]) => mode === (((side ?? {}) as Fields).permissionMode ?? 'trust'));
+
+/** A new bot's fields whose name is not their key in words. */
+const FIELDS: Record<string, string> = {
+  permissionMode: 'Permissions',
+  budgetUsdPerWeek: 'Weekly budget',
+};
+/** One field of a new bot, as its settings name it. */
+function fieldWords([key, value]: [string, unknown]) {
+  const name =
+    FIELDS[key] ?? upperFirst(key.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`));
+  const said =
+    key === 'name'
+      ? botLabel(text(value))
+      : key === 'agent'
+        ? (AGENT_LABELS[value as Agent] ?? text(value))
+        : key === 'permissionMode'
+          ? (modeOf({ permissionMode: value })?.[1] ?? text(value))
+          : typeof value === 'boolean'
+            ? value
+              ? 'Yes'
+              : 'No'
+            : text(value);
+  return said && `${name}: ${said}`;
 }
 
 const goalWords = ({ text: goal, state }: Fields) =>
@@ -52,21 +85,19 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
         return ((value.milestones ?? []) as Fields[]).map(milestoneWords).join('\n');
       case 'check-ins':
       case 'heartbeat':
-        return Object.entries(value).map(preset).join(', ');
+        return presets(value);
       case 'rule':
         return [
           `${text(value.name)}: ${describeAutomation(value as Parameters<typeof describeAutomation>[0])}`,
           text(value.prompt),
         ].join('\n');
-      case 'permission-mode': {
-        // None set is the default, trust (rust/mesa-core/src/bots/store.rs).
-        const mode = value.permissionMode ?? 'trust';
-        return MODES.find(([each]) => each === mode)?.[2] ?? text(mode);
-      }
+      case 'permission-mode':
+        return modeOf(value)?.[2] ?? text(value.permissionMode);
       case 'new-bot':
         return Object.entries(value)
           .filter(([key]) => key !== 'id')
-          .map(([key, each]) => `${key}: ${text(each)}`)
+          .map(fieldWords)
+          .filter(Boolean)
           .join('\n');
       default:
         return Object.values(value).map(text).filter(Boolean).join(', ') || 'The default';
@@ -78,7 +109,7 @@ export function proposalWords(kind: ProposalKind, side: BotProposal['to']): stri
   return words ? (asWritten ? words : upperFirst(words)) : none;
 }
 
-/** What a proposal asks for, after "<bot> proposes": its kind, and a goal or a rule by its name. */
+/** What a proposal asks for, after "<bot> proposes": its kind, and a goal or a rule by its name, and the value where that says it all. */
 export function proposalTitle(proposal: BotProposal): string {
   const from = (proposal.from ?? null) as Fields | null;
   const to = (proposal.to ?? null) as Fields | null;
@@ -98,21 +129,38 @@ export function proposalTitle(proposal: BotProposal): string {
       if (!to) return `removing the rule ${text(from.name)}`;
       return `a change to the rule ${text(from.name)}`;
     case 'check-ins':
-      return 'a change to its check-ins';
     case 'heartbeat':
-      return 'a change to its Heartbeat';
+      return presets(to) || 'a change to when it wakes';
     case 'model':
-      return 'another model';
+      return `another model, ${proposalWords('model', to)}`;
     case 'permission-mode':
-      return 'another permission mode';
+      return `another permission mode, ${modeOf(to)?.[1] ?? text(to?.permissionMode)}`;
     case 'skills':
-      return 'other skills';
+      return `other skills, ${proposalWords('skills', to)}`;
     case 'rename':
-      return `a new name, ${text(to?.name)}`;
+      return `a new name, ${botLabel(text(to?.name))}`;
     case 'new-bot':
-      return `a new bot, ${text(to?.name)}`;
+      return `a new bot, ${botLabel(text(to?.name))}`;
     default:
       return 'a change';
+  }
+}
+
+/** What a proposal that widens would let its bot do, in the words the person agrees to. */
+export function couldThen({ kind, bot, to }: BotProposal): string {
+  const label = botLabel(bot);
+  switch (kind) {
+    case 'permission-mode':
+      return widened(label, modeOf(to)?.[0] ?? 'trust').join('. ');
+    case 'check-ins':
+    case 'heartbeat':
+      return `${label} could then start work by itself at these times, without asking you. Each time uses your plan.`;
+    case 'rule':
+      return `${label} could then start work by itself each time this rule fires, without asking you. Each time uses your plan.`;
+    case 'new-bot':
+      return `${label} could then add this bot, which works beside your others and uses your plan.`;
+    default:
+      return `${label} could then do more without asking you.`;
   }
 }
 

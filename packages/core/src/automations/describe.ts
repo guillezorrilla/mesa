@@ -6,6 +6,10 @@ const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Frid
 const WEEKDAYS: Record<string, string> = { '*': 'Every day', '1-5': 'Weekdays', '0,6': 'Weekends' };
 const two = (n: string) => n.padStart(2, '0');
 
+/** A time of the day as the rest of Mesa says it: 9:00 AM (rust/mesa-core/src/profile/fresh.rs too). */
+export const dayTime = (hour: string, minute: string) =>
+  `${Number(hour) % 12 || 12}:${two(minute)} ${Number(hour) % 24 < 12 ? 'AM' : 'PM'}`;
+
 /**
  * A cron schedule in words for its common shapes: every minute or N minutes, hourly or every N
  * hours, or a daily time on every day, weekdays, weekends or one weekday.
@@ -15,7 +19,7 @@ export function cronWords(expression: string): string {
   const [minute = '', hour = '', day, month, weekday = ''] = expression.trim().split(/\s+/);
   const number = /^\d+$/;
   if (day === '1' && month === '*' && weekday === '*' && number.test(hour) && number.test(minute))
-    return `On the first of every month at ${two(hour)}:${two(minute)}`;
+    return `On the first of every month at ${dayTime(hour, minute)}`;
   if (day === '*' && month === '*') {
     if ((weekday === '1-5' || weekday === '0,6') && (hour === '*' || hour.startsWith('*/'))) {
       const interval = cronWords(`${minute} ${hour} * * *`);
@@ -32,7 +36,7 @@ export function cronWords(expression: string): string {
     const days =
       WEEKDAYS[weekday] ?? (number.test(weekday) ? DAYS[Number(weekday) % 7] : undefined);
     if (days && number.test(minute) && number.test(hour))
-      return `${days} at ${two(hour)}:${two(minute)}`;
+      return `${days} at ${dayTime(hour, minute)}`;
   }
   return `On cron ${expression}`;
 }

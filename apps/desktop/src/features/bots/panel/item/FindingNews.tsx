@@ -5,6 +5,7 @@ import { useNavigate } from '@/lib/window/useNavigate';
 import { linkName } from '../../activity/entryWords';
 import { useOpenItem } from '../../activity/openItem';
 import { nextAt, stamp } from '../../when';
+import { waitReason } from '../schedule/waitWords';
 
 const LINK =
   'font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring';
@@ -36,7 +37,7 @@ export function FindingNews({ item }: { item: BotItem }) {
     <div className="space-y-1.5 leading-relaxed">
       {waiting && (
         <p className="break-words">
-          {waiting.reason}. Then: {waiting.note}
+          {waitReason(waiting, now)}. Then: {waiting.note}
         </p>
       )}
       {cameBack && (

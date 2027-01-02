@@ -37,7 +37,7 @@ fn said(team: &plan::Team, made: bool) -> (Value, String) {
     for row in rows {
         let text = |key: &str| row[key].as_str().unwrap_or_default();
         if let Some(problem) = row["problem"].as_str() {
-            lines.push(format!("  cannot make {problem}"));
+            lines.push(format!("  cannot make the {}: {problem}", text("role")));
             continue;
         }
         let workers = match row["readOnly"] == true {

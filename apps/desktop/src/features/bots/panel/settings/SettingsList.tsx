@@ -1,18 +1,13 @@
 import type { BotDetail } from '@mesa/core';
 import { AGENT_LABELS, effortLabel, modelLabel } from '@mesa/core/browser';
 import {
-  Bell,
-  BellOff,
   Blocks,
   Bot as BotIcon,
   Brain,
   CalendarClock,
   ChevronRight,
-  CircleDollarSign,
   Folder,
-  GitBranch,
   GraduationCap,
-  List,
   type LucideIcon,
   Plug,
   ShieldCheck,
@@ -24,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SectionLabel } from '@/components/layout/SectionLabel';
+import { ErrorLine } from '@/components/status/ErrorLine';
 import { useCommand } from '@/lib/calls/useCommand';
 import { advisorsOf, isAdvisor, modeLabels } from '../../advisor/advisors';
 import { BotAvatar } from '../../avatar/BotAvatar';
@@ -33,18 +29,26 @@ import type { Bots } from '../../useBots';
 import { peopleWords } from '../connectors/placeWords';
 import { HomeRow, RowValue } from '../home/HomeRow';
 import { wakes } from '../runWords';
+import type { SettingsWork } from './BotSettings';
+import { BranchRow, BudgetRow, NotificationsRow, SessionsRow } from './InlineSettings';
 import { PAGE_TITLES, type SettingsPage } from './pages';
+import { useSettingsDraft } from './useSettingsDraft';
 
-/** Every setting of a bot with what it is now, in groups; each opens its page. */
+/**
+ * Every setting of a bot with what it is now, in groups. One of a switch or a value changes here; the
+ * others open their page.
+ */
 export function SettingsList({
   bots,
-  detail: bot,
+  work,
   onPage,
 }: {
   bots: Bots;
-  detail: BotDetail;
+  work: SettingsWork;
   onPage: (page: SettingsPage) => void;
 }) {
+  const bot = work.detail;
+  const draft = useSettingsDraft(bots, work);
   const slack = useCommand('slack.status').data;
   const { asks } = bot;
   const row = (page: SettingsPage, Icon: LucideIcon, value: string) => (
@@ -65,6 +69,10 @@ export function SettingsList({
     ...asks.places.map((each) => asks.on && each.state === 'ready' && each.on && each.name),
   ].filter(Boolean);
   const on = wakes(bot).length;
+  const waits = bot.waits.length;
+  const schedule = [on && `${on} on`, waits && `${waits} ${waits === 1 ? 'wait' : 'waits'} set`]
+    .filter(Boolean)
+    .join(', ');
   return (
     <div className="space-y-4 px-4">
       <ul>
@@ -100,11 +108,7 @@ export function SettingsList({
           MODES.find(([mode]) => mode === bot.permissionMode)?.[1] ?? bot.permissionMode,
         )}
         {row('workers', Users, workersWords(bot))}
-        {row(
-          'budget',
-          CircleDollarSign,
-          bot.budgetUsdPerWeek ? `$${bot.budgetUsdPerWeek} a week` : 'None',
-        )}
+        {row('schedule', CalendarClock, schedule || 'Nothing on')}
         {isAdvisor(bot)
           ? row('advisor', GraduationCap, bot.advisorMode ? modeLabels[bot.advisorMode] : 'Advises')
           : (bot.advisor || advisorsOf(bots.bots).length > 0) &&
@@ -114,14 +118,12 @@ export function SettingsList({
           Brain,
           bot.memory.length === 1 ? '1 line' : `${bot.memory.length || 'No'} lines`,
         )}
-        {row('branch', GitBranch, bot.branchPrefix || 'None')}
-        {row('sessions', List, bot.showInSessions ? 'Shown' : 'Not shown')}
+        {row('skills', Wrench, bot.skills.join(', ') || 'None')}
+        <BudgetRow work={work} draft={draft} />
+        <BranchRow work={work} draft={draft} />
       </Group>
-      <Group name="Schedule">
-        {row('schedule', CalendarClock, on ? `${on} on` : 'Nothing on')}
-      </Group>
-      <Group name="Access">
-        {row('connectors', Plug, places.join(', ') || 'None yet')}
+      <Group name="Who can reach it">
+        {row('connectors', Plug, places.join(', ') || 'In its chat only')}
         {row(
           'askers',
           UserRoundCheck,
@@ -129,13 +131,16 @@ export function SettingsList({
             askers: [...asks.askers, ...(slack?.connected && slack.asks ? slack.askers : [])],
           }),
         )}
+      </Group>
+      <Group name="What it can use">
+        {row('apps', Blocks, bot.appsOff?.length ? `${bot.appsOff.length} off` : 'All on')}
         {row('others', Waypoints, othersWords(bot))}
-        {row('apps', Blocks, bot.appsOff?.length ? 'Some off' : 'All on')}
-        {row('skills', Wrench, bot.skills.join(', ') || 'None')}
       </Group>
-      <Group name="Notifications">
-        {row('notifications', bot.muted ? BellOff : Bell, bot.muted ? 'Muted' : 'On')}
+      <Group name="In Mesa">
+        <NotificationsRow work={work} draft={draft} />
+        <SessionsRow work={work} draft={draft} />
       </Group>
+      {draft.refused && <ErrorLine>{draft.refused}</ErrorLine>}
       <ul className="border-t pt-3">
         <li>
           <HomeRow

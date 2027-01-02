@@ -63,6 +63,10 @@ export function ConnectorsTab({
   const places = project ? asks.places : [];
   return (
     <div className="space-y-5 p-4">
+      <Muted>
+        Beside its chat, {name} answers in these places. What is asked there runs on this Mac with
+        your access.
+      </Muted>
       {project && asks.on && (
         <BotScheduler scheduler={scheduler} onInstalled={() => void refresh()} />
       )}

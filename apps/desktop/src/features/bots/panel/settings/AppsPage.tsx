@@ -1,22 +1,12 @@
-import type { Bot, BotApp, BotApps } from '@mesa/core';
+import type { Bot } from '@mesa/core';
 import { AGENT_LABELS } from '@mesa/core/browser';
-import { useOptimistic, useTransition } from 'react';
 import { RetryAlert } from '@/components/status/RetryAlert';
 import { Muted } from '@/components/text/Muted';
-import { Switch } from '@/components/ui/switch';
-import { useChange } from '@/lib/calls/useChange';
 import { useCommand } from '@/lib/calls/useCommand';
 import { botLabel } from '../../botName';
-import { SettingLine, Waits } from '../../edit/SettingLine';
+import { Waits } from '../../edit/SettingLine';
 import { useAgentBots } from '../../useAgentBots';
-
-const FROM: Record<BotApp['servers'][number]['from'], string> = {
-  connector: 'Connector',
-  user: 'Your MCP server',
-  local: 'Your MCP server in this project',
-  project: "The project's MCP server",
-  plugin: 'From a plugin',
-};
+import { AppList } from './AppList';
 
 /** The apps the bot's agent has, each with a switch that keeps it from the bot and its workers. */
 export function AppsPage({ bot, onChanged }: { bot: Bot; onChanged: () => Promise<void> }) {
@@ -37,7 +27,7 @@ export function AppsPage({ bot, onChanged }: { bot: Bot; onChanged: () => Promis
           {data.problem && (
             <RetryAlert title="Some apps may be missing" message={data.problem} onRetry={refresh} />
           )}
-          <Apps
+          <AppList
             name={bot.name}
             data={data}
             refresh={async () => {
@@ -59,65 +49,5 @@ export function AppsPage({ bot, onChanged }: { bot: Bot; onChanged: () => Promis
         </>
       )}
     </div>
-  );
-}
-
-function Apps(props: { name: string; data: BotApps; refresh: () => Promise<void> }) {
-  const { name, data } = props;
-  const { change } = useChange(props.refresh);
-  const [saving, start] = useTransition();
-  const [apps, flip] = useOptimistic(data.apps, (all, app: string) =>
-    all.map((each) => (each.name === app ? { ...each, on: !each.on } : each)),
-  );
-  if (!apps.length)
-    return <Muted>{AGENT_LABELS[data.agent]} has no connector or MCP server here.</Muted>;
-  return (
-    <ul aria-label="Apps" className="space-y-4">
-      {apps.map((app) => (
-        <li key={app.name}>
-          <SettingLine
-            label={app.name}
-            htmlFor={`bot-app-${app.name}`}
-            hint={
-              <>
-                <Where app={app} />
-                {app.fixed && <span className="block">Cannot be turned off: {app.fixed}.</span>}
-              </>
-            }
-            control={
-              (!app.fixed || !app.on) && (
-                <Switch
-                  id={`bot-app-${app.name}`}
-                  checked={app.on}
-                  disabled={saving}
-                  onCheckedChange={(on) =>
-                    start(async () => {
-                      flip(app.name);
-                      await change('bots.app', { name, app: app.name, on });
-                    })
-                  }
-                />
-              )
-            }
-          />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Where the agent has the app from, and whether it is signed in when that is known. */
-function Where({ app }: { app: BotApp }) {
-  const from = app.servers[0]?.from;
-  return (
-    <>
-      {from ? FROM[from] : 'Not set up now'}
-      {app.signedIn === true && ', signed in'}
-      {app.signedIn === false && (
-        <>
-          , <span className="text-state-waiting">needs sign-in</span>
-        </>
-      )}
-    </>
   );
 }

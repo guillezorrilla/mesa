@@ -208,13 +208,7 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
         let (agent, model) = runs(call, config, project, &role, &agents)?;
         let template = template(call, &name, of, project.is_empty())?;
         let wanted = of["avatar"].as_str().or(template["avatar"].as_str());
-        let face = match wanted.filter(|face| !taken.iter().any(|t| t == face)) {
-            Some(face) => face.to_owned(),
-            None => {
-                let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-                avatar::pick(&name, &taken)
-            }
-        };
+        let face = avatar::free(wanted, &name, &taken);
         taken.push(face.clone());
         let (workers, usd) = (
             of["maxWorkers"].to_string(),
@@ -233,8 +227,7 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
             fields,
             ..New::default()
         };
-        let plan = make::plan(call, config, &template, given, &[], false)
-            .map_err(|failure| said_of(&role, failure));
+        let plan = make::plan(call, config, &template, given, &[], false);
         let mut row = json!({"role": role, "name": name, "does": of["does"], "avatar": face,
             "agent": agent});
         let (bot, _) = match &plan {
@@ -242,9 +235,9 @@ pub(super) fn team(call: &Call, config: &Value) -> Result<Team, Failure> {
             Err(failure) => {
                 row["problem"] = json!(failure.message);
                 members.push(Member {
+                    plan: plan.map_err(|failure| said_of(&role, failure)),
                     role,
                     name,
-                    plan,
                     row,
                 });
                 continue;

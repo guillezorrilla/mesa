@@ -68,16 +68,17 @@ test('the gear opens the settings in the panel: each with its value, a page of i
   expect(groups.map((group) => group.textContent)).toEqual([
     'Runs with',
     'How it works',
-    'Schedule',
-    'Access',
-    'Notifications',
+    'Who can reach it',
+    'What it can use',
+    'In Mesa',
   ]);
   expect(button('Project', panel())?.textContent).toBe('Projectlantern-cove');
-  expect(button('Weekly budget', panel())?.textContent).toBe('Weekly budget$8 a week');
-  expect(button('Notifications', panel())?.textContent).toBe('NotificationsOn');
-  await click(button('Weekly budget', panel()));
-  expect(title()).toBe('Weekly budget');
-  expect(document.activeElement?.textContent).toBe('Weekly budget');
+  // One value or one switch has no page: it is changed here.
+  expect((document.getElementById('bot-budget') as HTMLInputElement).value).toBe('8');
+  expect(document.getElementById('bot-notifications')?.getAttribute('aria-checked')).toBe('true');
+  await click(button('Workers', panel()));
+  expect(title()).toBe('Workers');
+  expect(document.activeElement?.textContent).toBe('Workers');
   await click(button('Back to settings'));
   expect(title()).toBe('Settings');
   await click(button('Back to Scout'));
@@ -152,7 +153,7 @@ test('renamed, its page stays while its session still has the old name', async (
 test('what lets it do more unasked is saved only after a yes', async () => {
   const { saved, byTestId } = await show(scout, { widens: ['permissionMode'] });
   await openPage('Permissions');
-  await click(button('Trust'));
+  await click(byTestId('choice-trust')[0]);
   await settled();
   const warning = () => byTestId('bot-widens')[0];
   expect(warning()?.textContent).toContain('Scout and its workers will stop asking you');
@@ -160,7 +161,7 @@ test('what lets it do more unasked is saved only after a yes', async () => {
   await click(button('Cancel', warning()));
   await settled();
   expect(warning()).toBeUndefined();
-  await click(button('Read only'));
+  await click(byTestId('choice-read')[0]);
   await settled();
   expect(warning()?.textContent).toContain('Scout will answer without asking you');
   expect((button('Save', warning()) as HTMLButtonElement).disabled).toBe(true);
@@ -182,11 +183,15 @@ test('read only says what its agent does differently in it', async () => {
   expect(panel()?.textContent).toContain('its sessions always open as a Chat');
 });
 
-test('read only is not offered where the installed agent cannot start in it', async () => {
-  await show(scout, {}, reads({ chatOnly: false, why: 'it needs a later version' }));
+test('read only is there and off, with why, where the installed agent cannot start in it', async () => {
+  const { byTestId } = await show(
+    scout,
+    {},
+    reads({ chatOnly: false, why: 'it needs a later version' }),
+  );
   await openPage('Permissions');
-  expect(button('Read only')).toBeUndefined();
-  expect(panel()?.textContent).toContain('Read only is not offered: it needs a later version.');
+  expect(byTestId('choice-read')[0]?.hasAttribute('disabled')).toBe(true);
+  expect(panel()?.textContent).toContain('Not offered here: it needs a later version.');
 });
 
 test('a change taken back while it is being saved is saved back too', async () => {
@@ -204,10 +209,10 @@ test('a change taken back while it is being saved is saved back too', async () =
       },
     },
   );
-  await openPage('Notifications');
-  const mute = document.getElementById('bot-muted') ?? undefined;
-  await click(mute);
-  await click(mute);
+  await click(named('Settings'));
+  const notifications = document.getElementById('bot-notifications') ?? undefined;
+  await click(notifications);
+  await click(notifications);
   expect(sent).toEqual(['true']);
   first.resolve(envelope({ ...scout, changes: [], widens: [], receipt: null }));
   await settled();
@@ -225,7 +230,7 @@ test('an advisor is picked with what it checks; an advisor has its mode and its 
   const sage = { ...scout, advisorMode: 'questions' as const, advisorLines: 400 };
   const own = await show(sage);
   await openPage('Advisor');
-  await click(button('Plan review'));
+  await click(own.byTestId('choice-plans')[0]);
   await settled();
   await choose(document.getElementById('bot-advises') ?? undefined, 'all');
   await settled();
@@ -238,7 +243,7 @@ test('an advisor is picked with what it checks; an advisor has its mode and its 
 
 test('a bot without a project is offered one where its connectors are', async () => {
   await show(testBot('scout'));
-  await openPage('Connectors');
+  await openPage('Where it can be asked');
   await click(button('Choose a project'));
   expect(title()).toBe('Project');
 });
@@ -269,10 +274,10 @@ test('a change that waits for a yes holds back no other, and Cancel takes only t
 
 test('with its projects not chosen yet, an advisor saves its other settings, and never an empty limit', async () => {
   const advisor = { ...testBot('scout'), advisorMode: 'questions' as const, advisorLines: 400 };
-  const { saved } = await show(advisor);
+  const { saved, byTestId } = await show(advisor);
   await openPage('Advisor');
   await choose(document.getElementById('bot-advises') ?? undefined, 'chosen');
-  await click(button('Plan review'));
+  await click(byTestId('choice-plans')[0]);
   await settled();
   expect(saved()).toEqual([['--', 'scout', 'advisorMode', 'plans']]);
   await fill('bot-advisor-lines', '');

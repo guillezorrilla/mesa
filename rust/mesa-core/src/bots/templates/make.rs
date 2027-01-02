@@ -11,6 +11,7 @@ use crate::automations::{rules, scheduler};
 use crate::bots::advisor::advises;
 use crate::bots::command::shown;
 use crate::bots::note::Recorded;
+use crate::bots::record::avatar;
 use crate::bots::record::create::{self, New};
 use crate::bots::templates::catalog;
 use crate::bots::templates::needs::{self, Needs};
@@ -29,8 +30,15 @@ pub(crate) struct Plan {
     kept: Option<String>,
 }
 
-/// The fields `template` gives a bot that `given` does not choose itself.
-fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(String, String)> {
+/// The fields `template` gives a bot that `given` does not choose itself; its animal is another one
+/// while one of `bots` has it.
+fn fields(
+    call: &Call,
+    config: &Value,
+    template: &Value,
+    given: &New,
+    bots: &[Value],
+) -> Vec<(String, String)> {
     let mut fields: Vec<(String, String)> = given
         .fields
         .iter()
@@ -39,6 +47,10 @@ fn fields(call: &Call, config: &Value, template: &Value, given: &New) -> Vec<(St
     let has = |fields: &[(String, String)], key: &str| fields.iter().any(|(k, _)| k == key);
     for key in ["permissionMode", "avatar", "advisorLines", "advisorMode"] {
         let value = match &template[key] {
+            Value::String(text) if key == "avatar" => {
+                let name = given.name.or(template["id"].as_str()).unwrap_or_default();
+                avatar::free(Some(text), name, &avatar::taken(bots))
+            }
             Value::String(text) => text.clone(),
             Value::Number(number) => number.to_string(),
             _ => continue,
@@ -145,7 +157,7 @@ pub(crate) fn plan(
         let message = format!("{} needs {}", text("name"), needs::said(missing));
         return Err(Failure::usage(message).with(json!({"needs": states})));
     }
-    let mut fields = fields(call, config, template, &given);
+    let mut fields = fields(call, config, template, &given, &store::list(call)?);
     // An advisor advises its project at once, unless the project has an advisor already.
     let mut kept = None;
     let advises = crate::bots::advisor::link::is_advisor(template)

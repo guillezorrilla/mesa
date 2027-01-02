@@ -1,7 +1,9 @@
 import type { DashboardVersion } from '@mesa/core';
+import { LayoutDashboard } from 'lucide-react';
 import { useState } from 'react';
 import { ExternalLink } from '@/components/controls/ExternalLink';
 import { SegmentedControl } from '@/components/controls/SegmentedControl';
+import { CenteredState } from '@/components/status/CenteredState';
 import { ErrorLine } from '@/components/status/ErrorLine';
 import { useToast } from '@/components/status/Toast';
 import { MarkdownView } from '@/components/text/MarkdownView';
@@ -20,6 +22,8 @@ import type { BotWork } from './useBotWork';
 /** Puts `text` in the chat's composer; false when it holds a draft. */
 export type Suggest = (text: string) => boolean;
 
+const FIRST =
+  'Make your dashboard: what you work on, what waits on me and what changed. Keep it short.';
 const PROMPTS = [
   'Bring your dashboard up to date',
   'What changed since yesterday?',
@@ -45,6 +49,24 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
   const [picked, setPicked] = useState<'draft' | 'kept'>('draft');
   const shown = data?.draft && (picked === 'draft' || !data.kept) ? 'draft' : 'kept';
   const version: DashboardVersion | null | undefined = data?.[shown];
+  const ask = (prompt: string) => {
+    if (!suggest?.(prompt)) toast('Your message has a draft: send or clear it first');
+  };
+  if (data && !version)
+    return (
+      <CenteredState
+        icon={LayoutDashboard}
+        title="No dashboard yet"
+        message={`A page ${botLabel(name)} writes for you and keeps up to date. It shows here as a draft first.`}
+        action={
+          suggest && (
+            <Button size="sm" variant="outline" onClick={() => ask(FIRST)}>
+              Ask for a dashboard
+            </Button>
+          )
+        }
+      />
+    );
   return (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 space-y-4 p-4">
@@ -62,7 +84,7 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
         )}
         {data?.kept?.at && <Muted size="xs">Kept {day(data.kept.at, now)}</Muted>}
         {error && !data && <ErrorLine>{error.message}</ErrorLine>}
-        {version ? (
+        {version && (
           <div data-testid="bot-dashboard" className={PROSE}>
             <MarkdownView
               text={version.text}
@@ -73,25 +95,11 @@ export function DashboardTab({ work, suggest }: { work: BotWork; suggest?: Sugge
               }
             />
           </div>
-        ) : (
-          data && (
-            <Muted>
-              {botLabel(name)} has no dashboard yet. Ask it for one, and what it writes shows here
-              as a draft.
-            </Muted>
-          )
         )}
-        {suggest && (
+        {suggest && version && (
           <section aria-label="Suggested prompts" className="flex flex-wrap gap-1.5">
             {PROMPTS.map((prompt) => (
-              <Button
-                key={prompt}
-                size="xs"
-                variant="outline"
-                onClick={() =>
-                  suggest(prompt) || toast('Your message has a draft: send or clear it first')
-                }
-              >
+              <Button key={prompt} size="xs" variant="outline" onClick={() => ask(prompt)}>
                 {prompt}
               </Button>
             ))}

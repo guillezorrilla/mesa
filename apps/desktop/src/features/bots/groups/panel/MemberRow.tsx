@@ -7,7 +7,7 @@ import { BotAvatar } from '../../avatar/BotAvatar';
 import { atWork, type BotActivity, lastWords, saysNow } from '../../botActivity';
 import { botLabel } from '../../botName';
 import { BotMenu } from '../../sidebar/BotMenu';
-import { roleLabel } from '../../team/TeamMemberRow';
+import { roleBeside } from '../../team/TeamMemberRow';
 import type { BotSession, Bots } from '../../useBots';
 import { itemOf } from '../groupActivity';
 import { groupOf } from '../groupIds';
@@ -31,7 +31,7 @@ export function MemberRow(props: {
   const here = chats.find((row) => row.botGroup === group.chat);
   const workers = activity.workers.filter(atWork);
   const role = group.roles[bot.name];
-  const what = role ? roleLabel(role) : group.lead === bot.name ? 'Lead' : undefined;
+  const what = roleBeside(role ?? (group.lead === bot.name ? 'lead' : undefined), bot.name);
   const working =
     chats.find(atWork) ?? (activity.home && atWork(activity.home) ? activity.home : undefined);
   const spoke = [...chats, activity.home]
@@ -68,9 +68,7 @@ export function MemberRow(props: {
           <span className="min-w-0 flex-1 pr-6">
             <span className="flex min-w-0 items-center gap-1.5 text-sm">
               <span className="truncate">{botLabel(bot.name)}</span>
-              {what && what.toLowerCase() !== bot.name && (
-                <span className="shrink-0 text-muted-foreground text-xs">{what}</span>
-              )}
+              {what && <span className="shrink-0 text-muted-foreground text-xs">{what}</span>}
               <AgentMark agent={bot.agent} className="size-3.5 shrink-0" />
             </span>
             <span

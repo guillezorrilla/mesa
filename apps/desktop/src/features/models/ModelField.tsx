@@ -69,7 +69,14 @@ export function ModelField({
               name: AGENT_LABELS[agent],
               detail: model ? model.name : undefined,
               // One picked by name is not followed, even when it is the default now.
-              tag: follow ? (following ? 'default' : undefined) : model ? model.tag : undefined,
+              // An agent that names no default says so as its model already.
+              tag: follow
+                ? following && model?.tag
+                  ? 'default'
+                  : undefined
+                : model
+                  ? model.tag
+                  : undefined,
             }
           : mesaPicks
       }

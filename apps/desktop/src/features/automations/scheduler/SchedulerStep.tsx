@@ -52,6 +52,32 @@ export function SchedulerStep(props: {
   );
 }
 
+/** The scheduler in one line, where it is said in full elsewhere: what is missing, and Install. */
+export function SchedulerLine(props: { scheduler: Scheduler; onInstalled?: () => void }) {
+  const { missing, data, installing, failed, install } = props.scheduler;
+  if (!missing) return null;
+  const word = data?.installed ? 'Start' : 'Install';
+  return (
+    <div data-testid="scheduler-line" className="text-xs">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-muted-foreground">
+          <PlaceText>Without Mesa's scheduler, a bot works only when you write to it.</PlaceText>
+        </p>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={installing}
+          onClick={() => void install().then((worked) => worked && props.onInstalled?.())}
+        >
+          {installing ? 'Installing...' : failed ? 'Try again' : `${word} scheduler`}
+        </Button>
+      </div>
+      {failed && <InstallFailure message={failed} />}
+    </div>
+  );
+}
+
 /** The install where something is turned on that needs it, so both happen on one click. */
 export function SchedulerOffer(props: {
   scheduler: Scheduler;

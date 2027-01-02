@@ -11,8 +11,8 @@ import { useRun } from '@/lib/calls/useCommand';
 import { useNow } from '@/lib/time/useNow';
 import { botLabel } from '../../../botName';
 import { since } from '../../../when';
-import { improvementTitle, improvementYes, spends } from './improvementWords';
-import { NeedCard } from './NeedCard';
+import { improvementCounts, improvementTitle, improvementYes, spends } from './improvementWords';
+import { DetailsButton, NeedCard } from './NeedCard';
 
 /**
  * What the company improved in this bot: what changed by itself, what stays the person's, and what
@@ -21,6 +21,7 @@ import { NeedCard } from './NeedCard';
 export function ImprovementCard(props: { news: BotImprovements; onDone: () => Promise<void> }) {
   const now = useNow();
   const { news } = props;
+  const [open, setOpen] = useState(false);
   const run = useRun();
   const { act, acting } = useAct();
   const bot = botLabel(news.bot);
@@ -57,12 +58,36 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
           Not put in yet: {news.problem}
         </p>
       )}
-      {news.changed.length > 0 && (
+      {(news.changed.length > 0 || news.kept.length > 0 || news.waits.length > 0) && (
+        <p>{improvementCounts(news)}</p>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {news.waits.length > 0 && !open && (
+          <Button size="xs" onClick={() => setOpen(true)}>
+            Review
+          </Button>
+        )}
+        {news.waits.length === 0 && !news.problem && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={acting}
+            onClick={() => answer(undefined, false)}
+          >
+            Done
+          </Button>
+        )}
+        {(open || news.waits.length === 0) &&
+          (news.changed.length > 0 || news.kept.length > 0 || news.waits.length > 0) && (
+            <DetailsButton open={open} onToggle={() => setOpen(!open)} />
+          )}
+      </div>
+      {open && news.changed.length > 0 && (
         <Group name="Changed by itself">
           <p>{news.changed.join(', ')}</p>
         </Group>
       )}
-      {news.kept.length > 0 && (
+      {open && news.kept.length > 0 && (
         <Group name="Yours, kept">
           {news.kept.map((change) => (
             <Change key={change.id} change={change} company={news.company}>
@@ -79,7 +104,7 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
           ))}
         </Group>
       )}
-      {news.waits.length > 0 && (
+      {open && news.waits.length > 0 && (
         <Group name="Needs your yes" waits>
           {news.waits.map((change) => (
             <Change key={change.id} change={change} company={news.company}>
@@ -100,17 +125,6 @@ export function ImprovementCard(props: { news: BotImprovements; onDone: () => Pr
             </Change>
           ))}
         </Group>
-      )}
-      {news.waits.length === 0 && !news.problem && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="justify-self-end"
-          disabled={acting}
-          onClick={() => answer(undefined, false)}
-        >
-          Done
-        </Button>
       )}
     </NeedCard>
   );

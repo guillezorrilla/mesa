@@ -31,7 +31,7 @@ export function PeopleField(props: {
   const [typed, setTyped] = useState<string>();
   return (
     <div className="space-y-1.5">
-      <Muted size="xs">Who can ask. Asks run on this Mac with your access.</Muted>
+      <Muted size="xs">{props.label}</Muted>
       <ul aria-label={props.label} className="flex flex-wrap items-center gap-1.5">
         <li className={`${CHIP} px-2.5`}>You</li>
         {people.map(({ key, name, id }) => (

@@ -79,16 +79,19 @@ export function WidenTick(props: {
   bot: string;
   agreed: boolean;
   onAgree: (agreed: boolean) => void;
+  /** It shows as the person asked to read what it agrees to. */
+  autoFocus?: boolean;
 }) {
   const tick = useId();
   return (
     <div className="flex items-center gap-2">
       <Checkbox
         id={tick}
+        autoFocus={props.autoFocus}
         checked={props.agreed}
         onCheckedChange={(checked) => props.onAgree(checked === true)}
       />
-      <label htmlFor={tick}>I understand this widens what {props.bot} may do</label>
+      <label htmlFor={tick}>Yes, let {props.bot} do this</label>
     </div>
   );
 }

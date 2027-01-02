@@ -183,7 +183,7 @@ function EventsStep({ tour, work, name }: StepProps) {
       <p className="flex items-center gap-2 text-muted-foreground">
         <Zap aria-hidden className="size-4 shrink-0" /> GitHub · Asked on PR #42
       </p>
-      <Muted size="xs">Connectors, below, shows which places are ready.</Muted>
+      <Muted size="xs">The list below shows which places are ready.</Muted>
     </TourNote>
   );
 }

@@ -8,8 +8,7 @@ import { botLabel, botName, freeTitle, nameFromGoal } from '../botName';
 import type { Bots } from '../useBots';
 import { useCompanyBots } from './useCompanyBots';
 
-/** The template New bot opens on when none is asked for, and the one the bots tour opens it on. */
-export const FIRST = 'ci-failures';
+/** The template the bots tour opens New bot on. */
 const GUIDED = 'pr-review';
 const ADVISOR = 'advisor';
 const watchesTickets = (id: string) => id === 'ticket-triage' || id === 'bug-investigation';
@@ -63,7 +62,11 @@ export function useNewBot(props: {
   guided?: { connected?: string };
 }) {
   const [picked, setPicked] = useState<Choice | undefined>(
-    props.template ? { kind: 'template', id: props.template } : undefined,
+    props.template
+      ? { kind: 'template', id: props.template }
+      : props.guided
+        ? undefined
+        : { kind: 'scratch' },
   );
   const [chosen, setProject] = useState<string>();
   const [templates, setTemplates] = useState<BotTemplates>();
@@ -73,6 +76,7 @@ export function useNewBot(props: {
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const view = picked?.kind === 'template' ? drafts[keyOf(picked)]?.view : undefined;
   const known = templates?.templates ?? props.bots.catalog ?? [];
+  const firstProject = props.projects?.find((row) => row.exists)?.name;
   // Most templates work on a project, so with none in view they start on the first one.
   const project =
     chosen ??
@@ -84,11 +88,14 @@ export function useNewBot(props: {
     (picked?.kind === 'scratch' ||
     (picked?.kind === 'template' && (picked.id === ADVISOR || watchesTickets(picked.id)))
       ? undefined
-      : props.projects?.find((row) => row.exists)?.name) ??
+      : firstProject) ??
     GENERAL_PROJECT;
+  // From scratch in no project, the list says what each template would have where it starts.
+  const where =
+    picked?.kind === 'scratch' && !chosen && project === GENERAL_PROJECT ? firstProject : project;
   const read = useOptional('bots.templates', {
     view: view || undefined,
-    project: project === GENERAL_PROJECT ? undefined : project,
+    project: where === GENERAL_PROJECT ? undefined : where,
   });
   // Another project's answer takes a moment: the list stays meanwhile.
   if (read.data && read.data !== templates) setTemplates(read.data);
@@ -103,10 +110,9 @@ export function useNewBot(props: {
     if (from) setProject(from.project ?? GENERAL_PROJECT);
   };
   const first =
-    (props.guided && listed.find(({ id }) => id === GUIDED)) ??
-    listed.find(({ id, available }) => id === FIRST && available) ??
+    listed.find(({ id }) => id === GUIDED) ??
     listed.find(({ available }) => available) ??
-    (props.guided && listed[0]);
+    listed[0];
   // Another look can replace the suggestion that is open: back to what it found.
   const replaced = picked?.kind === 'suggestion' && !suggestions.some(({ id }) => id === picked.id);
   const choice: Choice | undefined =

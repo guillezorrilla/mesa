@@ -1,6 +1,7 @@
 import type { GroupDetail } from '@mesa/core';
 import { ArrowDown, Users } from 'lucide-react';
 import { CenteredState } from '@/components/status/CenteredState';
+import { Muted } from '@/components/text/Muted';
 import { Button } from '@/components/ui/button';
 import { useChange } from '@/lib/calls/useChange';
 import { EntryRow } from '../../activity/EntryRow';
@@ -58,6 +59,12 @@ export function GroupChat(props: {
           )}
           <ol aria-label="Messages" className="space-y-6 empty:hidden">
             {rows.map((row) => {
+              if (row.kind === 'silent')
+                return (
+                  <li key={row.id} className="pl-9">
+                    <Muted size="xs">{row.text}</Muted>
+                  </li>
+                );
               if (row.kind === 'entry') return <EntryRow key={row.id} entry={row.entry} said />;
               const chat = chatOf(row.message.bot);
               return (

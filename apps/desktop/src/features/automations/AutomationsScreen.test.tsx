@@ -60,7 +60,7 @@ test('empty rules, form defaults, adding, toggling and confirmed removal use rea
   expect(byTestId('automations-screen')[0]?.textContent).toContain('No automations yet');
   await click(button('Add automation'));
   await type('automation-name', 'Refresh docs');
-  expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every day at 09:00');
+  expect(byTestId('automation-sentence')[0]?.textContent).toContain('Every day at 9:00 AM');
   await click(byTestId('change-schedule')[0]);
   await click(button('Interval'));
   await click(button('Apply schedule'));
@@ -470,7 +470,7 @@ test('a project tab lists only its rules as sentences, warns while the scheduler
   });
   const byTestId = await renderWithMesa(<AutomationsScreen opened={{ project: 'tide' }} />, bridge);
   const text = () => document.body.textContent ?? '';
-  expect(text()).toContain('Weekdays at 09:00, run skill standup, asks first');
+  expect(text()).toContain('Weekdays at 9:00 AM, run skill standup, asks first');
   expect(text()).toContain('Failed');
   expect(text()).toContain('Skill missing');
   expect(text()).not.toContain('Other');

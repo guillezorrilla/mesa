@@ -38,7 +38,7 @@ async function show(
     { 'bots show': detail, 'bots set': detail, ...answers },
     platform,
   );
-  await openPage('Connectors');
+  await openPage('Where it can be asked');
   return {
     ...shown,
     change: (next: Partial<BotAsks>) => {

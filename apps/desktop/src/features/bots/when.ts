@@ -24,7 +24,7 @@ export function stamp(at: string, now: number) {
   return sameDay(day, now) ? clock(day) : `${monthDay(day)}, ${clock(day)}`;
 }
 
-/** A coming time as a person says it: 13:00, tomorrow 9:00, Monday 9:00, else its date. */
+/** A coming time as a person says it: 1:00 PM, tomorrow 9:00 AM, Monday 9:00 AM, else its date. */
 export function nextAt(iso: string, now: number) {
   const at = new Date(iso);
   const days = Math.round(
